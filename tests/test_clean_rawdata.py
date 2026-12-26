@@ -7,6 +7,7 @@ if os.getenv('EEGPREP_SKIP_MATLAB') == '1':
 from copy import deepcopy
 
 import numpy as np
+import pytest
 
 from eegprep import (
     clean_artifacts,
@@ -19,6 +20,7 @@ from eegprep import (
     pop_loadset,
 )
 from eegprep.functions.adminfunc import eeglabcompat
+from eegprep.functions.popfunc.eeg_findboundaries import eeg_findboundaries
 from eegprep.utils.testing import DebuggableTestCase, compare_eeg, is_debug
 from tests.fixtures import create_test_eeg, matlab_engine_available
 
@@ -265,6 +267,31 @@ class TestCleanWindows(DebuggableTestCase):
 
 
 #                               clean_artifacts
+
+
+@pytest.mark.parametrize("option, rejection", [("Channels_ignore", "off"), ("Channels", "off"), ("Channels", "on")])
+def test_clean_artifacts_restores_excluded_channels(option, rejection):
+    eeg = pop_loadset(ensure_file("eeglab_data.set"))
+    labels = [loc["labels"] for loc in eeg["chanlocs"]]
+    selection = ["P3", "EOG1"] if option == "Channels_ignore" else labels[:20]
+    excluded = [label in selection if option == "Channels_ignore" else label not in selection for label in labels]
+    options = {option: selection, "ChannelCriterion": "off", "LineNoiseCriterion": "off", "BurstRejection": rejection}
+    cleaned, *_ = clean_artifacts(eeg, **options)
+    expected = eeglabcompat.get_eeglab("MAT").clean_artifacts(eeg, **options)
+
+    assert cleaned["nbchan"] == expected["nbchan"] == len(labels)
+    assert cleaned["pnts"] == expected["pnts"]
+    assert [loc["labels"] for loc in cleaned["chanlocs"]] == [loc["labels"] for loc in expected["chanlocs"]] == labels
+    np.testing.assert_array_equal(
+        [event["latency"] for event in cleaned["event"]], [event["latency"] for event in expected["event"]]
+    )
+    boundaries = eeg_findboundaries(EEG=expected)
+    assert eeg_findboundaries(EEG=cleaned) == boundaries
+    np.testing.assert_array_equal(
+        [cleaned["event"][i]["duration"] for i in boundaries], [expected["event"][i]["duration"] for i in boundaries]
+    )
+    np.testing.assert_array_equal(cleaned["data"][excluded], expected["data"][excluded])
+    np.testing.assert_allclose(cleaned["data"], expected["data"], rtol=0, atol=2e-5)
 
 
 class TestCleanArtifacts(DebuggableTestCase):

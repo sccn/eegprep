@@ -17,9 +17,12 @@ from .clean_asr import clean_asr
 from .clean_windows import clean_windows
 from .private.masks import mask_to_intervals
 from .private.options import burst_rejection_is_on
+from ...functions.adminfunc.eeg_checkset import eeg_checkset
 from ...functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single, double_precision_inside
 from ...functions.miscfunc.misc import round_mat
 from ...functions.popfunc.eeg_eegrej import eeg_eegrej
+from ...functions.popfunc.eeg_findboundaries import eeg_findboundaries
+from ...functions.popfunc.pop_select import pop_select
 
 
 logger = logging.getLogger(__name__)
@@ -67,6 +70,35 @@ def _rounded_once_at_the_end(function):
         return apply_option_single(EEG), apply_option_single(HP), apply_option_single(BUR), removed_channels
 
     return rounded
+
+
+def _restore_channels(original: dict, cleaned: dict, selected_labels: set[str]) -> dict:
+    cleaned = eeg_checkset(cleaned, "eventconsistency")
+    boundaries = [cleaned["event"][i] for i in eeg_findboundaries(EEG=cleaned)]
+    if boundaries:
+        # Each boundary is on the shortened timeline. Undo earlier cuts to get 1-based inclusive regions.
+        durations = np.array([event["duration"] for event in boundaries])
+        starts = np.array([event["latency"] for event in boundaries]) + np.r_[0, np.cumsum(durations)[:-1]]
+        regions = np.ceil(np.column_stack((starts, starts + durations - 1)))
+        original = eeg_eegrej(original, regions)
+
+    if original["pnts"] != cleaned["pnts"]:
+        raise ValueError("Issue with adding back removed channels. Remove channels, then remove bad portions of data.")
+
+    # The noisy-channel mask can be indexed after flatline removal. Match labels across both stages.
+    rows = {loc["labels"]: i for i, loc in enumerate(cleaned["chanlocs"])}
+    labels = [loc["labels"] for loc in original["chanlocs"]]
+    for i, label in enumerate(labels):
+        if label in rows:
+            original["data"][i] = cleaned["data"][rows[label]]
+
+    removed = selected_labels.difference(rows)
+    if removed:
+        original = pop_select(original, rmchannel=sorted(removed))
+        original["etc"]["clean_channel_mask"] = np.array([label not in removed for label in labels])
+    if "clean_sample_mask" in cleaned["etc"]:
+        original["etc"]["clean_sample_mask"] = cleaned["etc"]["clean_sample_mask"]
+    return original
 
 
 @_rounded_once_at_the_end
@@ -172,12 +204,11 @@ def clean_artifacts(
         Riemannian calibration and Riemannian processing, the same choice as
         ``clean_asr(..., useriemannian=True)``.
     Channels : sequence of str or None
-        List of channel labels to include before cleaning (pop_select). The
-        returned dataset contains only these channels; channels outside this list
-        are dropped and not re-inserted. Default None.
+        Clean only these channel labels. Other channels keep their original
+        values at the retained samples. Default None.
     Channels_ignore : sequence of str or None
-        List of channel labels to exclude before cleaning. The excluded channels
-        are dropped from the returned dataset and not re-inserted. Default None.
+        Skip these channel labels during cleaning. They remain in their
+        original order at the retained samples. Default None.
     availableRAM_GB : float or None
         Available system RAM in GB to adjust MaxMem. Default None.
 
@@ -189,12 +220,15 @@ def clean_artifacts(
         one boundary event and an all-false ``etc['clean_sample_mask']``
         of the original length.
     HP : dict
-        EEG dataset after initial high-pass (drift removal).
+        EEG dataset after initial high-pass (drift removal). With channel
+        selection, HP and BUR contain only channels in the cleaning subset
+        and omit the recording's original events.
     BUR : dict
         EEG dataset after the burst stage, before final window removal.
         With BurstRejection off it holds the ASR-repaired data. With
         BurstRejection on it holds the kept samples from before ASR.
-        It is the same object as EEG when the window stage is off.
+        It is the same object as EEG when both channel selection and
+        the window stage are off.
     removed_channels : ndarray of bool
         Mask indicating which channels were removed during cleaning.
     """
@@ -218,34 +252,17 @@ def clean_artifacts(
     if 'etc' not in EEG:
         EEG['etc'] = {}
 
-    #             Optional: restrict to / ignore certain channels
+    original = None
     if Channels is not None and len(Channels):
-        # Attempt pop_select based on labels; the manual fallback only covers the
-        # documented case where pop_select is unavailable (ImportError). Errors
-        # raised inside pop_select itself must surface, not be masked.
-        try:
-            from eegprep import pop_select
-
-            EEG = pop_select(EEG, channel=list(Channels))
-        except ImportError:
-            lbl_to_idx = {ch['labels']: idx for idx, ch in enumerate(EEG['chanlocs'])}
-            keep_idx = [lbl_to_idx[lbl] for lbl in Channels if lbl in lbl_to_idx]
-            EEG['data'] = EEG['data'][keep_idx, :]
-            EEG['chanlocs'] = [EEG['chanlocs'][i] for i in keep_idx]
-            EEG['nbchan'] = len(keep_idx)
-        _round_after_channel_select(EEG)
+        original = EEG
+        EEG = pop_select(EEG, channel=list(Channels))
     elif Channels_ignore is not None and len(Channels_ignore):
-        try:
-            from eegprep import pop_select
-
-            EEG = pop_select(EEG, nochannel=list(Channels_ignore))
-        except ImportError:
-            lbl_to_idx = {ch['labels']: idx for idx, ch in enumerate(EEG['chanlocs'])}
-            drop_idx_set = {lbl_to_idx[lbl] for lbl in Channels_ignore if lbl in lbl_to_idx}
-            keep_idx = [i for i in range(len(EEG['chanlocs'])) if i not in drop_idx_set]
-            EEG['data'] = EEG['data'][keep_idx, :]
-            EEG['chanlocs'] = [EEG['chanlocs'][i] for i in keep_idx]
-            EEG['nbchan'] = len(keep_idx)
+        original = EEG
+        EEG = pop_select(EEG, nochannel=list(Channels_ignore))
+    if original is not None:
+        selected_labels = {loc["labels"] for loc in EEG["chanlocs"]}
+        # Only boundaries introduced by this run should be replayed on the original recording.
+        EEG["event"] = []
         _round_after_channel_select(EEG)
 
     #                     1) Flat‑line channel removal
@@ -370,9 +387,7 @@ def clean_artifacts(
 
     logger.info('Use vis_artifacts to compare the cleaned data to the original.')
 
-    # When Channels/Channels_ignore restrict the dataset, the returned EEG holds
-    # only the cleaned subset; excluded channels are not re-inserted (unlike the
-    # MATLAB reference). Callers that need the ignored channels back must merge
-    # them manually. This is documented on the Channels/Channels_ignore parameters.
+    if original is not None:
+        EEG = _restore_channels(original, EEG, selected_labels)
 
     return EEG, HP, BUR, removed_channels
