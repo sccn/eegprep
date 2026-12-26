@@ -210,6 +210,12 @@ and an ``EEGCoordinateSystemDescription`` of ``EEGLAB`` is read as ALS whatever 
 ``Other``, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
 with ``infer_locations=None``, locations are then inferred from the channel labels when no channel has one.
 
+When you import BIDS events, ``EEG["urevent"]`` keeps the imported rows in
+``events.tsv`` order, after the recording's events in ``"merge"`` and
+``"append"`` modes. ``EEG["event"]`` is sorted by latency, with ties in their
+original order. Each ``event["urevent"]`` points to the original row, counting
+from 0 in EEGPrep and 1 in EEGLAB.
+
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.

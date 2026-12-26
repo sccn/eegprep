@@ -167,6 +167,47 @@ def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> Non
     ]
 
 
+def _assert_urevent_links(eeg: dict) -> None:
+    for event in eeg["event"]:
+        original = eeg["urevent"][event["urevent"]]
+        assert (original["type"], original["latency"]) == (event["type"], event["latency"])
+
+
+def test_pop_load_frombids_urevent_keeps_file_order(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tsample\tlabel\n0.5\t0.01\tD\t50\ta\n0.06\t0.03\tF\t6\tc\n0.2\t0\tG\t20\td\n"
+    )
+
+    eeg = pop_load_frombids(str(edf_path), verbose=False)
+
+    assert [(ev["type"], ev["latency"], ev["urevent"]) for ev in eeg["event"]] == [
+        ("F", 7, 1),
+        ("G", 21, 2),
+        ("D", 51, 0),
+    ]
+    assert [(ev["type"], ev["latency"], ev["duration"], ev["label"]) for ev in eeg["urevent"]] == [
+        ("D", 51, 1, "a"),
+        ("F", 7, 3, "c"),
+        ("G", 21, 0, "d"),
+    ]
+    assert all("urevent" not in ev for ev in eeg["urevent"])
+    _assert_urevent_links(eeg)
+
+
+def test_pop_load_frombids_equal_latencies_keep_file_order(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    types = [f"T{i:02d}" for i in range(20)]
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tsample\n" + "".join(f"0.5\t0\t{kind}\t50\n" for kind in types)
+    )
+
+    eeg = pop_load_frombids(str(edf_path), verbose=False)
+
+    assert [ev["type"] for ev in eeg["event"]] == types
+    assert [ev["urevent"] for ev in eeg["event"]] == list(range(20))
+
+
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
@@ -179,6 +220,7 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
         ("D", 501),
         ("C", 1000),
     ]
+    _assert_urevent_links(merged)
 
     appended = pop_load_frombids(str(edf_path), bidsevent="append", verbose=False)
     assert [(event["type"], int(event["latency"])) for event in appended["event"]] == [
@@ -189,6 +231,7 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
         ("D", 501),
         ("C", 1000),
     ]
+    _assert_urevent_links(appended)
 
 
 def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:
