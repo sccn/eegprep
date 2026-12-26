@@ -1,0 +1,3 @@
+``pop_chanedit`` now offers to import a location file before opening the
+editor for an empty list or a dataset without channel locations. History
+replays the import before later edits.

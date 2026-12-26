@@ -71,6 +71,21 @@ per trial; continuous exports are read from the ``Session`` variable by
 default. An embedded ``samplingRate`` takes precedence over the supplied rate,
 and ``latpoint0`` is expressed in milliseconds.
 
+Edit > Channel locations and ``pop_chanedit(EEG)`` offer to import a file
+when the dataset has no channel locations. The same prompt opens for
+``pop_chanedit([])``. Choose **...** and a file, then click **Ok** to
+load the channels in file order. Clear **Import file instead and erase all
+channels** to look up coordinates by label instead.
+
+Leave the file blank or cancel the prompt to start with one editable
+channel, E1. Cancel the editor to discard the changes. If the location
+count differs from the number of data channels, choose **Cancel** in the
+confirmation to keep editing or **Yes** to leave the dataset unchanged.
+
+In ``eegprep-console``, replaying the history entry with ``eegh(1)`` applies
+the file before any edits. A history entry with only ``[]`` after ``EEG``
+opens the prompt again when locations are still empty.
+
 .. autosummary::
    :toctree: generated/
 

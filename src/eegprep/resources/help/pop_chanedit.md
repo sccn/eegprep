@@ -24,6 +24,12 @@ channel number and press Enter, or use the arrows, to show another channel.
 The number stays inside 1 through the channel count. An edit is kept on the
 channel you leave, and Ok records every edit in order.
 
+With no channel locations, the first window offers to import a file.
+Click **...** to choose a file, then **Ok** to load its channels in order.
+Clear **Import file instead and erase all channels** to match labels instead.
+Leave the field blank or click **Cancel** to open the editor on E1.
+Cancel in the editor itself to keep the original dataset.
+
 **Read locations** imports a file in channel order. Choose the file, then use
 **File format** to keep `autodetect` (use the file extension) or select a format.
 For example, choose the BESA or EGI `.sfp` entry for an EGI Cartesian file

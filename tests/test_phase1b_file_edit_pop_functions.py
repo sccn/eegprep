@@ -31,7 +31,7 @@ from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
 from tests.eeglab_tests.backend import call_matlab, skip_without_matlab_plugin
-from tests.fixtures import SAMPLE_DATASET_PATH, matlab_engine_available
+from tests.fixtures import SAMPLE_DATASET_PATH, matlab_engine_available, opened_dialog_values
 
 
 @pytest.mark.parametrize("filename", ["eeglab_data.set", "eeglab_data_epochs_ica.set"])
@@ -698,7 +698,8 @@ def test_pop_chanedit_preserves_removed_reference_as_nondata_location(gui):
 def test_pop_chanedit_gui_unchanged_submission_does_not_emit_history():
     class UnchangedRenderer:
         def run(self, spec, initial_values=None):
-            return {control.tag: control.value for control in spec.controls if control.tag}
+            assert spec.function_name == "pop_chanedit"
+            return opened_dialog_values(spec, initial_values)
 
     eeg = _eeg()
 
@@ -1595,9 +1596,123 @@ def test_chanedit_read_locations_format_and_cancel(tmp_path, filename, selection
     np.testing.assert_array_equal(out["chanlocs"], replay["chanlocs"])
 
 
-def test_chanedit_offers_lookup_for_labels_without_coordinates():
+@pytest.mark.parametrize("dataset", [False, True])
+@pytest.mark.parametrize("answer", ["load", "lookup", "blank", "spaces", "cancel", "cancel_editor", "short"])
+def test_chanedit_empty_locations(tmp_path, dataset, answer):
+    count = 14 if answer == "short" else 32
+    path = tmp_path / "cap.locs"
+    path.write_text("1 0 0.5 FPz\n" + "".join(f"{i} {i} 0.3 C{i}\n" for i in range(2, count + 1)))
+    original = dict(_eeg(), chanlocs=[], nbchan=32, data=np.arange(3200.0).reshape(32, 100)) if dataset else []
+    seen = []
+    importing = answer in {"load", "short", "cancel_editor"}
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.append(spec.title)
+            values = opened_dialog_values(spec, initial_values)
+            if spec.function_name == "chanedit_lookup":
+                assert values["filename"] == ""
+                assert values["template"] == 2
+                assert values["import_file"]
+                if answer == "cancel":
+                    return None
+                if importing or answer == "lookup":
+                    values.update(filename=str(path), import_file=importing)
+                if answer == "spaces":
+                    values["filename"] = "   "
+                return values
+            assert values["field_labels"] == ("FPz" if importing else "E1")
+            title = controls_by_tag(spec)["chaneditscantitle"].string
+            assert title == f"Channel number (of {count if importing else 1})"
+            return None if answer == "cancel_editor" else values
+
+    out, command = pop_chanedit(original, renderer=Renderer(), return_com=True)
+    assert seen == ["Look up channel locations?", "Edit channel info -- pop_chanedit()"]
+    if answer == "cancel_editor":
+        assert out is original
+        assert command == ""
+        return
+    action = "load" if importing else "lookup"
+    argument = f"{{'{action}','{path}'}}" if importing or answer == "lookup" else "[]"
+    assert command == f"EEG=pop_chanedit(EEG, {argument});"
+    if dataset:
+        assert original["chanlocs"] == []
+        np.testing.assert_array_equal(out["data"], original["data"])
+        if answer != "load":
+            assert out is original
+            return
+    locs = out["chanlocs"] if dataset else out
+    expected = ["FPz", *(f"C{i}" for i in range(2, count + 1))] if importing else ["E1"]
+    assert [loc["labels"] for loc in locs] == expected
+
+
+def test_chanedit_edit_placeholder_with_fiducial():
+    fiducial = {"labels": "Nz", "X": 85, "datachan": 0}
+    eeg = dict(_eeg(), data=np.ones((1, 100)), nbchan=1, chanlocs=np.array([]), chaninfo={"nodatchans": [fiducial]})
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            values = opened_dialog_values(spec, initial_values)
+            if spec.function_name == "chanedit_lookup":
+                assert values["import_file"]
+                return None
+            assert values["field_labels"] == "E1"
+            return dict(values, field_labels="Cz")
+
+    out, command = pop_chanedit(eeg, renderer=Renderer(), return_com=True)
+    assert out["chanlocs"][0]["labels"] == "Cz"
+    assert out["chaninfo"]["nodatchans"] == [fiducial]
+    assert "changefield" in command and "Cz" in command
+
+
+@pytest.mark.modal_dialogs
+def test_chanedit_empty_template_and_browse(tmp_path):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QFileDialog, QLineEdit
+
+    from eegprep.functions.guifunc.qt import QtDialogRenderer
+
+    path = tmp_path / "cap.locs"
+    path.write_text("1 0 0.5 FPz\n")
+
+    seen = []
+
+    def choose():
+        chooser = QApplication.activeModalWidget()
+        if isinstance(chooser, QFileDialog):
+            filename = next(iter(chooser.findChildren(QLineEdit, "fileNameEdit")))
+            filename.setText(str(path))
+            chooser.accept()
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            if spec.function_name == "pop_chanedit":
+                return None
+            seen.append(spec.title)
+            _app, dialog, widgets = QtDialogRenderer().build_dialog(spec)
+            try:
+                assert not widgets["filename"].text()
+                widgets["template"].setCurrentIndex(0)
+                assert widgets["filename"].text().endswith("standard-10-5-cap385.elp")
+                widgets["template"].setCurrentIndex(1)
+                assert widgets["filename"].text().endswith("standard_1005.elc")
+                QTimer.singleShot(20, choose)
+                widgets["browse"].click()
+                assert widgets["filename"].text() == str(path)
+                return dict(opened_dialog_values(spec), filename=widgets["filename"].text())
+            finally:
+                dialog.close()
+
+    with native_file_dialog_override(False):
+        pop_chanedit([], renderer=Renderer())
+    assert seen == ["Look up channel locations?"]
+
+
+@pytest.mark.parametrize("label", ["Cz", "E1"])
+def test_chanedit_offers_lookup_for_labels_without_coordinates(label):
     eeg = _eeg()
-    eeg["chanlocs"] = [{"labels": "Cz"}, {"labels": "Pz"}]
+    eeg["chanlocs"] = [{"labels": label}, {"labels": "Pz"}]
 
     class Renderer:
         def __init__(self):
@@ -1611,6 +1726,7 @@ def test_chanedit_offers_lookup_for_labels_without_coordinates():
                 assert "use MNI coordinate file for BEM dipfit model" in controls["template"].string
                 assert "use BESA file and look up EOG channels" in controls["template"].string
                 assert controls["template"].value == 2
+                assert not controls["import_file"].value
                 assert str(controls["filename"].value).endswith("standard_1005.elc")
                 return {"filename": controls["filename"].value}
             return {control.tag: control.value for control in spec.controls if control.tag}
@@ -1618,5 +1734,5 @@ def test_chanedit_offers_lookup_for_labels_without_coordinates():
     renderer = Renderer()
     out, command = pop_chanedit(eeg, gui=True, renderer=renderer, return_com=True)
     assert renderer.seen == ["chanedit_lookup", "pop_chanedit"]
-    assert np.isfinite(out["chanlocs"][0]["X"])
+    assert np.isfinite(out["chanlocs"][1]["X"])
     assert "'lookup'" in command

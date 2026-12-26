@@ -17,6 +17,7 @@ import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
 from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
+from eegprep.functions.adminfunc.vararg2str import vararg2str
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
@@ -57,10 +58,17 @@ def pop_chanedit(
 ):
     """Edit EEG channel-location metadata.
 
-    Programmatic channel indices are EEGLAB-facing 1-based indices. Passing an
-    EEG dictionary returns an updated EEG dictionary; passing a chanloc list
-    returns ``(chanlocs, chaninfo, urchanlocs)`` like EEGLAB's lower-level path.
+    Channel indices start at 1. Pass a dataset or a list of locations to
+    return the same kind of input with edits applied. Without options, empty
+    locations prompt for a file before the editor opens.
     """
+    # The opening prompt contributes one cell (or []) before any editor commands.
+    initial = None
+    if args and isinstance(args[0], (list, tuple)):
+        first = args[0]
+        if not first or (len(first) == 2 and first[0] in ("load", "lookup")):
+            initial = list(first)
+            args = args[1:]
     if len(args) % 2:
         raise ValueError("pop_chanedit: options must be name/value pairs. Supply a value after each option name.")
     options = [(str(key).lower(), value) for key, value in zip(args[::2], args[1::2])]
@@ -68,19 +76,23 @@ def pop_chanedit(
     is_eeg = _is_eeg_dataset(chans)
     is_eeg_list = _is_eeg_dataset_list(chans)
     if gui is None:
-        gui = not bool(options)
+        gui = not initial and not options
     if gui:
-        gui_eeg = chans[0] if is_eeg_list else chans
-        result = _run_gui(gui_eeg if is_eeg or is_eeg_list else {"chanlocs": gui_eeg}, renderer=renderer)
+        eeg = chans[0] if is_eeg_list else chans
+        result = _run_gui(eeg if is_eeg or is_eeg_list else {"chanlocs": eeg}, renderer=renderer)
         if result is None:
             return (chans, "") if return_com else chans
-        options.extend(result)
+        initial, edits = result
+        options.extend(edits)
+    command = _history_command(options, initial)
+    if initial:
+        options.insert(0, (initial[0], initial[1]))
     if is_eeg_list:
-        outputs = [_apply_chanedit(dataset, options, is_eeg=True)[0] for dataset in chans]
-        command = _history_command(options)
-        return (outputs, command) if return_com else outputs
-    output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg)
-    command = _history_command(options)
+        output = [
+            _apply_chanedit(dataset, options, is_eeg=True, placeholder=initial is not None)[0] for dataset in chans
+        ]
+    else:
+        output = _apply_chanedit(chans, options, is_eeg=is_eeg, placeholder=initial is not None)[0]
     return (output, command) if return_com else output
 
 
@@ -254,30 +266,38 @@ def _confirm_location_count(state: dict, nchansori: int, values: Mapping[str, An
     return questdlg2(question, "Confirmation", "Cancel", "Yes", "Yes") == "Yes"
 
 
-def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[str, Any]] | None:
+def _run_gui(
+    EEG: dict[str, Any], *, renderer: Any | None = None
+) -> tuple[list[Any] | None, list[tuple[str, Any]]] | None:
+    empty = not chanlocs_as_list(EEG.get("chanlocs"))
+    if empty:
+        EEG = {**EEG, "chanlocs": [{"labels": "E1"}]}
+    initial = [] if empty else None
     spec = pop_chanedit_dialog_spec(EEG, renderer=renderer)
     state = next(control.callback.params["state"] for control in spec.controls if control.callback is not None)
     locs = state["chanlocs"]
-    if (
-        locs
-        and any(loc.get("labels") for loc in locs)
+    if empty or (
+        any(loc.get("labels") for loc in locs)
         and all(_is_blank(loc.get("theta")) and _is_blank(loc.get("X")) for loc in locs)
     ):
-        commands = _prompt_chanedit_action("lookup", renderer)
+        commands = _prompt_chanedit_action("lookup", renderer, import_file=empty)
         if commands:
             _apply_editor_commands(state, commands)
             spec = pop_chanedit_dialog_spec(
                 {**EEG, "chanlocs": state["chanlocs"], "chaninfo": state["chaninfo"]}, renderer=renderer
             )
             state = next(control.callback.params["state"] for control in spec.controls if control.callback is not None)
-            state["commands"].extend(commands)
+            if empty:
+                initial = list(commands[0])
+            else:
+                state["commands"].extend(commands)
     result = inputgui(spec, renderer=renderer)
     if result is None:
         return None
     _store_form_edits(state, result)
-    if state["commands"] and result.get("rplurchan"):
+    if (initial or state["commands"]) and result.get("rplurchan"):
         state["commands"].append(("rplurchanloc", 1))
-    return state["commands"]
+    return initial, state["commands"]
 
 
 def _store_form_edits(state: dict, values: Mapping[str, Any]) -> int:
@@ -445,7 +465,7 @@ def _prompt_read_locations(renderer):
     return [("load", [filename, "filetype", types[int(result["filetype"]) - 1]])]
 
 
-def _prompt_chanedit_action(tag, renderer):
+def _prompt_chanedit_action(tag, renderer, *, import_file=False):
     if tag == "load":
         return _prompt_read_locations(renderer)
     file_actions = {"lookup", "save", "saveothers"}
@@ -453,8 +473,20 @@ def _prompt_chanedit_action(tag, renderer):
         templates = _lookup_templates()
         descriptions = "|".join(description for description, _path in templates)
         paths = [path for _description, path in templates]
+        if import_file:
+            message = (
+                'There are no channel locations. To load a location file, click "..."\n'
+                "and select a file, then click OK. To open the editor without a file,\n"
+                "leave the field blank and click OK, or click Cancel."
+            )
+        else:
+            message = (
+                "Some channel labels may have known locations.\n"
+                "Do you want to look up coordinates for these channels using the electrode\n"
+                "file below? If you do not know, press OK."
+            )
         controls = [
-            ControlSpec("text", "Template"),
+            ControlSpec("text", message),
             ControlSpec(
                 "popupmenu",
                 descriptions,
@@ -464,11 +496,11 @@ def _prompt_chanedit_action(tag, renderer):
                     "choice_text", params={"source": "template", "target": "filename", "texts": paths}
                 ),
             ),
-            ControlSpec("text", "Location file"),
-            ControlSpec("edit", tag="filename", value=paths[1]),
+            ControlSpec("spacer"),
+            ControlSpec("edit", tag="filename", value="" if import_file else paths[1]),
             ControlSpec(
                 "pushbutton",
-                "Browse",
+                "...",
                 tag="browse",
                 callback=CallbackSpec(
                     "select_file",
@@ -480,14 +512,19 @@ def _prompt_chanedit_action(tag, renderer):
                     },
                 ),
             ),
+            ControlSpec("spacer"),
+            ControlSpec("checkbox", "Import file instead and erase all channels", tag="import_file", value=import_file),
+            ControlSpec("spacer"),
         ]
         result = inputgui(
             DialogSpec(
-                title="Channel locations: lookup -- pop_chanedit()",
+                title="Look up channel locations?",
+                layout="supergui",
                 function_name="chanedit_lookup",
                 eeglab_source="functions/popfunc/pop_chanedit.m",
                 controls=tuple(controls),
-                geometry=((1.6, 1), (1.6, 1), (1,)),
+                geometry=((1,), (1, 0.3), (1, 0.3), (1,), (1,), (1,)),
+                geomvert=(3, 1, 1, 1, 1, 1),
                 help_text="pophelp('pop_chanedit')",
             ),
             renderer=renderer,
@@ -495,7 +532,7 @@ def _prompt_chanedit_action(tag, renderer):
         if result is None:
             return []
         filename = str(result.get("filename", "")).strip()
-        return [("lookup", filename)] if filename else []
+        return [("load" if result.get("import_file") else "lookup", filename)] if filename else []
     if tag in file_actions:
         default = (
             str(files("eegprep").joinpath("resources/montages/standard-10-5-342ch.locs")) if tag == "lookup" else ""
@@ -746,9 +783,12 @@ def _apply_chanedit(
     options: list[tuple[str, Any]],
     *,
     is_eeg: bool,
+    placeholder: bool,
 ) -> tuple[Any, dict[str, Any], list[dict[str, Any]]]:
     eeg = deepcopy(chans) if is_eeg and isinstance(chans, dict) else None
     chanlocs = deepcopy(chanlocs_as_list(eeg.get("chanlocs") if eeg is not None else chans))
+    if placeholder and not chanlocs:
+        chanlocs = [{"labels": "E1"}]
     chaninfo = deepcopy(eeg.get("chaninfo", {})) if eeg is not None else {}
     urchans = chanlocs_as_list(eeg.get("urchanlocs")) if eeg is not None else []
 
@@ -1063,10 +1103,10 @@ def _wrap_degrees(value: float) -> float:
     return wrapped
 
 
-def _history_command(options: list[tuple[str, Any]]) -> str:
-    if not options:
-        return ""
+def _history_command(options: list[tuple[str, Any]], initial: list[Any] | None) -> str:
     pieces = []
+    if initial is not None:
+        pieces.append(vararg2str([initial or np.array([])]))
     for key, value in options:
         if key == "changefield":
             for item in _as_command_list(value):
@@ -1074,7 +1114,10 @@ def _history_command(options: list[tuple[str, Any]]) -> str:
             continue
         pieces.append(format_history_value(key))
         pieces.append(format_history_value(value, cell_for_sequence="any_strings"))
-    return f"EEG = pop_chanedit(EEG, {', '.join(pieces)});"
+    if not pieces:
+        return ""
+    assignment = "EEG=" if initial is not None else "EEG = "
+    return f"{assignment}pop_chanedit(EEG, {', '.join(pieces)});"
 
 
 __all__ = ["pop_chanedit", "pop_chanedit_dialog_spec"]
