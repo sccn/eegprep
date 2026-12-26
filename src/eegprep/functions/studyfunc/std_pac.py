@@ -9,6 +9,10 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
+from eegprep.functions.miscfunc.value_parsing import is_empty_value
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc.eeg_interp import eeg_interp
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
@@ -59,6 +63,10 @@ def std_pac(
     **kwargs: Any,
 ) -> Any:
     """Compute phase-amplitude coupling for an EEG dataset or STUDY.
+
+    For channels in one dataset, ``rmcomps`` removes ICA components before
+    ``interp`` restores missing channels from a list of channel locations.
+    Component signals ignore both options. STUDY calls reject them.
 
     Single-dataset calls return ``(pacdata, times, freqs, parameters)``. STUDY
     calls return ``(STUDY, ALLEEG)`` and store the computed cache under
@@ -136,6 +144,8 @@ def std_pac(
             Path(outputfile),
             {"pacdata": pacdata, "pactimes": times, "pacfreqs": pacfreqs, "parameters": parameters},
         )
+    if not return_com:
+        return pacdata, times, pacfreqs, parameters
     command = _dataset_history_command(
         components1=components1,
         components2=components2,
@@ -149,10 +159,12 @@ def std_pac(
         cycles=cycles,
         freqphase=freqphase,
         cyclephase=cyclephase,
+        interp=interp,
+        rmcomps=rmcomps,
         freqscale=freqscale,
         pac_options=options,
     )
-    return (pacdata, times, pacfreqs, parameters, command) if return_com else (pacdata, times, pacfreqs, parameters)
+    return pacdata, times, pacfreqs, parameters, command
 
 
 def _std_pac_study(
@@ -314,13 +326,17 @@ def _std_pac_dataset(
     freqscale: str,
     pac_options: dict[str, Any],
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
-    if interp not in (None, "", [], ()):
-        raise NotImplementedError("std_pac does not silently interpolate channels; run pop_interp/std_interp first")
-    if rmcomps not in (None, "", [], ()):
-        raise NotImplementedError("std_pac does not silently remove ICA components")
     params = _parameters(EEG, freqs, cycles, freqphase, cyclephase, padratio, freqscale, pac_options)
-    amp_sources, _amp_ids = _source_data(EEG, channels1, components1, default="amplitude")
-    phase_sources, _phase_ids = _source_data(EEG, channels2, components2, default="phase")
+    if _has_ica(EEG):
+        if channels1 is None and components1 is None:
+            components1 = "components"
+        if channels2 is None and components2 is None:
+            components2 = "components"
+    channel_eeg = EEG
+    if components1 is None or components2 is None:
+        channel_eeg = _channel_dataset(EEG, rmcomps, interp)
+    amp_sources, _amp_ids = _source_data(EEG, channel_eeg, channels1, components1)
+    phase_sources, _phase_ids = _source_data(EEG, channel_eeg, channels2, components2)
     phase_freqs = numeric_vector(params["freqphase"], dtype=float)
     if phase_freqs.size != 1:
         raise ValueError("std_pac requires one freqphase value; use pac() directly for phase-frequency grids")
@@ -359,8 +375,25 @@ def _std_pac_dataset(
     )
 
 
+def _channel_dataset(EEG: dict[str, Any], rmcomps: Any, interp: Any) -> dict[str, Any]:
+    dataset = EEG
+    if not is_empty_value(rmcomps):
+        dataset = {**EEG, "data": eeg_getdatact(EEG, rmcomps=rmcomps)}
+    if is_empty_value(interp):
+        return dataset
+
+    locations = chanlocs_as_list(interp)
+    if not all(isinstance(loc, dict) and "labels" in loc for loc in locations):
+        raise TypeError("interp must be a list of channel locations")
+    # As in eeg_interp.m, a partial montage retains unlisted recorded channels.
+    labels = {loc["labels"] for loc in locations}
+    recorded = chanlocs_as_list(EEG.get("chanlocs"))
+    target = [loc for loc in recorded if loc["labels"] not in labels] + locations
+    return eeg_interp(dataset, target, "spherical")
+
+
 def _source_data(
-    EEG: dict[str, Any], channels: Any, components: Any, *, default: str
+    EEG: dict[str, Any], channel_eeg: dict[str, Any], channels: Any, components: Any
 ) -> tuple[list[np.ndarray], list[int]]:
     if channels is not None and components is not None:
         raise ValueError("std_pac cannot mix channel and component selectors for one input side")
@@ -368,15 +401,10 @@ def _source_data(
         activations = component_activations(EEG)
         indices = _component_indices(components, activations.shape[0])
         return [activations[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
-    labels = channel_labels(EEG)
-    if channels is None and _has_ica(EEG):
-        activations = component_activations(EEG)
-        indices = np.arange(activations.shape[0], dtype=int)
-        return [activations[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
-    if channels is None and default == "phase":
-        channels = "channels"
-    indices = _channel_indices(channels, labels)
-    data = eeg_epoch_data(EEG)
+    labels = channel_labels(channel_eeg)
+    original_labels = channel_labels(EEG) if channel_eeg is not EEG else labels
+    indices = _channel_indices(channels, labels, original_labels)
+    data = eeg_epoch_data(channel_eeg)
     return [data[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
 
 
@@ -385,7 +413,7 @@ def _has_ica(EEG: dict[str, Any]) -> bool:
     return weights.size > 0 and weights.ndim == 2
 
 
-def _channel_indices(value: Any, labels: list[str]) -> np.ndarray:
+def _channel_indices(value: Any, labels: list[str], original_labels: list[str] | None = None) -> np.ndarray:
     if value is None or value == "" or (isinstance(value, str) and value.lower() == "channels"):
         return np.arange(len(labels), dtype=int)
     if isinstance(value, str):
@@ -396,9 +424,13 @@ def _channel_indices(value: Any, labels: list[str]) -> np.ndarray:
         indices = numeric_vector(value, dtype=int)
         if indices.size == 0:
             return np.arange(len(labels), dtype=int)
-        if np.any(indices < 1) or np.any(indices > len(labels)):
-            raise ValueError(f"channels must be 1-based and within 1..{len(labels)}")
-        return indices.astype(int) - 1
+        # Channel numbers refer to the input montage even if interpolation moved rows.
+        source = original_labels if original_labels is not None else labels
+        if np.any(indices < 1) or np.any(indices > len(source)):
+            raise ValueError(f"channels must be 1-based and within 1..{len(source)}")
+        if source == labels:
+            return indices.astype(int) - 1
+        requested = [source[index - 1] for index in indices]
     lookup = {label.lower(): index for index, label in enumerate(labels)}
     missing = [label for label in requested if label.lower() not in lookup]
     if missing:
@@ -555,6 +587,12 @@ def _looks_like_study(value: dict[str, Any]) -> bool:
 
 
 def _dataset_history_command(**kwargs: Any) -> str:
+    if not is_empty_value(kwargs["interp"]):
+        # A MATLAB 1-by-0 coordinate would otherwise replay as [[]], a nonempty list.
+        kwargs["interp"] = [
+            {key: [] if isinstance(v, np.ndarray) and not v.size else v for key, v in loc.items()}
+            for loc in chanlocs_as_list(kwargs["interp"])
+        ]
     pac_options = kwargs.pop("pac_options")
     kwargs.update(pac_options)
     return build_python_call(

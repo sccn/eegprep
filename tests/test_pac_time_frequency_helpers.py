@@ -13,7 +13,10 @@ import numpy as np
 import pytest
 
 import eegprep
+from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.adminfunc.pop_delset import pop_delset
+from eegprep.functions.popfunc.eeg_interp import eeg_interp
+from eegprep.functions.popfunc.plot_utils import component_activations
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
@@ -26,6 +29,7 @@ from eegprep.functions.studyfunc.std_pacplot import std_pacplot
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_readpac import std_readpac
 from eegprep.functions.timefreqfunc.pac import PacResult, pac
+from tests.eeglab_tests import MATLAB_TEST_EPSILON
 from tests.fixtures import create_test_eeg
 
 _SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
@@ -67,6 +71,101 @@ def test_pac_computes_frequency_pair_grid_for_epoched_data():
     uncoupled_amp = np.abs(result.pac[edge_amp_index, phase_index]).mean()
     assert coupled > 5 * uncoupled_amp
     assert eegprep.pac is pac
+
+
+_PAC_GRID = {"freqs": [20, 40], "freqphase": 10, "nfreqs": 4, "timesout": list(range(-200, 1001, 50))}
+
+
+@pytest.fixture
+def pac_epochs():
+    return pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)))
+
+
+@pytest.mark.parametrize(
+    ("removed", "expected"),
+    [
+        ([1], [54.244149, 44.33716, 29.827191, 1.6193878]),
+        ([1, 3], [56.166869, 34.311057, 37.804294, 9.2392782]),
+    ],
+)
+def test_std_pac_rmcomps_matches_matlab(pac_epochs, removed, expected):
+    values = std_pac(pac_epochs, channels1=[1], channels2=[2], rmcomps=removed, **_PAC_GRID)[0]
+    magnitudes = np.abs(np.squeeze(values))
+    np.testing.assert_allclose(magnitudes[range(4), [0, 8, 16, 24]], expected, atol=MATLAB_TEST_EPSILON, rtol=0)
+
+
+def test_std_pac_interp_keeps_recorded_channels(pac_epochs):
+    locations = pac_epochs["chanlocs"]
+    options = dict(channels1=[1], channels2=[2], **_PAC_GRID)
+    expected = std_pac(pac_epochs, **options)[0]
+    for target in (locations, locations[:2]):
+        actual = std_pac(pac_epochs, interp=target, **options)[0]
+        np.testing.assert_array_equal(actual, expected)
+    with pytest.raises(TypeError, match="channel locations"):
+        std_pac(pac_epochs, interp=[1, 2], **options)
+
+
+def test_std_pac_interp_tracks_channels_after_reordering(pac_epochs):
+    locations = pac_epochs["chanlocs"]
+    eeg = pop_select(pac_epochs, nochannel=["FPz"])
+    expected = std_pac(eeg, channels1="F3", channels2="Fz", **_PAC_GRID)[0]
+    for amp, phase in (("F3", "Fz"), ([2], [3])):
+        actual = std_pac(eeg, channels1=amp, channels2=phase, interp=locations, **_PAC_GRID)[0]
+        np.testing.assert_array_equal(actual, expected)
+
+    options = dict(channels1="FPz", channels2="Fz", **_PAC_GRID)
+    interpolated = eeg_interp(eeg, locations, "spherical")
+    actual = std_pac(eeg, interp=locations, **options)[0]
+    np.testing.assert_array_equal(actual, std_pac(interpolated, **options)[0])
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_std_pac_components_ignore_channel_options(pac_epochs, stored):
+    if not stored:
+        pac_epochs["icaact"] = []
+    options = dict(components1=[1], components2=[2], **_PAC_GRID)
+    expected = std_pac(pac_epochs, **options)[0]
+    actual = std_pac(pac_epochs, rmcomps=[1], interp=pac_epochs["chanlocs"], **options)[0]
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_std_pac_default_and_mixed_sources_use_original_ica(pac_epochs):
+    eeg = {
+        **pac_epochs,
+        "icaact": [],
+        "icaweights": pac_epochs["icaweights"][:2],
+        "icawinv": pac_epochs["icawinv"][:, :2],
+    }
+    options = dict(rmcomps=np.array([1]), interp=eeg["chanlocs"], **_PAC_GRID)
+    np.testing.assert_array_equal(std_pac(eeg, **options)[0], std_pac(eeg, **_PAC_GRID)[0])
+
+    cleaned = {**eeg, "data": eeg_getdatact(eeg, rmcomps=[1]), "icaact": component_activations(eeg)}
+    actual = std_pac(eeg, channels1=[1], components2=[1], **options)[0]
+    expected = std_pac(cleaned, channels1=[1], components2=[1], **_PAC_GRID)[0]
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_std_pac_channel_history_replays_without_mutating_input(pac_epochs):
+    locations = pac_epochs["chanlocs"]
+    eeg = pop_select(pac_epochs, nochannel=["FPz"])
+    original = deepcopy(eeg)
+    options = dict(channels1="FPz", channels2="F3", **_PAC_GRID)
+    values, *_, command = std_pac(eeg, interp=locations, rmcomps=[1], return_com=True, **options)
+    cleaned = {**original, "data": eeg_getdatact(original, rmcomps=[1])}
+    expected = std_pac(eeg_interp(cleaned, locations, "spherical"), **options)[0]
+    np.testing.assert_array_equal(values, expected)
+    namespace = {"EEG": eeg, "std_pac": std_pac}
+    exec(command, namespace)
+    np.testing.assert_array_equal(namespace["PACDATA"], expected)
+    for field in ("data", "icaact", "icachansind"):
+        np.testing.assert_array_equal(eeg[field], original[field])
+    assert [loc["labels"] for loc in eeg["chanlocs"]] == [loc["labels"] for loc in original["chanlocs"]]
+
+
+def test_std_pac_study_refuses_channel_options(pac_epochs):
+    for option in ({"rmcomps": [1]}, {"interp": list(pac_epochs["chanlocs"])}):
+        with pytest.raises(NotImplementedError, match="STUDY"):
+            std_pac({"datasetinfo": []}, [pac_epochs], **option)
 
 
 def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():

@@ -582,6 +582,14 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+For channel PAC on a single dataset, pass ``rmcomps=[1]`` to remove ICA
+component 1 and ``interp=locations`` to restore missing channels by spherical
+interpolation. Save ``locations = EEG["chanlocs"]`` before dropping channels.
+Removal runs first. These operations leave the input dataset unchanged.
+Channel numbers start at 1 in the input dataset. Select a restored channel
+by label. Component signals ignore both options, even when selected by
+default. STUDY calls reject both options, so preprocess the datasets first.
+
 A second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,
 or reorder datasets, it computes the PAC again and drops the old PAC of the

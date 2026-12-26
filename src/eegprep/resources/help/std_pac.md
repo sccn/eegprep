@@ -16,8 +16,18 @@ It is also reused only for the same options, phase channels, `timerange` and
 `freqrange`. A change of any of them computes the PAC of the requested
 channels again.
 
-STUDY PAC currently supports channel workflows. Component-cluster PAC and
-implicit interpolation/ICA-component removal remain explicit boundaries; run
-the relevant preprocessing step before computing PAC.
+For channel PAC on one dataset, `rmcomps=[1, 3]` removes ICA components 1
+and 3 before `interp` restores missing channels by spherical interpolation.
+Pass channel locations to `interp`, for example the original `EEG["chanlocs"]`
+saved before dropping a channel. Recorded channels omitted from the list
+are kept. If all labels match in the same order but the coordinates differ,
+interpolation raises an error.
+
+Channel numbers start at 1 and refer to the input dataset. Use a label to
+select a restored channel. Component signals ignore both options, including
+when components are selected by default. The input dataset is unchanged.
+
+STUDY calls support channel PAC only and reject both options. Remove
+components or interpolate channels before computing STUDY PAC.
 
 See also: PAC, PAC_CONT, STD_READPAC, STD_PACPLOT

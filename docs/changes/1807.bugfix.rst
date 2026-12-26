@@ -1,0 +1,3 @@
+``std_pac`` now accepts ``rmcomps`` and ``interp`` for channel PAC on one
+dataset. It removes ICA components before restoring missing channels and
+keeps the requested channels when interpolation changes their order.

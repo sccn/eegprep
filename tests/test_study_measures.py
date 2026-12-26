@@ -56,6 +56,7 @@ from eegprep.functions.studyfunc.std_readdata import (
 )
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
+from tests.eeglab_tests import MATLAB_TEST_EPSILON
 from tests.eeglab_tests.backend import call_matlab
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
 
@@ -1120,6 +1121,27 @@ def test_std_precomp_removal_interpolation(double_precision, options, erp, spec)
     actual = _removal_measures(options, ["FPz", "F3"])
     for data, expected in zip(actual, (erp, spec), strict=True):
         np.testing.assert_array_equal(data[[0, 10]].ravel().astype(np.float32), np.float32(expected))
+
+
+def test_matlab_std_pac_removal_interpolation(eeglab_matlab_engine):
+    references = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_pac_rmcomps_interp", str(_SAMPLE_EPOCHS), nargout=3
+    )
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)))
+    locations = eeg["chanlocs"]
+    options = [{"rmcomps": [1]}, {"interp": locations}, {"rmcomps": [1], "interp": locations}]
+    for kwargs, reference in zip(options, references, strict=True):
+        values = std_pac(
+            eeg,
+            channels1=[1],
+            channels2=[2],
+            freqs=[20, 40],
+            freqphase=10,
+            nfreqs=4,
+            timesout=list(range(-200, 1001, 50)),
+            **kwargs,
+        )[0]
+        np.testing.assert_allclose(np.abs(np.squeeze(values)), reference, atol=MATLAB_TEST_EPSILON, rtol=0)
 
 
 @pytest.mark.parametrize("options", [case[0] for case in _REMOVAL_CASES])
