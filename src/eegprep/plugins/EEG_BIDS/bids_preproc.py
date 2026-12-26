@@ -29,14 +29,7 @@ from ...functions.miscfunc.misc import (
     num_jobs_from_reservation,
 )
 from ...functions.popfunc._file_io import json_safe
-from .bids import (
-    layout_for_fpath,
-    layout_get_lenient,
-    metadata_for_bids_file,
-    query_for_adjacent_fpath,
-    resolve_outputdir,
-    root_for_fpath,
-)
+from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -111,27 +104,25 @@ def _inherited_coordsystem(fn: str) -> Dict[str, Any]:
     layout = layout_for_fpath(fn)
     own = layout.parse_file_entities(os.path.abspath(fn))
 
-    def variant(entities):
-        # entities that the recording does not have, such as space
-        return tuple(sorted((k, str(v)) for k, v in entities.items() if k not in own))
-
-    applicable = []
-    for f in layout.get(suffix='coordsystem', extension='.json', return_type='object'):
-        level = os.path.join(os.path.dirname(f.path), '')
-        entities = {k: v for k, v in f.entities.items() if k not in ('suffix', 'extension')}
-        if os.path.abspath(fn).startswith(level) and all(own.get(k, v) == v for k, v in entities.items()):
-            if fields := _eeg_coordsystem_fields(f.path):
-                applicable.append((level.count(os.sep), len(entities), variant(entities), fields))
+    def applicable(suffix, extension):
+        # files at or above the recording, farthest first, with the entities that it does not have (such as space)
+        found = []
+        for f in layout.get(suffix=suffix, extension=extension, return_type='object'):
+            level = os.path.join(os.path.dirname(f.path), '')
+            entities = {k: v for k, v in f.entities.items() if k not in ('suffix', 'extension')}
+            if os.path.abspath(fn).startswith(level) and all(own.get(k, v) == v for k, v in entities.items()):
+                variant = tuple(sorted((k, str(v)) for k, v in entities.items() if k not in own))
+                found.append((level.count(os.sep), len(entities), variant, f.path))
+        return [(variant, path) for _, _, variant, path in sorted(found)]
 
     # Fields of different coordinate systems do not mix: use the one of electrodes.tsv if it names one.
-    query = query_for_adjacent_fpath(fn, suffix='electrodes', extension='.tsv')
-    electrodes = layout_get_lenient(layout, **query, return_type='object')
-    variants = [variant(f.entities) for f in electrodes[:1]] + sorted({a[2] for a in applicable})
-    chosen = next((v for v in variants if any(v == a[2] for a in applicable)), ())
+    files = [(v, fields) for v, path in applicable('coordsystem', '.json') if (fields := _eeg_coordsystem_fields(path))]
+    variants = [v for v, _ in applicable('electrodes', '.tsv')[-1:]] + sorted({v for v, _ in files})
+    chosen = next((v for v in variants if any(v == w for w, _ in files)), ())
 
     inherited: Dict[str, Any] = {}
     implied: Dict[str, Any] = {}
-    for _, _, v, fields in sorted(applicable, key=lambda a: a[:3]):
+    for v, fields in files:
         if v not in ((), chosen):
             continue
         inherited.update(fields)
