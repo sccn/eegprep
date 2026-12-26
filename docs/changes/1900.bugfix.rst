@@ -1,0 +1,4 @@
+After you remove, rename or reorder datasets, ``std_precomp`` keeps the
+channel and component measures you did not request if each remaining
+dataset matches exactly one stored row. ``std_rmdat`` and ``std_editset``
+also keep those measures when removal is the only edit.

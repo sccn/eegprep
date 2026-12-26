@@ -39,6 +39,7 @@ from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dia
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
@@ -54,6 +55,8 @@ from eegprep.functions.studyfunc.std_readdata import (
     std_readerp,
     std_readtopo,
 )
+from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
+from eegprep.functions.studyfunc.std_rmdat import std_rmdat
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
@@ -134,6 +137,196 @@ def study_subjects():
         subject.update(setname=f"Set {index + 1}", subject=f"S{index + 1}", session=1, run=index + 1)
         subjects.append(subject)
     return subjects
+
+
+def _partial_refresh(study_subjects, target, edit, recompute="off"):
+    study, alleeg = pop_study(None, deepcopy(study_subjects[:2]), name="Partial refresh")
+    components = target == "components"
+    selection = {"clusters": 1} if components else {"channels": target}
+    initial = target if components else [1, 2]
+    study, alleeg = std_precomp(
+        study, alleeg, initial, erp="on", spec="on", allcomps="on", specparams={"specmode": "fft", "logtrials": "on"}
+    )
+    _, original, freqs, _ = std_readdata(study, alleeg, datatype="spec", **selection)
+    assert not np.array_equal(original[0][0], original[0][1])
+    rows = [0, 1]
+    if edit == "remove":
+        alleeg, _ = pop_delset(alleeg, 1)
+        rows = [1]
+    elif edit == "reorder":
+        alleeg.reverse()
+        study["datasetinfo"].reverse()
+        rows = [1, 0]
+    else:
+        alleeg[1][edit] = "renamed.set"
+    if edit == "setname" or recompute == "on":
+        alleeg[-1]["data"] = alleeg[-1]["data"] * 2
+        alleeg[-1]["icaact"] = []
+    study, alleeg = std_checkset(study, alleeg)
+    _, before, axis, _ = std_readdata(study, alleeg, datatype="spec", **selection)
+    np.testing.assert_array_equal(before[0], original[0][rows])
+    np.testing.assert_array_equal(axis, freqs)
+    updated, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on", recompute=recompute)
+    _, after, axis, _ = std_readdata(updated, alleeg, datatype="spec", **selection)
+    np.testing.assert_array_equal(after[0], before[0])
+    np.testing.assert_array_equal(axis, freqs)
+    _, s2, _, _ = std_readdata(updated, alleeg, datatype="spec", subject="S2", **selection)
+    np.testing.assert_array_equal(s2[0], original[0][[1]])
+    fresh, datasets = pop_study(None, alleeg, name="Fresh")
+    fresh, _ = std_precomp(fresh, datasets, target, erp="on", allcomps="on")
+    np.testing.assert_array_equal(
+        std_readerp(updated, alleeg, **selection)[1][0], std_readerp(fresh, datasets, **selection)[1][0]
+    )
+    if components:
+        assert updated["cluster"][0]["measureinfo"]["components"] == list(range(1, 33))
+    else:
+        other = updated["changrp"][1]
+        np.testing.assert_array_equal(other["specdata"], np.asarray(study["changrp"][1]["specdata"])[rows])
+        assert other["sets"] == other["measureinfo"]["datasets"] == list(range(1, len(rows) + 1))
+    return s2[0][0], freqs
+
+
+@pytest.mark.parametrize("target", [["FPz"], "components"])
+@pytest.mark.parametrize("edit", ["remove", "filename", "setname", "reorder"])
+def test_std_precomp_partial_refresh(study_subjects, target, edit):
+    _partial_refresh(study_subjects, target, edit)
+
+
+@pytest.mark.parametrize("target", [["FPz"], "components"])
+def test_std_precomp_forced_partial_refresh(study_subjects, target):
+    _partial_refresh(study_subjects, target, "remove", recompute="on")
+
+
+def test_matlab_std_precomp_partial_refresh(eeglab_matlab_engine, study_subjects):
+    spectra, freqs, activations = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_precomp_partial_refresh", str(_SAMPLE_EPOCHS), nargout=3
+    )
+    # Hold S2's ICA input fixed. The two loaders generate different single precision activations.
+    datasets = [study_subjects[0], {**study_subjects[1], "icaact": activations}]
+    for edit in ("remove", "filename", "reorder"):
+        for target, reference in ((["FPz"], spectra[:, 0]), ("components", spectra[:, 1:].T)):
+            actual, axis = _partial_refresh(datasets, target, edit)
+            np.testing.assert_allclose(axis, np.ravel(freqs), rtol=1e-15, atol=0)
+            np.testing.assert_allclose(actual, reference, rtol=0, atol=3e-5)
+
+
+@pytest.mark.parametrize("problem", ["ambiguous", "addition", "short", "missing"])
+@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
+def test_partial_refresh_rejects_unsafe_match(study_subjects, problem, target, field):
+    datasets = deepcopy(study_subjects[:2])
+    if problem == "ambiguous":
+        datasets[1].update(subject="S1", run=1)
+    study, alleeg = pop_study(None, datasets, name="Original")
+    study, alleeg = std_precomp(study, alleeg, target, erp="on", spec="on", allcomps="on")
+    if problem == "addition":
+        alleeg.append(study_subjects[2])
+    else:
+        for i, eeg in enumerate(alleeg):
+            eeg["filename"] = f"renamed{i}.set"
+        if problem == "short":
+            study[field][0]["specdata"].pop()
+        if problem == "missing":
+            del study[field][0]["measureinfo"]["dataset_ids"]
+    updated, _ = std_precomp(study, alleeg, target, erp="on", allcomps="on")
+    assert "specdata" not in updated[field][0]
+    assert updated[field][0]["measureinfo"]["computed"] == ["erp"]
+
+
+@pytest.mark.parametrize("change_selection", [False, True])
+def test_partial_refresh_component_columns(study_subjects, change_selection):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Selected")
+    study["datasetinfo"][0]["comps"] = [1, 4]
+    study["datasetinfo"][1]["comps"] = [2, 3]
+    study, alleeg = std_precomp(study, alleeg, "components", spec="on", savetrials="on", scalp="on")
+    alleeg, _ = pop_delset(alleeg, 1)
+    study, alleeg = std_checkset(study, alleeg)
+    if change_selection:
+        study["datasetinfo"][0]["comps"] = [1, 3]
+    updated, _ = std_precomp(study, alleeg, "components", erp="on")
+    parent = updated["cluster"][0]
+    if change_selection:
+        assert "specdata" not in parent and "topo" not in parent
+        assert parent["measureinfo"]["computed"] == ["erp"]
+        return
+    fresh, datasets = pop_study(None, alleeg, name="Fresh")
+    fresh["datasetinfo"][0]["comps"] = [2, 3]
+    fresh, _ = std_precomp(fresh, datasets, "components", spec="on", savetrials="on", scalp="on")
+    for key in ("comps", "sets", "specdata", "specdatatrials", "topo"):
+        np.testing.assert_array_equal(parent[key], fresh["cluster"][0][key])
+
+
+@pytest.mark.parametrize("method", ["std_rmdat", "std_editset"])
+def test_partial_refresh_after_removal(precomputed_reader_pair, fresh_s2_reader_study, method):
+    study, alleeg = deepcopy(precomputed_reader_pair)
+    if method == "std_rmdat":
+        study, alleeg, removed = std_rmdat(study, alleeg, datinds=1)
+        assert removed == [1]
+    else:
+        study, alleeg = std_editset(study, alleeg, commands=[["remove", 1]])
+    fresh, _ = fresh_s2_reader_study
+    for target, field, selection in (([1], "changrp", {"channels": [1]}), ("components", "cluster", {"clusters": 1})):
+        expected = fresh[field][0]
+        data = std_readdata(study, alleeg, datatype="spec", **selection)[1][0]
+        np.testing.assert_array_equal(data, expected["specdata"])
+        study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
+        actual = study[field][0]
+        assert "erpdatatrials" not in actual and "erptrialinfo" not in actual
+        for key in expected.keys() - {"measureinfo", "erpdatatrials", "erptrialinfo"}:
+            np.testing.assert_equal(actual[key], expected[key])
+        info = actual["measureinfo"]
+        assert set(info["computed"]) == set(expected["measureinfo"]["computed"])
+        assert info["dataset_ids"] == expected["measureinfo"]["dataset_ids"]
+        assert info["trial_cache"] == {
+            k: v for k, v in expected["measureinfo"]["trial_cache"].items() if k != "erpdatatrials"
+        }
+
+
+def test_partial_refresh_mixed_edits_and_explicit_clear(precomputed_reader_pair):
+    study, alleeg = precomputed_reader_pair
+    edited, _ = std_editset(study, alleeg, commands=[["remove", 1], ["index", 2, "subject", "other"]])
+    assert not edited["changrp"] and "specdata" not in edited["cluster"][0]
+    cleared, data, _ = std_rmdat(std_rmalldatafields(study), alleeg, datinds=1)
+    for target, field in (([1], "changrp"), ("components", "cluster")):
+        updated, _ = std_precomp(cleared, data, target, erp="on", allcomps="on")
+        assert "specdata" not in updated[field][0]
+        assert updated[field][0]["measureinfo"]["computed"] == ["erp"]
+
+
+def test_partial_refresh_missing_components_after_reorder(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Selected")
+    study["datasetinfo"][0]["comps"] = [1, 4]
+    study["datasetinfo"][1]["comps"] = [2, 3]
+    options = dict(ersp="on", itc="on", erspparams=_SMALL_GRID, savetrials="on")
+    study, alleeg = std_precomp(study, alleeg, "components", **options)
+    study["datasetinfo"].reverse()
+    updated, _ = std_precomp(study, alleeg[::-1], "components", erp="on")
+    fresh, data = pop_study(None, alleeg[::-1], name="Fresh")
+    fresh["datasetinfo"] = study["datasetinfo"]
+    expected, _ = std_precomp(fresh, data, "components", **options)
+    for key in ("erspdata", "erspbase", "erspdatatrials", "itcdatatrials", "erspsubjinds", "itcsubjinds"):
+        np.testing.assert_equal(updated["cluster"][0][key], expected["cluster"][0][key])
+
+
+def test_partial_refresh_sorted_images_and_ragged_trials(study_subjects):
+    datasets = [study_subjects[0], pop_select(study_subjects[1], trial=list(range(1, 19)))]
+    study, alleeg = pop_study(None, datasets, name="Ragged")
+    for target, field in (([1], "changrp"), ("components", "cluster")):
+        original, data = std_precomp(
+            study,
+            alleeg,
+            target,
+            erpim="on",
+            erpimparams={"sorttype": "square", "nlines": 4},
+            spec="on",
+            savetrials="on",
+            allcomps="on",
+        )
+        old = original[field][0]
+        assert len(old["erpimevents"]) == 2
+        original["datasetinfo"].reverse()
+        updated, _ = std_precomp(original, data[::-1], target, erp="on", allcomps="on")
+        for key in ("erpimevents", "specdatatrials"):
+            np.testing.assert_equal(updated[field][0][key], old[key][::-1])
 
 
 @pytest.mark.parametrize("measure", ["erp", "spec", "ersp", "itc", "erpim"])
