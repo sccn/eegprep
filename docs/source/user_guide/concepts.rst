@@ -101,6 +101,9 @@ Practical rules:
   empty is saved without one.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
+  The optional ``eeg_checkset(EEG, "eventconsistency")`` check first
+  removes events whose epoch is below or above 1. Events with epoch 1,
+  a missing epoch or NaN pass this check.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
