@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -137,19 +138,17 @@ def _read_study(path: Path) -> dict[str, Any]:
 def _study_from_mat73(path: Path) -> dict[str, Any]:
     import h5py
 
-    from eegprep.functions.popfunc.pop_loadset_h5 import _read_value
+    from eegprep.functions.popfunc.pop_loadset_h5 import H5_DAMAGE_ERRORS, _read_value
 
     try:
-        handle = h5py.File(path, "r")
-    except OSError as exc:
+        with h5py.File(path, "r") as handle:
+            if "STUDY" not in handle:
+                raise ValueError(f"{path} does not contain a STUDY variable")
+            study = _read_value(handle["STUDY"], "STUDY")
+    except H5_DAMAGE_ERRORS as exc:
         raise ValueError(_read_error(path)) from exc
-    with handle:
-        if "STUDY" not in handle:
-            raise ValueError(f"{path} does not contain a STUDY variable")
-        group = handle["STUDY"]
-        study = _read_value(group, "STUDY")
-        if isinstance(study, list):
-            study = study[0] if len(study) == 1 and isinstance(study[0], dict) else {}
+    if isinstance(study, list):
+        study = study[0] if len(study) == 1 and isinstance(study[0], dict) else {}
     if not isinstance(study, dict):
         raise ValueError(f"{path} does not contain a STUDY structure")
     return _normalize_loaded_study(study)
@@ -165,7 +164,8 @@ def _study_from_mat(path: Path) -> dict[str, Any]:
             uint16_codec="latin-1",
         )
     # MAT header cut short: MatReadError, IndexError or TypeError. Body cut short: OSError or ValueError.
-    except (OSError, MatReadError, ValueError, IndexError, TypeError) as exc:
+    # Damaged compressed MAT data can raise zlib.error during decompression.
+    except (OSError, MatReadError, ValueError, IndexError, TypeError, zlib.error) as exc:
         raise ValueError(_read_error(path)) from exc
     if "STUDY" not in loaded:
         raise ValueError(f"{path} does not contain a STUDY variable")

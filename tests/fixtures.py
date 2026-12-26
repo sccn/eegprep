@@ -316,6 +316,13 @@ def questdlg2_button(dialog, label: str):
     raise AssertionError(f"questdlg2 button {label!r} not found")
 
 
+def zero_bytes(source, target, start, count=None):
+    """Copy source to target with zeros from start to the end or over count bytes."""
+    data = source.read_bytes()
+    stop = len(data) if count is None else start + count
+    target.write_bytes(data[:start] + bytes(stop - start) + data[stop:])
+
+
 @contextmanager
 def dataset_open_in_another_process(path):
     """Hold a MATLAB v7.3 file open for writing in a second process, which marks the file before closing it."""
