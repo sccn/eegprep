@@ -1,0 +1,3 @@
+With a partial list of channel locations, ``eeg_interp`` and ``pop_interp`` now
+preserve recorded signals and interpolate only missing channels.
+``eeg_getdatact`` returns just the channels in ``interp``, in the order given.
