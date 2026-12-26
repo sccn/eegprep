@@ -606,7 +606,8 @@
 <dt class="sig sig-object py" id="eegprep.std_checkset">
 <span class="sig-name descname"><span class="pre">std_checkset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">STUDY</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ALLEEG</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_com</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.std_checkset" title="Link to this definition">#</a></dt>
 <dd><p>Normalize a STUDY dict and refresh dataset/design consistency metadata.</p>
-<p>Logs a warning for each pair of unrelated clusters that share an ICA component.</p>
+<p>Logs a warning when datasets were removed after clustering or for each pair
+of unrelated clusters that share an ICA component.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

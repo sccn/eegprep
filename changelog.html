@@ -567,6 +567,17 @@ selected or removed are unchanged. (#1510)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_pac</span></code> no longer reuses the stored PAC of a STUDY after a dataset is
 removed, replaced, or reordered. It computes the PAC again, and
 <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> refuses a stored PAC computed from other datasets. (#1508)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_readdata</span></code>, <code class="docutils literal notranslate"><span class="pre">std_readtopo</span></code>, the STUDY plots, <code class="docutils literal notranslate"><span class="pre">pop_chanplot</span></code> and
+<code class="docutils literal notranslate"><span class="pre">std_preclust</span></code> now match stored measures to <code class="docutils literal notranslate"><span class="pre">STUDY.datasetinfo</span></code> rows so
+removing, renaming or reordering datasets returns the stored rows for the
+current datasets in their current order, and <code class="docutils literal notranslate"><span class="pre">std_preclust</span></code> rebuilds parent
+cluster indices after dataset removal. After a dataset is removed,
+<code class="docutils literal notranslate"><span class="pre">std_checkset</span></code> logs a warning, removes child clusters while keeping stored
+parent component measures, and drops removed subjects from design cases.
+Replacing a file under the same subject and metadata returns the previously
+stored rows until <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> runs again. Uncached datasets, ambiguous
+duplicate metadata after renaming, and stored measures without dataset
+identities raise an error asking you to run <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> again. (#1506)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> and
 <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now give each recording its own events, channels and sidecars
 when a folder above the dataset, or the dataset folder itself, is named like a

@@ -702,6 +702,18 @@ earlier version without dataset identities needs this update once.</p>
 <p>EEGPrep checks the set name, file name, folder and dataset metadata. If you
 change data in memory without changing these values, use <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>
 for each measure you need.</p>
+<p>The readers such as <code class="docutils literal notranslate"><span class="pre">std_readerp</span></code>, <code class="docutils literal notranslate"><span class="pre">std_readtopo</span></code>, the STUDY plots,
+<code class="docutils literal notranslate"><span class="pre">pop_chanplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_preclust</span></code> match each current dataset to its stored
+row by subject, condition, group, session and run. Removing, renaming or
+reordering datasets returns the stored rows of the current datasets in
+<code class="docutils literal notranslate"><span class="pre">STUDY.datasetinfo</span></code> order. After a dataset is removed, <code class="docutils literal notranslate"><span class="pre">std_checkset</span></code> logs
+a warning, removes child clusters while keeping stored parent component
+measures, and removes subjects that are no longer in the STUDY from design
+cases. Replacing a file under the same subject and metadata returns the old
+stored rows until <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> runs again. Adding an uncached dataset,
+changing <code class="docutils literal notranslate"><span class="pre">subject</span></code> or other metadata to an uncached combination, or reading
+measures without dataset identities raises an error that asks you to run
+<code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> again.</p>
 <p>For channel measures, <code class="docutils literal notranslate"><span class="pre">rmicacomps='on'</span></code> removes flagged ICA components and
 <code class="docutils literal notranslate"><span class="pre">rmicacomps='processica'</span></code> removes unflagged ones. Use <code class="docutils literal notranslate"><span class="pre">rmclust=[2,</span> <span class="pre">3]</span></code> to
 also remove components from clusters 2 and 3, counting each component once.
