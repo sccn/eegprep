@@ -414,10 +414,12 @@ repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set ``SkipIfPresent=False``.
 
-If one of these later files cannot be read, for example because of its access
-rights, ``bids_preproc`` removes none of them and stops that recording with an
-error in its report. An unreadable ``.fdt`` file without its ``.set`` file is
-kept.
+If one of these later ``.set`` files or its ``.fdt`` file cannot be read, for
+example because of its access rights, ``bids_preproc`` removes none of the later
+files and stops that recording with an error in its report. An unreadable
+``.fdt`` file whose ``.set`` file is missing is also kept, but the other later
+files are removed. The recording then stops only if a stage you requested would
+replace that ``.fdt`` file.
 
 Each new cleaning gets a unique ID in ``EEG.etc.eegprep_clean_id``. ICA,
 ICLabel, epoch and final files keep the ID of the cleaned file they came from.
