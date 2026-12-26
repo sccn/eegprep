@@ -105,6 +105,9 @@ The default design uses only ``condition`` and ``group``, and includes each
 only if it varies across datasets or across trials. For example, if datasets
 have conditions ``pre`` and ``post`` and every event has condition ``target``,
 the design uses only ``pre`` and ``post``. The trial rows keep ``target``.
+The same dataset levels apply when you name the factor without specifying
+values in ``std_makedesign`` or ``pop_addindepvar``, or rebuild the design
+with ``std_rebuilddesign``.
 
 If a subject's datasets differ only in ``session`` or ``run``,
 ``std_erpplot`` averages their ERPs into one curve for that subject.

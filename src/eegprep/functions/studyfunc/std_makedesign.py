@@ -137,11 +137,11 @@ def _design_variables(
 ) -> list[dict[str, Any]]:
     labels = available_variables(study)
     factors, factor_values, _subjects, paired = std_getindvar(study)
+    levels = dict(zip(factors, factor_values, strict=True))
     # Omitted variables fall back to condition/group. An explicit '' or 'none'
     # clears that slot, matching EEGLAB, and must not restore the fallback.
     omitted = all(label is None for label, _values, _vartype in specs)
     if omitted and defaultdesign != "forceoff":
-        levels = dict(zip(factors, factor_values, strict=True))
         specs = tuple((label, levels[label], "categorical") for label in ("condition", "group") if label in levels)
     paired_by_label = dict(zip(factors, paired, strict=True))
     variables = []
@@ -153,7 +153,7 @@ def _design_variables(
             raise ValueError(f"Unknown STUDY design variable: {label}")
         parsed_values = parse_design_values(values)
         if not parsed_values:
-            parsed_values = variable_values(study, label)
+            parsed_values = levels.get(label) or variable_values(study, label)
         vartype_text = _vartype(vartype)
         variable = {
             "label": label,
