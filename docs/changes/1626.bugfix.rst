@@ -1,0 +1,3 @@
+``eegprep batch run`` now reports a YAML syntax error in the pipeline file as
+``CONFIG_SCHEMA_ERROR`` with the path of that file instead of
+``UNEXPECTED_ERROR``.
