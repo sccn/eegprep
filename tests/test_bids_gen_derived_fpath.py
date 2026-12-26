@@ -17,8 +17,9 @@ from eegprep.plugins.EEG_BIDS.bids import gen_derived_fpath, resolve_outputdir, 
     ],
 )
 def test_root_for_fpath_uses_last_derivatives_directory(folders, filename, expected_root):
-    path = os.path.join(os.sep, 'x', 'study', 'derivatives', *folders, 'sub-01', 'eeg', filename)
-    assert root_for_fpath(path) == os.path.join(os.sep, 'x', 'study', *expected_root)
+    study = os.path.abspath(os.path.join(os.sep, 'x', 'study'))
+    path = os.path.join(study, 'derivatives', *folders, 'sub-01', 'eeg', filename)
+    assert root_for_fpath(path) == os.path.join(study, *expected_root)
 
 
 def _raw_fpath():
