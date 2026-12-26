@@ -1,4 +1,5 @@
 ``bids_preproc`` now writes a derived ``dataset_description.json`` to
 ``OutputDir`` when called on a single recording, matching the folder call. It
 leaves an existing ``dataset_description.json`` unchanged and writes none when
-``OutputDir`` is inside the input dataset and contains the recording.
+``OutputDir`` contains the recording but not the dataset root. Saved results
+can still be loaded from a read only folder without a description.

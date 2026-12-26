@@ -281,9 +281,16 @@ Both folder calls and single recording calls write a derived
 ``dataset_description.json`` to ``OutputDir``. A folder call replaces any
 existing ``dataset_description.json``, while a single recording call keeps an
 existing file unchanged so ``IsEpoched`` and ``GeneratedBy`` reflect the call
-that wrote it. No ``dataset_description.json`` is written when ``OutputDir`` is
-inside the input dataset and contains the recording, such as ``OutputDir="."``
-from a subject folder.
+that wrote it. A single recording call skips this file when ``OutputDir``
+contains the recording but not the dataset root. This includes a subject
+folder reached through a symbolic link. If the output folder is read only,
+EEGPrep logs the permission error and can still load saved results.
+
+With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
+hash. A new label for a later stage reuses the saved files of the earlier
+stages, and the renamed stage is written under its new label. With ICLabel, the
+ICA file is saved only when ``MinimizeDiskUsage=False``. Without it, the ICA can
+run again.
 
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before

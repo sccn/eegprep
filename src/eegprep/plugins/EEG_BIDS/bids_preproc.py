@@ -493,6 +493,7 @@ def bids_preproc(
         list of file name parts for the preprocessing stages, in the order of cleaning,ica,iclabel;
         these can be adjusted when working with different preprocessed versions (e.g., using
         different parameters for cleaning). It is recommended that these start with 'desc-'.
+        With UseHashes=True, StageNames and FinalDesc are not part of the hash.
     FinalDesc : str or None
         Optional desc- label for the final output file. If None (default), uses the last
         stage name from StageNames. If empty string '', the output file has no desc- label
@@ -576,6 +577,9 @@ def bids_preproc(
         # are used to calc an options hash
         non_proc_options = {
             'root',
+            # both only set the label in front of the hash
+            'StageNames',
+            'FinalDesc',
             'Subjects',
             'Sessions',
             'Runs',

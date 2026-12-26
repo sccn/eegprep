@@ -715,6 +715,39 @@ def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, 
     assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
 
 
+def test_use_hashes_ignores_stage_labels(bids_recording):
+    ds, recording = bids_recording
+    output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
+
+    def recordings(**options):
+        bids_preproc(
+            str(recording),
+            UseHashes=True,
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            CommonAverageReference=False,
+            EpochEvents=["square"],
+            EpochLimits=(-0.2, 0.5),
+            **options,
+        )
+        return sorted(p.name for p in output.glob("*.set"))
+
+    first = recordings()
+    (cleaned,) = [n for n in first if "desc-cleaned" in n]
+    written = (output / cleaned).stat().st_mtime_ns
+    recordings(FinalDesc="desc-preproc")
+    recordings(StageNames=["desc-cleaned", "desc-picard", "desc-iclabel", "desc-ep"])
+    names = recordings(FinalDesc="")
+    assert [n for n in names if "desc-cleaned" in n] == [cleaned]
+    assert (output / cleaned).stat().st_mtime_ns == written
+    assert len(names) == 5
+
+
 @pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])
 def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recording, outputdir, reportdir):
     ds, recording = bids_recording
