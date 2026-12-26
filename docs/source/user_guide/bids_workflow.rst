@@ -196,9 +196,12 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
-A channel with no electrode coordinates, including a channel missing from
-``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
-``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
+If an EEGLAB ``.set`` file has channel labels but empty positions,
+``pop_load_frombids`` fills in coordinates from ``*_electrodes.tsv`` by channel
+label. With ``infer_locations=False``, channels without matching coordinates
+keep empty numeric location fields, even when there is no electrodes file.
+
+In ``chaninfo``, ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.
 
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).

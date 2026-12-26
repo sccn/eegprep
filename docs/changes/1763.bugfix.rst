@@ -1,0 +1,2 @@
+``pop_load_frombids`` now loads EEGLAB ``.set`` files with channel labels and
+empty positions and reads matching coordinates from ``*_electrodes.tsv`` when available.

@@ -13,6 +13,8 @@ import pytest
 import scipy.io
 
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.EEG_BIDS.coords import chanloc_has_coords
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 EDF_SRATE = 100
@@ -1221,9 +1223,64 @@ def _empty_coordinate(value: object) -> bool:
     return isinstance(value, np.ndarray) and value.size == 0
 
 
+@pytest.mark.parametrize("axis", ["X", "Y", "Z"])
+def test_chanloc_has_coords_rejects_empty_row(axis: str) -> None:
+    coords = {"X": 0, "Y": 32, "Z": 19}
+    assert chanloc_has_coords(coords)
+    assert not chanloc_has_coords({**coords, axis: np.empty((1, 0))})
+
+
+@pytest.mark.parametrize("with_electrodes", [False, True])
+def test_pop_load_frombids_set_with_empty_positions(tmp_path: Path, with_electrodes: bool) -> None:
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "empty", "BIDSVersion": "1.9.0"}))
+    (eeg_dir / "sub-01_task-x_channels.tsv").write_text("name\ttype\tunits\nC0\tEEG\tuV\nC1\tEEG\tuV\n")
+    electrodes = eeg_dir / "sub-01_electrodes.tsv"
+    if with_electrodes:
+        electrodes.write_text("name\tx\ty\tz\nC0\t77\t32\t19\nC1\t77\t-32\t19\n")
+        (eeg_dir / "sub-01_coordsystem.json").write_text(
+            json.dumps({"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"})
+        )
+
+    # EEGLAB saves empty positions with different shapes on the first and subsequent channels.
+    path = eeg_dir / "sub-01_task-x_eeg.set"
+    data = np.arange(2000, dtype=np.float32).reshape(2, 1000)
+    chanlocs = np.empty((1, 2), dtype=[(key, object) for key in ("labels", "X", "Y", "Z")])
+    for i, label in enumerate(("C0", "C1")):
+        empty = np.empty((i, 0))
+        chanlocs[0, i] = (label, empty, empty, empty)
+    recording = {
+        "data": data,
+        "srate": 100,
+        "nbchan": 2,
+        "pnts": 1000,
+        "trials": 1,
+        "xmin": 0,
+        "xmax": 9.99,
+        "chanlocs": chanlocs,
+    }
+    scipy.io.savemat(path, {"EEG": recording})
+    raw = pop_loadset(str(path))
+    for axis in ("X", "Y", "Z"):
+        assert [ch[axis].shape for ch in raw["chanlocs"]] == [(0, 0), (1, 0)]
+
+    eeg, report = pop_load_frombids(str(path), infer_locations=False, bidsevent=False, return_report=True)
+
+    assert [ch["labels"] for ch in eeg["chanlocs"]] == ["C0", "C1"]
+    np.testing.assert_array_equal(eeg["data"], data)
+    assert report["EEGFileHadLocations"] == 0
+    if with_electrodes:
+        assert report["NumUpdatedChanlocs"] == 2
+        assert Path(report["ElectrodesFrom"]) == electrodes.relative_to(tmp_path)
+        xyz = [[ch[axis] for axis in ("X", "Y", "Z")] for ch in eeg["chanlocs"]]
+        np.testing.assert_array_equal(xyz, [[77, 32, 19], [77, -32, 19]])
+    else:
+        assert all(_empty_coordinate(ch[axis]) for ch in eeg["chanlocs"] for axis in ("X", "Y", "Z"))
+
+
 def test_missing_electrode_coordinates_round_trip_as_empty_arrays(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
-    from eegprep.functions.popfunc.pop_loadset import pop_loadset
     from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
