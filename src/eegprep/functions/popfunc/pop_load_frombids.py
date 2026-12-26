@@ -506,13 +506,6 @@ def pop_load_frombids(
                 extra_columns = sorted(set(events.columns) - set(used_columns))
                 ev_extra = {col: events[col].to_numpy() for col in extra_columns}
 
-                for col in list(ev_extra):
-                    try:
-                        if np.all(np.isnan(ev_extra[col])):
-                            del ev_extra[col]
-                    except Exception:
-                        pass
-
                 # filter out any events that are already in the EEG data structure itself
                 # noinspection PyBroadException
                 try:

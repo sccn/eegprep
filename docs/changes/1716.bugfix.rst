@@ -1,0 +1,3 @@
+``pop_load_frombids`` now keeps extra ``events.tsv`` columns filled with
+``n/a`` as ``NaN`` on each event. An explicit ``n/a`` in the ``epoch`` column
+leaves the event unassigned to any trial.
