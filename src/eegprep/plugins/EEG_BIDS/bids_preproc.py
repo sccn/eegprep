@@ -309,8 +309,9 @@ def bids_preproc(
         a recording, its matching later files are removed and the requested
         stages are rebuilt. With ReturnData=True, a damaged final output
         triggers reprocessing. With ReturnData=False, skipped outputs are not
-        read or checked for damage. Regardless of SkipIfPresent, a write lock
-        on a later MATLAB v7.3 .set file stops removal and fails the recording.
+        read or checked for damage. Regardless of SkipIfPresent, the recording
+        fails if another program holds a write lock on a MATLAB v7.3 .set file
+        that bids_preproc would remove or overwrite.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -970,6 +971,7 @@ def bids_preproc(
 
                         _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
+                        _check_not_open_for_writing(fpath_cln)
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)
                         StagesToGo.remove('CleanArtifacts')
@@ -1140,6 +1142,7 @@ def bids_preproc(
                                 # A final repair keeps the saved epoch file, unless an earlier
                                 # stage ran again and removed it.
                                 if not repair_final or not os.path.exists(fpath_epoch):
+                                    _check_not_open_for_writing(fpath_epoch)
                                     pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
@@ -1175,6 +1178,7 @@ def bids_preproc(
 
                 # optionally write out the final preprocessed file
                 if need_final:
+                    _check_not_open_for_writing(fpath_final)
                     pop_saveset(EEG, fpath_final)
 
                 # rewrite the events file

@@ -1168,6 +1168,47 @@ def test_final_file_open_in_another_process_is_kept(tmp_path):
     assert final.with_suffix(".fdt").stat().st_ino == samples_id
 
 
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
+@pytest.mark.parametrize(
+    ("locked", "removed", "skip", "stage"),
+    [
+        ("desc-cleaned", None, False, "CleanArtifacts"),
+        ("desc-epoch", "desc-final", True, "Epoching"),
+        ("desc-final", "desc-epoch", True, None),
+    ],
+)
+def test_stage_file_open_in_another_process_is_not_written_again(tmp_path, locked, removed, skip, stage):
+    epochs = dict(EpochEvents=["square"], EpochLimits=(-0.2, 0.5))
+    options = dict(NumJobs=1, ReturnData=True, **epochs)
+    root, final = _dataset_with_final_file(tmp_path, **epochs)
+    path = final.with_name(final.name.replace("desc-final", locked))
+    pop_saveset(pop_loadset(str(path)), str(path), version="7.3")
+    if removed:
+        unused = final.with_name(final.name.replace("desc-final", removed))
+        unused.unlink()
+        unused.with_suffix(".fdt").unlink()
+    inodes = {p: p.stat().st_ino for p in final.parent.iterdir() if p.suffix in (".set", ".fdt")}
+
+    with dataset_open_in_another_process(path):
+        (result,) = bids_preproc(str(root), SkipIfPresent=skip, **options)
+
+    assert result is None
+    for saved, inode in inodes.items():
+        assert saved.stat().st_ino == inode
+    (report_path,) = final.parent.glob("*desc-report*.json")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert "open in another program" in report["Errors"][-1]["Message"]
+    if stage is not None:
+        assert report[stage]["Applied"] == "Error"
+    with h5py.File(path) as file:
+        assert file.attrs["edited"] == 1
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=skip, **options)
+    assert result is not None
+
+
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
 @pytest.mark.parametrize(("stage", "rebuilt"), [("desc-cleaned", False), ("desc-epoch", True)])
 def test_repair_of_the_final_file_keeps_protected_earlier_files(tmp_path, stage, rebuilt):
