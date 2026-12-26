@@ -463,10 +463,11 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        locks the EEGPrep result. EEGLAB uses ``nan_mean`` and boundary
        segments only on continuous data whose first event type is text
        (``pop_rmbase.m`` lines 176-198, ``rmbase.m`` lines 108-110).
-       Otherwise (a numeric first type, no events, or epoched data) it uses
-       plain ``mean()`` at ``pop_rmbase.m`` line 202, so one baseline NaN
-       turns the channel NaN and boundaries are ignored. EEGPrep always
-       ignores NaN and always respects boundaries.
+       On continuous data with a numeric first event type or no events,
+       EEGLAB ignores boundaries and a baseline NaN fills the channel.
+       EEGPrep respects boundaries and ignores NaNs in the baseline mean.
+       With multiple epochs, both programs set the affected channel to
+       NaN for the entire epoch if its baseline contains a NaN.
    * - BDF ``bdfeventmode``
      - ``pop_biosig`` decodes modes 1-8 and 99. EEGLAB passes the mode to
        ``sopen`` as ``BDF:[n]``. The ``sopen`` regexp matches ``BDF:n`` only,
