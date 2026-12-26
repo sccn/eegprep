@@ -102,9 +102,12 @@ Build and inspect design variables:
    )
 
 The default design uses only ``condition`` and ``group``, and includes each
-only if it varies across the STUDY. If a subject's datasets differ only in
-``session`` or ``run``, ``std_erpplot`` averages their ERPs into one curve
-for that subject.
+only if it varies across datasets or across trials. For example, if datasets
+have conditions ``pre`` and ``post`` and every event has condition ``target``,
+the design uses only ``pre`` and ``post``. The trial rows keep ``target``.
+
+If a subject's datasets differ only in ``session`` or ``run``,
+``std_erpplot`` averages their ERPs into one curve for that subject.
 
 To see separate curves, choose ``session`` or ``run`` in ``pop_studydesign``
 or set ``variable1="session"`` or ``variable1="run"`` in ``std_makedesign``.

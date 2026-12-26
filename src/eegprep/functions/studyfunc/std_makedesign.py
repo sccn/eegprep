@@ -136,12 +136,13 @@ def _design_variables(
     defaultdesign: str,
 ) -> list[dict[str, Any]]:
     labels = available_variables(study)
+    factors, factor_values, _subjects, paired = std_getindvar(study)
     # Omitted variables fall back to condition/group. An explicit '' or 'none'
     # clears that slot, matching EEGLAB, and must not restore the fallback.
     omitted = all(label is None for label, _values, _vartype in specs)
     if omitted and defaultdesign != "forceoff":
-        specs = _default_specs(study, labels)
-    factors, _factor_values, _subjects, paired = std_getindvar(study)
+        levels = dict(zip(factors, factor_values, strict=True))
+        specs = tuple((label, levels[label], "categorical") for label in ("condition", "group") if label in levels)
     paired_by_label = dict(zip(factors, paired, strict=True))
     variables = []
     for label, values, vartype in specs:
@@ -163,15 +164,6 @@ def _design_variables(
         }
         variables.append(variable)
     return variables
-
-
-def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str | None, Any, str], ...]:
-    varying_labels = {
-        label for label in ("condition", "group") if label in labels and len(variable_values(study, label)) > 1
-    }
-    first = "condition" if "condition" in varying_labels else None
-    second = "group" if "group" in varying_labels else None
-    return ((first, None, "categorical"), (second, None, "categorical"), (None, None, ""), (None, None, ""))
 
 
 def _subject_values(study: dict[str, Any], subjselect: Any) -> list[Any]:

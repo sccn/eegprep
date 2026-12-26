@@ -231,3 +231,29 @@ def test_pop_study_uses_time_locking_event_trialinfo_and_plots_default_design():
     result = std_erpplot(study, alleeg, channels=[first_label], noplot="on")
     assert np.asarray(result[1]).size > 0
     assert np.asarray(result[2]).size == int(eeg["pnts"])
+
+
+def test_default_design_keeps_dataset_conditions_separate_from_constant_event_condition():
+    sample_set = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+    pre = pop_loadset(str(sample_set))
+    pre.update(subject="S01", condition="pre")
+    for event in pre["event"]:
+        event["condition"] = "target"
+    post = deepcopy(pre)
+    post["condition"] = "post"
+    post["data"] *= 3
+
+    study, alleeg = pop_study(None, [pre, post], name="Dataset conditions")
+    (variable,) = study["design"][0]["variable"]
+    assert variable["label"] == "condition"
+    assert variable["value"] == ["post", "pre"]
+    for info in study["datasetinfo"]:
+        assert [row["condition"] for row in info["trialinfo"]] == ["target"] * pre["trials"]
+
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    cells = std_erpplot(study, alleeg, channels=["FPz"], noplot="on")[1]
+    for cell, eeg in zip(cells, (post, pre), strict=True):
+        np.testing.assert_array_equal(cell[:, 0], eeg["data"][0].mean(axis=1, dtype=float))
+
+    single, _ = pop_study(None, [pre], name="Constant conditions")
+    assert single["design"][0]["variable"] == []
