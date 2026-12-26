@@ -578,6 +578,9 @@ def bids_preproc(
             "StageNames, if given, must be a list of 4 strings, as in: "
             "['desc-cleaned', 'desc-picard', 'desc-iclabel', 'desc-epoch']."
         )
+    if WithPicard:
+        ICAAlgorithm = 'picard'
+        WithICA = True
     if FinalDesc is not None:
         StageNames = list(StageNames)
         if EpochEvents is not None:
@@ -588,9 +591,6 @@ def bids_preproc(
             StageNames[1] = FinalDesc
         else:
             StageNames[0] = FinalDesc
-    if WithPicard:
-        ICAAlgorithm = 'picard'
-        WithICA = True
     if WithICLabel and not WithICA:
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
