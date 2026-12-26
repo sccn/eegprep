@@ -521,6 +521,12 @@ that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR. (#1544)</p></l
 <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of one sample and subtracts that sample
 from each selected channel, matching EEGLAB. Previously it failed with an
 <code class="docutils literal notranslate"><span class="pre">rmbase()</span></code> frame index error. (#1539)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> with <code class="docutils literal notranslate"><span class="pre">FinalDesc</span></code> and <code class="docutils literal notranslate"><span class="pre">WithPicard=True</span></code> now gives the final
+label to the file that holds the ICA, as <code class="docutils literal notranslate"><span class="pre">WithICA=True,</span> <span class="pre">ICAAlgorithm='picard'</span></code>
+does. Before, the final label went to the cleaned file and the ICA was in the
+<code class="docutils literal notranslate"><span class="pre">desc-picard</span></code> file. In an output folder written before this fix, delete these
+two files or run once with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>: the old file with the final
+label holds no ICA and would be reused as it is. (#1538)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, changing <code class="docutils literal notranslate"><span class="pre">ICAAlgorithm</span></code> or <code class="docutils literal notranslate"><span class="pre">AmicaArgs</span></code> no longer
 renames the cleaned file of <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code>, so cleaning is not run again and
 only a new ICA file is written. The hash of cleaned files changes once, so
