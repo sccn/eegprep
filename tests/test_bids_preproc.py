@@ -1339,10 +1339,10 @@ OTHER = {
 @pytest.mark.parametrize(
     "electrodes, coordsystems",
     [
-        pytest.param("sub-01_electrodes.tsv", {"sub-01/sub-01_coordsystem.json": CAPTRAK}, id="subject"),
-        pytest.param("sub-01_electrodes.tsv", {"sub-01/eeg/sub-01_coordsystem.json": CAPTRAK}, id="eeg"),
+        pytest.param(["sub-01_electrodes.tsv"], {"sub-01/sub-01_coordsystem.json": CAPTRAK}, id="subject"),
+        pytest.param(["sub-01_electrodes.tsv"], {"sub-01/eeg/sub-01_coordsystem.json": CAPTRAK}, id="eeg"),
         pytest.param(
-            "sub-01_electrodes.tsv",
+            ["sub-01_electrodes.tsv"],
             {
                 "coordsystem.json": CAPTRAK,
                 "sub-01/eeg/sub-01_coordsystem.json": {"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"},
@@ -1350,19 +1350,27 @@ OTHER = {
             id="root-and-eeg-without-landmarks",
         ),
         pytest.param(
-            "sub-01_electrodes.tsv",
+            ["sub-01_electrodes.tsv"],
             {"coordsystem.json": OTHER, "sub-01/sub-01_coordsystem.json": CAPTRAK},
             id="closest-landmarks",
         ),
         pytest.param(
-            "sub-01_space-CapTrak_electrodes.tsv",
+            ["sub-01_space-CapTrak_electrodes.tsv"],
             {
                 "sub-01/sub-01_space-Aligned_coordsystem.json": OTHER,
                 "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
             },
             id="space-of-electrodes",
         ),
-        pytest.param(None, {"sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK}, id="no-electrodes"),
+        pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv", "sub-01_space-Other_electrodes.tsv"],
+            {
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+                "sub-01/eeg/sub-01_space-Other_coordsystem.json": OTHER,
+            },
+            id="two-electrodes-files",
+        ),
+        pytest.param([], {"sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK}, id="no-electrodes"),
     ],
 )
 def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, electrodes, coordsystems):
@@ -1371,8 +1379,8 @@ def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, e
         (ds / rel).write_text(json.dumps(fields), encoding="utf-8")
     chanlocs = pop_loadset(str(recording))["chanlocs"]
     tables = {"sub-01_task-rest_channels.tsv": ["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)]}
-    if electrodes:
-        tables[electrodes] = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    for name in electrodes:
+        tables[name] = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
     for name, rows in tables.items():
         (recording.parent / name).write_text("\n".join(rows), encoding="utf-8")
     options = dict(
@@ -1400,6 +1408,38 @@ def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, e
         written.unlink()
         for final in derivatives.rglob("*desc-final*"):
             final.unlink()
+
+
+def test_coordsystem_file_of_another_acquisition_is_not_used(bids_recording):
+    ds, recording = bids_recording
+    wet = recording.with_name("sub-01_acq-wet_task-rest_eeg.set")
+    pop_saveset(pop_loadset(str(recording)), str(wet))
+    (ds / "sub-01/eeg/sub-01_acq-wet_coordsystem.json").write_text(json.dumps(CAPTRAK), encoding="utf-8")
+    unused = "sub-01/sub-01_acq-dry_coordsystem.json"
+    (ds / unused).write_text(json.dumps(OTHER), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives" / "eegprep"
+    found = {
+        p.relative_to(derivatives).as_posix(): json.loads(p.read_text(encoding="utf-8"))
+        for p in derivatives.rglob("*coordsystem.json")
+    }
+    plain_file, wet_file = (f"sub-01/eeg/sub-01_{name}_coordsystem.json" for name in ("task-rest", "acq-wet_task-rest"))
+    assert set(found) == {plain_file, wet_file, unused}
+    assert "AnatomicalLandmarkCoordinates" not in found[plain_file]
+    assert found[wet_file]["AnatomicalLandmarkCoordinates"] == LANDMARKS
+    assert found[unused] == OTHER
 
 
 class TestCoordsToMm(unittest.TestCase):

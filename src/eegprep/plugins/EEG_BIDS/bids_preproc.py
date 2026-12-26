@@ -33,7 +33,7 @@ from ...functions.miscfunc.misc import (
 from ...functions.popfunc._file_io import json_safe
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
-from .coords import chanloc_has_coords
+from .coords import chanloc_has_coords, coordsystem_applies, eeg_coordsystem_fields, recording_coordsystem
 
 # EpochBaseline is seconds; pop_rmbase timerange uses EEG["times"] milliseconds.
 pop_rmbase_in_ms = True
@@ -87,58 +87,7 @@ def _is_eeg_coordsystem(fpath: str, root: str, paths: List[str]) -> bool:
     level = os.path.join(os.path.dirname(fpath), '')
     if any(p.startswith(level) and _COORDSYSTEM_FOLDERS.intersection(p[len(level) :].split(os.sep)) for p in paths):
         return False
-    return bool(_eeg_coordsystem_fields(fpath))
-
-
-def _eeg_coordsystem_fields(fpath: str) -> Dict[str, Any]:
-    """Return the fields of a coordsystem.json file, or none if it is unreadable or a shared file without EEG frame."""
-    try:
-        fields = read_bids_json(fpath)
-    except (OSError, ValueError) as e:
-        logger.warning(f"Cannot read {fpath}: {e}. Its coordinate fields are not used.")
-        return {}
-    in_eeg_folder = os.path.basename(os.path.dirname(fpath)) == 'eeg'
-    return fields if in_eeg_folder or any(field.startswith('EEGCoordinate') for field in fields) else {}
-
-
-def _inherited_coordsystem(fn: str) -> Dict[str, Any]:
-    """Return the coordsystem.json fields a raw recording inherits, with an explicit frame for its landmarks."""
-    layout = layout_for_fpath(fn)
-    own = layout.parse_file_entities(os.path.abspath(fn))
-
-    def applicable(suffix, extension):
-        # files at or above the recording, farthest first, with the entities that it does not have (such as space)
-        found = []
-        for f in layout.get(suffix=suffix, extension=extension, return_type='object'):
-            level = os.path.join(os.path.dirname(f.path), '')
-            entities = {k: v for k, v in f.entities.items() if k not in ('suffix', 'extension')}
-            if os.path.abspath(fn).startswith(level) and all(own.get(k, v) == v for k, v in entities.items()):
-                variant = tuple(sorted((k, str(v)) for k, v in entities.items() if k not in own))
-                found.append((level.count(os.sep), len(entities), variant, f.path))
-        return [(variant, path) for _, _, variant, path in sorted(found)]
-
-    # Fields of different coordinate systems do not mix: use the one of electrodes.tsv if it names one.
-    files = [(v, fields) for v, path in applicable('coordsystem', '.json') if (fields := _eeg_coordsystem_fields(path))]
-    variants = [v for v, _ in applicable('electrodes', '.tsv')[-1:]] + sorted({v for v, _ in files})
-    chosen = next((v for v in variants if any(v == w for w, _ in files)), ())
-
-    inherited: Dict[str, Any] = {}
-    implied: Dict[str, Any] = {}
-    for v, fields in files:
-        if v not in ((), chosen):
-            continue
-        inherited.update(fields)
-        # The recording gets a new EEG frame, so landmarks that relied on the old one must name it.
-        for kind in ('AnatomicalLandmark', 'Fiducials'):
-            if f'{kind}Coordinates' in fields:
-                for name in ('CoordinateSystem', 'CoordinateSystemDescription', 'CoordinateUnits'):
-                    implied[kind + name] = inherited.get('EEG' + name)
-    declared = set(inherited)
-    for field, value in implied.items():
-        # a description belongs to the system it was given with
-        if value is not None and not declared & {field, field.removesuffix('Description')}:
-            inherited[field] = value
-    return inherited
+    return bool(eeg_coordsystem_fields(fpath))
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -148,6 +97,11 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     layout: BIDSLayout = layout_for_fpath(root)
     files = layout.get()
     paths = [f.path for f in files]
+    recordings = [
+        (f.path, dict(f.entities))
+        for f in files
+        if f.entities.get('suffix') == 'eeg' and f.path.endswith(eeg_extensions)
+    ]
     # 1. none of the excluded files
     exclude = set(exclude)
     files = [f for f in files if f.path not in exclude]
@@ -167,7 +121,9 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     files = [
         f
         for f in files
-        if f.entities.get('suffix') != 'coordsystem' or not _is_eeg_coordsystem(f.path, layout.root, paths)
+        if f.entities.get('suffix') != 'coordsystem'
+        or not _is_eeg_coordsystem(f.path, layout.root, paths)
+        or not any(coordsystem_applies(f, *recording) for recording in recordings)
     ]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
@@ -1380,8 +1336,7 @@ def bids_preproc(
                 # rewrite/update the coordsystem file
                 fpath_coordsystem = gen_derived_fpath(fn, outputdir=OutputDir, suffix='coordsystem', extension='.json')
                 coordsystem = EEG['etc'].get('BIDSCoordsystem', {})
-                for field, value in _inherited_coordsystem(fn).items():
-                    coordsystem.setdefault(field, value)
+                coordsystem.update(recording_coordsystem(fn, coordsystem))
                 coordsystem.update(
                     {
                         "EEGCoordinateSystem": "EEGLAB",

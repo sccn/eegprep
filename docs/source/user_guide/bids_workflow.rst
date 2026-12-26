@@ -291,13 +291,18 @@ Each processed recording gets its own ``*_coordsystem.json`` with ``EEGLAB``
 coordinates in ``mm``. Shared EEG coordinate system files from the input
 dataset are not copied into the derivatives. The recording's file keeps their
 other fields, such as anatomical landmarks. Landmarks without their own
-coordinate system get the one that the input file gave for the electrodes. If a
-subject has files for several coordinate systems, only one system is kept: the
-one named in ``*_electrodes.tsv``, if any. A file shared by a dataset, subject
-or session is still copied unchanged when MEG, EMG, iEEG or NIRS data lies below
-it, because those recordings can use it. The file of the processed EEG recording
-then takes precedence for that recording. Any shared copy left by an older
-version stays in place, so remove it by hand or use a fresh derivatives folder.
+coordinate system get the one that their file gave for the electrodes. If a
+subject has files for several spaces (``space-<label>``), the recording's file
+keeps the space of the electrode positions in use.
+
+Two kinds of files are still copied unchanged. The first is a file shared by a
+dataset, subject or session with MEG, EMG, iEEG or NIRS data below it, because
+those recordings can use it. The file of the processed EEG recording then takes
+precedence for that recording. The second is a file that applies to no EEG
+recording, for example one for another acquisition (``acq-<label>``).
+
+Any shared copy left by an older version stays in place, so remove it by hand or
+use a fresh derivatives folder.
 
 Both folder calls and single recording calls write a derived
 ``dataset_description.json`` to ``OutputDir``. A folder call replaces any

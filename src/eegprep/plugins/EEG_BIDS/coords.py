@@ -1,7 +1,14 @@
 """Coordinate system utilities."""
 
+import logging
+import os
 from typing import Dict, Any, Optional, Sequence
 import numpy as np
+
+from .bids import layout_for_fpath, layout_get_lenient, query_for_adjacent_fpath
+from .sidecar import read_bids_json
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     'coords_to_mm',
@@ -14,6 +21,9 @@ __all__ = [
     'BIDS_ALS_SYSTEMS',
     'BIDS_RAS_SYSTEMS',
     'bids_coordsystem_orientation',
+    'eeg_coordsystem_fields',
+    'coordsystem_applies',
+    'recording_coordsystem',
 ]
 
 # The BIDS coordinate-systems appendix, as in eegprep_lean.locations: frames that are
@@ -78,6 +88,73 @@ def bids_coordsystem_orientation(coordsystem: Dict[str, Any]) -> Optional[str]:
     if 'EEGLAB' in system.upper():
         return 'ALS'
     return _ORIENTATION_BY_SYSTEM.get(system.strip().lower())
+
+
+def eeg_coordsystem_fields(fpath: str) -> Dict[str, Any]:
+    """Return the fields of a ``coordsystem.json`` file, or none if it is unreadable or a shared file without EEG frame."""
+    try:
+        fields = read_bids_json(fpath)
+    except (OSError, ValueError) as e:
+        logger.warning(f"Cannot read {fpath}: {e}. Its coordinate fields are not used.")
+        return {}
+    in_eeg_folder = os.path.basename(os.path.dirname(fpath)) == 'eeg'
+    return fields if in_eeg_folder or any(field.startswith('EEGCoordinate') for field in fields) else {}
+
+
+def coordsystem_applies(file: Any, recording: str, entities: Dict[str, Any]) -> bool:
+    """Return whether a recording inherits a ``coordsystem.json`` layout file. Only ``space`` may differ."""
+    return recording.startswith(os.path.join(os.path.dirname(file.path), '')) and all(
+        entities.get(key) == value
+        for key, value in file.entities.items()
+        if key not in ('suffix', 'extension', 'space')
+    )
+
+
+def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, Any]:
+    """Return the ``coordsystem.json`` fields of a raw recording, with an explicit frame for its landmarks.
+
+    The files that the recording inherits are merged, closest last. ``loaded``, the
+    fields of the file that ``pop_load_frombids`` applied, comes after them. Files
+    with a ``space`` entity are used for one space only: that of the loaded file.
+    """
+    layout = layout_for_fpath(recording)
+    recording = os.path.abspath(recording)
+    entities = layout.parse_file_entities(recording)
+    inherited = []
+    for file in layout.get(suffix='coordsystem', extension='.json', return_type='object'):
+        if coordsystem_applies(file, recording, entities) and (fields := eeg_coordsystem_fields(file.path)):
+            depth = file.path.count(os.sep)
+            inherited.append((depth, len(file.entities), file.path, file.entities.get('space', ''), fields))
+    inherited.sort(key=lambda item: item[:3])
+
+    # the same lookups as pop_load_frombids, which uses the first match
+    query = query_for_adjacent_fpath(recording, suffix='electrodes', extension='.tsv')
+    used = layout_get_lenient(layout, **query, return_type='object', expect_one=True)[:1]
+    if used:
+        query = query_for_adjacent_fpath(used[0].path, suffix='coordsystem', extension='.json')
+        tolerated = ('task', 'run', 'space')
+        used = (
+            layout_get_lenient(layout, **query, return_type='object', tolerate_missing=tolerated, expect_one=True)[:1]
+            + used
+        )
+    available = sorted({space for *_, space, _ in inherited})
+    space = next((s for s in [f.entities.get('space', '') for f in used] + available if s in available), '')
+
+    merged: Dict[str, Any] = {}
+    frame: Dict[str, Any] = {}
+    for fields in [fields for *_, s, fields in inherited if s in ('', space)] + [loaded]:
+        merged.update(fields)
+        # Landmarks without their own frame are in the EEG frame of the file that gives them.
+        for kind in ('AnatomicalLandmark', 'Fiducials'):
+            if f'{kind}Coordinates' in fields:
+                for name in ('CoordinateSystem', 'CoordinateSystemDescription', 'CoordinateUnits'):
+                    frame[kind + name] = merged.get('EEG' + name)
+    declared = set(merged)
+    for field, value in frame.items():
+        # a description belongs to the system it was given with
+        if value is not None and not declared & {field, field.removesuffix('Description')}:
+            merged[field] = value
+    return merged
 
 
 def coords_to_mm(coords: np.ndarray, unit: str) -> np.ndarray:
