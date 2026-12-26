@@ -532,6 +532,9 @@ renames the cleaned file of <code class="docutils literal notranslate"><span cla
 only a new ICA file is written. The hash of cleaned files changes once, so
 cleaning runs once more for files saved earlier, and the old cleaned files can
 then be deleted. (#1537)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> and <code class="docutils literal notranslate"><span class="pre">metadata_for_bids_file</span></code> now apply only
+<code class="docutils literal notranslate"><span class="pre">_eeg.json</span></code> sidecars with the recording’s full <code class="docutils literal notranslate"><span class="pre">desc-</span></code> label, including
+any hash, or shared sidecars without a <code class="docutils literal notranslate"><span class="pre">desc-</span></code> label. (#1534)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> no longer keeps <code class="docutils literal notranslate"><span class="pre">EpochLength</span></code> in the output BIDS sidecar
 when a rerun returns continuous or discontinuous data after an earlier epoched
 run. (#1533)</p></li>

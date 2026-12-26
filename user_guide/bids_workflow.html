@@ -699,7 +699,9 @@ combination:</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bidsmetadata=True</span></code></p></td>
-<td><p>Apply metadata from BIDS sidecars to the EEG dictionary.</p></td>
+<td><p>Apply metadata from BIDS sidecars to the EEG dictionary. An
+<code class="docutils literal notranslate"><span class="pre">_eeg.json</span></code> file applies when it has the recording’s full <code class="docutils literal notranslate"><span class="pre">desc-</span></code>
+label, hash included, or no <code class="docutils literal notranslate"><span class="pre">desc-</span></code> label.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bidschanloc=True</span></code></p></td>
 <td><p>Apply BIDS channel metadata and coordinates when available.</p></td>
