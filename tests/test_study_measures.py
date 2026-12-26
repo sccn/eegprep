@@ -2640,7 +2640,20 @@ def test_partial_channel_interpolation_changes_contributors():
     study["changrp"][0]["erpdata"] = both["erpdata"]
     _, report = std_checkfiles(study, alleeg, return_report=True)
     assert report["measure_cache"]["problems"] == [
-        "changrp[1].erpdata dataset axis does not match measureinfo.datasets"
+        "Stored changrp[1].erpdata channel rows do not match their datasets. Run std_precomp again."
+    ]
+
+
+@pytest.mark.parametrize("measure", ["erp", "erpim"])
+def test_std_checkfiles_partial_channel_cache_after_dataset_added(study_subjects, measure):
+    study, _ = std_precomp({}, study_subjects[:2], ["Cz"], **{measure: "on"})
+    study, alleeg = std_checkset(study, study_subjects)
+
+    ok, report = std_checkfiles(study, alleeg, return_report=True)
+
+    assert not ok
+    assert report["measure_cache"]["problems"] == [
+        f"Stored changrp[1].{measure}data measures do not cover all current STUDY datasets. Run std_precomp again."
     ]
 
 

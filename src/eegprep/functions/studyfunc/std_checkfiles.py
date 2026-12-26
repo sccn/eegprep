@@ -6,7 +6,12 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.studyfunc._study_utils import as_alleeg_list, check_datasetinfo, ensure_study
+from eegprep.functions.studyfunc._study_utils import (
+    as_alleeg_list,
+    channel_dataset_positions,
+    check_datasetinfo,
+    ensure_study,
+)
 from eegprep.functions.studyfunc.std_uniformfiles import std_uniformfiles
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 
@@ -44,12 +49,15 @@ def _measure_cache_report(study: dict[str, Any], dataset_count: int) -> dict[str
     problems = []
     checked = []
     for group_name in ("changrp", "cluster"):
+        fields = ("erpdata", "specdata", "erspdata", "itcdata", "topo", "pacdata")
+        if group_name == "changrp":
+            fields += ("erpimdata",)
         for index, group in enumerate(study.get(group_name) or [], start=1):
             if not isinstance(group, dict):
                 continue
             info = group.get("measureinfo")
             contributors = info.get("datasets") if isinstance(info, dict) else None
-            for field in ("erpdata", "specdata", "erspdata", "itcdata", "topo", "pacdata"):
+            for field in fields:
                 if field not in group:
                     continue
                 planes = _measure_planes(group[field])
@@ -59,11 +67,14 @@ def _measure_cache_report(study: dict[str, Any], dataset_count: int) -> dict[str
                         problems.append(f"{group_name}[{index}].{field} is empty")
                     if group_name != "changrp" or len(planes) != 1 or not dataset_count or not array.ndim:
                         continue
-                    expected, source = dataset_count, "ALLEEG"
+                    label = f"{group_name}[{index}].{field}"
                     if field != "pacdata" and contributors is not None:
-                        expected, source = np.size(contributors), "measureinfo.datasets"
-                    if array.shape[0] != expected:
-                        problems.append(f"{group_name}[{index}].{field} dataset axis does not match {source}")
+                        try:
+                            channel_dataset_positions(study, group, label, expected_rows=array.shape[0])
+                        except ValueError as error:
+                            problems.append(str(error))
+                    elif array.shape[0] != dataset_count:
+                        problems.append(f"{label} dataset axis does not match ALLEEG")
     return {"checked": checked, "problems": problems}
 
 
