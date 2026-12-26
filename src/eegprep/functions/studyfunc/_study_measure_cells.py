@@ -9,8 +9,8 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
+from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
 from eegprep.functions.studyfunc.std_precomp import _trial_average_db
-from eegprep.functions.studyfunc.std_readdata import component_dataset_axis, component_measure_axis
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ def group_channel_measures(
     if len(arrays) == 1:
         raw = raw[:, 0, ...]
     dataset_ids = np.arange(1, raw.shape[0] + 1, dtype=int)
-    trial_values, trialinfo = _channel_trial_cases(caches or [], datatype, raw.shape[0])
+    trial_values, trialinfo = _channel_trial_cases(study, caches or [], datatype, raw.shape[0])
     return _group_cases(
         study,
         raw,
@@ -78,11 +78,14 @@ def group_component_measures(
     """Split parent or child component measures by STUDY design cells."""
     clusters = cluster_list(study)
     source = clusters[0]
-    source_cache = source_cache or source
+    cache = source_cache or source
+    aligned = align_component_cache(
+        study, cache, np.asarray(cache.get(_data_field(datatype)), dtype=float), datatype.upper()
+    )
+    dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
+    component_axis = aligned.component_axis
     values = np.asarray(data)
     if cluster_index == 1:
-        dataset_axis = component_dataset_axis(source, values.shape[0])
-        component_axis = component_measure_axis(source, values.shape[1])
         selection = _component_positions(components, component_axis)
         rows = []
         dataset_ids = []
@@ -90,16 +93,18 @@ def group_component_measures(
         trial_values = []
         trialinfo = []
         for dataset_position, dataset_id in enumerate(dataset_axis.tolist()):
+            stored_dataset_position = int(aligned.dataset_positions[dataset_position])
             for component_position in selection.tolist():
                 row = values[dataset_position, component_position, ...]
                 if np.isnan(row).all():
                     continue
                 component_id = int(component_axis[component_position])
+                stored_component_position = int(aligned.comp_positions[component_position])
                 rows.append(row)
                 dataset_ids.append(int(dataset_id))
                 case_labels.append(_component_label(study, int(dataset_id), component_id))
                 trial_value, trial_rows = _component_trial_case(
-                    source_cache, datatype, dataset_position, component_position
+                    cache, datatype, stored_dataset_position, stored_component_position
                 )
                 trial_values.append(trial_value)
                 trialinfo.append(trial_rows)
@@ -113,17 +118,13 @@ def group_component_measures(
         case_labels = [_component_label(study, int(sets[position]), int(comps[position])) for position in positions]
         trial_values = []
         trialinfo = []
-        dataset_axis = component_dataset_axis(
-            source_cache, np.asarray(source_cache.get(_data_field(datatype))).shape[0]
-        )
-        component_axis = component_measure_axis(
-            source_cache, np.asarray(source_cache.get(_data_field(datatype))).shape[1]
-        )
         for position in positions.tolist():
             dataset_position = _axis_position(dataset_axis, int(sets[position]), "dataset")
             component_position = _axis_position(component_axis, int(comps[position]), "component")
+            stored_dataset_position = int(aligned.dataset_positions[dataset_position])
+            stored_component_position = int(aligned.comp_positions[component_position])
             trial_value, trial_rows = _component_trial_case(
-                source_cache, datatype, dataset_position, component_position
+                cache, datatype, stored_dataset_position, stored_component_position
             )
             trial_values.append(trial_value)
             trialinfo.append(trial_rows)
@@ -137,7 +138,7 @@ def group_component_measures(
         design=design,
         subject=subject,
         component_cases=True,
-        logtrials={source_cache.get("speclogtrials")},
+        logtrials={cache.get("speclogtrials")},
         case_labels=case_labels,
         trial_values=trial_values,
         trialinfo=trialinfo,
@@ -260,24 +261,31 @@ def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | No
 
 
 def _channel_trial_cases(
-    caches: list[dict[str, Any]], datatype: str, dataset_count: int
+    study: dict[str, Any], caches: list[dict[str, Any]], datatype: str, dataset_count: int
 ) -> tuple[list[np.ndarray | None], list[list[dict[str, Any]]]]:
     field = _trial_field(datatype)
     info_field = _trialinfo_field(datatype)
+    cache_positions = [
+        stored_dataset_positions(study, cache, datatype.upper(), expected_rows=len(stored))
+        if isinstance((stored := cache.get(field)), list)
+        else None
+        for cache in caches
+    ]
     values: list[np.ndarray | None] = []
     all_trialinfo: list[list[dict[str, Any]]] = []
-    for dataset_position in range(dataset_count):
+    for current_position in range(dataset_count):
         channel_trials = []
         rows: list[dict[str, Any]] = []
-        for cache in caches:
+        for cache, positions in zip(caches, cache_positions, strict=True):
             stored = cache.get(field)
-            if not isinstance(stored, list) or dataset_position >= len(stored):
+            if positions is None or not isinstance(stored, list) or current_position >= positions.size:
                 channel_trials = []
                 break
-            channel_trials.append(np.asarray(stored[dataset_position], dtype=float))
+            stored_position = int(positions[current_position])
+            channel_trials.append(np.asarray(stored[stored_position], dtype=float))
             cached_rows = cache.get(info_field)
-            if isinstance(cached_rows, list) and dataset_position < len(cached_rows):
-                rows = [row for row in cached_rows[dataset_position] if isinstance(row, dict)]
+            if isinstance(cached_rows, list) and stored_position < len(cached_rows):
+                rows = [row for row in cached_rows[stored_position] if isinstance(row, dict)]
         if channel_trials:
             shape = channel_trials[0].shape
             if any(item.shape != shape for item in channel_trials):

@@ -623,6 +623,35 @@ def bids_recording(tmp_path):
     return ds, recording
 
 
+def test_final_desc_with_picard_alias_labels_ica_file(bids_recording):
+    pytest.importorskip("picard")
+    ds, recording = bids_recording
+
+    def stage_files(outputdir, **ica_options):
+        bids_preproc(
+            str(recording),
+            OutputDir=outputdir,
+            FinalDesc="desc-x",
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            CommonAverageReference=False,
+            **ica_options,
+        )
+        output = ds / outputdir / "sub-01" / "eeg"
+        return output, sorted(p.name for p in output.glob("*.set"))
+
+    _, explicit = stage_files("derivatives/explicit", WithICA=True, ICAAlgorithm="picard")
+    output, alias = stage_files("derivatives/alias", WithPicard=True)
+
+    assert alias == explicit == ["sub-01_task-rest_desc-cleaned_eeg.set", "sub-01_task-rest_desc-x_eeg.set"]
+    assert pop_loadset(str(output / "sub-01_task-rest_desc-x_eeg.set"))["icaweights"].size > 0
+
+
 @pytest.mark.parametrize(
     "second_opts",
     [
@@ -712,6 +741,39 @@ def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, 
 
     assert str(ds) in str(exc.value)
     assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
+
+
+def test_use_hashes_ignores_stage_labels(bids_recording):
+    ds, recording = bids_recording
+    output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
+
+    def recordings(**options):
+        bids_preproc(
+            str(recording),
+            UseHashes=True,
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            CommonAverageReference=False,
+            EpochEvents=["square"],
+            EpochLimits=(-0.2, 0.5),
+            **options,
+        )
+        return sorted(p.name for p in output.glob("*.set"))
+
+    first = recordings()
+    (cleaned,) = [n for n in first if "desc-cleaned" in n]
+    written = (output / cleaned).stat().st_mtime_ns
+    recordings(FinalDesc="desc-preproc")
+    recordings(StageNames=["desc-cleaned", "desc-picard", "desc-iclabel", "desc-ep"])
+    names = recordings(FinalDesc="")
+    assert [n for n in names if "desc-cleaned" in n] == [cleaned]
+    assert (output / cleaned).stat().st_mtime_ns == written
+    assert len(names) == 5
 
 
 @pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])
