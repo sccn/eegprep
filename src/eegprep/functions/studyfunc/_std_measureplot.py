@@ -678,7 +678,7 @@ def _plot_channel_topographies(
             image.set_norm(images[0].norm)
         if show_colorbar:
             bar = fig.colorbar(images[0], ax=axes, shrink=0.7, aspect=30)
-            bar.set_ticks(np.linspace(*images[0].get_clim(), 10 if datatype == "itc" else 5))
+            bar.set_ticks(np.linspace(*images[0].get_clim(), 5))
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
     return fig

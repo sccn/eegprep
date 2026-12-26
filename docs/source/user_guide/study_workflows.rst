@@ -305,10 +305,11 @@ no history and leaves open figures on screen.
 Channel scalp maps
 ------------------
 
-All channel scalp maps in a STUDY figure share one color bar. The same
-color represents the same value across conditions and groups. By default,
-the scale runs from the lowest to the highest channel value across all
-maps, before interpolation.
+All channel scalp maps in a STUDY figure share one color bar with five
+evenly spaced ticks. On a symmetric scale, the middle tick marks zero.
+The same color represents the same value across conditions and groups.
+By default, the scale runs from the lowest to the highest channel value
+across all maps, before interpolation.
 
 For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set

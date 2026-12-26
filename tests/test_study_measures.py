@@ -3010,3 +3010,14 @@ def test_std_erpplot_topography_constant_maps_match_colorbar():
         assert bar.get_ylim()[0] < 0 < bar.get_ylim()[1]
     finally:
         plt.close(figure)
+
+
+def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
+    study, alleeg, labels = _sample_topography_study()
+    study, alleeg = std_precomp(study, alleeg, "channels", itc="on", erspparams=_SMALL_GRID)
+    *_, figure = std_itcplot(study, alleeg, channels=labels, topotime=500, topofreq=8, caxis=[-0.5, 0.5])
+    try:
+        _, _, bar = figure.axes
+        np.testing.assert_array_equal(bar.get_yticks(), [-0.5, -0.25, 0, 0.25, 0.5])
+    finally:
+        plt.close(figure)
