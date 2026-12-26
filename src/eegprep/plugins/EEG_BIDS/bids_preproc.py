@@ -444,8 +444,9 @@ def bids_preproc(
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there
         relative to the output directory.
     MinimizeDiskUsage : bool
-        whether to minimize disk usage by not saving some intermediate files (specifically
-        the PICARD output if WithICLabel=False). Default True.
+        When WithICLabel=True, the default (True) skips saving the separate
+        ICA file (desc-picard). Set MinimizeDiskUsage=False to keep that file
+        and rebuild it on reruns if it is missing.
     SaveIntermediateStages : bool
         Also save the data after each stage computed in this call as
         <recording>_stage<NN>_<name>_py.set in IntermediateDir. Default False.
@@ -730,7 +731,10 @@ def bids_preproc(
         StagesToGo += ['CleanArtifacts']
 
         if WithICLabel:
-            needed_files += [fpath_cln, fpath_iclabel]
+            needed_files += [fpath_cln]
+            if not MinimizeDiskUsage:
+                needed_files += [fpath_picard]
+            needed_files += [fpath_iclabel]
             StagesToGo += ['ICA', 'ICLabel']
         elif WithICA:
             needed_files += [fpath_cln, fpath_picard]
@@ -943,9 +947,29 @@ def bids_preproc(
                     if stage in done:
                         steps = list(filter_names)
                         filter_names = {step: filter_names[step] for step in steps[: steps.index(done[stage]) + 1]}
+                    # Interpolation and epoching are never loaded from cache when this writer runs.
+                    reset_filters = {'eeg_interp', 'pop_epoch', 'pop_epoch+pop_rmbase'}
                     for in_report, in_filters in filter_names.items():
-                        if (flt := filter_report.get(in_report, {'Applied': False})).pop('Applied'):
+                        flt = filter_report.get(in_report)
+                        # Cached steps may have no usable report. Keep their existing sidecar entries.
+                        applied = flt.pop('Applied', None) if isinstance(flt, dict) else None
+                        if in_report in SkippedStages or applied is False:
+                            reset_filters.add(in_filters)
+                        elif applied is True:
+                            reset_filters.discard(in_filters)
                             sw_filts[in_filters] = flt
+
+                    # Own sidecars start from the input metadata, so they hold no entry of an earlier run.
+                    if not own_sidecars:
+                        # A disabled step can still be part of the input recording's history.
+                        source_path = os.path.splitext(fn)[0] + '.json'
+                        source = read_bids_json(source_path) if os.path.isfile(source_path) else {}
+                        source_filters = source.get('SoftwareFilters')
+                        for name in sorted(reset_filters):
+                            if isinstance(source_filters, dict) and name in source_filters:
+                                sw_filts[name] = source_filters[name]
+                            else:
+                                sw_filts.pop(name, None)
 
                     with open(fpath_eeg, 'w', newline='\n') as fp:
                         json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)

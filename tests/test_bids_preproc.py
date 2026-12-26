@@ -20,9 +20,12 @@ from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.plugins.EEG_BIDS.bids import metadata_for_bids_file
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
+from eegprep.plugins.ICLabel.eeg_icflag import eeg_icflag
+from eegprep.plugins.ICLabel.iclabel import iclabel
 from eegprep.utils.testing import DebuggableTestCase, is_debug
 from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
 
@@ -45,6 +48,54 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+@pytest.mark.slow
+def test_rerun_restores_missing_ica_file_when_separate_files_requested(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
+
+    root = str(tmp_path)
+    common = dict(NumJobs=1, BurstCriterion="off", WindowCriterion="off")
+    bids_preproc(root, WithICA=True, **common)
+    derivatives = tmp_path / "derivatives"
+    cleaned = next(derivatives.rglob("*desc-cleaned*.set"))
+    picard = next(derivatives.rglob("*desc-picard*.set"))
+    final = next(derivatives.rglob("*desc-final*.set"))
+    labeled = picard.with_name(picard.name.replace("desc-picard", "desc-iclabel"))
+
+    # Prepare the cached ICLabel result without opening the component removal dialog.
+    eeg = iclabel(pop_loadset(str(picard)))
+    thresholds = np.full((7, 2), np.nan)
+    thresholds[1:3] = [0.9, 1.0]
+    eeg = eeg_icflag(eeg, thresholds)
+    pop_saveset(pop_subcomp(eeg, [], gui=False), str(labeled))
+
+    ica_files = (picard, picard.with_suffix(".fdt"))
+    cleaned_mtime = cleaned.stat().st_mtime_ns
+    for path in ica_files:
+        path.unlink()
+    rerun = dict(WithICA=True, WithICLabel=True, ReturnData=True, **common)
+    (result,) = bids_preproc(root, MinimizeDiskUsage=False, **rerun)
+
+    assert picard.exists()
+    assert picard.with_suffix(".fdt").exists()
+    assert pop_loadset(str(picard))["icaweights"].shape == (30, 30)
+    np.testing.assert_array_equal(result["data"], pop_loadset(str(final))["data"])
+    assert result["icaweights"].shape[0] == 29
+    assert cleaned.stat().st_mtime_ns == cleaned_mtime
+
+    for path in ica_files:
+        path.unlink()
+    mtimes = {path: path.stat().st_mtime_ns for path in (cleaned, labeled, final)}
+    bids_preproc(root, MinimizeDiskUsage=True, **rerun)
+
+    assert not any(path.exists() for path in ica_files)
+    for path, mtime in mtimes.items():
+        assert path.stat().st_mtime_ns == mtime
 
 
 def test_iclabel_stage_removes_flagged_components_without_dialog(tmp_path, monkeypatch):
@@ -499,6 +550,75 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     filters = json.loads((reused / sidecar).read_text())["SoftwareFilters"]
     assert step in filters
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
+
+
+@pytest.mark.parametrize("prior", ["failed", "applied"])
+def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
+    if is_debug():
+        pytest.skip("bids_preproc propagates errors under a debugger")
+
+    root, src, common = sidecar_recording
+    common["SkipIfPresent"] = False
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+    out = root / "derivatives" / prior
+    sidecar = src.relative_to(root).with_suffix(".json")
+    previous = dict(OutputDir=str(out), CommonAverageReference=True, **common)
+    extra = {}
+    if prior == "failed":
+        assert bids_preproc(str(src), SamplingRate=-1, **previous) is None
+        assert not (out / sidecar).exists()
+    else:
+        assert bids_preproc(str(src), SamplingRate=100, EpochBaseline=(None, 0), **epoch, **previous) is not None
+        extra = {"acquisition": {"Highpass": 0.1}}
+        content = json.loads((out / sidecar).read_text())
+        content["SoftwareFilters"].update(extra)
+        (out / sidecar).write_text(json.dumps(content))
+
+    final = dict(CommonAverageReference=False, **epoch, **common)
+    fresh_out = root / "derivatives" / "fresh"
+    assert bids_preproc(str(src), OutputDir=str(fresh_out), **final) is not None
+    assert bids_preproc(str(src), OutputDir=str(out), **final) is not None
+    fresh = json.loads((fresh_out / sidecar).read_text())["SoftwareFilters"]
+    rerun = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+    assert set(fresh) == {"clean_artifacts", "pop_epoch"}
+    assert rerun == fresh | extra
+
+
+def test_rerun_sidecar_keeps_cached_filters_without_report(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    options = dict(OutputDir=str(out), WithReport=False, SamplingRate=100, **common)
+    assert bids_preproc(str(src), **options) is not None
+    first = json.loads(sidecar.read_text())["SoftwareFilters"]
+
+    assert bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **options) is not None
+    rerun = json.loads(sidecar.read_text())["SoftwareFilters"]
+    assert "pop_epoch" in rerun
+    for name in ("clean_artifacts", "pop_resample"):
+        assert rerun[name] == first[name]
+
+
+@pytest.mark.parametrize("prior_rate", [None, 80])
+def test_directory_sidecar_preserves_input_resampling(sidecar_recording, tmp_path, prior_rate):
+    root, src, common = sidecar_recording
+    source = tmp_path / "resampled"
+    out = tmp_path / "output"
+    sidecar = src.relative_to(root).with_suffix(".json")
+    options = dict(SkipIfPresent=False, CommonAverageReference=False, **common)
+    bids_preproc(str(root), OutputDir=str(source), SamplingRate=100, FinalDesc="", **options)
+    original = json.loads((source / sidecar).read_text())["SoftwareFilters"]["pop_resample"]
+    assert original == {"SamplingRate": 100}
+
+    if prior_rate is not None:
+        bids_preproc(str(source), OutputDir=str(out), SamplingRate=prior_rate, **options)
+        previous = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+        assert previous["pop_resample"] == {"SamplingRate": prior_rate}
+
+    (result,) = bids_preproc(str(source), OutputDir=str(out), **options)
+    assert result["srate"] == 100
+    filters = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+    assert filters["pop_resample"] == original
 
 
 class TestWriteEventsTsv(unittest.TestCase):
