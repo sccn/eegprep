@@ -1,0 +1,3 @@
+With ``mcorrect="fdr"``, ``statcondfieldtrip`` now uses FieldTrip's
+Benjamini-Yekutieli correction and counts undefined tests. Fewer tests
+may be marked significant. The reported p values are unchanged.

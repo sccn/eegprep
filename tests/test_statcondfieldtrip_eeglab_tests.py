@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from itertools import combinations, product
 
 import numpy as np
+import pytest
 from scipy import sparse
 from scipy import stats as scipy_stats
 from scipy.cluster import vq
@@ -229,13 +230,18 @@ def test_statcondfieldtrip_preserves_features_with_a_nonfinal_case_axis():
     np.testing.assert_allclose(result.pvalue, expected.pvalue, rtol=1e-13, atol=1e-13)
 
 
-def test_statcondfieldtrip_applies_standard_pointwise_corrections():
-    target_pvalues = np.array([0.2, 0.04, 0.02, 0.001])
+def _paired_data_for_pvalues(target_pvalues):
     residual = np.arange(12, dtype=float)
     residual = (residual - np.mean(residual)) / np.std(residual, ddof=1)
     offsets = scipy_stats.t.isf(target_pvalues / 2, df=11) / np.sqrt(12)
-    first = np.zeros((4, 12))
     second = residual[np.newaxis, :] + offsets[:, np.newaxis]
+    second[np.isnan(target_pvalues)] = 0
+    return np.zeros_like(second), second
+
+
+def test_statcondfieldtrip_applies_standard_pointwise_corrections():
+    target_pvalues = np.array([0.2, 0.04, 0.02, 0.001])
+    first, second = _paired_data_for_pvalues(target_pvalues)
     raw = statcondfieldtrip([first, second], paired="on")
     np.testing.assert_allclose(raw.pvalue, target_pvalues, rtol=1e-10, atol=1e-13)
 
@@ -258,7 +264,7 @@ def test_statcondfieldtrip_applies_standard_pointwise_corrections():
     np.testing.assert_array_equal(holm.mask, holm_expected)
     assert holm.mcorrect == "holm"
 
-    accepted = ordered <= np.arange(1, 5) / 4 * 0.05
+    accepted = ordered <= np.arange(1, 5) / 4 * 0.05 / np.sum(1 / np.arange(1, 5))
     threshold = ordered[np.flatnonzero(accepted).max()] if np.any(accepted) else 0.0
     fdr_expected = raw.pvalue <= threshold
     fdr_result = statcondfieldtrip([first, second], paired="on", mcorrect="fdr")
@@ -267,7 +273,34 @@ def test_statcondfieldtrip_applies_standard_pointwise_corrections():
     assert np.count_nonzero(raw.mask) == 3
     assert np.count_nonzero(bonferroni.mask) == 1
     assert np.count_nonzero(holm.mask) == 1
-    assert np.count_nonzero(fdr_result.mask) == 2
+    assert np.count_nonzero(fdr_result.mask) == 1
+
+
+def _fieldtrip_boundary_pvalues():
+    # At 1000 tests only FieldTrip's approximation accepts the first ten tied values.
+    exact = np.sum(1 / np.arange(1, 1001))
+    approximate = np.log(1000) + np.euler_gamma
+    pvalues = np.full(1000, 0.9)
+    pvalues[:10] = 10 / 1000 * 0.05 / np.mean([exact, approximate])
+    return pvalues
+
+
+@pytest.mark.parametrize(
+    ("target_pvalues", "expected"),
+    [
+        (np.array([0.2, 0.02, 0.01, 0.001]), [False, False, True, True]),
+        (np.array([0.01, np.nan, 0.02]), [False, False, False]),
+        (_fieldtrip_boundary_pvalues(), [True] * 10 + [False] * 990),
+    ],
+    ids=["step_up", "undefined", "1000_tests"],
+)
+def test_statcondfieldtrip_fdr_matches_fieldtrip(target_pvalues, expected):
+    data = _paired_data_for_pvalues(target_pvalues)
+    with np.errstate(invalid="ignore"):
+        result = statcondfieldtrip(data, paired="on", mcorrect="fdr", alpha=0.05)
+
+    np.testing.assert_allclose(result.pvalue, target_pvalues, rtol=1e-10, atol=1e-13)
+    np.testing.assert_array_equal(result.mask, expected)
 
 
 def test_statcondfieldtrip_montecarlo_max_correction_is_seeded_and_familywise():
