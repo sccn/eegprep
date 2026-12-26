@@ -18,7 +18,7 @@ from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc._study_utils import ensure_study
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
-from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_text
 
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
 _FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
@@ -51,7 +51,10 @@ def pop_importbids(
     ``gui=True`` shows the options dialog from ``pop_importbids.m`` lines
     104-164. ``subjects=[1, 2]`` selects 1-based rows of ``participants.tsv``
     (or sorted ``sub-*`` folders when that file is missing), the same indices
-    the dialog records. A folder import copies every dataset into
+    the dialog records. Both ALLEEG and STUDY.datasetinfo follow this
+    participant order unless you specify an order with ``subjects``.
+    Files within each participant keep their original order.
+    A folder import copies every dataset into
     ``derivatives/eeglab`` (or ``outputdir``) and writes a ``.study`` file
     there, next to the data. A read-only location such as a DataLad or
     OpenNeuro mount cannot store those files; copy the dataset to a writable
@@ -78,6 +81,9 @@ def pop_importbids(
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
         files = bids_list_eeg_files(str(source), **list_filters)
+        participants = list_filters.get("subjects") or _indexed_participants(source)
+        rank = {label: index for index, label in enumerate(participants)}
+        files.sort(key=lambda filename: rank.get(_entity_value(Path(filename).name, "sub-"), len(participants)))
     else:
         files = [str(source)]
     if not files:
@@ -434,13 +440,35 @@ def _participant_indices(text: str) -> list[int]:
     return indices
 
 
+def _participant_row(line: str) -> list[str]:
+    # Respect quoted tabs, but never let an unmatched quote consume the next participant.
+    try:
+        return next(csv.reader([line], delimiter="\t", strict=True))
+    except csv.Error:
+        return line.split("\t")
+
+
 def _indexed_participants(source: Path) -> list[str]:
     table = source / "participants.tsv"
     if table.is_file():
-        rows = read_bids_table(table)
-        if "participant_id" in rows.columns:
-            labels = [_participant_label(value) for value in rows["participant_id"].tolist()]
-            labels = [label for label in labels if label]
+        rows = (_participant_row(line) for line in read_bids_text(table).splitlines() if line.strip())
+        header = next(rows, None)
+        if not header:
+            raise ValueError(
+                f"pop_importbids: {table} is empty. Add a participant_id header and one row per participant."
+            )
+        if "participant_id" in header:
+            column = header.index("participant_id")
+            labels = []
+            for row in rows:
+                if len(row) != len(header):
+                    raise ValueError(
+                        f"pop_importbids: Cannot read {table}. Match the number of tab-separated fields "
+                        "in each row to the header."
+                    )
+                label = _participant_label(row[column].strip('"'))
+                if label:
+                    labels.append(label)
             if labels:
                 return labels
     return sorted(path.name[4:] for path in source.iterdir() if path.is_dir() and path.name.startswith("sub-"))
