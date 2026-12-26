@@ -80,7 +80,8 @@ def statcondfieldtrip(
     The standalone backend supports paired and unpaired two-condition t-tests
     plus unpaired one-way ANOVA. Condition arrays may have any number of
     feature axes; cases occupy ``axis`` and result arrays preserve the feature
-    shape.
+    shape. For two conditions, Monte Carlo p-values are twice the smaller
+    tail probability, capped at 1.
 
     Args:
         data: Sequence of condition arrays.
@@ -122,6 +123,8 @@ def statcondfieldtrip(
         max-statistic and cluster correction return family-wise corrected
         ``pvalue``. Cluster results also expose the observed labels, cluster
         records, critical statistic, and maximum-cluster null distribution.
+        ``cluster_null`` pools both signs, so it cannot by itself reproduce
+        the sign-specific cluster p-values for a two-condition test.
 
     Raises:
         NotImplementedError: For paired one-way ANOVA, two-way designs, or
@@ -459,7 +462,7 @@ def _cluster_correction(
         critical_value=critical_value,
         two_sided=two_sided,
     )
-    null_maximum = np.zeros(distribution.shape[-1], dtype=float)
+    null_by_sign = {sign: np.zeros(distribution.shape[-1]) for sign in (1, -1)}
     for permutation in range(distribution.shape[-1]):
         candidates = _cluster_candidates(
             distribution[..., permutation],
@@ -467,21 +470,26 @@ def _cluster_correction(
             critical_value=critical_value,
             two_sided=two_sided,
         )
-        null_maximum[permutation] = max((mass for _sign, _indices, mass in candidates), default=0.0)
+        for sign, _indices, mass in candidates:
+            null = null_by_sign[sign]
+            null[permutation] = max(null[permutation], mass)
 
     pvalue = np.ones(observed.shape, dtype=float)
     labels = np.zeros(observed.shape, dtype=int)
     clusters = []
     flat_pvalue = pvalue.reshape(-1)
     flat_labels = labels.reshape(-1)
-    denominator = null_maximum.size + int(plus_one)
+    denominator = distribution.shape[-1] + int(plus_one)
     for label, (sign, indices, mass) in enumerate(observed_candidates, start=1):
-        exceedances = np.count_nonzero(null_maximum >= mass) + int(plus_one)
+        exceedances = np.count_nonzero(null_by_sign[sign] >= mass) + int(plus_one)
         cluster_pvalue = float(exceedances / denominator)
+        if two_sided:
+            cluster_pvalue = min(1.0, 2 * cluster_pvalue)
         flat_pvalue[list(indices)] = cluster_pvalue
         flat_labels[list(indices)] = label
         clusters.append(StatcondFieldtripCluster(label, sign, indices, mass, cluster_pvalue))
     pvalue[np.isnan(observed)] = np.nan
+    null_maximum = np.maximum(null_by_sign[1], null_by_sign[-1])
     return pvalue, pvalue <= alpha, labels, tuple(clusters), null_maximum
 
 
@@ -549,6 +557,25 @@ def _corrected_mask(pvalues: np.ndarray, alpha: float, correction: str) -> np.nd
     return mask.reshape(values.shape)
 
 
+def _tail_pvalues(
+    observed: np.ndarray,
+    null_maximum: np.ndarray,
+    null_minimum: np.ndarray,
+    *,
+    two_sided: bool,
+    plus_one: bool,
+) -> np.ndarray:
+    expanded = observed[..., np.newaxis]
+    exceedances = np.sum(null_maximum >= expanded, axis=-1)
+    if two_sided:
+        exceedances = np.minimum(exceedances, np.sum(null_minimum <= expanded, axis=-1))
+    correction = int(plus_one)
+    pvalues = (exceedances + correction) / (null_maximum.shape[-1] + correction)
+    if two_sided:
+        pvalues = np.minimum(1.0, 2 * pvalues)
+    return np.where(np.isnan(observed), np.nan, pvalues)
+
+
 def _montecarlo_pvalues(
     statistic: Any,
     surrogate: Any,
@@ -562,13 +589,7 @@ def _montecarlo_pvalues(
     distribution = np.asarray(surrogate, dtype=float)
     if distribution.shape[:-1] != observed.shape:
         raise ValueError("surrogate shape must equal statistic shape plus a final permutation axis")
-    if two_sided:
-        observed = np.abs(observed)
-        distribution = np.abs(distribution)
-    exceedances = np.sum(distribution >= observed[..., np.newaxis], axis=-1)
-    correction = int(plus_one)
-    pvalues = (exceedances + correction) / (distribution.shape[-1] + correction)
-    return np.where(np.isnan(observed), np.nan, pvalues)
+    return _tail_pvalues(observed, distribution, distribution, two_sided=two_sided, plus_one=plus_one)
 
 
 def _max_statistic_pvalues(
@@ -584,14 +605,13 @@ def _max_statistic_pvalues(
     distribution = np.asarray(surrogate, dtype=float)
     if distribution.shape[:-1] != observed.shape:
         raise ValueError("surrogate shape must equal statistic shape plus a final permutation axis")
+    features = distribution.reshape(-1, distribution.shape[-1])
     if two_sided:
-        observed = np.abs(observed)
-        distribution = np.abs(distribution)
-    null_maximum = np.max(distribution.reshape(-1, distribution.shape[-1]), axis=0)
-    exceedances = np.sum(null_maximum >= observed[..., np.newaxis], axis=-1)
-    correction = int(plus_one)
-    pvalues = (exceedances + correction) / (distribution.shape[-1] + correction)
-    return np.where(np.isnan(observed), np.nan, pvalues)
+        maximum = np.fmax.reduce(features, axis=0)
+        minimum = np.fmin.reduce(features, axis=0)
+    else:
+        maximum = minimum = np.max(features, axis=0)
+    return _tail_pvalues(observed, maximum, minimum, two_sided=two_sided, plus_one=plus_one)
 
 
 __all__ = ["StatcondFieldtripCluster", "StatcondFieldtripResult", "statcondfieldtrip"]

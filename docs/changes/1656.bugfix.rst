@@ -1,0 +1,4 @@
+Two-condition permutation tests in ``statcondfieldtrip`` now double the smaller
+tail probability, as FieldTrip does. With few cases, exact p-values can no
+longer fall below two divided by the number of permutations. The ``max``
+correction now ignores undefined t values when testing other features.

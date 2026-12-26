@@ -81,14 +81,19 @@ permutation inference are available. Multiple-comparison options are ``none``,
 correction; ``bonferoni`` and ``holms`` remain accepted migration spellings.
 
 As in FieldTrip, Bonferroni, Holm, and FDR leave the reported pointwise
-``pvalue`` unchanged and apply their correction to ``mask``. Monte Carlo
-probabilities use a plus-one estimate, so finite randomization runs cannot
-report zero probability. Max-statistic correction returns family-wise
-corrected probabilities and masks; two-condition tests use absolute t values
-for conventional two-sided inference. This fulfills the EEGLAB wrapper's
-documented two-tailed output contract directly; FieldTrip's internal
-``correcttail='alpha'`` representation instead pairs a one-tail probability
-with a halved alpha threshold.
+``pvalue`` unchanged and apply their correction to ``mask``.
+
+For two-condition Monte Carlo tests, count ties in both tails and double the
+smaller tail probability, capped at 1. With ``N`` random draws, each tail uses
+``(count + 1) / (N + 1)``, so the smallest possible p-value is ``2 / (N + 1)``.
+With all permutations, each tail uses ``count / N`` and the minimum is ``2 / N``.
+For example, groups of three and four cases give 35 permutations, so no exact
+two-sided p-value can reach 0.05.
+
+The ``max`` correction compares each observed t value with the largest t value
+in each draw for the right tail and the smallest for the left. Undefined
+tests are ignored when finding these extremes and retain a NaN p-value.
+The corrected p-values are compared directly with ``alpha`` to form ``mask``.
 
 Paired one-way and two-way ANOVA are rejected because the maintained EEGLAB
 test disables those FieldTrip paths. Use ``statcond`` for the supported paired
@@ -107,12 +112,12 @@ connectivity explicitly when those dimensions are present.
 The supported cluster policy is a parametric cluster-forming threshold and
 FieldTrip's default ``clusterstatistic="maxsum"``. Set ``clusteralpha`` to
 derive the critical t or F value, or provide a positive ``clustercritval``
-directly. Positive and negative t-value clusters are formed separately. The
-largest absolute cluster mass across both signs is retained for every
-permutation, giving one direct two-sided family-wise null distribution; F tests
-use their right tail. This is intentionally more explicit than FieldTrip's
-internal representation using separate one-tail probabilities and a corrected
-alpha threshold.
+directly. Positive and negative t-value clusters are formed separately. Each
+cluster's mass is compared with the largest mass of its own sign in each
+draw, using zero when no cluster of that sign forms. The resulting tail
+probability is doubled and capped at 1. The reported ``cluster_null`` keeps
+the largest mass across both signs per draw, so it cannot reproduce these
+p-values on its own. F tests use only the right tail.
 
 Paired two-condition permutations swap labels independently within each case;
 unpaired permutations pool case labels and split them back into the original
