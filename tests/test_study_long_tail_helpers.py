@@ -49,6 +49,49 @@ def _long_tail_study():
     return pop_study(None, [first, second, third], name="Long tail")
 
 
+def test_study_reaction_times_from_response_events(epochs):
+    eeg = deepcopy(epochs)
+    eeg.update(subject="S01", condition="", group="", session=1, run=1)
+    for event in eeg["event"]:
+        event["rt"] = 300 + event["epoch"] if event["type"] == "rt" else []
+    expected = {event["epoch"]: event["rt"] for event in eeg["event"] if event["type"] == "rt"}
+    original = deepcopy(eeg["event"])
+    assert len(expected) == 75
+    assert expected[1] == 301
+    assert set(range(1, 81)) - expected.keys() == {4, 27, 46, 71, 76}
+
+    def check_trialinfo(study):
+        rows = study["datasetinfo"][0]["trialinfo"]
+        assert len(rows) == 80
+        assert {i: row["rt"] for i, row in enumerate(rows, 1) if "rt" in row} == expected
+        assert all(row["type"] == "square" for row in rows)
+        factors, levels, *_ = std_getindvar(study)
+        assert set(factors) == {"position", "rt"}
+        assert levels[factors.index("rt")] == sorted(expected.values())
+        np.testing.assert_array_equal(eeg["event"], original)
+
+    study, sets = pop_study(None, [eeg], name="round3")
+    check_trialinfo(study)
+    study, rows = std_maketrialinfo(study, sets)
+    check_trialinfo(study)
+    assert rows[0] == study["datasetinfo"][0]["trialinfo"]
+    np.testing.assert_array_equal(sets[0]["event"], original)
+
+
+@pytest.mark.parametrize("first, last", [(911, 302), (302, 911)])
+def test_trialinfo_prefers_time_lock_then_last_nonempty_event(epochs, first, last):
+    eeg = deepcopy(epochs)
+    events = eeg["event"]
+    events[0]["rt"] = 0
+    events[2].update(rt=301, score=11, begintime=42, mffkeys="a", mffkeysbackup="b")
+    events[3]["rt"], events[4]["rt"], events[5]["rt"] = first, [], last
+
+    _, rows = std_maketrialinfo(None, [eeg])
+
+    assert rows[0][0] == {"type": "square", "position": 2, "rt": 0, "score": 11}
+    assert rows[0][1]["rt"] == last
+
+
 def test_independent_variable_selection_and_trialinfo_queries_are_1_based():
     study, alleeg = _long_tail_study()
     study, alltrialinfo = std_maketrialinfo(study, alleeg)
