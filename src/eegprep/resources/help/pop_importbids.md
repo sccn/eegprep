@@ -41,18 +41,22 @@ task is that name, or those names joined by a comma and a space. `tasks` is
 another name for `bidstask` that selects the same files and sets the same
 study task, and `bidstask` is used when both are given.
 
-`EEG["session"]` is the position of the session folder among all of the
-participant's `ses-*` folders, sorted by name and numbered from 1.
-`EEG["run"]` is the run number in the filename. Both values appear in
-`STUDY["datasetinfo"]`. The original session label stays in
-`EEG["etc"]["BIDS"]["session"]` and in the derivative path
-`sub-XX/ses-YY/eeg`. Files without a session folder stay in `sub-XX/eeg`.
+`EEG["session"]` numbers each participant's `ses-*` folders by name
+from 1. A `sessions` filter limits the count to selected folders. A task
+filter does not change the count. `EEG["run"]` is the run number in the
+filename. Both values appear in `STUDY["datasetinfo"]`. Derivatives keep
+the original session label in `sub-XX/ses-YY/eeg`. Files without a session
+folder stay in `sub-XX/eeg`.
 
-For example, with `ses-post` and `ses-pre`, importing only `ses-pre` gives
-session 2. EEGLAB numbers the filtered list and gives session 1. If the
-session folder or run label is absent, EEGPrep keeps the corresponding
-field unchanged. EEGLAB sets it to 1. Leaving an empty field empty avoids
-adding a label on export.
+With `ses-post` and `ses-pre`, importing both gives `ses-pre` session 2.
+Selecting only `sessions=["pre"]` gives it session 1, as in EEGLAB.
+Separate imports of one session each both get session 1. Use
+`EEG["etc"]["BIDS"]["session"]` to tell them apart. For the same
+participant, `pop_runica(..., concatcond="on")` would combine them for ICA.
+
+If the session folder or run label is absent, EEGPrep keeps the
+corresponding field unchanged. EEGLAB sets it to 1. Leaving an empty
+field empty avoids adding a label on export.
 
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D

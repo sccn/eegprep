@@ -680,6 +680,9 @@ def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
             name = f"sub-01_ses-{label}_task-rest_run-{run}_eeg.set"
             pop_saveset(_eeg(), folder / name)
             expected[name] = (session, run)
+    nback = "sub-01_ses-pre_task-nback_run-1_eeg.set"
+    pop_saveset(_eeg(), root / "sub-01/ses-pre/eeg" / nback)
+    expected[nback] = (2, 1)
     plain = Path("sub-02/eeg/sub-02_task-rest_eeg.set")
     (root / plain).parent.mkdir(parents=True)
     pop_saveset(_eeg(), root / plain)
@@ -696,8 +699,18 @@ def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
     saved = pop_loadset(output / recording)
     assert (saved["session"], saved["run"]) == (2, 2)
 
-    _, selected = pop_importbids(root, sessions=["pre"], outputdir=tmp_path / "filtered")
-    assert {row["filename"]: row["session"] for row in selected} == {name: 2 for name in expected if "ses-pre" in name}
+    pre = {name: 1 for name in expected if "ses-pre" in name}
+    filtered = tmp_path / "filtered"
+    study, selected = pop_importbids(root, sessions=["pre"], outputdir=filtered)
+    for records in (selected, study["datasetinfo"]):
+        assert {row["filename"]: row["session"] for row in records} == pre
+    assert pop_loadset(filtered / recording)["session"] == 1
+
+    _, task = pop_importbids(root, sessions=["post", "pre"], bidstask="nback", outputdir=tmp_path / "task")
+    assert {row["filename"]: row["session"] for row in task} == {nback: 2}
+
+    _, indexed = pop_importbids(root, sessions=[1], outputdir=tmp_path / "indexed")
+    assert {row["filename"]: row["session"] for row in indexed} == pre
 
     monkeypatch.chdir(root / recording.parent)
     single = pop_importbids(recording.name)

@@ -125,16 +125,21 @@ that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,
 and ``bidstask`` is used when both are given.
 
-``pop_importbids`` sets ``EEG["session"]`` to the position of the session
-folder among all of the participant's ``ses-*`` folders, sorted by name
-and numbered from 1. It reads ``EEG["run"]`` from the filename. Both
-numbers appear in ``STUDY["datasetinfo"]``. The original session label
-stays in ``EEG["etc"]["BIDS"]["session"]``. Derivatives keep the source
-layout, either ``sub-XX/ses-YY/eeg`` or ``sub-XX/eeg``.
+For each participant, ``pop_importbids`` numbers the ``ses-*`` folders
+in name order from 1 and stores the number in ``EEG["session"]``.
+With a ``sessions`` filter, only selected folders count, even if another
+filter excludes all their files. It reads ``EEG["run"]`` from the filename.
+Both numbers appear in ``STUDY["datasetinfo"]``. Derivatives keep the
+source layout, either ``sub-XX/ses-YY/eeg`` or ``sub-XX/eeg``.
 
-With ``ses-post`` and ``ses-pre``, selecting only ``sessions=["pre"]`` still
-gives session 2. EEGLAB numbers sessions after filtering, so it gives
-session 1. When a session folder or run label is missing, EEGLAB assigns 1.
+With ``ses-post`` and ``ses-pre``, importing both gives ``ses-pre``
+session 2. Selecting only ``sessions=["pre"]`` gives it session 1, as in
+EEGLAB. If you import each session separately, both get session 1.
+Use ``EEG["etc"]["BIDS"]["session"]`` to tell the labels apart.
+For the same participant, ``pop_runica(..., concatcond="on")`` would
+combine those two imports for ICA.
+
+When a session folder or run label is missing, EEGLAB assigns 1.
 EEGPrep keeps the existing field value so an empty field stays empty and
 export adds no extra label.
 

@@ -1,0 +1,4 @@
+With a ``sessions`` filter, ``pop_importbids`` now numbers only the selected
+session folders from 1, as in EEGLAB. Separate imports of one session each
+give both sessions number 1, so ``pop_runica(..., concatcond="on")`` groups
+them together for the same participant.

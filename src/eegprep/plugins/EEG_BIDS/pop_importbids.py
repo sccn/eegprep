@@ -86,9 +86,10 @@ def pop_importbids(
             f"pop_importbids: no supported EEG files found in {source}. "
             "Point it at a BIDS folder that contains .set, .edf, .bdf, or .vhdr files."
         )
+    selected_folders = _session_filter_folders(list_filters.get("sessions") if source.is_dir() else None, files)
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
-        _set_session_and_run(eeg, Path(filename).absolute())
+        _set_session_and_run(eeg, Path(filename).absolute(), selected_folders)
     study_name = str(dialog_options.get("studyName") or _folded(kwargs, "studyName") or source.name)
     output_dir = dialog_options.get("outputdir") or _folded(kwargs, "outputdir")
     if source.is_dir():
@@ -546,11 +547,26 @@ def _session_folder(eeg_folder: Path) -> Path | None:
     return eeg_folder.parent if eeg_folder.parent.name.startswith("ses-") else None
 
 
-def _set_session_and_run(eeg: dict[str, Any], path: Path) -> None:
+def _session_filter_folders(sessions: Any, files: list[str]) -> set[str] | None:
+    if not sessions:
+        return None
+    labels = [sessions] if isinstance(sessions, (str, int)) else list(sessions)
+    if all(isinstance(label, str) for label in labels):
+        return {f"ses-{_entity_id(label)}" for label in labels}
+    # Only EEGPrep accepts indices. Use the folders resolved by file selection.
+    folders = (_session_folder(Path(name).absolute().parent) for name in files)
+    return {folder.name for folder in folders if folder is not None}
+
+
+def _set_session_and_run(eeg: dict[str, Any], path: Path, selected: set[str] | None) -> None:
     folder = _session_folder(path.parent)
     if folder is not None:
-        # pop_importbids.m:736 uses iFold. Count all sessions so filtering keeps the same positions.
-        sessions = sorted(item.name for item in folder.parent.glob("ses-*") if item.is_dir())
+        # pop_importbids.m:310-314,736 numbers filtered folders before checking for matching files.
+        sessions = sorted(
+            item.name
+            for item in folder.parent.glob("ses-*")
+            if item.is_dir() and (selected is None or item.name in selected)
+        )
         eeg["session"] = sessions.index(folder.name) + 1
     run = re.search(r"_run-(\d+)", path.name)
     if run:
