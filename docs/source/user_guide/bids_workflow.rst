@@ -290,6 +290,8 @@ appends the stage label to it. For example, ``desc-preproc`` becomes
 
 If two recordings would share an output path, ``bids_preproc`` raises a
 ``ValueError`` naming both inputs and the path before processing them.
+Paths that differ only by case count as shared, because most macOS and
+Windows disks store them as one file.
 For a single file, the check compares its output paths with those of
 every other EEG recording in the same folder, even when stage names use
 another key such as ``acq-``. It includes disabled stages because earlier

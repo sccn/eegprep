@@ -657,6 +657,7 @@ def test_final_desc_with_picard_alias_labels_ica_file(bids_recording):
     ("entity", "sibling_entity", "options", "shared_name"),
     [
         ("desc-preproc", "desc-preprocraw", {"FinalDesc": "desc-rawfinal"}, "desc-preprocrawfinal_eeg.set"),
+        ("desc-preproc", "desc-preprocraw", {"FinalDesc": "desc-Rawfinal"}, "desc-preprocrawfinal_eeg.set"),
         ("desc-preproc", "desc-preprocreport", {}, "desc-preprocreport_eeg.json"),
         (
             "acq-a",
@@ -684,8 +685,30 @@ def test_rejects_shared_output_before_processing(tmp_path, entity, sibling_entit
 
     assert recording.name in str(exc.value)
     assert sibling.name in str(exc.value)
-    assert f"sub-01_task-rest_{shared_name}" in str(exc.value)
+    assert f"sub-01_task-rest_{shared_name}" in str(exc.value).lower()
     assert not (tmp_path / "derivatives").exists()
+
+
+def test_recording_typed_in_another_case_does_not_collide_with_itself(bids_recording):
+    _, recording = bids_recording
+    typed = recording.with_name(recording.name.replace("task-rest", "task-Rest"))
+    if not typed.exists():
+        pytest.skip("this disk distinguishes case")
+
+    eeg = bids_preproc(
+        str(typed),
+        NumJobs=1,
+        ReturnData=True,
+        CommonAverageReference=False,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    assert eeg["data"].shape == (32, 30504)
 
 
 def test_processes_set_recording_beside_same_stem_edf(tmp_path):

@@ -644,11 +644,15 @@ def bids_preproc(
 
     def check_collisions(recordings, destination):
         # A disabled stage can still have cached files from a previous run.
+        # Names that differ only by case are one file on most macOS and Windows disks.
+        def folded_stem(recording):
+            return os.path.splitext(os.path.abspath(recording))[0].casefold()
+
         owners = {}
         for recording in recordings:
             for path in output_paths(recording, destination).values():
-                owner = owners.setdefault(path, recording)
-                if os.path.splitext(os.path.abspath(owner))[0] != os.path.splitext(os.path.abspath(recording))[0]:
+                owner = owners.setdefault(path.casefold(), recording)
+                if folded_stem(owner) != folded_stem(recording):
                     raise ValueError(f"bids_preproc: {owner} and {recording} share output path {path}")
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
