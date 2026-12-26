@@ -10,6 +10,7 @@ from scipy import signal
 from scipy.signal import resample, resample_poly, upfirdn
 from scipy.signal.windows import kaiser
 
+from eegprep.functions.adminfunc.eeg_checkset import _is_float_nan
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -386,6 +387,8 @@ def _resample_event_latencies(output, old_pnts, ratio, bounds, indices, original
     events = events_to_records(output.get("event"))
     urevents = events_to_records(output.get("urevent"))
     if output["trials"] > 1:
+        # EEGLAB's epoch offset gives these events a NaN latency, which eeg_checkset removes.
+        events = [event for event in events if not _is_float_nan(event.get("epoch"))]
         _resample_epoched_events(events, old_pnts, output["pnts"], ratio)
         output["urevent"] = _restore_event_container(original.get("urevent"), [])
     else:

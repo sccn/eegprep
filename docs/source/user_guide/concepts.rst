@@ -102,7 +102,10 @@ Practical rules:
 * In data with multiple trials, ``eeg_checkset(EEG, "eventconsistency")``
   keeps events whose ``epoch`` is NaN. It sorts them by latency after events
   with numbered epochs and leaves them out of every trial's event list.
-  It removes events with an epoch below 1 or above ``EEG["trials"]``.
+  When you crop the time range, ``pop_select`` uses the event latency to
+  assign a trial. ``pop_mergeset`` shifts the latency and keeps the NaN.
+  ``pop_resample`` drops events with a NaN epoch.
+  ``eeg_checkset`` removes events with an epoch below 1 or above ``EEG["trials"]``.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
