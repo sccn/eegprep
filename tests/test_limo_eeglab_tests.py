@@ -19,6 +19,7 @@ matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 
 import eegprep
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.studyfunc._limo_io import save_limo_result
 from eegprep.functions.studyfunc.pop_limo import pop_limo
 from eegprep.functions.studyfunc.pop_limoresults import pop_limoresults
@@ -1768,3 +1769,15 @@ def test_limo_integration_covers_first_level_contrasts_and_core_group_models(tmp
     ancova = std_limoresults(ancova_data, "ANCOVA", groups=labels, covariates=x)
     assert np.min(ancova["f"]) > 100.0
     assert np.max(ancova["p"]) < 1e-6
+
+
+def test_pop_limo_stores_channel_locations_of_a_loaded_dataset():
+    sample = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+    eeg = pop_loadset(str(sample))
+    eeg.update({"subject": "S1", "condition": "A"})
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A"])
+    study, alleeg, _model_files = pop_limo(study, alleeg)
+    assert [channel["labels"] for channel in study["limo"]["chanloc"]] == [
+        channel["labels"] for channel in alleeg[0]["chanlocs"]
+    ]
