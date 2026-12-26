@@ -57,6 +57,18 @@ def test_batch_run_without_output_dir_preserves_config_relative_outputs(tmp_path
     assert Path(payload["results"][0]["manifest"]).is_file()
 
 
+def test_batch_run_reports_yaml_syntax_error(tmp_path):
+    config = tmp_path / "bad.yaml"
+    config.write_text("schema_version: [unclosed\n", encoding="utf-8")
+
+    result = _run_cli("batch", "run", str(SAMPLE_DATASET_PATH), "--pipeline", str(config), "--json")
+
+    assert result.returncode == 1, result.stderr
+    payload = _json_stdout(result)
+    assert payload["code"] == "CONFIG_SCHEMA_ERROR"
+    assert payload["path"] == str(config)
+
+
 def test_structured_command_error_preserves_non_default_exit_code(capsys):
     error = EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "bad config", exit_code=2)
 

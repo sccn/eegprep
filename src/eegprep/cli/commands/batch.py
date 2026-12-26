@@ -110,7 +110,15 @@ def _write_input_config(
     config_path = Path(source_config).expanduser()
     if not config_path.exists():
         raise EEGPrepCLIError("INPUT_FILE_NOT_FOUND", f"Pipeline config not found: {config_path}", path=config_path)
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    try:
+        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise EEGPrepCLIError(
+            "CONFIG_SCHEMA_ERROR",
+            f"Pipeline YAML could not be parsed: {exc}",
+            path=config_path,
+            suggestion="Fix the YAML syntax and rerun pipeline validate.",
+        ) from exc
     if not isinstance(config, dict):
         raise EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "Pipeline config must be a YAML mapping.", path=config_path)
     config.setdefault("input", {})
