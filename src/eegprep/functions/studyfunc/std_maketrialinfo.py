@@ -36,6 +36,8 @@ def std_maketrialinfo(
             logger.info("No datasets have epoch information. Skipping trial labels.")
         else:
             logger.warning("Some datasets lack epoch information. Skipping trial labels for the entire STUDY.")
+        for info in study["datasetinfo"]:
+            info.pop("trialinfo", None)
         return study, [[] for _ in datasets]
 
     alltrialinfo: list[list[dict[str, Any]]] = []

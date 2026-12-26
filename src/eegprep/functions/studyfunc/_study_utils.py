@@ -197,7 +197,14 @@ def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> d
     study = ensure_study(study)
     existing = _datasetinfo_list(study.get("datasetinfo"))
     infos: list[dict[str, Any]] = []
-    skip_trialinfo = count_datasets_without_epochs(datasets) > 0
+    # Without epochs, EEGLAB keeps complete saved labels until an explicit rebuild.
+    clear_trialinfo = count_datasets_without_epochs(datasets) > 0 and (
+        len(existing) != len(datasets)
+        or any(
+            len(trialinfo_rows(info.get("trialinfo"))) != int(eeg.get("trials", 1) or 1)
+            for info, eeg in zip(existing, datasets, strict=True)
+        )
+    )
     for index, eeg in enumerate(datasets, start=1):
         previous = existing[index - 1] if index <= len(existing) else {}
         info = dataset_info_from_eeg(index, eeg)
@@ -207,7 +214,7 @@ def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> d
         for key, value in previous.items():
             if key not in info:
                 info[key] = deepcopy(value)
-        if skip_trialinfo:
+        if clear_trialinfo:
             info.pop("trialinfo", None)
         infos.append(info)
     if not datasets:
@@ -507,11 +514,10 @@ def available_variables(study: dict[str, Any]) -> list[str]:
         for key, value in info.items():
             if key not in RESERVED_VARIABLE_FIELDS and not _empty_value(value) and key not in names:
                 names.append(key)
-        for row in info.get("trialinfo") or []:
-            if isinstance(row, dict):
-                for key, value in row.items():
-                    if not _empty_value(value) and key not in names:
-                        names.append(key)
+        for row in trialinfo_rows(info.get("trialinfo")):
+            for key, value in row.items():
+                if not _empty_value(value) and key not in names:
+                    names.append(key)
     preferred = [field for field in ("condition", "group", "session", "run", "subject") if field in names]
     return preferred + sorted(name for name in names if name not in preferred)
 
@@ -522,8 +528,8 @@ def variable_values(study: dict[str, Any], label: str) -> list[Any]:
     for info in _datasetinfo_list(study.get("datasetinfo")):
         if label in info and not _empty_value(info.get(label)):
             values.append(info[label])
-        for row in info.get("trialinfo") or []:
-            if isinstance(row, dict) and label in row and not _empty_value(row.get(label)):
+        for row in trialinfo_rows(info.get("trialinfo")):
+            if label in row and not _empty_value(row.get(label)):
                 values.append(row[label])
     return _unique_eeglab_values(values)
 

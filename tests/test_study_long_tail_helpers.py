@@ -17,6 +17,7 @@ from eegprep import (
     std_getindvar,
     std_gettrialsind,
     std_indvarmatch,
+    std_makedesign,
     std_maketrialinfo,
     std_rmalldatafields,
     std_rmdat,
@@ -103,11 +104,11 @@ def trial_datasets(epochs):
 
 
 @pytest.mark.parametrize("trim, keep_events", [(True, False), (True, True), (False, False)])
-def test_missing_epochs_remove_trialinfo_from_the_whole_study(trial_datasets, trim, keep_events):
+def test_missing_epochs_allow_only_complete_saved_trialinfo(trial_datasets, trim, keep_events):
     c1, c2 = trial_datasets
     original, datasets = std_editset(None, deepcopy([c1, c2]), name="p")[:2]
-    original, rows = std_maketrialinfo(original, datasets)
-    assert [row["num"] for block in rows for row in block] == list(range(1, 41))
+    original, saved = std_maketrialinfo(original, datasets)
+    assert [row["num"] for block in saved for row in block] == list(range(1, 41))
 
     if trim:
         c2 = pop_select(c2, trial=list(range(6, 21)))
@@ -125,9 +126,41 @@ def test_missing_epochs_remove_trialinfo_from_the_whole_study(trial_datasets, tr
         assert all("trialinfo" not in eeg for eeg in edited)
 
         checked, _ = std_checkset(study, edited)
-        _assert_no_trialinfo(checked)
         repeated, _ = std_checkset(checked, edited)
-        _assert_no_trialinfo(repeated)
+        for result in (checked, repeated):
+            if study is original and not trim:
+                assert [info["trialinfo"] for info in result["datasetinfo"]] == saved
+            else:
+                _assert_no_trialinfo(result)
+
+
+@pytest.mark.parametrize("columnar", [False, True])
+def test_manual_trial_ratings_survive_checks_and_design_until_rebuilt(trial_datasets, columnar):
+    for eeg in trial_datasets:
+        eeg.update(event=[], urevent=[], epoch=[])
+    study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
+    ratings = ["low", "high"] * 10
+    labels = {"rating": ratings} if columnar else [{"rating": value} for value in ratings]
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = deepcopy(labels)
+
+    checked, _ = std_checkset(study, datasets)
+    assert [info["trialinfo"] for info in checked["datasetinfo"]] == [labels, labels]
+    designed = std_makedesign(checked, datasets, 1, variable1="rating")
+    assert set(designed["design"][0]["variable"][0]["value"]) == {"low", "high"}
+    assert [info["trialinfo"] for info in designed["datasetinfo"]] == [labels, labels]
+    rebuilt, rows = std_maketrialinfo(designed, datasets)
+    _assert_no_trialinfo(rebuilt)
+    assert rows == [[], []]
+
+
+def test_missing_epochs_do_not_fill_partial_saved_labels_from_other_epochs(trial_datasets):
+    c1, c2 = trial_datasets
+    study, _ = std_maketrialinfo(None, deepcopy([c1, c2]))
+    del study["datasetinfo"][0]["trialinfo"]
+    c2.update(event=[], urevent=[], epoch=[])
+    checked, _ = std_checkset(study, [c1, c2])
+    _assert_no_trialinfo(checked)
 
 
 def _assert_no_trialinfo(study):

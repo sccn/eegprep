@@ -1,2 +1,3 @@
-STUDY synchronization now clears trial labels from every dataset when any
-loaded dataset lacks epoch information.
+When any dataset lacks epoch information, STUDY checks keep saved trial
+labels only if every dataset has one row per trial. Calling
+``std_maketrialinfo`` with missing epochs clears all STUDY trial labels.
