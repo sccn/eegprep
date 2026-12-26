@@ -66,6 +66,25 @@ def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, paylo
         pop_loadset(path)
 
 
+@pytest.mark.parametrize(
+    "options, expected",
+    [
+        ((), ""),
+        (("loadmode", "all"), ", 'loadmode', 'all'"),
+        (("verbose", "off"), ", 'verbose', 'off'"),
+        (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
+        (("loadmode", "info"), ", 'loadmode', 'info'"),
+        (("loadmode", None), ""),
+        (("loadmode", ""), ""),
+    ],
+)
+def test_pop_loadset_history_keeps_explicit_options(options, expected):
+    args = ("filename", "eeglab_data.set", "filepath", "sample_data")
+    _, command = pop_loadset(*args, *options, return_com=True)
+
+    assert command == f"EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', 'sample_data'{expected});"
+
+
 def test_pop_loadset_marks_loaded_dataset_justloaded():
     eeg = pop_loadset("sample_data/eeglab_data.set")
 
