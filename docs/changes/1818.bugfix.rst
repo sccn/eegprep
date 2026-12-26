@@ -1,0 +1,3 @@
+STUDY plot titles, legends and figure metadata now show merged design
+levels as ``A & B``. For more than five values, they show only the first
+two followed by an ellipsis, as in ``A & B & ...``.
