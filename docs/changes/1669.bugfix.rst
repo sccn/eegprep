@@ -1,0 +1,3 @@
+For unpaired two-way designs, ``statcond`` now returns MATLAB cells in the
+order rows, columns, interaction. Scripts that read the column effect from
+``matlab_stat[0, 0]`` should use ``matlab_stat[0, 1]`` or ``stat.columns``.

@@ -309,7 +309,10 @@ maximum p-value residuals are approximately ``6.07e-18``, ``2.78e-17``,
 matching the hybrid failures. These are retained reference fixture/platform
 discrepancies, not established EEGPrep defects. The original tolerances and
 failing assertions remain unchanged. The Python backend now runs the same
-fixtures. Cases 31-78 match, including the seeded resampling arrays. Every
+fixtures. Cases 6 and 27 to 30 predate `sccn/eeglab#1098 <https://github.com/sccn/eeglab/pull/1098>`_,
+so the Python backend puts the row effect first when comparing them until
+the new recording tracked in `sccn/eeglab_tests#25 <https://github.com/sccn/eeglab_tests/issues/25>`_
+is pinned. Cases 31-78 match, including the seeded resampling arrays. Every
 fixture input is double. Cases 1, 2, and 7-14 are t-tests. On the Python
 backend their statistic tolerance is ``n * eps``, where ``eps`` is float64
 machine epsilon and ``n`` is the accumulation length: the case count of the

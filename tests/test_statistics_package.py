@@ -192,29 +192,36 @@ def test_statcond_accepts_matlab_name_value_pairs():
         statcond([first, second], "notanoption", 1)
 
 
-def test_statcond_unpaired_matlab_cells_follow_anova2_order():
+def test_statcond_unpaired_matlab_cells_list_rows_first():
     grid = (
-        (np.array([1.0, 2, 4, 3, 5]), np.array([2.0, 2, 3, 5, 4]), np.array([3.0, 4, 2, 5, 6])),
-        (np.array([2.0, 3, 1, 4, 5]), np.array([4.0, 2, 5, 3, 6]), np.array([5.0, 6, 3, 7, 4])),
+        (np.array([1.0, 2, 3, 4, 6]), np.array([2.0, 4, 5, 7, 9]), np.array([1.0, 3, 3, 5, 8])),
+        (np.array([4.0, 5, 7, 8, 9]), np.array([6.0, 7, 9, 12, 13]), np.array([2.0, 5, 6, 9, 9])),
     )
     result = statcond(grid, method="param", paired="off")
 
-    assert result.matlab_stat.shape == (1, 3)
-    assert result.matlab_stat[0, 0].dtype == np.float64
-    npt.assert_array_equal(
-        result.matlab_stat[0, 0],
-        np.asarray(result.stat.columns, dtype=np.float64).reshape(1, 1),
-    )
-    npt.assert_array_equal(
-        result.matlab_stat[0, 1],
-        np.asarray(result.stat.rows, dtype=np.float64).reshape(1, 1),
-    )
-    npt.assert_array_equal(
-        result.matlab_stat[0, 2],
-        np.asarray(result.stat.interaction, dtype=np.float64).reshape(1, 1),
-    )
-    assert result.matlab_df[0, 0].shape == (1, 2)
-    assert result.matlab_df[0, 0].dtype == np.float64
+    # MATLAB R2025b, EEGLAB 6afa13a65, statcond(grid, 'paired', 'off').
+    expected_f = (11.434243176178654, 2.8734491315136488, 0.31265508684863513)
+    expected_p = (0.0024674688627113047, 0.076073718108708208, 0.73443672787393954)
+    for cells, effects in (
+        (result.matlab_stat, result.stat),
+        (result.matlab_df, result.df),
+        (result.matlab_pvalue, result.pvalue),
+    ):
+        assert cells.shape == (1, 3)
+        for index, value in enumerate((effects.rows, effects.columns, effects.interaction)):
+            assert cells[0, index].dtype == np.float64
+            npt.assert_array_equal(cells[0, index], np.asarray(value).reshape(1, -1))
+    npt.assert_array_equal(result.matlab_df[0, 0], [[1, 24]])
+    npt.assert_array_equal(result.matlab_df[0, 1], [[2, 24]])
+    npt.assert_allclose([cell.item() for cell in result.matlab_stat.flat], expected_f, rtol=1e-12)
+    npt.assert_allclose([cell.item() for cell in result.matlab_pvalue.flat], expected_p, rtol=1e-12)
+
+    result = statcond(grid, paired="off", method="perm", naccu=20, alpha=0.05, structoutput="on", rng=1)
+    for key, effects in (("surrog", result.surrogate), ("ci", result.ci), ("mask", result.mask)):
+        cells = result.matlab_primary[key]
+        assert cells.shape == (1, 3)
+        for index, value in enumerate((effects.rows, effects.columns, effects.interaction)):
+            npt.assert_array_equal(cells[0, index].squeeze(), value)
 
 
 def test_statcond_cluster_uses_test_degrees_of_freedom():
