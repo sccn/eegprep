@@ -288,6 +288,10 @@ Important processing options:
    * - ``ReturnData``
      - Return final EEG dictionaries instead of only writing derivatives. This
        can use substantial memory for large studies.
+   * - ``MinimizeDiskUsage``
+     - When ``WithICLabel=True``, the default (``True``) omits the separate ICA
+       file (``desc-picard``). Set ``MinimizeDiskUsage=False`` to keep it.
+       On a rerun, EEGPrep repeats ICA for each recording missing that file.
    * - ``NumJobs`` / ``ReservePerJob``
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.

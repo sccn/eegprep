@@ -185,6 +185,19 @@ EEGPrep checks the set name, file name, folder and dataset metadata. If you
 change data in memory without changing these values, use ``recompute='on'``
 for each measure you need.
 
+The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
+``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
+row by subject, condition, group, session and run. Removing, renaming or
+reordering datasets returns the stored rows of the current datasets in
+``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` logs
+a warning, removes child clusters while keeping stored parent component
+measures, and removes subjects that are no longer in the STUDY from design
+cases. Replacing a file under the same subject and metadata returns the old
+stored rows until ``std_precomp`` runs again. Adding an uncached dataset,
+changing ``subject`` or other metadata to an uncached combination, or reading
+measures without dataset identities raises an error that asks you to run
+``std_precomp`` again.
+
 For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
 also remove components from clusters 2 and 3, counting each component once.

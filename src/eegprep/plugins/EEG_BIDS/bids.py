@@ -78,7 +78,8 @@ def root_for_fpath(fn: str) -> str:
         if os.path.isfile(os.path.join(root, 'dataset_description.json')):
             return root
     if 'derivatives' in pathparts:
-        return normpath[: normpath.rfind('derivatives') - 1]
+        last = len(pathparts) - 1 - pathparts[::-1].index('derivatives')
+        return os.sep.join(pathparts[:last])
     return candidate
 
 

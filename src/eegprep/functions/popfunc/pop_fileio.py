@@ -105,6 +105,8 @@ def _read_recording(filename: str | Path, *args: Any, feature: str = "bids_expor
         eeg = pop_loadbv(path, srange=srange, chans=channels)
         channels = None
         samples = None
+    elif suffix == ".mff":
+        eeg = _read_mff(path, blockrange)
     else:
         reader = _reader_for_suffix(suffix, feature)
         raw = reader(str(path), preload=True, verbose=False)
@@ -143,13 +145,53 @@ def _read_requested_format(
         raw = reader(str(path), preload=True, verbose=False)
         return mne_raw_to_eeg(raw, setname=path.stem, filename=str(path)), channels
     if dataformat == "egi-mff":
-        loaded = pop_mffimport(path)
-        return loaded, channels
+        return _read_mff(path, blockrange), channels
     raise ValueError(
         f"dataformat {dataformat!r} is not a File-IO format. "
         "Choose auto, eeglab, brainvision, biosig, neuroscan-cnt, neuroscan-eeg, egi-mff, or matlab-array "
         "in the data-format popup, then import again."
     )
+
+
+def _read_mff(path: Path, blockrange: Any) -> dict[str, Any]:
+    eeg = pop_mffimport(path)
+    if blockrange is None:
+        return eeg
+    start, stop = _blockrange_values(blockrange)
+    if eeg["trials"] > 1:
+        eeg = _join_epochs(eeg)
+    srate = eeg["srate"]
+    first = round(start * srate)
+    last = min(round(stop * srate), eeg["pnts"])
+    if first >= last:
+        raise ValueError("blockrange contains no samples. Choose a time range within the recording.")
+    return pop_select(eeg, gui=False, point=[first + 1, last])
+
+
+def _join_epochs(EEG: dict[str, Any]) -> dict[str, Any]:
+    out = EEG.copy()
+    data = np.asarray(EEG["data"])
+    nbchan, old_pnts, trials = data.shape
+    joined = data.transpose(0, 2, 1).reshape(nbchan, -1)
+    pnts = int(joined.shape[1])
+    srate = float(EEG["srate"])
+    events = [
+        {key: value for key, value in event.items() if key != "epoch"} for event in events_as_list(EEG.get("event"))
+    ]
+    # eeg_epoch2continuous.m places joins at i * pnts - 0.5, one sample early.
+    # Place them at i * pnts + 0.5 to match the cut position used by eeg_eegrej.
+    for index in range(1, trials):
+        events.append({"type": "boundary", "latency": index * old_pnts + 0.5, "duration": 0.0})
+    events.sort(key=lambda event: float(event["latency"]))
+    out["data"] = joined
+    out["trials"] = 1
+    out["pnts"] = pnts
+    out["xmin"] = 0.0
+    out["xmax"] = (pnts - 1) / srate
+    out["times"] = np.arange(pnts) / srate * 1000.0
+    out["epoch"] = []
+    out["event"] = events
+    return eeg_checkset(out, "eventconsistency")
 
 
 def _mat_is_eeglab_dataset(path: Path) -> bool:
@@ -172,9 +214,6 @@ def _reader_for_suffix(suffix: str, feature: str):
         return mne.io.read_raw_bdf
     if suffix == ".gdf":
         return mne.io.read_raw_gdf
-    if suffix == ".mff":
-        import_optional_dependency("defusedxml", feature=feature)
-        return mne.io.read_raw_egi
     if suffix == ".cnt":
         return mne.io.read_raw_cnt
     raise ValueError(f"Unsupported File-IO import format: {suffix or '<none>'}")

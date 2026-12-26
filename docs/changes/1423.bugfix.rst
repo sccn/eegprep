@@ -1,0 +1,4 @@
+With ICLabel enabled, ``bids_preproc`` omits the separate ICA file
+(``desc-picard``) by default. Setting ``MinimizeDiskUsage=False`` now
+reruns ICA for each recording missing that file, even when an ICLabel
+result already exists.
