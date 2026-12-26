@@ -57,8 +57,9 @@ class Window:
     data: np.ndarray
     """Channels by samples.
 
-    In the unit named by :attr:`unit` unless ``physical=False`` was asked for, in which
-    case these are the stored integer counts.
+    In the unit named by :attr:`unit`, or row by row in :attr:`units` when the channels do
+    not share one, unless ``physical=False`` was asked for, in which case these are the
+    stored integer counts.
     """
 
     channels: tuple[int, ...]
@@ -98,6 +99,16 @@ class Window:
     request for the store root, and :func:`~eegprep_lean.load_recording` does and sets this
     to None for a store that declares no positions. :func:`~eegprep_lean.to_eeg` fills the
     EEG dictionary's ``chanlocs`` from it.
+    """
+
+    units: tuple[str, ...] | None = None
+    """The unit each row's channel states, as the group spells it, or None.
+
+    ``""`` is a channel that states none. None is a window not read from a group, or one
+    of stored counts. :func:`~eegprep_lean.to_eeg` converts by these only when :attr:`unit`
+    states nothing (None, blank or ``n/a``). A ``unit`` that states something wins over them,
+    so to correct such a window clear it as well:
+    ``dataclasses.replace(window, unit=None, units=...)``.
     """
 
     @property
@@ -233,4 +244,5 @@ async def read_window(
         # and carrying the unit alongside them would invite exactly that conflation.
         unit=metadata.unit(wanted) if physical else None,
         original_rate=metadata.original_rate,
+        units=metadata.units(wanted) if physical else None,
     )

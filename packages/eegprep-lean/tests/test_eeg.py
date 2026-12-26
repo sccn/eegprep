@@ -267,6 +267,448 @@ class TestUnits:
             to_eeg(window(DATA, labels=None), **IDS)
 
 
+MICRO = "\u00b5V"
+GREEK = "\u03bcV"
+
+
+def mixed(data, units, types=None) -> Window:
+    """A window as ``read_window`` builds one: ``unit`` is None because the channels differ."""
+    shared = units[0] if len(set(units)) == 1 and units[0] else None
+    labels = tuple(f"E{row + 1}" for row in range(len(units)))
+    return dataclasses.replace(window(data, unit=shared, labels=labels), units=tuple(units), types=types)
+
+
+def noise(*spreads: float) -> np.ndarray:
+    """One channel per spread: Gaussian samples of that standard deviation on a large offset."""
+    samples = np.random.default_rng(0).standard_normal((len(spreads), 20000))
+    return (samples + 100.0) * np.asarray(spreads)[:, None]
+
+
+class TestOneRowPerLabel:
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    @pytest.mark.parametrize("units", [("uV",) * 3, ("V", "uV", "mV"), ("n/a",) * 3])
+    def test_one_sample_as_a_vector_is_refused(self, units, estimate_units: bool) -> None:
+        """Multiplied by a column of factors, a vector would become three identical rows."""
+        source = dataclasses.replace(mixed([[10.0], [20.0], [30.0]], units), data=np.array([10.0, 20.0, 30.0]))
+
+        with pytest.raises(ValueError, match=r"shape \(3,\) for 3 labels"):
+            to_eeg(source, **IDS, estimate_units=estimate_units)
+
+    @pytest.mark.parametrize("units", [("uV", "uV"), ("V", "uV"), ("n/a", "n/a")])
+    def test_one_row_under_two_labels_is_refused(self, units) -> None:
+        with pytest.raises(ValueError, match=r"shape \(1, 4\) for 2 labels"):
+            to_eeg(mixed(DATA[:1], units), **IDS, estimate_units=True)
+
+    def test_one_sample_of_three_channels_is_kept(self) -> None:
+        eeg = to_eeg(mixed([[10.0], [20.0], [30.0]], ("uV", "uV", "mV")), **IDS)
+
+        assert eeg["data"].tolist() == [[10.0], [20.0], [30000.0]]
+        assert (eeg["nbchan"], eeg["pnts"]) == (3, 1)
+
+
+class TestChannelUnits:
+    def test_each_row_is_converted_by_its_own_unit(self) -> None:
+        eeg = to_eeg(mixed(DATA, ("V", "uV", "mV")), **IDS)
+
+        np.testing.assert_array_equal(eeg["data"], np.asarray(DATA) * [[1e6], [1.0], [1e3]])
+        assert eeg["etc"]["nemar"]["units"] == {
+            "channels": [
+                {"label": "E1", "stated": "V", "factor": 1e6, "source": "stated"},
+                {"label": "E2", "stated": "uV", "factor": 1.0, "source": "stated"},
+                {"label": "E3", "stated": "mV", "factor": 1e3, "source": "stated"},
+            ]
+        }
+
+    def test_the_spellings_of_microvolts_mix(self) -> None:
+        eeg = to_eeg(mixed(DATA, ("uV", MICRO, GREEK)), **IDS)
+
+        np.testing.assert_array_equal(eeg["data"], np.asarray(DATA))
+        assert [channel["stated"] for channel in eeg["etc"]["nemar"]["units"]["channels"]] == ["uV", MICRO, GREEK]
+
+    @pytest.mark.parametrize(
+        "unit",
+        [
+            "Boolean",
+            "DegC",
+            "%",
+            "bpm",
+            "au",
+            "nS",
+            "nA",
+            "ID+M-E",
+            "uV^2",
+            "V/m",
+            "uV/bit",
+            "V^2 Hz",
+            "vol",
+            "[%]",
+            "rms",
+            "?",
+        ],
+    )
+    def test_a_unit_that_is_not_a_voltage_passes_through_unscaled(self, unit: str) -> None:
+        """Even on a channel typed EEG, which is how nm000185 types its temperature."""
+        eeg = to_eeg(mixed(DATA, ("V", "V", unit), ("EEG", "EEG", "EEG")), **IDS)
+
+        assert eeg["data"][2].tolist() == DATA[2]
+        assert eeg["data"][0].tolist() == [1e6, 2e6, 3e6, 4e6]
+        assert eeg["etc"]["nemar"]["units"]["channels"][2] == {
+            "label": "E3",
+            "stated": unit,
+            "factor": None,
+            "source": "none",
+        }
+
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    @pytest.mark.parametrize("types", [None, ("EEG", "eeg", "EEG"), ("EEG", "", "EEG")])
+    @pytest.mark.parametrize(
+        "unit",
+        [
+            "nV",
+            "uv",
+            "v",
+            "KV",
+            "mv",
+            " uV ",
+            "\u00b5v",
+            "\u03bcv",
+            "volt",
+            "Volts",
+            "microvolt",
+            "MicroVolts",
+            "uVolts",
+            "milli volts",
+            "m V",
+            "\u00b5 V",
+            "\u33b7",
+            "\uff55\uff36",
+            "[mV]",
+            "(uV)",
+            "mV.",
+            "uVrms",
+            "uV RMS",
+            "Vrms",
+            "mV (rms)",
+            "mV [RMS]",
+            "mV DC",
+            "V (DC)",
+            "uV peak-to-peak",
+            "microvolts AC coupled",
+            "uVpp",
+            "\u00c2\u00b5V",
+            "\u00ce\u00bcV",
+            "\ufffdV",
+            "?V",
+        ],
+    )
+    def test_an_eeg_channel_in_a_voltage_the_table_lacks_is_refused_by_name(
+        self, unit: str, types, estimate_units: bool
+    ) -> None:
+        """Kept unscaled it would sit beside microvolts at another size, and an estimate would
+        overrule what the file states."""
+        with pytest.raises(ValueError, match="cannot read") as caught:
+            to_eeg(mixed(DATA, ("uV", unit, "uV"), types), **IDS, estimate_units=estimate_units)
+
+        assert f"E2 ({unit!r})" in str(caught.value)
+        assert "E1" not in str(caught.value) and "E3" not in str(caught.value)
+
+    @pytest.mark.parametrize("unit", ["nV", "uv", "microvolts"])
+    def test_another_type_in_a_voltage_the_table_lacks_passes_through_unscaled(self, unit: str) -> None:
+        eeg = to_eeg(mixed(DATA, ("V", "V", unit), ("EEG", "EEG", "MISC")), **IDS)
+
+        assert eeg["data"][2].tolist() == DATA[2]
+        channel = eeg["etc"]["nemar"]["units"]["channels"][2]
+        assert (channel["stated"], channel["factor"], channel["source"]) == (unit, None, "none")
+
+    @pytest.mark.parametrize(
+        "missing",
+        [None, "", " ", "n/a", "N/A", "nan", "NaN", "NA", "n.a.", "N.A.", "none", "None", "null", "Unknown", "-"],
+    )
+    @pytest.mark.parametrize("types", [None, ("EEG", "eeg", "EEG"), ("EEG", "", "EEG")])
+    def test_an_eeg_channel_without_a_unit_is_refused_by_name(self, missing: str | None, types) -> None:
+        with pytest.raises(ValueError, match=r"no unit.*: E2\b.*estimate_units") as caught:
+            to_eeg(mixed(DATA, ("uV", missing, "uV"), types), **IDS)
+
+        assert "E1" not in str(caught.value) and "E3" not in str(caught.value)
+
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    def test_another_type_without_a_unit_passes_through_unscaled(self, estimate_units: bool) -> None:
+        source = mixed(DATA, ("V", "V", "n/a"), ("EEG", "EEG", "MISC"))
+
+        eeg = to_eeg(source, **IDS, estimate_units=estimate_units)
+
+        assert eeg["data"][2].tolist() == DATA[2]
+        record = eeg["etc"]["nemar"]["units"]
+        assert (record["channels"][2]["factor"], record["channels"][2]["source"]) == (None, "none")
+        assert "estimate" not in record
+
+    def test_a_uniform_window_is_unchanged_whether_or_not_it_lists_its_units(self) -> None:
+        for unit, factor in (("uV", 1.0), (MICRO, 1.0), ("mV", 1e3), ("V", 1e6)):
+            listed = to_eeg(mixed(DATA, (unit,) * 3), **IDS, estimate_units=True)
+
+            assert listed["data"].tobytes() == (np.asarray(DATA) * factor).tobytes()
+            assert set(listed["etc"]["nemar"]) == {"dataset_id", "store", "index_sha256", "reader"}
+
+    def test_a_window_with_no_voltage_at_all_is_refused(self) -> None:
+        """``data`` is documented as microvolts, and here no row of it would be."""
+        for units in (("T", "T", "T"), ("T", "T", "Boolean"), ("n/a", "n/a", "n/a")):
+            with pytest.raises(ValueError, match="voltage"):
+                to_eeg(mixed(DATA, units, ("MEG", "MEG", "TRIG")), **IDS, estimate_units=True)
+
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    @pytest.mark.parametrize("shared", ["n/a", "", None])
+    def test_channel_units_correct_a_window_whose_shared_unit_states_nothing(self, shared, estimate_units) -> None:
+        """``read_window`` sets ``unit`` to ``n/a`` when every row says so, and the refusal asks for ``units``."""
+        source = window([[1e-5, 2e-5], [1e-2, 2e-2]], unit=shared, labels=("E1", "E2"))
+        corrected = dataclasses.replace(source, units=("V", "mV"))
+
+        eeg = to_eeg(corrected, **IDS, estimate_units=estimate_units)
+
+        np.testing.assert_allclose(eeg["data"], [[10.0, 20.0], [10.0, 20.0]])
+        record = eeg["etc"]["nemar"]["units"]
+        assert [(row["stated"], row["factor"], row["source"]) for row in record["channels"]] == [
+            ("V", 1e6, "stated"),
+            ("mV", 1e3, "stated"),
+        ]
+        assert "estimate" not in record
+
+    def test_a_shared_unit_that_states_a_voltage_still_speaks_for_every_row(self) -> None:
+        source = dataclasses.replace(window(DATA, unit="uV"), units=("V", "V", "V"))
+
+        np.testing.assert_array_equal(to_eeg(source, **IDS)["data"], np.asarray(DATA))
+
+    @pytest.mark.parametrize("shared", [None, "n/a", "uV"])
+    def test_a_units_length_mismatch_names_to_eeg(self, shared: str | None) -> None:
+        source = dataclasses.replace(window(DATA, unit=shared), units=("uV", "V"))
+
+        with pytest.raises(ValueError, match=r"to_eeg found 2 entries in Window.units for 3 channels"):
+            to_eeg(source, **IDS)
+
+
+class TestEstimatedUnits:
+    @pytest.mark.parametrize(("unit", "factor"), [("V", 1e6), ("mV", 1e3), ("uV", 1.0)])
+    @pytest.mark.parametrize("microvolts", [1.0, 20.0, 500.0])
+    def test_the_unit_is_the_one_nearest_20_microvolts(self, unit: str, factor: float, microvolts: float) -> None:
+        data = noise(*[microvolts / factor] * 3)
+
+        eeg = to_eeg(mixed(data, ("n/a",) * 3, ("EEG", "", "EEG")), **IDS, estimate_units=True)
+
+        np.testing.assert_array_equal(eeg["data"], data * factor)
+        record = eeg["etc"]["nemar"]["units"]
+        assert record["channels"][1] == {"label": "E2", "stated": "n/a", "factor": factor, "source": "estimated"}
+        assert record["estimate"]["unit"] == unit
+        # 1.4826 times the median absolute deviation is the standard deviation of Gaussian samples.
+        assert record["estimate"]["spread_uv"] == pytest.approx(microvolts, rel=0.05)
+
+    def test_one_estimate_is_shared_and_flat_or_stated_channels_have_no_say(self) -> None:
+        """Three channels in volts, one of them as large as a detached electrode's, with two flat
+        ones and a stated one. An estimate per channel would give the large one another unit."""
+        data = np.vstack([noise(20e-6, 25e-6, 30000e-6), np.zeros((2, 20000)), noise(900.0)])
+        source = mixed(data, ("n/a", "n/a", "n/a", "n/a", "n/a", "uV"))
+
+        eeg = to_eeg(source, **IDS, estimate_units=True)
+
+        record = eeg["etc"]["nemar"]["units"]
+        assert [channel["factor"] for channel in record["channels"]] == [1e6] * 5 + [1.0]
+        assert [channel["source"] for channel in record["channels"]] == ["estimated"] * 5 + ["stated"]
+        assert record["estimate"]["spread_uv"] == pytest.approx(25.0, rel=0.05)
+        assert record["estimate"]["channels_used"] == 3
+
+    def test_a_window_that_carries_no_units_at_all_states_none_on_every_row(self) -> None:
+        source = window(noise(20e-6, 20e-6, 20e-6), unit=None)
+        assert source.units is None
+
+        eeg = to_eeg(source, **IDS, estimate_units=True)
+
+        np.testing.assert_array_equal(eeg["data"], source.data * 1e6)
+        record = eeg["etc"]["nemar"]["units"]
+        assert record["channels"][0] == {"label": "E1", "stated": None, "factor": 1e6, "source": "estimated"}
+        assert (record["estimate"]["unit"], record["estimate"]["channels_used"]) == ("V", 3)
+
+    def test_a_window_that_carries_no_units_at_all_is_refused_by_default(self) -> None:
+        with pytest.raises(ValueError, match="no unit.*E1, E2, E3.*estimate_units"):
+            to_eeg(window(noise(20.0, 20.0, 20.0), unit=None), **IDS)
+
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    def test_stored_counts_are_never_given_a_unit(self, estimate_units: bool) -> None:
+        with pytest.raises(ValueError, match="stored counts"):
+            to_eeg(window(noise(20.0, 20.0, 20.0), unit=None, physical=False), **IDS, estimate_units=estimate_units)
+
+    def test_samples_that_are_not_finite_are_left_out(self) -> None:
+        data = noise(20.0, 20.0)
+        data[0, :5000] = np.nan
+        data[0, 5000:9000] = np.inf
+        data[0, 9000::3] = -np.inf
+        data[1] = np.nan
+
+        eeg = to_eeg(mixed(data, ("n/a", "n/a")), **IDS, estimate_units=True)
+
+        estimate = eeg["etc"]["nemar"]["units"]["estimate"]
+        assert estimate["spread_uv"] == pytest.approx(20.0, rel=0.05)
+        assert (estimate["unit"], estimate["channels_used"]) == ("uV", 1)
+        np.testing.assert_array_equal(eeg["data"], data)
+
+    @pytest.mark.parametrize("stored", [0.5e-6, 610.0, 32000.0])
+    def test_an_implausible_spread_is_refused(self, stored: float) -> None:
+        """Below 0.6 microvolts as volts, just over 600 as microvolts, and raw converter counts."""
+        with pytest.raises(ValueError, match="outside 0.6 to 600"):
+            to_eeg(mixed(noise(stored, stored), ("n/a", "n/a")), **IDS, estimate_units=True)
+
+    @pytest.mark.parametrize("drift", [602.0, 701.0, 1000.0, 3000.0])
+    def test_slow_drift_does_not_move_the_estimate_to_the_next_unit(self, drift: float) -> None:
+        """A ramp over the whole recording whose own spread is ``drift`` microvolts, under 20
+        microvolts of noise. The spread of the whole channel would be past 600 in volts and so
+        read as 0.6 to 3 in millivolts."""
+        ramp = np.linspace(0.0, drift * 4 / 1.4826, 20000)
+        data = (noise(20.0, 20.0, 20.0) + ramp * [[1.0], [1.2], [-0.9]]) * 1e-6
+
+        eeg = to_eeg(mixed(data, ("n/a",) * 3), **IDS, estimate_units=True)
+
+        estimate = eeg["etc"]["nemar"]["units"]["estimate"]
+        assert estimate["unit"] == "V"
+        assert 20.0 < estimate["spread_uv"] < 50.0
+
+    def test_the_spread_is_that_of_one_second_and_the_last_part_second_is_left_out(self) -> None:
+        """One second at 20 microvolts, then most of a second a thousand times as large."""
+        data = noise(20.0)
+        short = np.hstack([data[:, :250], data[:, :249] * 1000.0])
+
+        eeg = to_eeg(mixed(short, ("n/a",)), **IDS, estimate_units=True)
+
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] == pytest.approx(20.0, rel=0.2)
+
+    def test_one_full_second_is_enough(self) -> None:
+        eeg = to_eeg(mixed(noise(20.0, 20.0)[:, :250], ("n/a", "n/a")), **IDS, estimate_units=True)
+
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["unit"] == "uV"
+
+    def test_the_spread_is_that_of_the_typical_second_of_the_whole_recording(self) -> None:
+        """240 seconds, the first 90 of them an artifact 20 times as large."""
+        data = np.tile(noise(20.0), 3)
+        data[:, : 90 * 250] *= 20.0
+
+        eeg = to_eeg(mixed(data, ("n/a",)), **IDS, estimate_units=True)
+
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] == pytest.approx(20.0, rel=0.1)
+
+    @pytest.mark.parametrize("n_samples", [1, 2, 25, 249])
+    def test_less_than_one_second_is_refused_and_not_called_flat(self, n_samples: int) -> None:
+        """In a few samples slow EEG barely moves, so microvolts would read as millivolts."""
+        slow = 20.0 * np.sin(2 * np.pi * np.arange(n_samples) / RATE)
+
+        with pytest.raises(ValueError, match=rf"needs one full second.*250.*has {n_samples}\b") as caught:
+            to_eeg(mixed([slow, slow], ("n/a", "n/a")), **IDS, estimate_units=True)
+
+        assert "flat" not in str(caught.value)
+
+    @pytest.mark.parametrize(("rate", "n_samples"), [(1000.0, 999), (499.7, 499), (100.0, 99)])
+    def test_one_second_is_measured_at_the_rate_of_the_window(self, rate: float, n_samples: int) -> None:
+        def at_rate(samples):
+            return dataclasses.replace(mixed(samples, ("n/a",)), rate=rate)
+
+        with pytest.raises(ValueError, match="needs one full second"):
+            to_eeg(at_rate(noise(20.0)[:, :n_samples]), **IDS, estimate_units=True)
+        eeg = to_eeg(at_rate(noise(20.0)[:, : n_samples + 1]), **IDS, estimate_units=True)
+
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["unit"] == "uV"
+
+    def test_a_partial_second_at_a_fractional_rate_is_not_measured(self) -> None:
+        """At 128.25 Hz, 128 samples are 0.998 s and 256 are 1.996 s: no second, and one."""
+        rate = 128.25
+        time = np.arange(256) / rate
+        volts = np.sin(2 * np.pi * 10 * time) * np.where(time < 1, 20e-6, 1600e-6)
+
+        def estimate(n_samples):
+            source = dataclasses.replace(mixed([volts[:n_samples]], ("n/a",)), rate=rate)
+            return to_eeg(source, **IDS, estimate_units=True)["etc"]["nemar"]["units"]["estimate"]
+
+        with pytest.raises(ValueError, match="needs one full second"):
+            estimate(128)
+        assert estimate(129)["unit"] == "V"
+        assert estimate(256) == estimate(129)
+
+    @pytest.mark.parametrize("rate", [100.5, 128.25, 249.7])
+    def test_seconds_at_a_fractional_rate_do_not_drift_from_the_clock(self, rate: float) -> None:
+        """Checked against each second picked out by its samples' times, over more than one batch of seconds."""
+        samples = noise(20.0)[0]
+        second_of = np.floor(np.arange(samples.size) / rate).astype(int)
+        samples = samples * np.where(second_of % 3 == 2, 20.0, 1.0)
+        spreads = []
+        for second in range(math.floor(samples.size / rate)):
+            values = samples[second_of == second][: math.floor(rate)]
+            spreads.append(1.4826 * np.median(np.abs(values - np.median(values))))
+
+        source = dataclasses.replace(mixed([samples], ("n/a",)), rate=rate)
+        estimate = to_eeg(source, **IDS, estimate_units=True)["etc"]["nemar"]["units"]["estimate"]
+
+        assert estimate["spread_uv"] == pytest.approx(np.median(spreads), rel=1e-9)
+
+    @pytest.mark.parametrize("rate", [0.3, 1.0, 1.4, 1.6, 1.99])
+    def test_a_rate_with_one_sample_a_second_is_refused_and_not_called_flat(self, rate: float) -> None:
+        source = dataclasses.replace(mixed(noise(20.0), ("n/a",)), rate=rate)
+
+        with pytest.raises(ValueError, match="at least two samples a second") as caught:
+            to_eeg(source, **IDS, estimate_units=True)
+
+        assert "flat" not in str(caught.value)
+
+    def test_an_estimate_leaves_out_a_channel_that_states_nanoamperes(self) -> None:
+        eeg = to_eeg(mixed(noise(20.0, 20.0, 20.0), ("n/a", "NA", "nA")), **IDS, estimate_units=True)
+
+        record = eeg["etc"]["nemar"]["units"]
+        assert record["estimate"]["channels_used"] == 2
+        assert [row["source"] for row in record["channels"]] == ["estimated", "estimated", "none"]
+
+    def test_a_second_counts_only_with_half_its_samples_finite(self) -> None:
+        """80 seconds, 50 of them with 124 of 250 samples finite and ten times as large."""
+        data = noise(20.0, 20.0)
+        seconds = data[0].reshape(80, 250)
+        seconds[:50] *= 10.0
+        seconds[:50, 124:] = np.nan
+
+        eeg = to_eeg(mixed(data[:1], ("n/a",)), **IDS, estimate_units=True)
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] == pytest.approx(20.0, rel=0.05)
+
+        seconds[:50, 124] = seconds[:50, 123]
+        eeg = to_eeg(mixed(data[:1], ("n/a",)), **IDS, estimate_units=True)
+        assert eeg["etc"]["nemar"]["units"]["estimate"]["spread_uv"] > 40.0
+
+    def test_channels_without_finite_samples_are_not_called_flat(self) -> None:
+        data = np.vstack([np.full((1, 500), np.nan), np.full((1, 500), 7.0)])
+
+        with pytest.raises(ValueError, match=r"too few finite samples: E1\b.*flat: E2\b"):
+            to_eeg(mixed(data, ("n/a", "n/a")), **IDS, estimate_units=True)
+        with pytest.raises(ValueError, match=r"too few finite samples: E1\b") as caught:
+            to_eeg(mixed(data[:1], ("n/a",)), **IDS, estimate_units=True)
+        assert "flat" not in str(caught.value)
+
+    def test_whole_numbers_and_single_precision_on_a_large_offset(self) -> None:
+        whole = np.round(noise(20.0, 20.0)).astype(np.int16)
+        single = ((noise(20.0, 20.0) - 2000.0) * 1e-6 + 0.3).astype(np.float32)
+
+        for data, unit, factor in ((whole, "uV", 1.0), (single, "V", 1e6)):
+            source = dataclasses.replace(mixed(data, ("n/a", "n/a")), data=data)
+
+            eeg = to_eeg(source, **IDS, estimate_units=True)
+
+            estimate = eeg["etc"]["nemar"]["units"]["estimate"]
+            assert (estimate["unit"], estimate["channels_used"]) == (unit, 2)
+            assert estimate["spread_uv"] == pytest.approx(20.0, rel=0.05)
+            np.testing.assert_array_equal(eeg["data"], data.astype(np.float64) * factor)
+
+    def test_flat_channels_alone_are_refused(self) -> None:
+        with pytest.raises(ValueError, match="flat: E1, E2"):
+            to_eeg(mixed(np.full((2, 500), 7.0), ("n/a", "n/a")), **IDS, estimate_units=True)
+
+    def test_the_window_is_not_changed(self) -> None:
+        source = mixed(noise(20e-6, 20e-6), ("n/a", "n/a"))
+        before = source.data.copy()
+
+        to_eeg(source, **IDS, estimate_units=True)
+
+        np.testing.assert_array_equal(source.data, before)
+
+
 class TestEegprepAcceptsIt:
     def test_eeg_checkset_keeps_the_core_fields(self) -> None:
         eeg_checkset = pytest.importorskip("eegprep").eeg_checkset
