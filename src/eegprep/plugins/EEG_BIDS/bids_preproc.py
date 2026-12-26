@@ -125,13 +125,19 @@ def _check_read_access(fpath: str, EEG: Optional[dict] = None) -> None:
         if os.path.exists(path):
             with open(path, 'rb'):
                 pass
-    if os.path.isfile(fpath) and _is_hdf5_file(fpath):
-        try:
-            h5py.File(fpath, 'r').close()
-        except BlockingIOError as exc:
-            raise PermissionError(errno.EACCES, 'The file is open in another program', fpath) from exc
-        except OSError:
-            pass  # a damaged file may be replaced
+    _check_not_open_for_writing(fpath)
+
+
+def _check_not_open_for_writing(fpath: str) -> None:
+    """Raise PermissionError if another program has a MATLAB v7.3 .set file open for writing."""
+    try:
+        with h5py.File(fpath, 'r'):
+            pass
+    except BlockingIOError as e:
+        raise PermissionError(f"{fpath} is open in another program. Close it there, then run again.") from e
+    except OSError:
+        # Missing, damaged and non-HDF5 files can still be replaced.
+        pass
 
 
 def _access_denied(path: str) -> bool:
@@ -370,6 +376,8 @@ def bids_preproc(
         is removed and the recording stops with an error. An unreadable .fdt file
         without its .set file is kept while the others are removed. The recording
         then stops only if a requested stage would replace that .fdt file.
+        Regardless of SkipIfPresent, a write lock on a later MATLAB v7.3 .set file
+        stops removal and fails the recording.
         With ReturnData=True, a damaged final output triggers reprocessing. With
         ReturnData=False, only the cleaning IDs of skipped outputs are read, so
         other damage is not detected.
@@ -777,7 +785,8 @@ def bids_preproc(
 
         # whether only the _final.set file has to be written again
         repair_final = False
-        if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
+        all_present = SkipIfPresent and all(os.path.exists(fn) for fn in needed_files)
+        if all_present:
             EEG = None
             last_file_readable = True
             if ReturnData:
@@ -801,6 +810,10 @@ def bids_preproc(
         try:
             # if we get here we need to process at least one stage
             EEG = None
+            if all_present:
+                # The cleaning ID of a locked file cannot be read. That is no reason to compute its stage again.
+                for needed_file in needed_files:
+                    _check_not_open_for_writing(needed_file)
 
             # calc new ETA
             elapsed = now() - _t0
@@ -849,6 +862,9 @@ def bids_preproc(
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
                 def drop_stale(*fpaths):
+                    # Check every file before the first removal so a lock leaves all later files intact.
+                    for fpath in fpaths:
+                        _check_not_open_for_writing(fpath)
                     # The .fdt can be left alone if an earlier removal failed halfway.
                     pairs = [(fpath, os.path.splitext(fpath)[0] + '.fdt') for fpath in fpaths]
                     stale = [path for pair in pairs for path in pair if os.path.exists(path)]

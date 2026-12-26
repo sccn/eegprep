@@ -416,7 +416,8 @@ rebuild. To repeat everything, set ``SkipIfPresent=False``.
 
 If one of these later ``.set`` files or its ``.fdt`` file cannot be read, for
 example because of its access rights, ``bids_preproc`` removes none of the later
-files and stops that recording with an error in its report. An unreadable
+files and stops that recording with an error in its report. The same happens
+while another program is writing one of the MATLAB v7.3 ``.set`` files. An unreadable
 ``.fdt`` file whose ``.set`` file is missing is also kept, but the other later
 files are removed. The recording then stops only if a stage you requested would
 replace that ``.fdt`` file.

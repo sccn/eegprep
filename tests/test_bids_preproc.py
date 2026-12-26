@@ -1540,10 +1540,13 @@ def test_stage_with_unreadable_cleaning_id_is_kept(tmp_path, stage, options):
 
 @pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
-def test_final_file_open_in_another_process_is_kept_without_returned_data(tmp_path):
+@pytest.mark.parametrize("clean_again", [False, True])
+def test_final_file_open_in_another_process_is_kept_without_returned_data(tmp_path, clean_again):
     root, final = _dataset_with_final_file(tmp_path)
     pop_saveset(pop_loadset(str(final)), str(final), version="7.3")
     samples_id = final.with_suffix(".fdt").stat().st_ino
+    if clean_again:
+        final.with_name(final.name.replace("desc-final", "desc-cleaned")).unlink()
 
     with dataset_open_in_another_process(final):
         bids_preproc(str(root), NumJobs=1)
@@ -1551,6 +1554,29 @@ def test_final_file_open_in_another_process_is_kept_without_returned_data(tmp_pa
     with h5py.File(final) as file:
         assert file.attrs["edited"] == 1
     assert final.with_suffix(".fdt").stat().st_ino == samples_id
+    assert final.name in _last_error(root)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_locked_final_file_does_not_start_a_new_ica(tmp_path):
+    pytest.importorskip("picard")
+    pytest.importorskip("onnxruntime")
+    options = dict(UseHashes=True, WithICLabel=True, ICAAlgorithm="picard", BurstCriterion="off", WindowCriterion="off")
+    root, final = _dataset_with_final_file(tmp_path, MinimizeDiskUsage=True, **options)
+    pop_saveset(pop_loadset(str(final)), str(final), version="7.3")
+    options.update(NumJobs=1, MinimizeDiskUsage=False)
+    bids_preproc(str(root), **options)
+    before = {path: path.stat().st_ino for path in final.parent.iterdir() if path.suffix in (".set", ".fdt")}
+
+    with dataset_open_in_another_process(final):
+        bids_preproc(str(root), **options)
+
+    after = {path: path.stat().st_ino for path in final.parent.iterdir() if path.suffix in (".set", ".fdt")}
+    assert after == before
+    with h5py.File(final) as file:
+        assert file.attrs["edited"] == 1
     assert final.name in _last_error(root)
 
 
