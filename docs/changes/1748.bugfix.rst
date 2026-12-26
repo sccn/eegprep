@@ -1,0 +1,2 @@
+``eeg_checkset`` now sets a missing or empty dataset reference to ``"common"``
+after checking the channels, as EEGLAB does.
