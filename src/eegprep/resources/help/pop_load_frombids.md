@@ -25,6 +25,12 @@ only when it has the recording's full `desc-` label, hash included, or no
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+When lookup runs because all positions are missing, channel labels lose
+the first hyphen and everything after it. Use `Cz` to select `Cz-REF` after
+lookup. The suffix stays if positions already exist, `infer_locations=False`,
+or the loaded metadata identifies EGI equipment (`Manufacturer` contains
+`EGI` or `ManufacturersModelName` contains `GES`, ignoring case).
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

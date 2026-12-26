@@ -1,0 +1,4 @@
+``pop_load_frombids`` now returns ``Cz`` for ``Cz-REF`` during standard
+lookup of missing channel positions, so ``pop_select`` can select ``Cz``.
+The suffix stays when positions already exist, lookup is disabled, or
+the loaded BIDS metadata identifies EGI equipment.

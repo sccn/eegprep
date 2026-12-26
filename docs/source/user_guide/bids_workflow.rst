@@ -210,6 +210,14 @@ and an ``EEGCoordinateSystemDescription`` of ``EEGLAB`` is read as ALS whatever 
 ``Other``, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
 with ``infer_locations=None``, locations are then inferred from the channel labels when no channel has one.
 
+When no channel has a position and location lookup runs, the loader removes
+the first hyphen and everything after it from each channel label, even if
+the channel has no montage match. Select ``Cz-REF`` as ``Cz`` after lookup.
+The suffix stays when lookup is disabled or positions already exist, even
+if you request a new montage. It also stays when the loaded BIDS metadata
+contains ``EGI`` in ``Manufacturer`` or ``GES`` in ``ManufacturersModelName``,
+regardless of case.
+
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
