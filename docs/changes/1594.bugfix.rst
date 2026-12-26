@@ -1,0 +1,5 @@
+``bids_preproc`` now treats ``OnlyModalities`` given as a plain string, such as
+``"EEG"``, the same as a list of one name. Before, a plain string was ignored
+and every channel was kept. Outputs already produced with a plain string must be
+recomputed with ``SkipIfPresent=False``, because existing files are otherwise
+reused.

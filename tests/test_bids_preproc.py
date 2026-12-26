@@ -934,6 +934,51 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
 
 
+def test_only_modalities_string_matches_list(bids_recording):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    for ch in eeg["chanlocs"]:
+        ch["type"] = "EEG"
+    eeg["chanlocs"][-2]["type"] = "EOG"
+    eeg["chanlocs"][-1]["type"] = "MISC"
+    pop_saveset(eeg, str(recording))
+    expected_labels = [ch["labels"] for ch in eeg["chanlocs"][:-2]]
+
+    def run(folder_name, modalities):
+        out = ds / "derivatives" / folder_name
+        result = bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            OnlyModalities=modalities,
+            NumJobs=1,
+            UseHashes=True,
+            ReturnData=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+        (report_path,) = out.rglob("*desc-report*_eeg.json")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        labels = [ch["labels"] for ch in result["chanlocs"]]
+        files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+        return report, labels, files
+
+    list_report, list_labels, list_files = run("list", ["EEG"])
+    str_report, str_labels, str_files = run("string", "EEG")
+
+    assert len(expected_labels) == 30
+    assert list_report["Errors"] == []
+    assert list_report["ChannelSelection"] == {"Applied": True, "Retain": expected_labels}
+    assert list_labels == expected_labels
+    assert str_report["Errors"] == []
+    assert str_report["ChannelSelection"] == list_report["ChannelSelection"]
+    assert str_labels == list_labels
+    assert str_files == list_files
+
+
 def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
     pytest.importorskip("bids")
     recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
