@@ -176,9 +176,12 @@ Importing MFF and Neuroscan recordings
 ======================================
 
 For EGI MFF, select the ``.mff`` folder itself. Install the reader and XML
-support with ``pip install "eegprep[mne]"``. Events that share a latency stay
-in file order. Each track event keeps ``begintime``, ``classid`` (``EVNT``
-when the file omits it), ``relativebegintime``, ``mffkeys`` as
+support with ``pip install "eegprep[mne]"``. EEGPrep loads the XML parser
+automatically for both direct and BIDS imports.
+
+Events that share a latency stay in file order. Each track event keeps
+``begintime``, ``classid`` (``EVNT`` when the file omits it),
+``relativebegintime``, ``mffkeys`` as
 ``[cel#: 1, ...]``, ``mffkeysbackup``, ``status``, and ``urevent``. A clock
 latency is the exact microsecond difference between the event ``beginTime``
 and ``info.xml`` ``recordTime``, times ``srate``. EEGLAB's ``mff_decodetime``
