@@ -16,6 +16,13 @@ inspection do not import the callable modules. Packaged help and data resources
 are checked during validation because missing user-facing resources should be
 visible before an extension is activated.
 
+For a file import, ``ExtensionAction`` accepts a ``file_title`` string and
+a ``file_patterns`` tuple such as ``("*.csv", "*.CSV")``. The default empty
+string and empty tuple give **Import data** and **All files**. For the
+Neuroscan 1.9 CNT and EEG manifest targets, EEGPrep supplies the reader's
+title and patterns for any fields the manifest omits. These settings affect
+only the file picker.
+
 Minimal extension entry point
 =============================
 
