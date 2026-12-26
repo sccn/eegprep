@@ -227,6 +227,20 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+Set the ERSP units in ``erspparams``. The default, ``scale="log"``, reports
+decibels. Use ``scale="abs"`` for a linear power ratio to baseline, or
+``basenorm="on"`` for signed z scores. With ``trialbase="on"``, each trial
+uses its own baseline and the average needs no second correction. With
+``trialbase="full"``, each trial first uses its entire time range and the
+average then uses the requested baseline. Setting ``baseline=np.nan`` with
+``trialbase="off"`` gives raw power on the requested scale.
+
+When several whole recordings from one subject share a design cell,
+``std_erspplot`` weights each channel's mean power by the number of trials
+before applying the cell baseline and output scale. This also works with
+``savetrials="off"``. After changing options or loading older measures,
+rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
+
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.
@@ -402,13 +416,13 @@ downstream reporting code can inspect exactly what the plot highlighted.
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
-cells. ``erpdatatrials`` stores baseline-corrected amplitudes;
+cells. ``erpdatatrials`` stores baseline-corrected amplitudes.
 ``specdatatrials`` stores linear power (spectral density for ``'psd'``, squared
-FFT magnitude for ``'fft'``); ``erspdatatrials`` stores
-linear, baseline-corrected power; and ``itcdatatrials`` stores phase in radians.
-For the cells of a trial-level design, spectrum and ERSP power are averaged
-before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
-uses circular phase averaging. These EEGPrep-owned cache fields remain
+FFT magnitude for ``'fft'``). ``erspdatatrials`` stores power ratios, signed
+z scores or raw power, depending on the baseline settings. ``itcdatatrials``
+stores phase in radians. For the cells of a trial-level design, spectrum and
+ERSP values are averaged before any conversion to decibels, including when
+``logtrials`` is ``'on'``. ITC uses circular phase averaging. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
