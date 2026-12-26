@@ -1,0 +1,2 @@
+``eeg_checkset(EEG, "eventconsistency")`` now warns how many events it removed
+because their latencies were outside the recording, even if none remain.

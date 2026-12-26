@@ -146,11 +146,19 @@ def _eventconsistency(EEG):
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
 
-    # 3. Remove out-of-bounds events (MATLAB lines 439-449)
+    # 3. Remove out-of-bounds events (MATLAB lines 452-462)
     pnts = int(EEG.get('pnts', 0))
     trials = int(EEG.get('trials', 1))
     upper_bound = pnts * trials + 1
+    total = len(events)
     events = [event for event in events if _latency_in_bounds(event, upper_bound)]
+    removed = total - len(events)
+    if removed:
+        logger.warning(
+            "eeg_checkset warning: %d/%d events had out-of-bounds latencies and were removed",
+            removed,
+            total,
+        )
     if not events:
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
