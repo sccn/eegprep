@@ -302,6 +302,21 @@ measures one after another. **Ok** closes the window and records one
 ``pop_chanplot`` history line for each plot you opened, while **Cancel** records
 no history and leaves open figures on screen.
 
+Channel scalp maps
+------------------
+
+All channel scalp maps in a STUDY figure share one color bar. The same
+color represents the same value across conditions and groups. By default,
+the scale runs from the lowest to the highest channel value across all
+maps, before interpolation.
+
+For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
+you want to compare. To use the same scale across figures, set
+``caxis=[-7, 14]`` in each call. This overrides the measure limits
+(``ylim`` for ERPs and spectra, ``ersplim`` for ERSP, or ``itclim`` for ITC).
+To hide the bar while keeping the shared scale, pass
+``topoplotopt={"colorbar": "off"}``.
+
 ERP images
 ----------
 
