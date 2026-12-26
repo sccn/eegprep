@@ -19,7 +19,7 @@ COMMON_DEFAULTS = {
     "singletrials": "off",
     "mode": "eeglab",
 }
-EEGLAB_DEFAULTS = {"naccu": [], "alpha": np.nan, "method": "param", "mcorrect": "none"}
+EEGLAB_DEFAULTS = {"naccu": [], "alpha": np.nan, "method": "param", "mcorrect": "none", "sphericity": "assumed"}
 FIELDTRIP_DEFAULTS = {
     "naccu": [],
     "alpha": np.nan,
@@ -30,7 +30,7 @@ FIELDTRIP_DEFAULTS = {
     "channelneighborparam": "'method','triangulation'",
 }
 COMMON_OPTIONS = {"effect", "groupstats", "condstats", "singletrials", "mode"}
-EEGLAB_OPTIONS = {"naccu", "alpha", "method", "mcorrect"}
+EEGLAB_OPTIONS = {"naccu", "alpha", "method", "mcorrect", "sphericity"}
 FIELDTRIP_OPTIONS = {
     "fieldtripnaccu",
     "fieldtripalpha",
@@ -56,6 +56,8 @@ def pop_statparams(STUDY: dict[str, Any], *args: Any, return_com: bool = False, 
     unknown = sorted(set(options) - COMMON_OPTIONS - EEGLAB_OPTIONS - FIELDTRIP_OPTIONS)
     if unknown:
         raise ValueError(f"Unknown pop_statparams option(s): {', '.join(unknown)}")
+    if "sphericity" in options and str(options["sphericity"]).lower() not in {"assumed", "gg"}:
+        raise ValueError("sphericity must be 'assumed' or 'gg'")
     for key, value in options.items():
         key = {"statistics": "method", "threshold": "alpha"}.get(key, key)
         if key in COMMON_OPTIONS:

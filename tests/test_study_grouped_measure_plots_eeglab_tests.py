@@ -24,7 +24,9 @@ from scipy.stats import ttest_rel
 from eegprep import (
     pop_statparams,
     pop_study,
+    statcondmixed,
     std_erpplot,
+    std_erspplot,
     std_precomp,
     std_stat,
 )
@@ -967,14 +969,16 @@ def test_reference_std_specplot_design_sweep(eeglab_backend, eeglab_writable_stu
                                 _close_measure_plot(eeglab_backend, request)
 
 
-def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dict, list[dict]]:
+def _factorial_study(
+    *, n_channels: int = 6, n_components: int = 2, sizes=(2, 2), shuffle=False
+) -> tuple[dict, list[dict]]:
     datasets = []
     srate = 64.0
     pnts = 64
     trials = 4
     seconds = np.arange(pnts, dtype=float) / srate
     for group_index, group in enumerate(("control", "patient")):
-        for subject_index in range(2):
+        for subject_index in range(sizes[group_index]):
             subject = f"{group[0].upper()}{subject_index + 1:02d}"
             subject_shift = 0.025 * (subject_index + 1)
             for condition_index, condition in enumerate(("standard", "target")):
@@ -1041,6 +1045,8 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
                         "etc": {},
                     }
                 )
+    if shuffle:
+        datasets[1::2] = datasets[1::2][::-1]
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
 
 
@@ -1126,3 +1132,38 @@ def test_reference_std_topoplot(eeglab_backend, eeglab_writable_study, request):
     ):
         eeglab_backend("std_topoplot", study, alleeg, **options, nargout=0)
         close_reference_gui(eeglab_backend, request)
+
+
+@pytest.mark.parametrize("sizes", [(2, 2), (2, 3)])
+@pytest.mark.parametrize("components", [False, True])
+def test_mixed_erp_matches_subject_aligned_cells(sizes, components):
+    study, alleeg = _factorial_study(sizes=sizes, shuffle=True)
+    study, alleeg = std_precomp(study, alleeg, "components" if components else [1], erp="on")
+    target = {"clusters": 1, "components": [1]} if components else {"channels": [1]}
+    study = pop_statparams(study, condstats="on", groupstats="on")
+    _, cells, _, _, _, joint, _ = std_erpplot(study, alleeg, **target, noplot="on", return_stats=True)
+    aligned = [cells[0], [cell[..., ::-1] for cell in cells[1]]]
+    _, _, expected, _ = statcondmixed(aligned)
+    np.testing.assert_allclose(joint, list(expected), atol=1e-8, rtol=0)
+    if components:
+        with pytest.warns(UserWarning, match="independent cases") as warnings:
+            _, cells, _, _, _, joint, _ = std_erpplot(study, alleeg, clusters=1, noplot="on", return_stats=True)
+        assert len(warnings) == 1
+        paired = [cell.reshape(64, -1, 2)[:, ::-1, :].reshape(cell.shape) for cell in cells[1]]
+        _, _, expected, _ = statcondmixed([cells[0], paired])
+        np.testing.assert_allclose(joint, list(expected), atol=1e-8, rtol=0)
+
+
+def test_mixed_ersp_stored_options_and_single_case():
+    study, alleeg = _factorial_study()
+    options = {"freqs": [8.0, 30.0], "nfreqs": 4.0, "timesout": 5.0, "cycles": 0.0}
+    study, alleeg = std_precomp(study, alleeg, [1], ersp="on", erspparams=options)
+    study = pop_statparams(study, condstats="on", groupstats="on", sphericity="gg")
+    args = dict(channels=[1], noplot="on", return_stats=True)
+    single = std_erspplot(study, alleeg, subject=["C01", "P01"], **args)
+    assert single[4:7] == ([], [], [])
+    full = std_erspplot(single[0], alleeg, **args)
+    _, _, expected, _ = statcondmixed(full[1], sphericity="gg")
+    np.testing.assert_allclose(full[6], list(expected), atol=1e-8, rtol=0)
+    direct = std_erspplot(study, alleeg, sphericity="assumed", **args)
+    np.testing.assert_allclose(direct[6], full[6])

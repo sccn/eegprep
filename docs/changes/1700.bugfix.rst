@@ -1,0 +1,4 @@
+``std_stat`` and STUDY plots now keep repeated observations from the same
+person together in joint mixed design tests. Groups can differ in size.
+``statcondmixed`` also supports permutation tests and the optional
+Greenhouse-Geisser correction.

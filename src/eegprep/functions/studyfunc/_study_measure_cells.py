@@ -20,6 +20,7 @@ class GroupedMeasure:
     conditions: list[str]
     groups: list[str]
     cases: list[list[list[str]]]
+    subjects: list[list[list[str]]] | None = None
 
     def output(self) -> list[np.ndarray] | list[list[np.ndarray]]:
         """Use a flat condition list for one-factor designs."""
@@ -167,12 +168,15 @@ def _group_cases(
 
     cells: list[list[np.ndarray]] = []
     labels: list[list[list[str]]] = []
+    subjects: list[list[list[str]]] = []
     for condition_label, condition_value in conditions:
         row = []
         row_labels = []
+        row_subjects = []
         for group_label, group_value in groups:
             selected_values = []
             labels_for_cell = []
+            subjects_for_cell = []
             for position, dataset_id in enumerate(dataset_ids.tolist()):
                 info = datasetinfo[dataset_id - 1]
                 subject_name = str(info.get("subject") or f"S{dataset_id}")
@@ -192,19 +196,25 @@ def _group_cases(
                 if trial_mask is not None:
                     value = _aggregate_trials(trial_value[..., trial_mask], datatype)
                 selected_values.append(value)
-                labels_for_cell.append(case_labels[position] if case_labels else subject_name)
+                subjects_for_cell.append(subject_name)
+                if case_labels:
+                    labels_for_cell.append(case_labels[position])
             selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
             if not component_cases:
-                selected, labels_for_cell = _average_repeated_subjects(selected, labels_for_cell)
+                selected, subjects_for_cell = _average_repeated_subjects(selected, subjects_for_cell)
+                labels_for_cell = subjects_for_cell
             row.append(_case_last(selected, datatype))
             row_labels.append(labels_for_cell)
+            row_subjects.append(subjects_for_cell)
         cells.append(row)
         labels.append(row_labels)
+        subjects.append(row_subjects)
     return GroupedMeasure(
         cells,
         [label for label, _value in conditions],
         [label for label, _value in groups],
         labels,
+        subjects,
     )
 
 

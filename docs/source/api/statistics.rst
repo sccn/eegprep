@@ -24,6 +24,7 @@ at a time.
    :toctree: generated/
 
    eegprep.statcond
+   eegprep.statcondmixed
    eegprep.statcondfieldtrip
    eegprep.ttest_cell
    eegprep.ttest2_cell
@@ -31,6 +32,23 @@ at a time.
    eegprep.anova1rm_cell
    eegprep.anova2_cell
    eegprep.anova2rm_cell
+
+Mixed designs
+-------------
+
+``F, df, p, epsilon = statcondmixed(data, subjects=ids)`` tests repeated
+conditions in rows and independent groups in columns. Each cell has subjects
+on its last axis. Supply one ID list per cell to match people within groups.
+Repeated IDs match in order of occurrence. Omit ``subjects`` to pair by
+position. The first three outputs are ``TwoWayEffects`` in condition,
+group and interaction order.
+
+The default ``sphericity="assumed"`` uses the raw degrees of freedom.
+``sphericity="gg"`` scales both degrees of freedom by epsilon for the
+condition and interaction p values only. It leaves F and the reported
+degrees of freedom unchanged. For ``method="perm"``, group labels move
+between people and condition residuals move within people. Set ``rng``
+to a seed for reproducible draws.
 
 Two-way factor order
 --------------------
