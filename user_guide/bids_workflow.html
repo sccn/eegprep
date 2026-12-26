@@ -864,6 +864,11 @@ files. Set <code class="docutils literal notranslate"><span class="pre">SkipIfPr
 <span class="n">EEG</span> <span class="o">=</span> <span class="n">pop_load_frombids</span><span class="p">(</span><span class="n">derivative_files</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
 </pre></div>
 </div>
+<p>Each processed recording’s <code class="docutils literal notranslate"><span class="pre">*_eeg.json</span></code> sidecar takes <code class="docutils literal notranslate"><span class="pre">PowerLineFrequency</span></code>
+from the input dataset, including shared JSON files above the recording, and
+writes <code class="docutils literal notranslate"><span class="pre">&quot;n/a&quot;</span></code> only when the dataset does not give a value. To update
+derivatives written by an older version, run <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> again with
+<code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>.</p>
 </section>
 <section id="gui-and-console-workflow">
 <h2>GUI and Console Workflow<a class="headerlink" href="#gui-and-console-workflow" title="Link to this heading">#</a></h2>
