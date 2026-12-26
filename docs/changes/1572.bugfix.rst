@@ -1,0 +1,3 @@
+``std_readdata``, ``std_readerp`` and STUDY measure plots now order channel
+and component data alphabetically by subject code. Reordering datasets
+no longer changes which subjects are paired across conditions.

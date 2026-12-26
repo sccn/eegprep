@@ -24,6 +24,7 @@ from eegprep.functions.studyfunc._study_utils import (
     pac_request,
     range_mask,
     stored_dataset_positions,
+    subject_sorted_positions,
 )
 
 
@@ -46,12 +47,39 @@ def std_readdata(
 
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
-    Stored rows follow the current ``STUDY.datasetinfo`` order; uncached
+    Rows follow alphabetical subject order, including filtered reads. Datasets
+    and cluster members of one subject retain their relative order. Uncached
     datasets raise until ``std_precomp`` runs again.
     """
-    study = ensure_study(STUDY)
     _ = design, ALLEEG, kwargs
-    measure = _datatype(infotype or datatype)
+    study, data, x_axis, y_axis, dataset_ids = _read_measure_rows(
+        STUDY,
+        infotype or datatype,
+        channels=channels,
+        clusters=clusters,
+        components=components,
+        timerange=timerange,
+        freqrange=freqrange,
+        subject=subject,
+    )
+    order = subject_sorted_positions(study, dataset_ids)
+    return study, [values[order] for values in data], x_axis, y_axis
+
+
+def _read_measure_rows(
+    study: dict[str, Any],
+    datatype: str,
+    *,
+    channels: Any = None,
+    clusters: Any = None,
+    components: Any = None,
+    timerange: Any = None,
+    freqrange: Any = None,
+    subject: Any = None,
+) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray, np.ndarray]:
+    """Keep rows in dataset or cluster member order until their metadata is attached."""
+    study = ensure_study(study)
+    measure = _datatype(datatype)
     if channels is not None:
         field = MEASURE_DATA_FIELDS[measure]
         if all_channels_requested(channels):
@@ -67,15 +95,12 @@ def std_readdata(
                 raise ValueError(
                     f"{measure.upper()} measures have not been precomputed for channel(s): {', '.join(missing)}"
                 )
+        dataset_ids = _subject_filter(study, subject)
         data = []
         for group in groups:
             raw = _data_array(group, measure)
             positions = stored_dataset_positions(study, group, measure.upper(), expected_rows=raw.shape[0])
-            data.append(
-                _slice_measure_data(
-                    _subject_filter(raw[positions, ...], study, subject), group, measure, timerange, freqrange
-                )
-            )
+            data.append(_slice_measure_data(raw[positions[dataset_ids - 1]], group, measure, timerange, freqrange))
         _, x_axis, y_axis = data[0]
         for group, (_, x, y) in zip(groups[1:], data[1:], strict=True):
             if not np.array_equal(x, x_axis) or not np.array_equal(y, y_axis):
@@ -83,7 +108,7 @@ def std_readdata(
                     f"{measure.upper()} axes differ for channels {groups[0]['name']} and {group['name']}. "
                     "Recompute them in one call or read them separately."
                 )
-        return study, [item[0] for item in data], x_axis, y_axis
+        return study, [item[0] for item in data], x_axis, y_axis, dataset_ids
     if clusters is not None or components is not None:
         cluster_index = _component_cluster_index(study, clusters)
         clusters_list = cluster_list(study)
@@ -91,18 +116,20 @@ def std_readdata(
         source = clusters_list[0] if cluster_index > 1 else cluster
         aligned = align_component_cache(study, source, _data_array(source, measure), measure.upper())
         data = aligned.data
-        if cluster_index > 1 and _subject_values(subject):
-            raise ValueError("subject filter requires a parent component cache with a dataset axis")
         if cluster_index > 1:
+            if _subject_values(subject):
+                raise ValueError("subject filter requires a parent component cache with a dataset axis")
             dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
-            data = _cluster_component_data(cluster, data, components, dataset_axis, aligned.component_axis)
-        elif components is not None:
-            selected = component_measure_selection(components, aligned.component_axis)
-            data = data[:, selected, ...]
+            data, dataset_ids = _cluster_component_data(cluster, data, components, dataset_axis, aligned.component_axis)
+        else:
+            dataset_ids = _subject_filter(study, subject)
+            if dataset_ids.size != data.shape[0]:
+                data = data[dataset_ids - 1]
+            if components is not None:
+                selected = component_measure_selection(components, aligned.component_axis)
+                data = data[:, selected, ...]
         data, x_axis, y_axis = _slice_measure_data(data, source, measure, timerange, freqrange)
-        if cluster_index == 1:
-            data = _subject_filter(data, study, subject)
-        return study, [data], x_axis, y_axis
+        return study, [data], x_axis, y_axis, dataset_ids
     raise ValueError("std_readdata requires channels or clusters/components")
 
 
@@ -147,7 +174,7 @@ def std_readtopo(
     data = aligned.data
     if cluster_index > 1:
         dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
-        data = _cluster_component_data(cluster, data, components, dataset_axis, aligned.component_axis)
+        data, _ = _cluster_component_data(cluster, data, components, dataset_axis, aligned.component_axis)
     elif components is not None:
         selected = component_measure_selection(components, aligned.component_axis)
         data = data[:, selected, :]
@@ -315,7 +342,7 @@ def _cluster_component_data(
     components: Any,
     dataset_axis: np.ndarray,
     component_axis: np.ndarray,
-) -> np.ndarray:
+) -> tuple[np.ndarray, np.ndarray]:
     if data.ndim < 2:
         raise ValueError("Component measure cache must have dataset and component axes")
     sets = sets_array(cluster.get("sets")).astype(int)
@@ -337,7 +364,7 @@ def _cluster_component_data(
         dataset_position = _axis_position(dataset_axis, int(study_set), f"dataset {study_set}")
         component_position = _axis_position(component_axis, int(component), f"component {component}")
         rows.append(data[dataset_position, component_position, ...])
-    return np.asarray(rows, dtype=float)
+    return np.asarray(rows, dtype=float), sets[0]
 
 
 def _axis_position(axis: np.ndarray, value: int, label: str) -> int:
@@ -425,17 +452,15 @@ def _range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:
     )
 
 
-def _subject_filter(data: np.ndarray, study: dict[str, Any], subject: Any) -> np.ndarray:
+def _subject_filter(study: dict[str, Any], subject: Any) -> np.ndarray:
     subjects = _subject_values(subject)
+    datasetinfo = study["datasetinfo"]
     if not subjects:
-        return data
-    datasetinfo = study.get("datasetinfo") or []
-    if data.ndim == 0 or data.shape[0] != len(datasetinfo):
-        raise ValueError("subject filter requires a dataset-axis cache")
-    keep = [index for index, info in enumerate(datasetinfo) if str(info.get("subject") or "") in subjects]
+        return np.arange(1, len(datasetinfo) + 1)
+    keep = [index for index, info in enumerate(datasetinfo, 1) if str(info.get("subject") or "") in subjects]
     if not keep:
         raise ValueError("subject filter did not match any STUDY datasets")
-    return data[np.asarray(keep, dtype=int), ...]
+    return np.asarray(keep, dtype=int)
 
 
 def _subject_values(subject: Any) -> set[str]:

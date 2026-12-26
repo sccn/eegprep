@@ -28,6 +28,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc._std_measureplot import (
     _nearest_or_range_mask,
     _plot_grouped_images,
+    _read_grouped,
     plot_measure_data,
 )
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
@@ -689,48 +690,100 @@ def test_readers_refuse_renamed_subject(precomputed_reader_pair):
             std_preclust(study, alleeg, 1, {"measure": measure, "npca": 3})
 
 
-def test_readers_after_reorder_datasets(precomputed_reader_pair, fresh_reordered_reader_study, distinct_ica_subjects):
-    original_study, _ = precomputed_reader_pair
+def test_readers_after_reorder_datasets(precomputed_reader_pair, fresh_reordered_reader_study):
+    study, alleeg = deepcopy(precomputed_reader_pair)
+    study["datasetinfo"].reverse()
+    reordered = std_checkset(study, alleeg[::-1])
+    for target in ({"channels": [1]}, {"clusters": 1}):
+        for measure in _READER_MEASURES:
+            expected = std_readdata(*precomputed_reader_pair, datatype=measure, **target)[1][0]
+            for pair in (reordered, fresh_reordered_reader_study):
+                actual = std_readdata(*pair, datatype=measure, **target)[1][0]
+                np.testing.assert_array_equal(actual, expected)
+
+        for pair in (reordered, fresh_reordered_reader_study):
+            named = [std_readerp(*pair, subject=name, **target)[1][0] for name in ("S1", "S2")]
+            filtered = std_readerp(*pair, subject=["S2", "S1"], **target)[1][0]
+            np.testing.assert_array_equal(filtered, np.concatenate(named))
+
+
+def test_subject_codes_after_recompute(precomputed_reader_pair):
+    study, alleeg = deepcopy(precomputed_reader_pair)
+    for info, eeg, name in zip(study["datasetinfo"], alleeg, ("S2", "S1"), strict=True):
+        info["subject"] = eeg["subject"] = name
+    study, alleeg = std_checkset(study, alleeg)
+    for selection, target in (([1], {"channels": [1]}), ("components", {"clusters": 1})):
+        study, alleeg = std_precomp(study, alleeg, selection, erp="on", recompute="on")
+        original = std_readerp(*precomputed_reader_pair, **target)[1][0]
+        np.testing.assert_array_equal(std_readerp(study, alleeg, **target)[1][0], original[::-1])
+        np.testing.assert_array_equal(std_readerp(study, alleeg, subject="S1", **target)[1][0], original[1:])
+
+
+def test_subject_order_in_design_cells(fresh_reordered_reader_study):
+    study, alleeg = deepcopy(fresh_reordered_reader_study)
+    study = std_makedesign(study, alleeg, 1, variable1="", delfiles="off")
+    study["cluster"].append({"name": "Mixed", "sets": [[1, 2]], "comps": [2, 1]})
+    names = ["S1", "S2"]
+    channels = np.stack([std_readerp(study, subject=name, channels=[1])[1][0][0] for name in names])
+    parent = [std_readerp(study, subject=name, clusters=1)[1][0][0] for name in names]
+    child = np.stack([parent[0][0], parent[1][1]])
+    np.testing.assert_array_equal(std_readerp(study, clusters=2)[1][0], child)
+    np.testing.assert_array_equal(std_readerp(study, clusters=2, components=[2])[1][0], child[1:])
+    with pytest.raises(ValueError, match="subject filter"):
+        std_readerp(study, clusters=2, subject="S1")
+    for target, expected, labels in (
+        ({"channels": [1]}, channels, names),
+        ({"clusters": 1, "components": [2]}, np.stack([p[1] for p in parent]), ["S1/IC2", "S2/IC2"]),
+        ({"clusters": 2}, child, ["S1/IC1", "S2/IC2"]),
+    ):
+        _, cells, *_ = std_erpplot(study, alleeg, noplot="on", **target)
+        np.testing.assert_array_equal(cells[0], expected.T)
+        _, single, *_ = std_erpplot(study, alleeg, noplot="on", subject="S2", **target)
+        np.testing.assert_array_equal(single[0], expected[1:].T)
+        options = {"channels": None, "clusters": None, "components": None, **target}
+        _, grouped, *_ = _read_grouped(study, "erp", design=1, subject=None, **options)
+        assert grouped[0].cases == [[labels]]
+    _, member, *_ = std_erpplot(study, alleeg, clusters=2, comps=[1], noplot="on")
+    np.testing.assert_array_equal(member[0], child[1:].T)
+
+
+def test_unequal_component_selections_follow_subjects(distinct_ica_subjects):
+    study, alleeg = pop_study(None, deepcopy(distinct_ica_subjects[1::-1]), name="Unequal selections")
+    study["datasetinfo"][0]["comps"] = [2]
+    study["datasetinfo"][1]["comps"] = [1, 3]
+    study = std_makedesign(study, alleeg, 1, variable1="", delfiles="off")
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", allcomps="off")
+    s1 = std_readerp(study, clusters=1, subject="S1", components=[1, 3])[1][0][0]
+    s2 = std_readerp(study, clusters=1, subject="S2", components=[2])[1][0][0]
+    _, cells, *_ = std_erpplot(study, alleeg, clusters=1, noplot="on")
+    np.testing.assert_array_equal(cells[0], np.concatenate([s1, s2]).T)
+
+
+def test_trial_cells_after_reorder(precomputed_reader_pair, fresh_reordered_reader_study):
+    def trial_cells(pair, target):
+        study, alleeg = deepcopy(pair)
+        study = std_makedesign(study, alleeg, 1, variable1="trial_cond", values1=["standard", "target"], delfiles="off")
+        return std_erpplot(study, alleeg, noplot="on", **target)[1]
+
+    study, alleeg = deepcopy(precomputed_reader_pair)
+    study["datasetinfo"].reverse()
+    reordered = std_checkset(study, alleeg[::-1])
+    for target in ({"channels": [1]}, {"clusters": 1}):
+        expected = trial_cells(precomputed_reader_pair, target)
+        assert len(expected) == 2
+        for pair in (reordered, fresh_reordered_reader_study):
+            np.testing.assert_array_equal(trial_cells(pair, target), expected)
+
+
+def test_other_readers_after_reorder(precomputed_reader_pair, fresh_reordered_reader_study, distinct_ica_subjects):
     study, alleeg = deepcopy(precomputed_reader_pair)
     fresh, fresh_alleeg = fresh_reordered_reader_study
-
-    alleeg = [alleeg[1], alleeg[0]]
-    study["datasetinfo"] = [study["datasetinfo"][1], study["datasetinfo"][0]]
-    study, alleeg = std_checkset(study, alleeg)
-
-    for measure in _READER_MEASURES:
-        _, ch_data, _, _ = std_readdata(study, alleeg, datatype=measure, channels=[1])
-        _, exp_ch, _, _ = std_readdata(fresh, fresh_alleeg, datatype=measure, channels=[1])
-        np.testing.assert_array_equal(ch_data[0], exp_ch[0])
-        assert not np.array_equal(ch_data[0], std_readdata(original_study, datatype=measure, channels=[1])[1][0])
-
-        _, comp_data, _, _ = std_readdata(study, alleeg, datatype=measure, clusters=1)
-        _, exp_comp, _, _ = std_readdata(fresh, fresh_alleeg, datatype=measure, clusters=1)
-        np.testing.assert_array_equal(comp_data[0], exp_comp[0])
+    study["datasetinfo"].reverse()
+    study, alleeg = std_checkset(study, alleeg[::-1])
 
     _, topo, _ = std_readtopo(study, alleeg, clusters=1)
     _, exp_topo, _ = std_readtopo(fresh, fresh_alleeg, clusters=1)
     np.testing.assert_array_equal(topo[0], exp_topo[0])
-
-    _, ch_cells, *_ = std_erpplot(study, alleeg, channels=[1], noplot="on")
-    _, exp_ch_cells, *_ = std_erpplot(fresh, fresh_alleeg, channels=[1], noplot="on")
-    np.testing.assert_array_equal(ch_cells[0], exp_ch_cells[0])
-
-    _, comp_cells, *_ = std_erpplot(study, alleeg, clusters=1, noplot="on")
-    _, exp_comp_cells, *_ = std_erpplot(fresh, fresh_alleeg, clusters=1, noplot="on")
-    np.testing.assert_array_equal(comp_cells[0], exp_comp_cells[0])
-
-    trial_study = std_makedesign(
-        deepcopy(study), alleeg, 1, variable1="trial_cond", values1=["standard", "target"], delfiles="off"
-    )
-    trial_fresh = std_makedesign(
-        deepcopy(fresh), fresh_alleeg, 1, variable1="trial_cond", values1=["standard", "target"], delfiles="off"
-    )
-    for target_kwargs in ({"channels": [1]}, {"clusters": 1}):
-        _, actual_cells, *_ = std_erpplot(trial_study, alleeg, noplot="on", **target_kwargs)
-        _, expected_cells, *_ = std_erpplot(trial_fresh, fresh_alleeg, noplot="on", **target_kwargs)
-        for actual_cell, expected_cell in zip(actual_cells, expected_cells, strict=True):
-            np.testing.assert_array_equal(actual_cell, expected_cell)
 
     topo_study, topo_fig = std_topoplot(deepcopy(study), alleeg, clusters=1, figure="off")
     fresh_topo_study, fresh_topo_fig = std_topoplot(deepcopy(fresh), fresh_alleeg, clusters=1, figure="off")
@@ -819,6 +872,16 @@ def test_readers_multi_dataset_per_subject_and_ambiguous_duplicates(distinct_ica
     study, alleeg = pop_study(None, [s1_ses1, s1_ses2, s2_ses1], name="MultiSession")
     study, alleeg = std_precomp(study, alleeg, [1], erp="on")
     study, alleeg = std_precomp(study, alleeg, "components", erp="on", allcomps="on")
+
+    for target in ({"channels": [1]}, {"clusters": 1}):
+        original = std_readerp(study, **target)[1][0]
+        swapped = deepcopy(study)
+        swapped["datasetinfo"] = [study["datasetinfo"][i] for i in (2, 1, 0)]
+        np.testing.assert_array_equal(std_readerp(swapped, **target)[1][0], original[[1, 0, 2]])
+    swapped = std_makedesign(swapped, alleeg[::-1], 1, variable1="", delfiles="off")
+    _, cells, *_ = std_erpplot(swapped, alleeg[::-1], channels=[1], noplot="on")
+    channels = std_readerp(study, channels=[1])[1][0]
+    np.testing.assert_array_equal(cells[0].T, [channels[:2].mean(axis=0), channels[2]])
 
     rem_study, rem_alleeg = deepcopy(study), deepcopy(alleeg)
     rem_alleeg, _ = pop_delset(rem_alleeg, 1)
@@ -1006,6 +1069,31 @@ def test_channel_reads_reject_mixed_axes():
     for label, count in (("Ch1", 7), ("Ch2", 5)):
         _, data, times, _ = std_readdata(study, alleeg, datatype="ersp", channels=label)
         assert data[0].shape[-1] == times.size == count
+
+
+# Signed ERP traces on R2025b: max absolute error 4.16e-6, max relative error 6.23e-4.
+def test_matlab_std_subject_order(eeglab_matlab_engine):
+    channel, parent, child, times = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_subject_order", str(_SAMPLE_EPOCHS), nargout=4
+    )
+    base = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)), point=[100, 164])
+    datasets = []
+    for name, scale in (("S2", 3), ("S1", 1)):
+        eeg = deepcopy(base)
+        eeg.update(subject=name, filename=f"{name}.set", data=base["data"] * scale, icaact=[])
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets, name="Subject order")
+    study = std_makedesign(study, alleeg, 1, variable1="", delfiles="off")
+    study, alleeg = std_precomp(study, alleeg, ["FPz"], erp="on", recompute="on")
+    study, alleeg = std_precomp(study, alleeg, "components", allcomps="on", erp="on", scalp="on", recompute="on")
+    study["cluster"].append({"name": "Mixed", "sets": [[1, 2]], "comps": [2, 1]})
+    for target, reference in (({"channels": ["FPz"]}, channel), ({"clusters": 1}, parent), ({"clusters": 2}, child)):
+        _, data, axis, _ = std_readdata(study, alleeg, **target)
+        np.testing.assert_allclose(axis, np.ravel(times), atol=1e-10, rtol=0)
+        traces = data[0].reshape(-1, axis.size).T
+        np.testing.assert_allclose(traces, reference, rtol=0, atol=5e-6)
+        _, plotted, *_ = std_erpplot(study, alleeg, noplot="on", **target)
+        np.testing.assert_array_equal(plotted[0], traces)
 
 
 def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):

@@ -377,6 +377,12 @@ def _parse_stored_dataset_ids(stored_ids: Any, expected_rows: int | None) -> lis
     return parsed
 
 
+def subject_sorted_positions(study: dict[str, Any], dataset_ids: np.ndarray) -> list[int]:
+    """Order row positions by subject, preserving dataset or IC order within a subject."""
+    info = study["datasetinfo"]
+    return sorted(range(len(dataset_ids)), key=lambda i: str(info[dataset_ids[i] - 1].get("subject") or ""))
+
+
 def stored_dataset_positions(
     study: dict[str, Any],
     entry: dict[str, Any],

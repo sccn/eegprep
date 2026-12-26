@@ -1071,6 +1071,20 @@ def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
 
 
 @pytest.mark.gui
+def test_control_target_order_preserves_paired_statistics():
+    study, alleeg = _factorial_study()
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on", recompute="on")
+    study = pop_statparams(study, condstats="on", threshold=np.nan, method="param")
+    _, expected, _, _, pcond, *_ = std_erpplot(study, alleeg, channels=[1], return_stats=True, noplot="on")
+    np.testing.assert_allclose(pcond[0], ttest_rel(expected[0][0], expected[1][0], axis=-1).pvalue)
+
+    for rows in (alleeg, study["datasetinfo"]):
+        rows[1], rows[3] = rows[3], rows[1]
+    _, actual, _, _, reordered, *_ = std_erpplot(study, alleeg, channels=[1], return_stats=True, noplot="on")
+    np.testing.assert_array_equal(reordered, pcond)
+    np.testing.assert_array_equal(actual, expected)
+
+
 def test_std_erpplot_groups_design_cells_and_returns_statistics_and_masks():
     study, alleeg = _factorial_study()
     study, alleeg = std_precomp(study, alleeg, [1], erp="on", recompute="on")

@@ -9,7 +9,11 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
-from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
+from eegprep.functions.studyfunc._study_utils import (
+    align_component_cache,
+    stored_dataset_positions,
+    subject_sorted_positions,
+)
 
 
 @dataclass(frozen=True)
@@ -162,6 +166,7 @@ def _group_cases(
     conditions = _levels(variables[0]) if variables else [("All conditions", None)]
     groups = _levels(variables[1]) if len(variables) > 1 else [("All groups", None)]
     datasetinfo = study.get("datasetinfo") or []
+    positions = subject_sorted_positions(study, dataset_ids)
     selected_subjects = _subject_values(subject)
     allowed_cases = {str(value) for value in (design_info.get("cases") or {}).get("value", [])}
 
@@ -173,7 +178,8 @@ def _group_cases(
         for group_label, group_value in groups:
             selected_values = []
             labels_for_cell = []
-            for position, dataset_id in enumerate(dataset_ids.tolist()):
+            for position in positions:
+                dataset_id = int(dataset_ids[position])
                 info = datasetinfo[dataset_id - 1]
                 subject_name = str(info.get("subject") or f"S{dataset_id}")
                 if selected_subjects and subject_name not in selected_subjects:
