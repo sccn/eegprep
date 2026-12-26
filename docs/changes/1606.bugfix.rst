@@ -1,2 +1,4 @@
 ``pop_load_frombids`` with ``bidsevent="merge"`` no longer duplicates an event
 whose numeric code is stored as text in one source and as a number in the other.
+It also keeps repeated codes at least one sample apart and avoids duplicates
+when the BIDS sample loses its fractional part during import.

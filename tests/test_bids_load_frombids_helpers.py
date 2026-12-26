@@ -13,6 +13,7 @@ import pytest
 import scipy.io
 
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 EDF_SRATE = 100
@@ -191,6 +192,31 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
     ]
 
 
+def _write_set_bids_dataset(tmp_path: Path, embedded: list[tuple[int | str, float]]) -> Path:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
+    eeg["event"] = np.array(
+        [{"type": kind, "latency": latency, "duration": 0} for kind, latency in embedded],
+        dtype=object,
+    )
+    eeg["urevent"] = []
+    edf_path.unlink()
+    set_path = edf_path.with_suffix(".set")
+    pop_saveset(eeg, str(set_path))
+    return set_path
+
+
+def test_pop_load_frombids_merge_fractional_sample(tmp_path: Path) -> None:
+    set_path = _write_set_bids_dataset(tmp_path, [("rt", 11.7), ("rt", 81)])
+    (set_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\tsample\tvalue\n0.107\t0\t10.7\trt\n0.79\t0\t79\trt\n"
+    )
+
+    merged = pop_load_frombids(str(set_path), bidsevent="merge", verbose=False)
+
+    assert [event["latency"] for event in merged["event"]] == pytest.approx([11.7, 80, 81])
+
+
 @pytest.mark.parametrize(
     ("embedded", "tsv_rows", "expected"),
     [
@@ -228,23 +254,11 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
 )
 def test_pop_load_frombids_merge_matches_numeric_and_text_types(
     tmp_path: Path,
-    embedded: list[tuple[int | str, int]],
+    embedded: list[tuple[int | str, float]],
     tsv_rows: list[tuple[float, str]],
     expected: list[tuple[float, str]],
 ) -> None:
-    from eegprep.functions.popfunc.pop_saveset import pop_saveset
-
-    edf_path = _write_edf_bids_dataset(tmp_path)
-    eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
-    eeg["event"] = np.array(
-        [{"type": kind, "latency": latency, "duration": 0} for kind, latency in embedded],
-        dtype=object,
-    )
-    eeg["urevent"] = []
-    edf_path.unlink()
-    set_path = edf_path.with_suffix(".set")
-    pop_saveset(eeg, str(set_path))
-
+    set_path = _write_set_bids_dataset(tmp_path, embedded)
     lines = ["onset\tduration\tvalue"] + [f"{onset}\t0\t{value}" for onset, value in tsv_rows]
     (set_path.parent / "sub-01_task-x_events.tsv").write_text("\n".join(lines) + "\n")
 

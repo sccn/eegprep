@@ -525,10 +525,11 @@ def pop_load_frombids(
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
                             indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
+                            # Truncating the BIDS sample can move it earlier by less than one sample.
                             # eeg_checkset turns mixed event types into this same text.
                             keep = [
                                 index == len(orig_events)
-                                or abs(orig_lats[index] - lat) > 0.5
+                                or abs(orig_lats[index] - lat) >= 1
                                 or _matlab_num2str(orig_events[index]['type']) != _matlab_num2str(ev_type)
                                 for index, lat, ev_type in zip(indexes, ev_lats, ev_types)
                             ]

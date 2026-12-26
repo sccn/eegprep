@@ -183,7 +183,9 @@ Common loading options:
      - Replace file events with events from the BIDS sidecar. Use ``"merge"``,
        ``"append"``, or ``False`` when your dataset needs a different policy.
        With ``"merge"``, a number and the same number stored as text count as
-       the same event type.
+       the same event type. If import drops the fractional part of a BIDS
+       ``sample`` value, the matching event keeps its original latency from
+       the EEG file. Repeated codes at least one sample apart stay separate.
    * - ``eventtype="value"``
      - Choose the event sidecar column to use as the EEG event type.
        ``value`` is the default. ``trial_type`` is the next fallback when
