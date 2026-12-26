@@ -153,6 +153,26 @@ def test_pop_load_frombids_duration_is_duration_times_srate(tmp_path: Path) -> N
     )
 
 
+def test_pop_load_frombids_preserves_na_in_text_event_types(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\tsample\ttrial_type\tvalue\n"
+        "0\t0\t0\tstimulus\t1\n"
+        "0.5\tn/a\t50\tn/a\t2\n"
+        "1\t0\t100\tresponse\t3\n"
+        "1.5\t0\t150\t\t4\n"
+    )
+
+    labels = pop_load_frombids(str(edf_path), bidsevent="replace", eventtype="trial_type", verbose=False)
+    codes = pop_load_frombids(str(edf_path), verbose=False)
+
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in codes[key]] == [1, 2, 3, 4]
+        assert [event["latency"] for event in labels[key]] == [1, 51, 101, 151]
+        assert np.isnan(labels[key][1]["duration"])
+        assert [event["type"] for event in labels[key]] == ["stimulus", "n/a", "response", ""]
+
+
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
