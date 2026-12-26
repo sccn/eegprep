@@ -1,12 +1,18 @@
 # STD_PAC - STUDY phase-amplitude coupling
 
-`std_pac` computes EEGPrep-owned PAC caches for single EEG datasets or STUDY
-channel workflows.
+For one EEG dataset, `std_pac` returns `(pacdata, times, freqs, parameters)`.
+One pair gives `(frequencies, times)`. Multiple channel or component pairs
+give `(amplitude sources, phase sources, frequencies, times)`. The default
+PAC is complex. Use `np.angle(pacdata)` for preferred phase in radians and
+`np.abs(pacdata)` for magnitude. Correlations keep their sign.
 
-For a single dataset, it returns PAC magnitude arrays, output times,
-amplitude-frequency values, and the parameter contract. For a STUDY, it stores
-`pacdata`, `pactimes`, `pacfreqs`, and `pacchannels2` under `STUDY.changrp` so
-`std_readpac` and `std_pacplot` can read the cache.
+The parameters include `wavelet`, `freqs2`, `wavelet2`, forwarded options
+and the full `times` and `freqs` before range selection. MAT output keeps
+the dataset result. JSON stores magnitudes with both source axes.
+
+For a STUDY, `std_pac` caches magnitudes in `pacdata` with `pactimes`,
+`pacfreqs` and `pacchannels2` under `STUDY.changrp` for `std_readpac`
+and `std_pacplot`. Compute PAC on each dataset to obtain phase.
 
 A stored STUDY PAC is reused only when it was computed from the same datasets
 in the same order. Otherwise it is computed again. Use `recompute='on'` after

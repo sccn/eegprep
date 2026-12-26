@@ -1,0 +1,4 @@
+On one dataset, ``std_pac`` now preserves complex phase and signed correlations.
+A single pair returns a frequency by time matrix. Multiple pairs keep both
+source axes. The parameters include the full time and frequency axes.
+STUDY caches and JSON files still store magnitudes.

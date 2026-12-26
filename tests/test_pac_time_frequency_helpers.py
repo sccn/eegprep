@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from copy import deepcopy
+import json
 from pathlib import Path
 
 import matplotlib
@@ -11,9 +12,11 @@ matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 import numpy as np
 import pytest
+from scipy.io import loadmat
 
 import eegprep
 from eegprep.functions.adminfunc.pop_delset import pop_delset
+from eegprep.functions.popfunc.plot_utils import component_activations
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
@@ -30,6 +33,7 @@ from tests.fixtures import create_test_eeg
 
 _SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
 _PAC_OPTIONS = {"channels2": [2], "freqs": [20, 40], "freqphase": [10], "nfreqs": 4, "ntimesout": 8}
+_DATASET_OPTIONS = {"freqs": [20, 40], "freqphase": 10, "nfreqs": 4, "timesout": list(range(-200, 1001, 50))}
 
 
 @pytest.fixture
@@ -69,6 +73,95 @@ def test_pac_computes_frequency_pair_grid_for_epoched_data():
     assert eegprep.pac is pac
 
 
+@pytest.fixture
+def pac_epochs():
+    return pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)))
+
+
+def _direct_pac(eeg, signals, amp, **options):
+    return pac(
+        signals[amp],
+        signals[1],
+        eeg["srate"],
+        freqs=[20, 40],
+        freqs2=[10],
+        wavelet=[8],
+        wavelet2=[3],
+        padratio=1,
+        freqscale="log",
+        tlimits=[eeg["xmin"] * 1000, eeg["xmax"] * 1000],
+        nfreqs=4,
+        timesout=_DATASET_OPTIONS["timesout"],
+        **options,
+    )
+
+
+def test_std_pac_dataset_preserves_phase_and_full_axes(pac_epochs, tmp_path):
+    direct = _direct_pac(pac_epochs, pac_epochs["data"], 0)
+    expected = direct.pac[:, 0, :].astype(np.complex64).astype(np.complex128)
+    options = dict(channels1=[1], channels2=[2], **_DATASET_OPTIONS)
+    path = tmp_path / "pac.mat"
+    values, times, freqs, params = std_pac(pac_epochs, outputfile=str(path), **options)
+    np.testing.assert_array_equal(values, expected, strict=True)
+    np.testing.assert_array_equal(loadmat(path)["pacdata"], expected)
+    np.testing.assert_array_equal(times, direct.times)
+    np.testing.assert_array_equal(freqs, direct.freqs1)
+    assert values.shape == (4, 25)
+    assert times[0] == -203.125
+    expected_params = dict(
+        wavelet=[8],
+        padratio=1,
+        freqs2=[10],
+        wavelet2=[3],
+        freqscale="log",
+        nfreqs=4,
+        timesout=list(range(-200, 1001, 50)),
+        times=times,
+        freqs=freqs,
+    )
+    np.testing.assert_equal(params, expected_params)
+
+    subset, t, f, params = std_pac(pac_epochs, timerange=[0, 200], freqrange=[24, 35], **options)
+    np.testing.assert_array_equal(subset, expected[1:3, 4:8])
+    np.testing.assert_array_equal(t, times[4:8])
+    np.testing.assert_array_equal(f, freqs[1:3])
+    np.testing.assert_equal(params, expected_params)
+    single = std_pac(pac_epochs, timerange=[0, 1], freqrange=[24, 26], **options)[0]
+    np.testing.assert_array_equal(single, expected[1:2, 4:5])
+
+
+def test_std_pac_component_pairs(pac_epochs):
+    signals = component_activations(pac_epochs)
+    direct = np.stack([_direct_pac(pac_epochs, signals, amp).pac[:, 0, :] for amp in (0, 1)])[:, None]
+    values, _, _, _ = std_pac(pac_epochs, components1=[1, 2], components2=[2], **_DATASET_OPTIONS)
+    assert values.shape == (2, 1, 4, 25)
+    np.testing.assert_array_equal(values, direct.astype(np.complex64).astype(np.complex128), strict=True)
+
+
+def test_std_pac_real_correlation_keeps_sign(pac_epochs):
+    direct = _direct_pac(pac_epochs, pac_epochs["data"], 0, method="corrsin")
+    values, _, _, params = std_pac(pac_epochs, channels1=[1], channels2=[2], method="corrsin", **_DATASET_OPTIONS)
+    expected = direct.pac[:, 0, :].astype(np.float32).astype(np.float64)
+    assert np.any(expected < 0)
+    np.testing.assert_array_equal(values, expected, strict=True)
+    assert params["method"] == "corrsin"
+
+
+def test_std_pac_json_and_study_keep_unrounded_magnitudes(pac_epochs, tmp_path):
+    options = dict(channels1=[1], channels2=[2], **_DATASET_OPTIONS)
+    magnitude = np.abs(_direct_pac(pac_epochs, pac_epochs["data"], 0).pac[:, 0, :])
+    path = tmp_path / "pac.json"
+    std_pac(pac_epochs, outputfile=str(path), **options)
+    saved = json.loads(path.read_text())
+    np.testing.assert_array_equal(saved["pacdata"], magnitude[None, None])
+    study, datasets = pop_study(None, [pac_epochs], name="PAC")
+    params = std_pac(study, datasets, getparams="on", **options)[3]
+    assert saved["parameters"] == params
+    assert params["freqphase"] == [10.0]
+    study, _ = std_pac(study, datasets, **options)
+    np.testing.assert_array_equal(study["changrp"][0]["pacdata"], magnitude[None])
+
+
 def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
     study, alleeg = _study_pair()
 
@@ -98,8 +191,8 @@ def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
         study, alleeg, channels1=[1], return_com=True
     )
 
-    assert pacdata.shape == (1, 1, freqs.size, times.size)
-    assert params["freqphase"] == [6.0]
+    assert pacdata.shape == (freqs.size, times.size)
+    assert params["freqs2"] == [6.0]
     assert np.asarray(study["changrp"][0]["pacdata"]).shape == (2, freqs.size, times.size)
     np.testing.assert_allclose(read_data[0], study["changrp"][0]["pacdata"])
     np.testing.assert_allclose(plot_data[0], read_data[0])

@@ -574,13 +574,28 @@ in-package k-means helpers rather than MATLAB's Statistics Toolbox.
 PAC, LIMO Design, And Neighbors
 ===============================
 
-EEGPrep includes a standalone PAC backend for practical channel workflows.
 Use ``pac`` for epoched phase-amplitude coupling grids and ``pac_cont`` for
-continuous sliding-window PAC. At the STUDY level, ``std_pac`` computes
-EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
-``STUDY.changrp``. ``std_readpac`` slices those caches and ``std_pacplot``
-plots their magnitude using the same cache-reading contract as the other
-STUDY measure plots.
+continuous sliding-window PAC.
+
+For one EEG dataset, ``pacdata, times, freqs, parameters = std_pac(EEG, ...)``
+returns complex PAC by default. Use ``np.angle(pacdata)`` for the preferred
+phase in radians and ``np.abs(pacdata)`` for magnitude. Correlation methods
+return signed real values. One channel or component pair gives a matrix of
+shape ``(frequencies, times)``. Multiple pairs give
+``(amplitude sources, phase sources, frequencies, times)``.
+
+The returned ``times`` and ``freqs`` follow ``timerange`` and ``freqrange``.
+The parameters keep both full axes in ``times`` and ``freqs``. Requested
+``timesout`` values can differ from the actual sample times. Look for
+``cycles``, ``freqphase`` and ``cyclephase`` under ``wavelet``, ``freqs2``
+and ``wavelet2``, respectively. Forwarded options are top level fields.
+Use a MAT output file to keep phase. JSON stores only magnitudes and
+keeps both source axes even for one pair.
+
+For a STUDY, ``std_pac`` caches channel magnitudes in ``STUDY.changrp``
+along with ``pactimes`` and ``pacfreqs``. Use ``std_readpac`` to select
+values and ``std_pacplot`` to plot them. To recover phase, compute PAC
+on each EEG dataset.
 
 A second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,
