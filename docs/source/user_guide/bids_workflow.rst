@@ -151,6 +151,8 @@ identifiers such as ``"01"`` and ``"rest"``, not prefixed values such as
 ``"sub-01"`` or ``"task-rest"``. A NumPy array of labels or indices selects
 the same files as a list.
 
+A filter is ignored only when no EEG file in the dataset has that entity.
+
 Load One BIDS EEG File
 ======================
 

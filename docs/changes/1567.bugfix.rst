@@ -1,0 +1,5 @@
+``bids_list_eeg_files`` now ignores an entity filter only when no EEG file in
+the dataset has that entity. Previously, a ``sessions``, ``runs``, ``tasks``,
+or ``recordings`` filter was ignored when earlier filters left only recordings
+without that entity. ``bids_preproc`` and ``pop_importbids`` with these filters
+now also leave out such files.
