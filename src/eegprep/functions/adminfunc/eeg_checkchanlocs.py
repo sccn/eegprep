@@ -82,7 +82,9 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
     normalized = _normalize_coordinate_systems(normalized)
     normalized, info = _normalize_nose_direction(normalized, info, output)
 
-    strip_urchan = output is not None and not chanlocs_as_list(output.get("urchanlocs", []))
+    strip_urchan = (output is not None and not chanlocs_as_list(output.get("urchanlocs", []))) or not any(
+        "urchan" in location for location, _datachan, _explicit in tagged_locations
+    )
     data_locations: list[dict[str, Any]] = []
     no_data_locations: list[dict[str, Any]] = []
     all_locations: list[dict[str, Any]] = []

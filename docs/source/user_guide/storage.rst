@@ -193,7 +193,13 @@ For both segmented and continuous MFF recordings, ``pop_mffimport`` reads
 electrode positions from ``coordinates.xml`` in the units of the file. Sensor
 257 is labeled ``E257`` even if its name is ``VREF``. If it is the reference,
 the dataset and each EEG channel have ``ref`` set to ``E257``. Fiducials are
-stored separately in ``chaninfo["nodatchans"]``.
+stored separately in ``chaninfo["nodatchans"]``. Both channels and fiducials
+keep the sensor name in ``description`` and the numeric ID in ``identifier``
+(0 if omitted).
+
+``urchanlocs`` keeps all original sensors, including fiducials, with the nose
+along +Y as in the file. In ``chanlocs``, the nose points along +X. Align
+the two coordinate systems before using the original positions for interpolation.
 
 The F119 audit's File-IO comparison reports 1,193 trials and 5,960 events.
 The same recording contains 1,200 sweeps, including seven marked rejected.

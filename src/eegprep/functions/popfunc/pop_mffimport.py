@@ -23,6 +23,7 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.sigprocfunc.convertlocs import convertlocs
 
 logger = logging.getLogger(__name__)
 
@@ -741,8 +742,11 @@ def _apply_mff_coordinates(eeg: dict[str, Any], path: Path, channel_types: list[
         locations.append(
             {
                 "labels": label,
-                "type": "FID" if kind == "2" else "EEG",
+                "description": _child_text(sensor, "name"),
                 **{axis.upper(): float(np.float32(_child_text(sensor, axis))) for axis in "xyz"},
+                # The MFF Java reader returns 0 for a missing identifier.
+                "identifier": int(_child_text(sensor, "identifier") or 0),
+                "type": "FID" if kind == "2" else "EEG",
             }
         )
     if not locations:
@@ -761,9 +765,13 @@ def _apply_mff_coordinates(eeg: dict[str, Any], path: Path, channel_types: list[
         return
 
     reference = "".join(references)
+    if reference:
+        for location in locations:
+            location["ref"] = reference if location["type"] == "EEG" else ""
+    # mff_import.m keeps the original axes and fiducials before eeg_checkchanlocs.
+    eeg["urchanlocs"] = np.asarray(convertlocs(locations, "cart2all"), dtype=object)
     channels = chanlocs_as_list(eeg["chanlocs"])
     for index, sensor in zip(indices, sensors):
-        sensor.pop("urchan", None)
         sensor["ref"] = reference
         channels[index] = sensor
     eeg["chanlocs"] = channels

@@ -15,6 +15,7 @@ import numpy as np
 import pyedflib
 import pytest
 
+from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.pophelp import pophelp_text
@@ -2012,6 +2013,7 @@ def test_mff_imports_electrode_positions_and_reference(tmp_path, segmented):
     types = [0] * 256 + [1, 2, 2, 2]
     sensors = "".join(
         f"<sensor><name>{name}</name><number>{number}</number><type>{kind}</type>"
+        f"{'<identifier>42</identifier>' if number == 2 else ''}"
         f"<x>{x}</x><y>{y}</y><z>{z}</z></sensor>"
         for number, (name, kind, (x, y, z)) in enumerate(zip(names, types, positions), start=1)
     )
@@ -2036,15 +2038,33 @@ def test_mff_imports_electrode_positions_and_reference(tmp_path, segmented):
     assert eeg["chaninfo"]["nosedir"] == "+X"
     assert eeg["chaninfo"]["filename"] == "egimff"
     assert [loc["labels"] for loc in eeg["chaninfo"]["nodatchans"]] == ["E258", "E259", "E260"]
+    assert locs[0]["description"] == ""
+    assert locs[256]["description"] == "VREF"
+    assert [loc["identifier"] for loc in locs[:2]] == [0, 42]
+    assert [loc["description"] for loc in eeg["chaninfo"]["nodatchans"]] == names[-3:]
+    original = eeg["urchanlocs"]
+    assert len(original) == 260
+    assert [loc["description"] for loc in original] == names
+    assert [loc["type"] for loc in original[-3:]] == ["FID"] * 3
+    assert [loc["ref"] for loc in original] == ["E257"] * 257 + [""] * 3
+    np.testing.assert_array_equal([[loc[axis] for axis in "XYZ"] for loc in original], np.float32(positions))
 
     expected_xyz = [[loc[axis] for axis in "XYZ"] for loc in locs]
+    eeg = eeg_checkchanlocs(eeg)
+    assert all("urchan" not in loc for loc in eeg["chanlocs"])
     target = folder.with_suffix(".set")
     pop_saveset(eeg, str(target))
     loaded = pop_loadset(target)
     np.testing.assert_array_equal([[loc[axis] for axis in "XYZ"] for loc in loaded["chanlocs"]], expected_xyz)
     assert loaded["ref"] == "E257"
     assert all(loc["ref"] == "E257" for loc in loaded["chanlocs"])
-    assert len(loaded["chaninfo"]["nodatchans"]) == 3
+    assert np.size(loaded["chanlocs"][0]["description"]) == 0
+    assert loaded["chanlocs"][256]["description"] == "VREF"
+    assert [loc["identifier"] for loc in loaded["chanlocs"][:2]] == [0, 42]
+    assert [loc["description"] for loc in loaded["chaninfo"]["nodatchans"]] == names[-3:]
+    assert len(loaded["urchanlocs"]) == 260
+    assert [loc["description"] for loc in loaded["urchanlocs"][-4:]] == names[-4:]
+    assert loaded["urchanlocs"][1]["identifier"] == 42
 
 
 def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
