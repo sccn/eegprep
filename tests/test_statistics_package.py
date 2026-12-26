@@ -253,6 +253,49 @@ def test_statcond_cluster_uses_test_degrees_of_freedom():
     npt.assert_array_equal(isolated.pvalue, [1.0, 1.0, 1.0, 1.0])
 
 
+# Masks from EEGLAB develop 5217af56 (it contains sccn/eeglab#1286), MATLAB R2025b.
+_PRODUCTS = np.arange(1, 5)[:, None] * np.arange(1, 11)[None, :]
+_BASE = np.sin(_PRODUCTS)
+_MIXED = np.cos(_PRODUCTS) + 2
+_MIXED[2:] -= 2
+_PARAM_ALPHA_DESIGNS = {
+    "t": [[_BASE, _MIXED]],
+    "one-way": [[_BASE, _MIXED, _BASE**2]],
+    "two-way": [[_BASE, _MIXED, _BASE**2], [_MIXED, _BASE, _BASE**3]],
+}
+
+
+@pytest.mark.parametrize(
+    ("design", "paired", "expected"),
+    [
+        ("t", "on", [1, 1, 0, 0]),
+        ("t", "off", [1, 1, 0, 0]),
+        ("one-way", "on", [1, 1, 0, 0]),
+        ("one-way", "off", [1, 1, 0, 0]),
+        ("two-way", "on", TwoWayEffects([0, 1, 1, 1], [1, 1, 1, 1], [1, 1, 0, 0])),
+        ("two-way", "off", TwoWayEffects([0, 0, 0, 0], [1, 1, 0, 0], [1, 1, 0, 0])),
+    ],
+)
+def test_statcond_parametric_alpha_returns_mask_without_ci(design, paired, expected):
+    result = statcond(
+        _PARAM_ALPHA_DESIGNS[design], paired=paired, method="param", alpha=0.05, structoutput="on", verbose="off"
+    )
+    output = result.matlab_primary
+
+    assert result.ci is None
+    assert "ci" not in output
+    if design == "two-way":
+        for mask, reference in zip(result.mask, expected, strict=True):
+            npt.assert_array_equal(mask, np.array(reference, dtype=bool))
+        for mask, pval in zip(output["mask"].ravel(), output["pval"].ravel(), strict=True):
+            assert mask.dtype == bool
+            npt.assert_array_equal(mask, pval < 0.05)
+    else:
+        npt.assert_array_equal(result.mask, np.array(expected, dtype=bool))
+        assert output["mask"].dtype == bool
+        npt.assert_array_equal(output["mask"], output["pval"] < 0.05)
+
+
 def test_statcond_supplied_surrogates_return_alpha_ci_and_mask():
     surrogate = np.array([[1.0, 2.0, 3.0, 4.0], [4.0, 5.0, 6.0, 7.0]])
     observed = np.array([3.5, 7.5])

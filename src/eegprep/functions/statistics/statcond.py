@@ -117,8 +117,10 @@ def statcond(
         tail: Empirical-tail mode for supplied or computed surrogates.
         axis: Axis in each condition array that stores cases.
         rng: Optional NumPy generator or seed for the Python resampling stream.
-        alpha: Optional threshold for confidence intervals and masks. ``threshold``
-            is the legacy alias. ``NaN`` means unset.
+        alpha: Significance threshold. The ``mask`` is true where p-values are
+            below ``alpha``. Parametric tests omit the confidence interval
+            (``ci``). Resampling or supplied surrogates provide both ``mask``
+            and ``ci``. ``threshold`` is the legacy alias. ``NaN`` means unset.
         surrog: Precomputed surrogate statistic array.
         stats: Observed statistic to pair with ``surrog``.
         return_resampling_array: Return surrogate condition grids instead of
@@ -245,9 +247,8 @@ def statcond(
     ci = None
     mask = None
     if alpha is not None:
-        if surrogate_stat is None:
-            raise ValueError("alpha confidence intervals require a nonparametric method or supplied surrogates")
-        ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
+        if surrogate_stat is not None:
+            ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
         mask = effect_map(pvalue, lambda value: value < alpha)
 
     feature_shape = grid[0][0].shape[:-1]
@@ -649,6 +650,7 @@ def _package_result(
         payload["t" if kind == "t" else "f"] = matlab_stat
         if ci is not None:
             payload["ci"] = _matlab_ci(ci, feature_shape, paired_flag_value, ci_dtype)
+        if mask is not None:
             payload["mask"] = _matlab_statistic_value(mask, feature_shape, bool, paired_flag_value)
         matlab_stat = payload
         matlab_primary = payload

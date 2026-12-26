@@ -1,0 +1,2 @@
+Parametric ``statcond`` tests with ``alpha`` now return a significance mask
+without a confidence interval instead of raising an error.
