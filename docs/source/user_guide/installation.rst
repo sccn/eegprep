@@ -288,6 +288,31 @@ aborted if the response headers and the body have not both arrived within
 ``FetchTransport`` keeps that client's deadline. ``eegprep-lean`` does not
 add a second one.
 
+``eegprep_lean.to_eeg`` returns ``EEG["data"]`` in microvolts and converts
+each channel by the unit that channel states:
+
+* V, mV and uV are scaled to microvolts.
+* A unit that is not a voltage, such as ``Boolean`` or ``DegC``, leaves the
+  values as they are.
+* A voltage it cannot read, such as ``nV`` or ``uv``, raises ``ValueError`` on
+  an EEG or untyped channel.
+* A missing unit (blank or ``n/a``) raises ``ValueError`` on an EEG or untyped
+  channel, unless you pass ``estimate_units=True``.
+
+On a channel of another type, an unread or missing unit leaves the values as
+they are. When the units differ or an estimate ran, ``EEG["etc"]["nemar"]["units"]``
+lists the factor applied to each channel.
+
+``estimate_units=True`` picks one unit, V, mV or uV, for all the EEG and untyped
+channels that state none, from the typical size of their signal. It raises
+``ValueError`` when no choice gives a plausible size or every such channel is
+flat. The estimate does not measure the true unit, and it trusts the channel
+types. A respiration or event-marker channel typed EEG joins the estimate, as
+in the NEMAR dataset nm000185. Check the channel types and the record before
+you use the amplitudes. `Channel units
+<https://github.com/sccn/eegprep/blob/develop/packages/eegprep-lean/README.md#channel-units>`_
+in the package README has the full rules.
+
 Verification
 ============
 

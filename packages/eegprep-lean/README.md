@@ -182,7 +182,9 @@ They share one estimate, made from the size of the signal.
 Each channel's spread is 1.4826 times the median absolute deviation, and flat channels are left out.
 The unit chosen is the one of V, mV and uV that puts the median of those spreads nearest 20 microvolts on a log scale.
 An answer outside 0.6 to 600 microvolts is refused, and so is a set of channels that are all flat.
-The estimate cannot tell EEG from another signal that a dataset types as EEG, so read the record before trusting such a channel.
+The estimate trusts the channel types.
+A respiration or event-marker channel that a dataset types as EEG joins it, as in `nm000185`,
+so read the record before trusting such a channel.
 
 `etc["nemar"]["units"]["channels"]` lists, for each channel, its `label`, the unit `stated`,
 the `factor` applied (None when the values were kept) and the `source` of that factor (`stated`, `estimated` or `none`).
