@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 import json
@@ -123,21 +124,100 @@ def as_alleeg_list(ALLEEG: Any) -> list[dict[str, Any]]:
     return [slot for slot in _alleeg_slots(ALLEEG) if slot]
 
 
+def _dataset_path_key(item: Mapping[str, Any]) -> str:
+    filename = "" if _empty_value(item.get("filename")) else str(item.get("filename"))
+    if not filename:
+        return ""
+    filepath = "" if _empty_value(item.get("filepath")) else str(item.get("filepath"))
+    return str(Path(filepath) / filename)
+
+
+def _dataset_name_key(item: Mapping[str, Any]) -> str:
+    return "" if _empty_value(item.get("setname")) else str(item.get("setname"))
+
+
+def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]) -> list[int | None]:
+    """Return the 0-based ``existing`` row index for each non-empty slot, or ``None`` when new."""
+    occupied = [(slot_idx, slot) for slot_idx, slot in enumerate(slots) if slot]
+    if not occupied:
+        return []
+    by_slot = len(existing) == len(slots)
+    non_empty_rows = [idx for idx, row in enumerate(existing) if row]
+    free = set(non_empty_rows)
+    if by_slot and all(
+        slot_idx in free
+        and _dataset_path_key(existing[slot_idx]) == _dataset_path_key(slot)
+        and _dataset_name_key(existing[slot_idx]) == _dataset_name_key(slot)
+        for slot_idx, slot in occupied
+    ):
+        same_rows: list[int | None] = [slot_idx for slot_idx, _slot in occupied]
+        return same_rows
+
+    own_rows = [
+        slot_idx if by_slot else (non_empty_rows[pos] if pos < len(non_empty_rows) else None)
+        for pos, (slot_idx, _slot) in enumerate(occupied)
+    ]
+    matched: list[int | None] = [None] * len(occupied)
+    slot_paths = [_dataset_path_key(slot) for _slot_idx, slot in occupied]
+    row_paths = {idx: _dataset_path_key(existing[idx]) for idx in free}
+    for path in dict.fromkeys(path for path in slot_paths if path):
+        ds_positions = [pos for pos, slot_path in enumerate(slot_paths) if slot_path == path]
+        row_indices = sorted(idx for idx in free if row_paths[idx] == path)
+        if len(ds_positions) == len(row_indices):
+            for pos, row_idx in zip(ds_positions, row_indices):
+                matched[pos] = row_idx
+                free.remove(row_idx)
+
+    unmatched = [pos for pos, row_idx in enumerate(matched) if row_idx is None]
+    slot_names = [_dataset_name_key(slot) for _slot_idx, slot in occupied]
+    row_names = {idx: _dataset_name_key(existing[idx]) for idx in free}
+    for name in dict.fromkeys(slot_names[pos] for pos in unmatched):
+        ds_positions = [pos for pos in unmatched if slot_names[pos] == name]
+        row_indices = sorted(idx for idx in free if row_names[idx] == name)
+        if not row_indices or len(ds_positions) != len(row_indices):
+            continue
+        if (any(not slot_paths[pos] for pos in ds_positions) or any(not row_paths[idx] for idx in row_indices)) and all(
+            not (slot_paths[pos] and row_paths[row_idx]) for pos, row_idx in zip(ds_positions, row_indices)
+        ):
+            for pos, row_idx in zip(ds_positions, row_indices):
+                matched[pos] = row_idx
+                free.remove(row_idx)
+
+    rows_lost = not by_slot and len(non_empty_rows) > len(occupied)
+    for pos, (slot_idx, slot) in enumerate(occupied):
+        if matched[pos] is not None:
+            continue
+        if rows_lost:
+            name = _dataset_name_key(slot)
+            raise ValueError(
+                f"Cannot match STUDY.datasetinfo rows to loaded datasets after datasets were removed "
+                f"(dataset {slot_idx + 1}, setname {name!r}). Remove datasets with std_rmdat or the menu, "
+                f"or rebuild the STUDY with pop_study."
+            )
+        own = own_rows[pos]
+        if own is not None and own in free:
+            matched[pos] = own
+            free.remove(own)
+    return matched
+
+
 def sync_study_datasets(STUDY: Any, ALLEEG: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Return the STUDY with ``datasetinfo`` synchronized to the loaded datasets.
 
-    A dataset deleted from the workspace leaves an empty ``ALLEEG`` slot. While
-    ``datasetinfo`` still has one row per slot, the row of each deleted slot is dropped
-    together with the slot, so the metadata of the remaining datasets stays with them
-    instead of shifting onto the next dataset. EEGLAB's ``std_editset`` removes the two
-    arrays together the same way.
+    Existing ``datasetinfo`` rows are matched to non-empty ``ALLEEG`` slots by slot
+    position when unchanged, or by file path and dataset name after a removal, so each
+    remaining dataset keeps its own metadata. Raises ``ValueError`` when rows were
+    removed and the remaining datasets cannot be matched unambiguously.
     """
     study = ensure_study(STUDY)
     slots = _alleeg_slots(ALLEEG)
     existing = _datasetinfo_list(study.get("datasetinfo"))
-    if len(existing) == len(slots) and not all(slots):
-        study["datasetinfo"] = [info for info, slot in zip(existing, slots) if slot]
     datasets = [slot for slot in slots if slot]
+    if datasets or len(existing) == len(slots):
+        rows = datasetinfo_rows(existing, slots)
+        study["datasetinfo"] = [existing[row] if row is not None else {} for row in rows]
+    elif not datasets:
+        study["datasetinfo"] = [row for row in existing if row]
     return sync_datasetinfo(study, datasets), datasets
 
 
