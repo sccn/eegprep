@@ -1058,7 +1058,15 @@ def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
     assert np.isnan(pcond[0][0])
     assert np.isfinite(pcond[0][1])
 
+    raw, _, _ = std_stat(
+        [condition_a, condition_b],
+        condstats="on",
+        paired=["on", "off"],
+        method="param",
+        mcorrect="none",
+    )
     pvalue = float(pcond[0][1])
+    assert pvalue == pytest.approx(min(2 * raw[0][1], 1.0))
     masks, _group_masks, _interaction_masks = std_stat(
         [condition_a, condition_b],
         condstats="on",

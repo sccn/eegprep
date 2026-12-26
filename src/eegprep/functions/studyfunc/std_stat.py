@@ -180,7 +180,7 @@ def _fdr_adjust(values: np.ndarray) -> np.ndarray:
     finite = flat[finite_positions]
     order = np.argsort(finite)
     ranked = finite[order]
-    adjusted = ranked * ranked.size / np.arange(1, ranked.size + 1, dtype=float)
+    adjusted = ranked * flat.size / np.arange(1, ranked.size + 1, dtype=float)
     adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
     finite_output = np.empty_like(adjusted)
     finite_output[order] = np.minimum(adjusted, 1.0)

@@ -382,7 +382,9 @@ Pass ``return_stats=True`` to ``std_erpplot``, ``std_specplot``,
 is NaN and numeric significance masks when a finite ``threshold`` is set,
 matching EEGLAB's output contract. A sequence of thresholds produces EEGLAB's
 graded masks. ``mcorrect="fdr"`` applies
-Benjamini-Hochberg correction.
+Benjamini-Hochberg correction. ``std_stat`` counts undefined tests (NaN) in
+the total number of comparisons. Their adjusted p-values remain NaN, and the
+mask never marks them as significant.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 

@@ -529,21 +529,21 @@ def _corrected_mask(pvalues: np.ndarray, alpha: float, correction: str) -> np.nd
     mask = np.zeros(flat.shape, dtype=bool)
     if selected.size == 0:
         return mask.reshape(values.shape)
+    # FieldTrip counts undefined tests in the family but ranks only finite values.
     if correction == "bonferroni":
-        mask[finite] = selected <= alpha / selected.size
+        mask[finite] = selected <= alpha / flat.size
         return mask.reshape(values.shape)
     if correction == "fdr":
         return fdr(values, alpha).mask
 
     order = np.argsort(selected)
     ordered = selected[order]
-    count = selected.size
-    accepted = np.zeros(count, dtype=bool)
+    accepted = np.zeros(selected.size, dtype=bool)
     for rank, pvalue in enumerate(ordered):
-        if pvalue > alpha / (count - rank):
+        if pvalue > alpha / (flat.size - rank):
             break
         accepted[rank] = True
-    selected_mask = np.zeros(count, dtype=bool)
+    selected_mask = np.zeros(selected.size, dtype=bool)
     selected_mask[order] = accepted
     mask[finite] = selected_mask
     return mask.reshape(values.shape)

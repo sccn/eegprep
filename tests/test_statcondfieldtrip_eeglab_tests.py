@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from itertools import combinations, product
 
 import numpy as np
+import pytest
 from scipy import sparse
 from scipy import stats as scipy_stats
 from scipy.cluster import vq
@@ -268,6 +269,23 @@ def test_statcondfieldtrip_applies_standard_pointwise_corrections():
     assert np.count_nonzero(bonferroni.mask) == 1
     assert np.count_nonzero(holm.mask) == 1
     assert np.count_nonzero(fdr_result.mask) == 2
+
+
+@pytest.mark.parametrize(("correction", "first_p"), [("holms", 0.03), ("bonferoni", 0.02)])
+def test_statcondfieldtrip_counts_undefined_tests(correction, first_p):
+    residual = np.arange(12, dtype=float)
+    residual = (residual - np.mean(residual)) / np.std(residual, ddof=1)
+    offsets = scipy_stats.t.isf(np.array([first_p, 0.01]) / 2, df=11) / np.sqrt(12)
+    first = np.zeros((3, 12))
+    second = np.zeros_like(first)
+    second[[0, 2]] = residual + offsets[:, np.newaxis]
+
+    raw = statcondfieldtrip([first, second], paired="on")
+    result = statcondfieldtrip([first, second], paired="on", mcorrect=correction)
+
+    assert np.isnan(raw.pvalue[1])
+    np.testing.assert_array_equal(result.pvalue, raw.pvalue)
+    np.testing.assert_array_equal(result.mask, [False, False, True])
 
 
 def test_statcondfieldtrip_montecarlo_max_correction_is_seeded_and_familywise():
