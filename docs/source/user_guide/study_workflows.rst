@@ -419,6 +419,12 @@ compares the interpolated maps with their current mean and reverses maps
 with a negative Pearson correlation. Changing the display radius does not
 affect this calculation.
 
+For a single cluster, ``components`` selects members by position, starting
+at 1. For example, ``clusters=2, components=[14, 1]`` draws the 14th member
+followed by the first, each on its own axis in one figure. Both modes omit
+the mean panel for a numeric selection. Sign alignment and all stored maps
+still use the full cluster.
+
 Each plotted cluster stores the final signs in ``topopol`` in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of
 ``topoall`` holds the signed channel values for one member. The cluster
