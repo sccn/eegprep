@@ -14,6 +14,7 @@ them (see :mod:`eegprep_lean.locations`), and are labels alone otherwise.
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 
@@ -36,6 +37,15 @@ API_MARKER = "recording-v2"
 #: that the archive's own index uses for most stores, and the Greek small letter mu U+03BC
 #: that some tools write. They are escaped here because the three look alike on screen.
 _MICROVOLTS_PER = {"V": 1e6, "mV": 1e3, "uV": 1.0, "\u00b5V": 1.0, "\u03bcV": 1.0}
+
+#: A voltage, whether or not the table above can read it: ``V`` or ``volt(s)``, alone or after
+#: one SI prefix, as a letter (either mu included) or as a word. Case is ignored.
+_VOLTAGE_LIKE = re.compile(
+    "(?:[qryzafpnu\u00b5\u03bcmcdhkgte]"
+    "|quecto|ronto|yocto|zepto|atto|femto|pico|nano|micro|milli|centi|deci"
+    "|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)?(?:v|volts?)",
+    re.IGNORECASE,
+)
 
 #: What an estimate chooses among, the spread of ordinary EEG it compares each with, and the
 #: spreads it accepts, in microvolts. The units are a factor of 1000 apart, so the closest
@@ -115,11 +125,15 @@ def _unit_factors(
     sources = ["none" if factor is None else "stated" for factor in factors]
     record = {}
 
-    unknown = [
-        row
-        for row, unit in enumerate(stated)
-        if _states_no_unit(unit) and (types is None or types[row].upper() in ("", "EEG"))
-    ]
+    eeg_rows = [row for row in range(len(labels)) if types is None or types[row].upper() in ("", "EEG")]
+    unknown = [row for row in eeg_rows if _states_no_unit(stated[row])]
+    unread = [row for row in eeg_rows if factors[row] is None and _VOLTAGE_LIKE.fullmatch((stated[row] or "").strip())]
+    if unread:
+        names = ", ".join(f"{labels[row]} ({stated[row]!r})" for row in unread)
+        raise ValueError(
+            f"to_eeg cannot read the voltage unit stated on EEG or untyped channels: {names}. "
+            "Only V, mV and uV (also spelled with U+00B5 or U+03BC) are accepted."
+        )
     if unknown:
         names = ", ".join(labels[row] for row in unknown)
         if not estimate_units:
@@ -230,10 +244,11 @@ def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str, es
 
     ``data`` is channels by samples, float64, in microvolts: each channel that states V, mV
     or uV is converted by its own unit. A channel that states another unit (``Boolean``,
-    ``DegC``, ``%``) keeps its values as they are. A window in which no channel is a voltage
-    raises ``ValueError``. ``times`` is in milliseconds and
-    ``xmin`` is 0 whatever the window's ``start_sample``, as EEGLAB reads a continuous
-    recording. ``etc["nemar"]`` records where the data came from: dataset, store, the
+    ``DegC``, ``%``) keeps its values as they are, except that a voltage spelled another way
+    (``nV``, ``uv``, ``microvolts``) on a channel typed EEG, or untyped, raises ``ValueError``
+    naming the channel and the unit. A window in which no channel is a voltage raises
+    ``ValueError`` too. ``times`` is in milliseconds and ``xmin`` is 0 whatever the
+    window's ``start_sample``, as EEGLAB reads a continuous recording. ``etc["nemar"]`` records where the data came from: dataset, store, the
     SHA-256 of the index it was read against (``index_digest``, from
     :func:`~eegprep_lean.index_sha256`) and this reader's version.
 

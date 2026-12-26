@@ -303,7 +303,7 @@ class TestChannelUnits:
         np.testing.assert_array_equal(eeg["data"], np.asarray(DATA))
         assert [channel["stated"] for channel in eeg["etc"]["nemar"]["units"]["channels"]] == ["uV", MICRO, GREEK]
 
-    @pytest.mark.parametrize("unit", ["Boolean", "DegC", "%", "bpm"])
+    @pytest.mark.parametrize("unit", ["Boolean", "DegC", "%", "bpm", "au", "nS", "ID+M-E", "uV^2", "V/m"])
     def test_a_unit_that_is_not_a_voltage_passes_through_unscaled(self, unit: str) -> None:
         """Even on a channel typed EEG, which is how nm000185 types its temperature."""
         eeg = to_eeg(mixed(DATA, ("V", "V", unit), ("EEG", "EEG", "EEG")), **IDS)
@@ -316,6 +316,45 @@ class TestChannelUnits:
             "factor": None,
             "source": "none",
         }
+
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    @pytest.mark.parametrize("types", [None, ("EEG", "eeg", "EEG"), ("EEG", "", "EEG")])
+    @pytest.mark.parametrize(
+        "unit",
+        [
+            "nV",
+            "uv",
+            "v",
+            "KV",
+            "mv",
+            " uV ",
+            "\u00b5v",
+            "\u03bcv",
+            "volt",
+            "Volts",
+            "microvolt",
+            "MicroVolts",
+            "uVolts",
+        ],
+    )
+    def test_an_eeg_channel_in_a_voltage_the_table_lacks_is_refused_by_name(
+        self, unit: str, types, estimate_units: bool
+    ) -> None:
+        """Kept unscaled it would sit beside microvolts at another size, and an estimate would
+        overrule what the file states."""
+        with pytest.raises(ValueError, match="cannot read") as caught:
+            to_eeg(mixed(DATA, ("uV", unit, "uV"), types), **IDS, estimate_units=estimate_units)
+
+        assert f"E2 ({unit!r})" in str(caught.value)
+        assert "E1" not in str(caught.value) and "E3" not in str(caught.value)
+
+    @pytest.mark.parametrize("unit", ["nV", "uv", "microvolts"])
+    def test_another_type_in_a_voltage_the_table_lacks_passes_through_unscaled(self, unit: str) -> None:
+        eeg = to_eeg(mixed(DATA, ("V", "V", unit), ("EEG", "EEG", "MISC")), **IDS)
+
+        assert eeg["data"][2].tolist() == DATA[2]
+        channel = eeg["etc"]["nemar"]["units"]["channels"][2]
+        assert (channel["stated"], channel["factor"], channel["source"]) == (unit, None, "none")
 
     @pytest.mark.parametrize("missing", [None, "", " ", "n/a", "N/A"])
     @pytest.mark.parametrize("types", [None, ("EEG", "eeg", "EEG"), ("EEG", "", "EEG")])
