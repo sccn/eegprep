@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from eegprep import pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
+from eegprep import pop_loadset, pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
+from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 
 
 def _trial_factor_study() -> tuple[dict, list[dict]]:
@@ -211,3 +214,56 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
         for actual_row, expected_row in zip(cells, expected):
             for actual, expected_values in zip(actual_row, expected_row):
                 np.testing.assert_array_equal(actual, expected_values)
+
+
+def test_pop_study_uses_time_locking_event_trialinfo_and_plots_default_design():
+    sample_set = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+    eeg = pop_loadset(str(sample_set))
+
+    study, alleeg = pop_study(None, [eeg], name="Sample epochs")
+
+    trialinfo = study["datasetinfo"][0]["trialinfo"]
+    assert len(trialinfo) == int(eeg["trials"])
+    assert trialinfo[0] == {"type": "square", "position": 2.0}
+    assert {row["position"] for row in trialinfo} == {1.0, 2.0}
+    assert study["design"][0]["variable"] == []
+
+    first_label = str(alleeg[0]["chanlocs"][0]["labels"])
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    result = std_erpplot(study, alleeg, channels=[first_label], noplot="on")
+    assert np.asarray(result[1]).size > 0
+    assert np.asarray(result[2]).size == int(eeg["pnts"])
+
+
+@pytest.mark.parametrize("factor", ["condition", "group"])
+def test_design_keeps_dataset_levels_separate_from_constant_event_label(factor):
+    sample_set = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+    pre = pop_loadset(str(sample_set))
+    pre["subject"] = "S01"
+    pre[factor] = "pre"
+    for event in pre["event"]:
+        event[factor] = "target"
+    post = deepcopy(pre)
+    post[factor] = "post"
+    post["data"] *= 3
+
+    study, alleeg = pop_study(None, [pre, post], name=f"Dataset {factor}")
+    (variable,) = study["design"][0]["variable"]
+    assert variable["label"] == factor
+    assert variable["value"] == ["post", "pre"]
+    for info in study["datasetinfo"]:
+        assert [row[factor] for row in info["trialinfo"]] == ["target"] * pre["trials"]
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == ["post", "pre"]
+    assert pop_addindepvar(study, var=factor) == (factor, ["post", "pre"], 1)
+
+    study = std_makedesign(study, alleeg, 1, variable1=factor)
+    assert study["design"][0]["variable"][0]["value"] == ["post", "pre"]
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    cells = std_erpplot(study, alleeg, channels=["FPz"], noplot="on")[1]
+    for cell, eeg in zip(cells, (post, pre), strict=True):
+        np.testing.assert_array_equal(cell[:, 0], eeg["data"][0].mean(axis=1, dtype=float))
+
+    single, _ = pop_study(None, [pre], name=f"Constant {factor}")
+    assert single["design"][0]["variable"] == []
