@@ -18,6 +18,7 @@ from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace, _consol
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_export import pop_export, pop_export_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
@@ -40,6 +41,7 @@ from eegprep.plugins.EEG_BIDS.pop_exportbids import (
     pop_exportbids_dialog_spec,
 )
 from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids, pop_importbids_dialog_spec
+from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 
 class _Renderer:
@@ -688,12 +690,80 @@ def filtered_bids_root(tmp_path):
     return root
 
 
+_PRE = "sub-01_ses-pre_task-rest_run-1_recording-head_eeg.set"
+_MID = "sub-02_ses-mid_task-oddball_run-2_recording-aux_eeg.set"
+_POST = "sub-03_ses-post_task-nback_run-3_recording-neck_eeg.set"
+
+
+@pytest.mark.parametrize(
+    ("sessions", "cell", "expected"),
+    [
+        ("ses-pre", "{'ses-pre'}", [_PRE]),
+        (["ses-pre"], "{'ses-pre'}", [_PRE]),
+        ("pre", "{'ses-pre'}", [_PRE]),
+        (["pre", "post"], "{'ses-pre' 'ses-post'}", [_PRE, _POST]),
+        (["ses-pre", "ses-post"], "{'ses-pre' 'ses-post'}", [_PRE, _POST]),
+        (0, "{'ses-mid'}", [_MID]),
+        ([], None, [_PRE, _MID, _POST]),
+    ],
+)
+def test_import_session_history(filtered_bids_root, tmp_path, sessions, cell, expected):
+    original = list(sessions) if isinstance(sessions, list) else sessions
+    _, datasets, command = pop_importbids(
+        filtered_bids_root, sessions=sessions, outputdir=tmp_path / "out", return_com=True
+    )
+    assert sessions == original
+    assert sorted(eeg["filename"] for eeg in datasets) == expected
+    assert all(eeg["history"] == command for eeg in datasets)
+    assert command.count("'sessions'") == (0 if cell is None else 1)
+    if cell is not None:
+        assert f"'sessions', {cell}" in command
+    assert sorted(eeg["filename"] for eeg in _replay_assignment(command)[1]) == expected
+
+
+def test_import_session_history_dialog_overrides_argument(filtered_bids_root):
+    _, datasets, command = pop_importbids(
+        filtered_bids_root,
+        sessions=["post"],
+        gui=True,
+        renderer=_Renderer({"bidssessions": True, "bidsessionstr": [3]}),
+        return_com=True,
+    )
+    assert [eeg["filename"] for eeg in datasets] == [_PRE]
+    assert datasets[0]["history"] == command
+    assert command.count("'sessions'") == 1
+    assert "'sessions', {'ses-pre'}" in command
+    assert [eeg["filename"] for eeg in _replay_assignment(command)[1]] == [_PRE]
+
+
+@pytest.mark.parametrize(
+    ("options", "cell"),
+    [
+        ({"sessions": ["ses-pre"]}, "{'ses-pre'}"),
+        ({"sessions": ["ses-pre", "ses-post"]}, "{'ses-pre' 'ses-post'}"),
+        ({"gui": True, "renderer": _Renderer({"bidssessions": True, "bidsessionstr": [3]})}, "{'ses-pre'}"),
+    ],
+)
+def test_import_session_history_matches_matlab(filtered_bids_root, tmp_path, eeglab_matlab_engine, options, cell):
+    engine = eeglab_matlab_engine
+    skip_without_matlab_plugin(engine, "pop_importbids", "EEG-BIDS")
+    _, datasets, command = pop_importbids(filtered_bids_root, outputdir=tmp_path / "python", return_com=True, **options)
+    root = format_history_value(filtered_bids_root)
+    out = format_history_value(tmp_path / "matlab")
+    engine.eval(f"[~, ref] = pop_importbids({root}, 'outputdir', {out}, 'sessions', {cell});", nargout=0)
+    expected = sorted(json.loads(engine.eval("jsonencode({ref.filename})", nargout=1)))
+    assert sorted(eeg["filename"] for eeg in datasets) == expected
+    engine.eval(command, nargout=0)
+    assert sorted(json.loads(engine.eval("jsonencode({ALLEEG.filename})", nargout=1))) == expected
+
+
 @pytest.mark.parametrize(
     ("key", "values"),
     [
         ("subjects", [1, 2]),
         ("subjects", ["01", "03"]),
         ("sessions", ["pre", "post"]),
+        ("sessions", ["ses-pre", "ses-post"]),
         ("runs", [1, 3]),
         ("tasks", ["rest", "nback"]),
         ("bidstask", ["rest", "nback"]),
@@ -701,10 +771,7 @@ def filtered_bids_root(tmp_path):
     ],
 )
 def test_import_numpy_filters_match_lists(filtered_bids_root, tmp_path, key, values):
-    expected = [
-        "sub-01_ses-pre_task-rest_run-1_recording-head_eeg.set",
-        "sub-03_ses-post_task-nback_run-3_recording-neck_eeg.set",
-    ]
+    expected = [_PRE, _POST]
     for folder, value in [("list", values), ("array", np.array(values))]:
         output = tmp_path / folder
         pop_importbids(filtered_bids_root, outputdir=output, **{key: value})

@@ -112,6 +112,13 @@ missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.
+
+To import a session, use ``pop_importbids(root, sessions="ses-pre")``.
+The short label ``"pre"`` also works. To select several sessions, pass a
+list such as ``sessions=["ses-pre", "ses-post"]``. Both script and dialog
+history use the folder names, even for one session (``'sessions', {'ses-pre'}``).
+This lets EEGLAB replay the selection.
+
 The event type menu lists columns from visible event tables, with ``value``
 first. Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning

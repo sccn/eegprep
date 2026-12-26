@@ -41,6 +41,11 @@ task is that name, or those names joined by a comma and a space. `tasks` is
 another name for `bidstask` that selects the same files and sets the same
 study task, and `bidstask` is used when both are given.
 
+Use `sessions="ses-pre"` or `sessions="pre"` for one session and a list such
+as `sessions=["ses-pre", "ses-post"]` for several. Both direct calls and the
+dialog record the folder names in history, for example `'sessions', {'ses-pre'}`,
+so EEGLAB can replay the selection.
+
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D
 file with gaps are joined as in EEGLAB, without marking the gaps, and channels
