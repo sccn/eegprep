@@ -13,6 +13,8 @@ them (see :mod:`eegprep_lean.locations`), and are labels alone otherwise.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from . import __version__
@@ -35,6 +37,17 @@ API_MARKER = "recording-v2"
 #: that some tools write. They are escaped here because the three look alike on screen.
 _MICROVOLTS_PER = {"V": 1e6, "mV": 1e3, "uV": 1.0, "\u00b5V": 1.0, "\u03bcV": 1.0}
 
+#: What an estimate chooses among, the spread of ordinary EEG it compares each with, and the
+#: spreads it accepts, in microvolts. The units are a factor of 1000 apart, so the closest
+#: one gives 0.63 to 632 microvolts unless the samples are too small in volts or too large
+#: in microvolts, as raw converter counts are.
+_ESTIMATED_UNITS = ("V", "mV", "uV")
+_TYPICAL_SPREAD_UV = 20.0
+_PLAUSIBLE_SPREAD_UV = (0.6, 600.0)
+
+#: Scales a median absolute deviation to the standard deviation of Gaussian samples.
+_MAD_TO_STD = 1.4826
+
 
 def microvolts_per(unit: str | None) -> float:
     """The factor taking ``unit`` to microvolts, or a ``ValueError`` naming what is accepted."""
@@ -45,6 +58,109 @@ def microvolts_per(unit: str | None) -> float:
             "and a window whose channels do not share one unit has none (unit is None)"
         )
     return _MICROVOLTS_PER[unit]
+
+
+def _states_no_unit(unit: str | None) -> bool:
+    return unit is None or unit.strip().lower() in ("", "n/a")
+
+
+def _robust_spread(row: np.ndarray) -> float:
+    """1.4826 times the median absolute deviation of the finite samples, 0.0 when there are none."""
+    # One working copy, overwritten at each step: a recording can be gigabytes, and max_bytes
+    # in load_recording counts what to_eeg holds.
+    values = row[np.isfinite(row)].astype(np.float64, copy=False)
+    if not values.size:
+        return 0.0
+    values -= np.median(values, overwrite_input=True)
+    np.abs(values, out=values)
+    return _MAD_TO_STD * float(np.median(values, overwrite_input=True))
+
+
+def _estimate_unit(data: np.ndarray, rows: list[int], names: str) -> dict:
+    """The one unit of ``rows``, from how large their signal is: ``unit``, ``spread_uv``, ``channels_used``."""
+    spreads = [spread for spread in (_robust_spread(data[row]) for row in rows) if spread > 0]
+    if not spreads:
+        raise ValueError(f"to_eeg cannot estimate a unit from flat channels, and every one without a unit is: {names}")
+    spread = float(np.median(spreads))
+    unit = min(
+        _ESTIMATED_UNITS, key=lambda name: abs(math.log(spread) + math.log(_MICROVOLTS_PER[name] / _TYPICAL_SPREAD_UV))
+    )
+    spread_uv = spread * _MICROVOLTS_PER[unit]
+    low, high = _PLAUSIBLE_SPREAD_UV
+    if not low <= spread_uv <= high:
+        raise ValueError(
+            f"to_eeg cannot estimate a unit: the closest, {unit}, gives a spread of {spread_uv:.3g} microvolts, "
+            f"outside {low:g} to {high:g}, for {names}"
+        )
+    return {"unit": unit, "spread_uv": spread_uv, "channels_used": len(spreads)}
+
+
+def _unit_factors(
+    window: Window, labels: tuple[str, ...], types: list[str] | None, estimate_units: bool
+) -> tuple[list[float | None], dict | None]:
+    """Each row's factor to microvolts (None leaves it unscaled), and the record of them.
+
+    The record is None when every row states the same voltage unit.
+    """
+    if window.unit is None and window.units is None:
+        raise ValueError("to_eeg found no units: Window.unit and Window.units are both None. Set one of them.")
+    # A unit the rows share speaks for all of them, so a caller who sets it is obeyed.
+    stated = (window.unit,) * len(labels) if window.unit is not None else window.units
+    if len(stated) != len(labels):
+        raise ValueError(
+            f"to_eeg found {len(stated)} entries in Window.units for {len(labels)} channels. "
+            "Set Window.units to one unit per channel, or leave units unset."
+        )
+    factors = [_MICROVOLTS_PER.get(unit) for unit in stated]
+    sources = ["none" if factor is None else "stated" for factor in factors]
+    record = {}
+
+    unknown = [
+        row
+        for row, unit in enumerate(stated)
+        if _states_no_unit(unit) and (types is None or types[row].upper() in ("", "EEG"))
+    ]
+    if unknown:
+        names = ", ".join(labels[row] for row in unknown)
+        if not estimate_units:
+            raise ValueError(
+                f"to_eeg found no unit on EEG or untyped channels: {names}. "
+                "Pass estimate_units=True to estimate one from their amplitude."
+            )
+        record["estimate"] = _estimate_unit(window.data, unknown, names)
+        for row in unknown:
+            factors[row] = _MICROVOLTS_PER[record["estimate"]["unit"]]
+            sources[row] = "estimated"
+
+    if all(factor is None for factor in factors):
+        raise ValueError(
+            f"to_eeg found no channel in a voltage unit (V, mV or uV); the units stated are {sorted(set(map(str, stated)))}"
+        )
+    if len(set(stated)) == 1 and not unknown:
+        return factors, None
+    record["channels"] = [
+        {"label": label, "stated": unit, "factor": factor, "source": source}
+        for label, unit, factor, source in zip(labels, stated, factors, sources, strict=True)
+    ]
+    return factors, record
+
+
+def _stored_types(window: Window, n_channels: int) -> list[str] | None:
+    """The type of each row as ``chanlocs`` stores it, or None for a window that has none."""
+    if window.types is None:
+        return None
+    if len(window.types) != n_channels:
+        raise ValueError(
+            f"to_eeg found {len(window.types)} entries in Window.types for {n_channels} channels. "
+            "Set Window.types to one string per channel, or leave types unset."
+        )
+    for channel_type in window.types:
+        if not isinstance(channel_type, str):
+            raise ValueError(
+                f"to_eeg found channel type {channel_type!r}, which is not text. "
+                "Set each Window.types entry to a string such as 'EEG', 'EOG', or 'ECG'."
+            )
+    return [stored_channel_type(channel_type) for channel_type in window.types]
 
 
 def require_physical(window: Window) -> tuple[str, ...]:
@@ -109,15 +225,30 @@ def _emptyset() -> dict:
     }
 
 
-def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str) -> dict:
+def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str, estimate_units: bool = False) -> dict:
     """Turn a window into an EEGLAB-style EEG dictionary that ``eeg_checkset`` accepts.
 
-    ``data`` is channels by samples, float64, in microvolts, converted from V, mV or uV;
-    any other unit is refused with ``ValueError``. ``times`` is in milliseconds and
+    ``data`` is channels by samples, float64, in microvolts: each channel that states V, mV
+    or uV is converted by its own unit. A channel that states another unit (``Boolean``,
+    ``DegC``, ``%``) keeps its values as they are. A window in which no channel is a voltage
+    raises ``ValueError``. ``times`` is in milliseconds and
     ``xmin`` is 0 whatever the window's ``start_sample``, as EEGLAB reads a continuous
     recording. ``etc["nemar"]`` records where the data came from: dataset, store, the
     SHA-256 of the index it was read against (``index_digest``, from
     :func:`~eegprep_lean.index_sha256`) and this reader's version.
+
+    A channel can also state no unit: None, blank or ``n/a``. One of a type other than EEG
+    keeps its values. For one typed EEG, or untyped, ``to_eeg`` raises ``ValueError`` naming
+    the channel, unless ``estimate_units`` is set. Then those channels share one estimate:
+    the unit among V, mV and uV that puts the median of their robust spreads (1.4826 times
+    the median absolute deviation, flat channels left out) nearest 20 microvolts on a log
+    scale. It raises ``ValueError`` when that spread is outside 0.6 to 600 microvolts, or
+    when every one of them is flat.
+
+    ``etc["nemar"]["units"]`` is there when the channels state different units or an estimate
+    ran. Its ``channels`` has, for each channel, ``label``, ``stated``, ``factor`` (None when
+    the values were kept) and ``source`` (``stated``, ``estimated`` or ``none``). After an
+    estimate, its ``estimate`` has the ``unit``, the ``spread_uv`` and ``channels_used``.
 
     When ``window.electrodes`` holds the store's electrode positions, each channel with an
     entry for exactly its label gets ``X``, ``Y``, ``Z`` in millimeters in EEGLAB's ALS
@@ -133,10 +264,12 @@ def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str) ->
     the channels, or an entry that is not text, raises ``ValueError``.
     """
     labels = require_physical(window)
-    factor = microvolts_per(window.unit)
-    # One new float64 array, whatever the window's dtype or unit: a uV window is multiplied
-    # by 1.0 rather than returned as it is, so the dictionary never aliases the window.
-    data = np.multiply(window.data, factor, dtype=np.float64)
+    types = _stored_types(window, len(labels))
+    factors, units_record = _unit_factors(window, labels, types, estimate_units)
+    # One new float64 array, whatever the window's dtype or unit: a row that needs no
+    # conversion is multiplied by 1.0, so the dictionary never aliases the window.
+    column = np.array([1.0 if factor is None else factor for factor in factors])[:, None]
+    data = np.multiply(window.data, column, dtype=np.float64)
     nbchan, pnts = data.shape
     srate = float(window.rate)
 
@@ -146,25 +279,17 @@ def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str) ->
         "index_sha256": index_digest,
         "reader": f"eegprep-lean@{__version__} {API_MARKER}",
     }
+    if units_record is not None:
+        nemar["units"] = units_record
     chanlocs = [{"labels": label} for label in labels]
     chaninfo = {}
     if window.electrodes is not None:
         chanlocs, nemar["locations"] = chanlocs_from_electrodes(labels, window.electrodes)
         if nemar["locations"]["located"]:
             chaninfo["nosedir"] = NOSE_DIRECTION
-    if window.types is not None:
-        if len(window.types) != len(chanlocs):
-            raise ValueError(
-                f"to_eeg found {len(window.types)} entries in Window.types for {len(chanlocs)} channels. "
-                "Set Window.types to one string per channel, or leave types unset."
-            )
-        for chanloc, channel_type in zip(chanlocs, window.types):
-            if not isinstance(channel_type, str):
-                raise ValueError(
-                    f"to_eeg found channel type {channel_type!r}, which is not text. "
-                    "Set each Window.types entry to a string such as 'EEG', 'EOG', or 'ECG'."
-                )
-            chanloc["type"] = stored_channel_type(channel_type)
+    if types is not None:
+        for chanloc, channel_type in zip(chanlocs, types, strict=True):
+            chanloc["type"] = channel_type
 
     eeg = _emptyset()
     eeg.update(

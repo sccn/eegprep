@@ -201,7 +201,7 @@ def served(tmp_path_factory) -> tuple[DatasetIndex, Store, list[str]]:
         {"label": "E1", "unit": UNIT, "channel_type": "EEG", "row_index": 0},
         {"label": "E2", "unit": UNIT, "row_index": 1},
         {"label": "E3", "unit": UNIT, "channel_type": "ECG", "row_index": 2},
-        {"label": "E4", "unit": UNIT, "channel_type": "EOG", "row_index": 3},
+        {"label": "E4", "unit": "mV", "channel_type": "EOG", "row_index": 3},
         {"label": "E5", "unit": UNIT, "channel_type": "n/a", "row_index": 4},
         {"label": "E6", "unit": UNIT, "channel_type": None, "row_index": 5},
     ]
@@ -335,6 +335,8 @@ class TestWhatTheWindowSaysAboutItself:
 
         assert read(index, store, start_sample=0, n_samples=4).unit == UNIT
         assert read(index, store, start_sample=0, n_samples=4, physical=False).unit is None
+        assert read(index, store, start_sample=0, n_samples=4).units == (UNIT,) * len(LABELS)
+        assert read(index, store, start_sample=0, n_samples=4, physical=False).units is None
 
     def test_labels_and_acquisition_rate_come_from_the_group(self, served) -> None:
         index, store, _ = served
@@ -395,6 +397,20 @@ class TestChannelSelection:
         assert window.types == ("EEG", "", "ECG", "EOG", "", "")
         eeg = to_eeg(window, dataset_id="xx099999", store=MIXED_STORE_PATH, index_digest="0" * 64)
         assert [chanloc["type"] for chanloc in eeg["chanlocs"]] == ["EEG", "", "ECG", "EOG", "", ""]
+
+    def test_channels_of_different_units_reach_the_dictionary_in_microvolts(self, served) -> None:
+        index, _, _ = served
+        store = index.store(MIXED_STORE_PATH)
+
+        window = read(index, store, start_sample=0, n_samples=2)
+        eeg = to_eeg(window, dataset_id="xx099999", store=MIXED_STORE_PATH, index_digest="0" * 64)
+
+        assert window.unit is None
+        assert window.units == (UNIT, UNIT, UNIT, "mV", UNIT, UNIT)
+        assert eeg["data"].tolist() == [
+            [value * (1000.0 if row == 3 else 1.0) for value in values]
+            for row, values in enumerate(window.data.tolist())
+        ]
 
     def test_a_slice_selects_channels_too(self, served) -> None:
         """`channels` takes a sequence, a slice, or None. The slice branch was reachable
