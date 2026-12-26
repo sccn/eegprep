@@ -63,6 +63,8 @@ def pop_mffimport(
         raise ValueError(f"pop_mffimport: {path} does not exist. Choose an EGI .mff folder with File > Import data.")
     mne = import_optional_dependency("mne", feature="pop_mffimport")
     import_optional_dependency("defusedxml", feature="pop_mffimport")
+    # MNE 1.12.1 accesses ElementTree on the package without importing the submodule.
+    import_optional_dependency("defusedxml.ElementTree", feature="pop_mffimport")
     if Version(mne.__version__) >= Version("1.13"):
         import_optional_dependency("mffpy", feature="pop_mffimport")
     raw = _read_mff_signal(mne, path)
