@@ -710,7 +710,7 @@ def test_pop_loadset_index_fields_and_integral_labels_are_ints(tmp_path):
 
 
 def test_pop_loadset_single_event_and_single_channel_set(tmp_path):
-    eeg = pop_loadset("sample_data/eeglab_data.set")
+    eeg = pop_loadset("sample_data/eeglab_data_with_ica_tmp.set")
     eeg = pop_select(eeg, channel=[0])
     eeg["event"] = [dict(eeg["event"][0])]
     out = str(tmp_path / "one_event_one_channel.set")

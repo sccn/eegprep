@@ -1,0 +1,2 @@
+``pop_saveset`` now omits ``chanlocs.urchan`` when ``urchanlocs`` is empty.
+Repeated saves no longer change the channel indices in memory.

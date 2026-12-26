@@ -522,6 +522,70 @@ def _assert_value_equal(left, right, label: str) -> None:
     assert left == right, f"{label} differs: {left!r} vs {right!r}"
 
 
+def _urchan_eeg(kind):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=2,
+        pnts=8,
+        trials=1,
+        srate=100.0,
+        xmin=0.0,
+        xmax=0.07,
+        times=np.arange(8) * 10.0,
+        data=np.arange(16, dtype=np.float32).reshape(2, 8),
+    )
+    channels = [{'labels': 'Cz', 'urchan': 0}, {'labels': 'Pz', 'urchan': 1}]
+    if kind == 'dict':
+        eeg['chanlocs'] = channels
+    elif kind == 'object':
+        eeg['chanlocs'] = np.array(channels, dtype=object)
+    else:
+        indices = {'numeric': (0, 1), 'empty': (np.array([]), np.array([])), 'none': (None, None)}
+        eeg['chanlocs'] = np.array(
+            [('Cz', indices[kind][0]), ('Pz', indices[kind][1])],
+            dtype=[('labels', 'U2'), ('urchan', float if kind == 'numeric' else object)],
+        )
+    return eeg
+
+
+@pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('kind', ['dict', 'object', 'numeric', 'empty', 'none'])
+def test_saveset_urchan_without_originals(tmp_path, version, kind):
+    eeg = _urchan_eeg(kind)
+    before = copy.deepcopy(eeg['chanlocs'])
+    path = tmp_path / 'without_originals.set'
+    for _ in range(2):
+        pop_saveset(eeg, str(path), savemode='onefile', version=version)
+        _assert_value_equal(before, eeg['chanlocs'], 'chanlocs')
+        if version == '6':
+            assert 'urchan' not in scipy.io.loadmat(path)['chanlocs'].dtype.names
+        else:
+            with h5py.File(path) as handle:
+                channels = handle['chanlocs']
+                assert 'urchan' not in channels
+                assert b'urchan' not in [b''.join(entry) for entry in channels.attrs['MATLAB_fields']]
+
+
+@pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('kind', ['dict', 'numeric', 'empty'])
+def test_saveset_urchan_with_originals(tmp_path, version, kind):
+    eeg = _urchan_eeg(kind)
+    eeg['urchanlocs'] = np.array([('Cz',), ('Pz',)], dtype=[('labels', 'U2')])
+    before = copy.deepcopy(eeg['chanlocs'])
+    path = tmp_path / 'with_originals.set'
+    for _ in range(2):
+        pop_saveset(eeg, str(path), savemode='onefile', version=version)
+        _assert_value_equal(before, eeg['chanlocs'], 'chanlocs')
+        if version == '6':
+            values = scipy.io.loadmat(path)['chanlocs']['urchan'].ravel()
+            indices = [value.item() if value.size else None for value in values]
+        else:
+            with h5py.File(path) as handle:
+                values = [handle[ref] for ref in handle['chanlocs/urchan'][()].ravel()]
+                indices = [None if value.attrs.get('MATLAB_empty') else value[()].item() for value in values]
+        assert indices == ([None, None] if kind == 'empty' else [1, 2])
+
+
 def _assert_dataset_equal(expected: dict, actual: dict) -> None:
     assert np.array_equal(actual['data'], expected['data'])
     assert actual['data'].dtype == expected['data'].dtype
