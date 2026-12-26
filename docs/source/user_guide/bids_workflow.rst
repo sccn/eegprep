@@ -196,8 +196,29 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
-A channel with no electrode coordinates, including a channel missing from
-``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
+With ``bidschanloc=True``, a file named
+``sub-01_task-rest_recording-head_eeg.set`` uses
+``sub-01_recording-head_electrodes.tsv`` in preference to
+``sub-01_electrodes.tsv``. The selected table determines which
+``coordsystem.json`` supplies the frame and units. A head table prefers
+a head JSON file and can use a shared one. A shared table uses only a
+shared JSON file. Neither lookup needs a ``channels.tsv`` file.
+
+Each recording, task or run label on a candidate must match its source
+(the EEG file for the table, the table for the JSON file). A candidate
+may omit these labels. A matching recording takes priority, followed by
+the greatest number of matching task and run labels. Unlike the first
+file fallback in EEGLAB, this excludes positions or units labeled
+``recording-arm`` for a head recording.
+
+Without a compatible table or with ``bidschanloc=False``, embedded positions
+are preserved. If no compatible JSON file exists, the importer warns and
+tries to infer units. If this fails, it leaves the positions unchanged.
+Check ``ElectrodesFrom`` and ``CoordsystemFrom`` in the import report for
+the files selected.
+
+A channel with no embedded or imported coordinates keeps empty numeric
+location fields unless locations are inferred. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.
 

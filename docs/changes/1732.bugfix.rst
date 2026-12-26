@@ -1,0 +1,4 @@
+``pop_load_frombids`` and ``pop_importbids`` now prefer the recording's
+electrode table and fall back to a shared table, even without
+``channels.tsv``. They ignore positions and units labeled for a different
+recording, task or run.

@@ -22,6 +22,7 @@ from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_export import pop_export, pop_export_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_expica import pop_expica
+from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg, pop_writeeeg_dialog_spec
@@ -420,6 +421,80 @@ def test_bids_import_prefers_the_value_column(tmp_path):
     assert any(copied.glob("*.set"))
     assert (root / "dataset_description.json").read_text(encoding="utf-8")
     assert pop_importbids(root, gui=True, renderer=_Renderer(None), return_com=True) == (None, "")
+
+
+@pytest.mark.parametrize(
+    "case, tables, systems, expected_table, expected_system, z",
+    [
+        ("plain", {"": 60}, [""], "", "", 60),
+        ("shared", {"": 60}, [""], "", "", 60),
+        ("tagged", {"_recording-head": 60}, ["_recording-head"], "_recording-head", "_recording-head", 60),
+        (
+            "mixed",
+            {"": 60, "_recording-head": 70, "_recording-arm": 90},
+            ["", "_recording-head", "_recording-arm"],
+            "_recording-head",
+            "_recording-head",
+            70,
+        ),
+        ("foreign", {"_recording-arm": 90}, ["_recording-arm"], None, None, 6),
+        ("headshared", {"_recording-head": 60}, [""], "_recording-head", "", 60),
+        ("competing_json", {"": 60}, ["", "_recording-arm"], "", "", 60),
+        ("foreign_json", {"": 60}, ["_recording-arm"], "", None, 6),
+        ("other_task", {"": 60, "_task-sleep_recording-head": 90}, [""], "", "", 60),
+        ("no_channels", {"": 60}, [""], "", "", 60),
+        ("plain_no_channels", {"": 60}, [""], "", "", 60),
+        ("plain_foreign", {"_recording-arm": 90}, ["_recording-arm"], None, None, 6),
+        ("disabled", {"_recording-head": 70}, ["_recording-head"], None, None, 6),
+        ("recording_first", {"_task-rest": 60, "_recording-head": 70}, [""], "_recording-head", "", 70),
+        (
+            "run",
+            {"_recording-head": 60, "_task-rest_run-01_recording-head": 70, "_run-02_recording-head": 90},
+            ["", "_run-02_recording-head"],
+            "_task-rest_run-01_recording-head",
+            "",
+            70,
+        ),
+    ],
+)
+def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_table, expected_system, z):
+    eeg = _eeg(events=[{"type": "from_file", "latency": 6.0, "duration": 0.0}])
+    eeg["chanlocs"] = [{"labels": "Fz", "X": 1, "Y": 2, "Z": 3}, {"labels": "Cz", "X": 4, "Y": 5, "Z": 6}]
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", task="rest"))
+    folder = root / "sub-01" / "eeg"
+    if not case.startswith("plain"):
+        tag = "_run-01_recording-head" if case == "run" else "_recording-head"
+        for path in folder.glob("*_task-rest_*"):
+            path.rename(path.with_name(path.name.replace("_task-rest_", f"_task-rest{tag}_")))
+    if case.endswith("no_channels"):
+        next(folder.glob("*_channels.tsv")).unlink()
+
+    (folder / "sub-01_electrodes.tsv").unlink()
+    (folder / "sub-01_coordsystem.json").unlink()
+    for tag, height in tables.items():
+        (folder / f"sub-01{tag}_electrodes.tsv").write_text(
+            f"name\tx\ty\tz\nFz\t10\t20\t30\nCz\t40\t50\t{height}\n", encoding="utf-8"
+        )
+    for tag in systems:
+        units = "cm" if tag == "_recording-arm" and case.endswith("_json") else "mm"
+        (folder / f"sub-01{tag}_coordsystem.json").write_text(
+            json.dumps({"EEGCoordinateSystem": "CTF", "EEGCoordinateUnits": units}), encoding="utf-8"
+        )
+
+    filename = str(next(folder.glob("*.set")))
+    loaded, report = pop_load_frombids(filename, bidschanloc=case != "disabled", return_report=True)
+    cz = loaded["chanlocs"][1]
+    assert cz["labels"] == "Cz"
+    assert (cz["X"], cz["Y"], cz["Z"]) == ((4, 5, 6) if z == 6 else (40, 50, z))
+    for key, tag, suffix in (
+        ("ElectrodesFrom", expected_table, "electrodes.tsv"),
+        ("CoordsystemFrom", expected_system, "coordsystem.json"),
+    ):
+        if tag is None:
+            assert key not in report
+        else:
+            assert Path(report[key]) == folder.relative_to(root) / f"sub-01{tag}_{suffix}"
+    assert not any("Found multiple BIDS" in message for message in report["Warnings"])
 
 
 def test_imported_bids_dataset_can_be_saved(tmp_path):
