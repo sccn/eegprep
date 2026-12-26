@@ -49,6 +49,7 @@ STUDY_DATA_FIELDS = (
     "erspbase",
     "ersptrialinfo",
     "itcdata",
+    "itcangle",
     "itcfreqs",
     "itctimes",
     "itcdatatrials",

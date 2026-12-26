@@ -312,6 +312,45 @@ def test_channel_reads_reject_mixed_axes():
         assert data[0].shape[-1] == times.size == count
 
 
+@pytest.mark.parametrize(("factor", "specmode"), [("position", "psd"), ("condition", "psd"), ("condition", "fft")])
+def test_matlab_std_readdata_pooled(eeglab_matlab_engine, eeglab_options_directory, double_precision, factor, specmode):
+    # MATLAB R2025b, EEGLAB 7620314bc. Max absolute difference 1.89e-6, max relative difference 1.45e-6.
+    # Averaging these 37 FFT spectra in single precision alone shifts the mean by 1.56e-5 dB.
+    call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
+    specparams = {"specmode": specmode, "logtrials": "on" if specmode == "fft" else "off"}
+    reference = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_readdata_pooled", str(_SAMPLE_EPOCHS), factor, nargout=4, **specparams
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index, trials in enumerate((range(1, 18), range(18, 38)), start=1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(subject="S01", session=1, condition=f"c{index}")
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Pooled trials")
+    study, _ = eegprep.std_maketrialinfo(study, alleeg)
+    levels = [1, 2] if factor == "position" else [["c1", "c2"]]
+    study = eegprep.std_makedesign(study, alleeg, 1, variable1=factor, values1=levels)
+    study, alleeg = std_precomp(
+        study,
+        alleeg,
+        ["Cz"],
+        erp="on",
+        spec="on",
+        ersp="on",
+        itc="on",
+        savetrials="on" if factor == "position" else "off",
+        specparams=specparams,
+        erspparams={"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10, "baseline": np.nan},
+    )
+    plotters = (eegprep.std_erpplot, eegprep.std_specplot, std_erspplot, std_itcplot)
+    for plotter, cells, atol in zip(plotters, reference, (1e-5, 1e-5, 1e-5, 1e-6), strict=True):
+        actual = plotter(study, alleeg, channels=["Cz"], noplot="on")[1]
+        assert len(actual) == len(levels) == cells.size
+        for values, expected in zip(actual, cells.flat, strict=True):
+            np.testing.assert_allclose(values[..., 0], expected.squeeze(), rtol=0, atol=atol)
+
+
 def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
     params = _SMALL_GRID
     erp, spectra, specfreqs, ersp, itc, times, freqs = call_matlab(
@@ -1136,6 +1175,7 @@ def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event
 
     assert [event["latency"] for event in eeg["event"] if event["type"] == "boundary"] == [12800.5]
     assert np.asarray(group["specdatatrials"][0]).shape[-1] == 453
+    assert group["measureinfo"]["ntrials"]["spec"] == [453]
     spectrum = np.asarray(group["specdata"])[0, bins]
     assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
 

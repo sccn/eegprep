@@ -28,6 +28,7 @@ ERSP_FIELDS = (
     "erspsubjinds",
     "ersptrialinfo",
     "itcdata",
+    "itcangle",
     "itctimes",
     "itcfreqs",
     "itcdatatrials",

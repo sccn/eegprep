@@ -386,13 +386,21 @@ Benjamini-Hochberg correction.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+STUDY channel plots pool the trials of all datasets that a subject contributes
+to one design cell. For example, a recording with 20 trials contributes twice
+as much as one with 10. Each subject still contributes one value to the cell.
+When the design selects whole datasets, this works with or without saved
+trials. ``std_precomp`` stores the trial counts, the spectrum averaging rule
+and the phase of the mean ITC vector in ``itcangle``. If an older cache lacks
+these values, rerun ``std_precomp`` with ``recompute="on"``. ERSP baseline
+correction still applies to each dataset before pooling.
+
 Use ``savetrials="on"`` when a design factor varies between trials within one
-dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
-and aggregate them within each subject before forming condition and group
-cells. ``erpdatatrials`` stores baseline-corrected amplitudes;
-``specdatatrials`` stores linear power (spectral density for ``'psd'``, squared
-FFT magnitude for ``'fft'``); ``erspdatatrials`` stores
-linear, baseline-corrected power; and ``itcdatatrials`` stores phase in radians.
+dataset. Channel plots pool only the trials selected by the cell's factors.
+``erpdatatrials`` stores baseline-corrected amplitudes. ``specdatatrials``
+stores linear power (spectral density for ``'psd'``, squared FFT magnitude
+for ``'fft'``). ``erspdatatrials`` stores linear, baseline-corrected power
+and ``itcdatatrials`` stores phase in radians.
 For the cells of a trial-level design, spectrum and ERSP power are averaged
 before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
 uses circular phase averaging. These EEGPrep-owned cache fields remain
