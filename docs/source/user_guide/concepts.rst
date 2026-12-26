@@ -122,12 +122,17 @@ Deliberate differences from EEGLAB:
   Staying near the deleted dataset is friendlier when you delete from a long list.
 * EEGLAB refuses to delete when only one dataset is loaded and tells you to clear
   all datasets instead. EEGPrep deletes it and leaves an empty ``ALLEEG``.
-* Deleting a dataset from memory keeps the current STUDY. EEGPrep removes the
-  deleted dataset's row and keeps each remaining row with its dataset. If you
-  delete all datasets, the STUDY stays in memory with no rows. The STUDY file on
-  disk does not change until you save the STUDY again. EEGLAB clears the STUDY
-  when the deletion leaves an empty slot before another dataset or when no
-  dataset is left. It first offers to save a STUDY that has unsaved changes.
+* When you delete a dataset from memory, EEGPrep keeps the current STUDY and
+  clears the dataset's row in ``STUDY["datasetinfo"]``. If another dataset
+  follows it, the empty row stays in place as ``{}``. Skip empty rows when
+  reading ``row["subject"]``. The STUDY returned by ``std_checkset`` omits empty
+  rows. If you delete all datasets, EEGPrep keeps the STUDY with no rows.
+  The file on disk stays unchanged until you save the STUDY again.
+
+  EEGLAB clears the STUDY if an empty slot remains before another dataset.
+  It first offers to save any unsaved changes to the STUDY. If you delete all
+  datasets, EEGLAB restores the selected datasets from ``EEG`` when it redraws
+  the main window and keeps the STUDY.
 * ``pop_saveset`` writes the MATLAB classes EEGLAB expects: integer fields
   become ``double``, boolean masks stay ``logical``, and ``epoch`` event fields
   are cell arrays when any epoch holds more than one event.
