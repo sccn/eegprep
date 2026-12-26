@@ -137,6 +137,9 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, A
             layout_get_lenient(layout, **query, return_type='object', tolerate_missing=tolerated, expect_one=True)[:1]
             + used
         )
+    if loaded and used and used[0].entities.get('suffix') == 'coordsystem':
+        # From a saved stage, loaded comes from a .set file, which alters lists of texts and empty values.
+        loaded = eeg_coordsystem_fields(used[0].path) or loaded
     available = sorted({space for *_, space, _ in inherited})
     space = next((s for s in [f.entities.get('space', '') for f in used] + available if s in available), '')
 

@@ -1328,6 +1328,7 @@ CAPTRAK = {
     "EEGCoordinateUnits": "m",
     "EEGCoordinateSystemDescription": "RAS",
     "AnatomicalLandmarkCoordinates": LANDMARKS,
+    "IntendedFor": ["bids::sub-01/anat/sub-01_T1w.nii.gz", "bids::sub-01/ses-01/anat/sub-01_ses-01_T1w.nii.gz"],
 }
 OTHER = {
     "EEGCoordinateSystem": "Other",
@@ -1405,6 +1406,7 @@ def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, e
         assert fields["AnatomicalLandmarkCoordinateSystem"] == "CapTrak"
         assert fields["AnatomicalLandmarkCoordinateUnits"] == "m"
         assert fields["AnatomicalLandmarkCoordinateSystemDescription"] == "RAS"
+        assert fields["IntendedFor"] == CAPTRAK["IntendedFor"]
         written.unlink()
         for final in derivatives.rglob("*desc-final*"):
             final.unlink()
