@@ -128,15 +128,13 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, A
     inherited.sort(key=lambda item: item[:3])
 
     # the same lookups as pop_load_frombids, which uses the first match
+    lenient: Dict[str, Any] = {'return_type': 'object', 'expect_one': True}
+    tolerated = ('desc', 'task', 'run')
     query = query_for_adjacent_fpath(recording, suffix='electrodes', extension='.tsv')
-    used = layout_get_lenient(layout, **query, return_type='object', expect_one=True)[:1]
+    used = layout_get_lenient(layout, **query, **lenient, tolerate_missing=tolerated)[:1]
     if used:
         query = query_for_adjacent_fpath(used[0].path, suffix='coordsystem', extension='.json')
-        tolerated = ('task', 'run', 'space')
-        used = (
-            layout_get_lenient(layout, **query, return_type='object', tolerate_missing=tolerated, expect_one=True)[:1]
-            + used
-        )
+        used = layout_get_lenient(layout, **query, **lenient, tolerate_missing=(*tolerated, 'space'))[:1] + used
     if loaded and used and used[0].entities.get('suffix') == 'coordsystem':
         # From a saved stage, loaded comes from a .set file, which alters lists of texts and empty values.
         loaded = eeg_coordsystem_fields(used[0].path) or loaded

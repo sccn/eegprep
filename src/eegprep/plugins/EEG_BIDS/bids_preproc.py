@@ -22,6 +22,7 @@ from eegprep.extras import import_optional_dependency
 
 if TYPE_CHECKING:
     from bids import BIDSLayout
+    from bids.layout import BIDSFile
 
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
@@ -74,21 +75,32 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
-def _is_eeg_coordsystem(fpath: str, root: str, paths: List[str]) -> bool:
+def _applies_to_eeg(file: BIDSFile, root: str) -> bool:
+    """Return whether a BIDS file is in an eeg folder or at a level that EEG recordings inherit from."""
+    datatype = file.entities.get('datatype')
+    if datatype is not None:
+        return datatype == 'eeg'
+    # pybids gives no datatype to root, subject and session files, nor to folders it does not know (emg)
+    folder = os.path.dirname(file.path)
+    return folder == os.path.abspath(root) or os.path.basename(folder).startswith(('sub-', 'ses-'))
+
+
+def _is_eeg_coordsystem(file: BIDSFile, root: str, paths: List[str]) -> bool:
     """Return whether a coordsystem.json file only gives coordinates of EEG recordings.
 
-    A modality folder decides by its name, because PyBIDS knows no datatype for
-    some of them (emg). A file shared by a dataset, subject or session decides
-    by its fields, unless one of the dataset's files (paths) below it belongs to
-    another modality that can use them. An unreadable shared file does not count.
+    A file shared by a dataset, subject or session decides by its fields, unless one
+    of the dataset's files (paths) below it belongs to another modality that can use
+    them. An unreadable shared file does not count.
     """
-    folders = os.path.relpath(fpath, root).split(os.sep)[:-1]
-    if folders and not folders[-1].startswith(('sub-', 'ses-')):
-        return folders[-1] == 'eeg'
-    level = os.path.join(os.path.dirname(fpath), '')
+    if not _applies_to_eeg(file, root):
+        return False
+    folder = os.path.dirname(file.path)
+    if os.path.basename(folder) == 'eeg':
+        return True
+    level = os.path.join(folder, '')
     if any(p.startswith(level) and _COORDSYSTEM_FOLDERS.intersection(p[len(level) :].split(os.sep)) for p in paths):
         return False
-    return bool(eeg_coordsystem_fields(fpath))
+    return bool(eeg_coordsystem_fields(file.path))
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -115,15 +127,15 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     files = [f for f in files if f.path not in no_files]
     # 3. no (other) files for the eeg modality except if they're json
     files = [f for f in files if f.entities.get('suffix') != 'eeg' or isinstance(f, BIDSJSONFile)]
-    # 4. no events, electrodes or channels files (since we'll rewrite those)
+    # 4. no events, electrodes or channels files that apply to EEG recordings (since we'll rewrite those)
     no_suffixes = {'channels', 'events', 'electrodes'}
-    files = [f for f in files if f.entities.get('suffix') not in no_suffixes]
+    files = [f for f in files if f.entities.get('suffix') not in no_suffixes or not _applies_to_eeg(f, root)]
     # 5. no coordsystem files that only apply to EEG recordings, at any level (each recording gets its own)
     files = [
         f
         for f in files
         if f.entities.get('suffix') != 'coordsystem'
-        or not _is_eeg_coordsystem(f.path, layout.root, paths)
+        or not _is_eeg_coordsystem(f, root, paths)
         or not any(coordsystem_applies(f, *recording) for recording in recordings)
     ]
     filepaths = [f.path for f in files]
@@ -247,6 +259,19 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
                 ev_dur = 0.0
             row = [ev_time, ev_dur, ev_type] + ([ev_type] if have_hed_column else [])
             print('\t'.join(str(r) for r in row), file=fp)
+
+
+def _plain_hash_value(value: Any) -> Any:
+    """Convert NumPy values for hashing while preserving Python container types."""
+    if isinstance(value, (np.generic, np.ndarray)) and value.ndim == 0:
+        return value.item()
+    if isinstance(value, (np.ndarray, tuple)):
+        return tuple(_plain_hash_value(v) for v in value)
+    if isinstance(value, list):
+        return [_plain_hash_value(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _plain_hash_value(v) for k, v in value.items()}
+    return value
 
 
 def _recorded_steps(EEG: dict) -> dict:
@@ -661,7 +686,9 @@ def bids_preproc(
         if ignore is not None:
             non_proc_options = non_proc_options | ignore
         # and collection of options that DO influence results
-        proc_options = {k: hash_options[k] for k in sorted(hash_options) if k not in non_proc_options}
+        proc_options = {
+            k: _plain_hash_value(hash_options[k]) for k in sorted(hash_options) if k not in non_proc_options
+        }
         options_str = ','.join([f'{k}:{v!r}' for k, v in proc_options.items()])
         # get an abbreviated options hash (note: this is only used to uniquely identify
         # the final result, but we're not currently using that for preproc options)

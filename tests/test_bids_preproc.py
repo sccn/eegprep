@@ -1035,6 +1035,58 @@ def test_relative_outputdir_under_dataset_root(tmp_path, monkeypatch, bids_recor
     assert not (recording.parent / "derivatives").exists()
 
 
+def test_copies_non_eeg_modality_sidecars(bids_recording, monkeypatch):
+    ds, _ = bids_recording
+    copied = {
+        "sub-01/ieeg/sub-01_electrodes.tsv": b"name\tx\ty\tz\nLA1\t1\t2\t3\n",
+        "sub-01/ieeg/sub-01_task-rest_channels.tsv": b"name\ttype\tunits\nLA1\tSEEG\tuV\n",
+        "sub-01/ieeg/sub-01_task-rest_events.tsv": b"onset\tduration\tvalue\n1.0\t0.5\tcue\n",
+        "sub-01/ieeg/sub-01_task-rest_events.json": b'{"onset": {"Units": "s"}}\n',
+        "sub-01/beh/sub-01_task-x_events.tsv": b"onset\tduration\tvalue\n2.0\t0.25\tgo\n",
+        "sub-01/emg/sub-01_task-x_channels.tsv": b"name\ttype\tunits\nEMG1\tEMG\tuV\n",
+    }
+    omitted = (
+        "task-rest_events.tsv",
+        "sub-01/sub-01_task-rest_events.tsv",
+        "sub-01/ses-1/sub-01_ses-1_task-rest_events.tsv",
+        "sub-01/eeg/sub-01_task-other_events.tsv",
+    )
+    for rel, content in copied.items():
+        path = ds / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    shared_events = b"onset\tduration\tvalue\n1.0\t0.5\tsquare\n"
+    for rel in omitted:
+        path = ds / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(shared_events)
+
+    monkeypatch.chdir(ds.parent)
+    bids_preproc(
+        ds.name,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        CommonAverageReference=False,
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives" / "eegprep"
+    for rel, content in copied.items():
+        assert (derivatives / rel).read_bytes() == content
+    for rel in omitted:
+        assert not (derivatives / rel).exists()
+    for suffix in ("channels", "events", "electrodes"):
+        assert (derivatives / f"sub-01/eeg/sub-01_task-rest_{suffix}.tsv").is_file()
+
+
 _HASHED_RUN_OPTIONS = dict(
     UseHashes=True,
     NumJobs=1,
@@ -1374,16 +1426,21 @@ OTHER = {
         pytest.param([], {"sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK}, id="no-electrodes"),
     ],
 )
-def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, electrodes, coordsystems):
+@pytest.mark.parametrize("name", ["sub-01_task-rest", "sub-01_task-rest_desc-clean"], ids=["raw", "derivative"])
+def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, electrodes, coordsystems, name):
     ds, recording = bids_recording
+    if "desc-" in name:
+        description = {"Name": "Test", "BIDSVersion": "1.9.0", "DatasetType": "derivative"}
+        (ds / "dataset_description.json").write_text(json.dumps(description), encoding="utf-8")
+        recording = recording.rename(recording.with_name(f"{name}_eeg.set"))
     for rel, fields in coordsystems.items():
         (ds / rel).write_text(json.dumps(fields), encoding="utf-8")
     chanlocs = pop_loadset(str(recording))["chanlocs"]
     tables = {"sub-01_task-rest_channels.tsv": ["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)]}
-    for name in electrodes:
-        tables[name] = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
-    for name, rows in tables.items():
-        (recording.parent / name).write_text("\n".join(rows), encoding="utf-8")
+    for table in electrodes:
+        tables[table] = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    for table, rows in tables.items():
+        (recording.parent / table).write_text("\n".join(rows), encoding="utf-8")
     options = dict(
         Highpass="off",
         FlatlineCriterion="off",
@@ -1394,7 +1451,7 @@ def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, e
         NumJobs=1,
     )
     derivatives = ds / "derivatives" / "eegprep"
-    written = derivatives / "sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    written = derivatives / f"sub-01/eeg/{name}_coordsystem.json"
 
     for _run in ("fresh", "from the cleaned file"):
         (result,) = bids_preproc(str(ds), ReturnData=True, **options)
@@ -1855,6 +1912,50 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert len(report["Errors"]) == 1
     assert report["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
+
+
+def test_use_hashes_reuses_files_when_options_are_numpy_values(tmp_path):
+    pytest.importorskip("bids")
+    recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text('{"Name": "Test", "BIDSVersion": "1.9.0"}')
+    shutil.copy(SAMPLE_DATASET_PATH.parent / "eeglab_data_hdf5.set", recording)
+    out = tmp_path / "derivatives" / "eegprep"
+
+    def run(**options):
+        bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            UseHashes=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            **options,
+        )
+        return sorted(p.name for p in (out / "sub-01" / "eeg").iterdir())
+
+    plain = run(
+        SamplingRate=100,
+        NumSamples=50,
+        ChannelCriterionMaxBadTime=0.5,
+        WindowCriterionTolerances=(-np.inf, 7.0),
+        Channels_ignore=["EOG1"],
+        AmicaArgs={"max_iter": 100},
+    )
+    assert any("desc-final#" in name for name in plain)
+    numpy_values = run(
+        SamplingRate=np.int64(100),
+        NumSamples=np.int32(50),
+        ChannelCriterionMaxBadTime=np.float32(0.5),
+        WindowCriterionTolerances=np.array([-np.inf, 7.0]),
+        Channels_ignore=[np.str_("EOG1")],
+        AmicaArgs={"max_iter": np.int64(100)},
+    )
+    assert numpy_values == plain
 
 
 @pytest.mark.parametrize("rerun", ["epoching off", "no events"])
