@@ -29,17 +29,21 @@ an error that names `pop_importbids` and shows the valid range. The history
 command records the numbers, for example `'subjects', [1 2]`. A folder import
 records `[STUDY ALLEEG] = pop_importbids(...)` and does not pass
 `return_study`. It includes the selected recordings, task, sessions, and
-runs. Running that command again rebuilds the same study. Passing
+runs. Passing
 `subjects=[1, 2]` to `pop_importbids` uses those same 1-based indices, so the
 recorded command imports the same participants. For subjects, sessions, runs,
 tasks and recordings, a NumPy array selects the same files as a list with
 the same values. An index outside the list
 raises an error that names `pop_importbids` and the valid range. The event
 type defaults to the `value` column. `trial_type` is used when `value` is
-absent. `bidstask` accepts one task name or a list of task names. The study
-task is that name, or those names joined by a comma and a space. `tasks` is
-another name for `bidstask` that selects the same files and sets the same
-study task, and `bidstask` is used when both are given.
+absent.
+
+Use `bidstask` or `tasks` to select files by one or more task names.
+If you supply both, `bidstask` takes precedence. The study task comes
+from the last imported file name, including the prefix (for example,
+`task-rest`). If the dialog finds several tasks and you select none,
+it stores `task-mixed`. Replaying the recorded command uses the last
+file's task instead.
 
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D

@@ -62,6 +62,7 @@ def pop_importbids(
     source = Path(path)
     kwargs = {key: _filter_value(value) if key.lower() in _FILTER_KEYS else value for key, value in kwargs.items()}
     dialog_options: dict[str, Any] = {}
+    dialog_tasks: list[str] = []
     if gui and source.is_dir():
         selected = _import_dialog(source, renderer)
         if selected is None:
@@ -70,7 +71,7 @@ def pop_importbids(
             if return_com:
                 return None, ""
             return None
-        dialog_options = selected
+        dialog_options, dialog_tasks = selected
     loader_options = _loader_options(kwargs, dialog_options)
     list_filters = _list_filters(kwargs, dialog_options)
     if source.is_dir() and list_filters.get("subjects"):
@@ -92,7 +93,8 @@ def pop_importbids(
         eegs = _save_derivatives(eegs, source, output_dir)
     command = _history_command(source, dialog_options, return_study=return_study or source.is_dir())
     if source.is_dir() or return_study:
-        task_name = _study_task_name(list_filters.get("tasks"))
+        mixed = len(dialog_tasks) > 1 and not list_filters.get("tasks")
+        task_name = _study_task(files, mixed)
         study = ensure_study({"name": study_name, "task": task_name})
         study, datasets = std_checkset(study, eegs)
         for dataset in datasets:
@@ -207,7 +209,7 @@ def pop_importbids_dialog_spec(path: str | Path, type_fields: tuple[str, ...] | 
     )
 
 
-def _import_dialog(source: Path, renderer: Any) -> dict[str, Any] | None:
+def _import_dialog(source: Path, renderer: Any) -> tuple[dict[str, Any], list[str]] | None:
     fields = _event_columns(source)
     tasks, sessions, runs, recordings = _scan_bids_entities(source)
     result = inputgui(pop_importbids_dialog_spec(source, fields), renderer=renderer)
@@ -245,7 +247,7 @@ def _import_dialog(source: Path, renderer: Any) -> dict[str, Any] | None:
     folder = str(result.get("folder") or "").strip()
     if folder:
         options["outputdir"] = folder
-    return options
+    return options, tasks
 
 
 def _choice_row(
@@ -415,10 +417,13 @@ def _list_filters(kwargs: dict[str, Any], dialog: dict[str, Any]) -> dict[str, A
     return filters
 
 
-def _study_task_name(value: Any) -> str:
-    if isinstance(value, (list, tuple)):
-        return ", ".join(str(item) for item in value)
-    return str(value or "")
+def _study_task(files: list[str], mixed: bool) -> str:
+    # pop_importbids.m:618-622,864-868 keeps the last file's task unless the dialog reports mixed tasks.
+    # Leave a missing task blank instead of using the folder path (line 247).
+    if mixed:
+        return "task-mixed"
+    label = _entity_value(Path(files[-1]).name, "_task-")
+    return f"task-{label}" if label else ""
 
 
 def _participant_indices(text: str) -> list[int]:
