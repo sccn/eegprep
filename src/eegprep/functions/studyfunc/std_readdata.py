@@ -20,6 +20,7 @@ from eegprep.functions.studyfunc._study_utils import (
     dataset_identities,
     ensure_study,
     pac_dataset_identities,
+    pac_request,
     range_mask,
 )
 
@@ -201,7 +202,12 @@ def std_readpac(
                     f"The PAC of {group.get('name', 'this channel')} was computed from other datasets; "
                     "run std_pac again"
                 )
-    # PAC caches selected together share the first group's axes; shape checks below catch incompatible groups.
+    if len({pac_request(group) for group in groups}) > 1:
+        raise ValueError(
+            "The PAC of these channels was computed with different parameters; "
+            "read them separately or run std_pac again on all of them"
+        )
+    # Groups computed with the same request share the first group's axes.
     first = groups[0]
     times = np.asarray(first.get("pactimes", []), dtype=float)
     freqs = np.asarray(first.get("pacfreqs", []), dtype=float)
