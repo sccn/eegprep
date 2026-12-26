@@ -22,7 +22,9 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     """Return selected channel data, component activity, or a backprojection.
 
     Channel, component, trial, and sample selectors are EEGLAB-facing 1-based
-    indices. ``icachansind`` remains an internal 0-based EEGPrep field. By
+    indices. With ``interp``, ``channel`` selects positions in the supplied
+    location list instead of the dataset.
+    ``icachansind`` remains an internal 0-based EEGPrep field. By
     default the result has shape ``(signals, samples, trials)``; pass
     ``reshape="2d"`` to concatenate trials along the sample axis.
     A missing, empty, or ``None`` ``icaact`` is computed from the ICA
@@ -102,9 +104,7 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
             selected -= _removed_component_projection(EEG, data3d, channel_indices, remove_components)
         if select_after_interpolation:
             selected = _interpolate_channels(EEG, selected, interpolation_locations)
-            old_all_channels = channels == list(range(1, data3d.shape[0] + 1))
-            requested = [] if not channels or old_all_channels else channels
-            selected = selected[_zero_based_selection(requested, selected.shape[0], "channel")]
+            selected = selected[_zero_based_selection(channels, selected.shape[0], "channel")]
         if data3d.dtype == np.float32:
             # eeg_getdatact.m returns the class of EEG.data. The selection above is computed in double.
             selected = selected.astype(np.float32)

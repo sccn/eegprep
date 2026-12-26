@@ -9,6 +9,7 @@ import numpy as np
 from eegprep import eeg_checkchanlocs, eeg_getdatact
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
 from tests.eeglab_tests import eeglab_test
 
 
@@ -380,6 +381,22 @@ def test_eeg_getdatact_accepts_cached_components_without_inverse_and_interpolate
     assert interpolated.shape == (5, 8, 1)
     np.testing.assert_array_equal(interpolated[:4, :, 0], interpolation_eeg["data"])
     assert np.all(np.isfinite(interpolated[4]))
+
+
+def test_eeg_getdatact_selects_montage_rows_even_when_all_recorded_channels_are_requested(epochs):
+    four = ["Fz", "Cz", "Pz", "Oz"]
+    five_channels = pop_select(epochs, channel=[*four, "C3"])
+    four_channels = pop_select(epochs, channel=four)
+    c4 = next(loc for loc in epochs["chanlocs"] if loc["labels"] == "C4")
+    montage = [*five_channels["chanlocs"], c4]
+    channels = [1, 2, 3, 4, 5]
+
+    selected = eeg_getdatact(five_channels, channel=channels, interp=montage)
+    assert selected.shape == (5, 384, 80)
+    np.testing.assert_array_equal(selected, eeg_getdatact(five_channels, interp=montage)[:5])
+
+    combined = eeg_getdatact([five_channels, four_channels], channel=channels, interp=montage)
+    assert combined.shape == (5, 384, 160)
 
 
 def test_eeg_getdatact_reads_external_component_activity(tmp_path):
