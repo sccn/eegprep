@@ -125,6 +125,7 @@ def gen_derived_fpath(
         'derivatives/' are relative to the dataset root, which replaces '{root}'.
     keyword : str
         Optional keyword tag to splice into the filename (e.g., 'desc-cleaned').
+        If the entity key is already present, append the new label to the existing one.
     suffix : str, optional
         Optionally an override for the suffix (or '' to drop the existing suffix,
         if any and if it's recognized as such).
@@ -143,7 +144,13 @@ def gen_derived_fpath(
     raw_fname, old_fext = os.path.splitext(os.path.basename(fn))
     raw_fname_parts = raw_fname.split('_')
     if keyword:
-        raw_fname_parts.insert(-1, keyword)
+        key, dash, label = keyword.partition('-')
+        same_key = [i for i, part in enumerate(raw_fname_parts) if dash and part.startswith(key + '-')]
+        if same_key:
+            # BIDS allows each entity only once per filename.
+            raw_fname_parts[same_key[0]] += label
+        else:
+            raw_fname_parts.insert(-1, keyword)
     if suffix is not None and raw_fname_parts[-1] in bids_suffixes:
         if not suffix:
             raw_fname_parts.pop(-1)

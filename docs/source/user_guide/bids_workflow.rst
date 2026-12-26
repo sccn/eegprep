@@ -287,6 +287,30 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+By default, each stage uses one ``desc-`` entity, such as ``desc-cleaned`` or
+``desc-final``. If the input already has a ``desc-`` entity, ``bids_preproc``
+appends the stage label to it. For example, ``desc-preproc`` becomes
+``desc-preprocfinal`` in the final output. The events, channels, electrodes,
+coordinate system and EEG sidecars of such an input carry the same label as the
+data file, and each saved stage has its own. Without a ``desc-`` entity in the
+input, one set of sidecars, written for the last stage, applies to all stages.
+
+If two recordings would share an output path, ``bids_preproc`` raises a
+``ValueError`` naming both inputs and the path before processing them.
+Paths that differ only by case count as shared, because most macOS and
+Windows disks store them as one file.
+The check also covers EEG recordings in the same folder that you did not
+select, even when stage names use another key such as ``acq-``. It includes
+disabled stages because earlier runs may have saved their outputs.
+
+For example, with ``FinalDesc="desc-rawfinal"``, the final output for
+``desc-preproc`` has the same name as the output of ``desc-preprocraw`` with the
+default label ``desc-final``. In these cases, choose distinct stage labels.
+
+A stage label of ``desc-report`` can also give the processing report the name of
+the recording's own EEG sidecar. ``bids_preproc`` then stops too. Choose another
+label or set ``ReportDir``.
+
 With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
 hash. A new label for a later stage reuses the saved files of the earlier
 stages, and the renamed stage is written under its new label. With ICLabel, the
