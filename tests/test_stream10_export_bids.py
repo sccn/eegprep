@@ -515,6 +515,38 @@ def test_pop_exportbids_uses_each_dataset_subject(tmp_path):
     assert _participant_ids(study_root) == ["sub-S01", "sub-S02"]
 
 
+@pytest.mark.parametrize(
+    ("recordings", "expected"),
+    [
+        (
+            [("S01", 2, 3, "rest"), ("S02", 2, 3, "rest")],
+            ["sub-S01/eeg/sub-S01_task-rest_eeg.set", "sub-S02/eeg/sub-S02_task-rest_eeg.set"],
+        ),
+        (
+            [("S01", 1, 1, "a"), ("S01", 1, 1, "b")],
+            ["sub-S01/eeg/sub-S01_task-a_eeg.set", "sub-S01/eeg/sub-S01_task-b_eeg.set"],
+        ),
+        (
+            [("S01", 1, 1, "rest"), ("S01", 2, 1, "rest"), ("S02", 1, 1, "rest")],
+            [
+                "sub-S01/ses-01/eeg/sub-S01_ses-01_task-rest_eeg.set",
+                "sub-S01/ses-02/eeg/sub-S01_ses-02_task-rest_eeg.set",
+                "sub-S02/ses-01/eeg/sub-S02_ses-01_task-rest_eeg.set",
+            ],
+        ),
+    ],
+)
+def test_export_bids_session_and_run_labels(tmp_path, recordings, expected):
+    datasets = []
+    for subject, session, run, task in recordings:
+        eeg = _eeg()
+        eeg.update(subject=subject, session=session, run=run, task=task)
+        datasets.append(eeg)
+
+    root = Path(pop_exportbids(datasets, tmp_path / "bids"))
+    assert sorted(path.relative_to(root).as_posix() for path in root.rglob("*_eeg.set")) == expected
+
+
 def test_pop_exportbids_createids_keeps_one_id_per_subject(tmp_path):
     first = _eeg()
     second = _eeg()
@@ -666,6 +698,59 @@ def test_import_dialog_subject_history_replays_the_same_participants(tmp_path):
         pop_importbids(root, subjects=[0])
     with pytest.raises(ValueError, match="pop_importbids: participant index 3"):
         pop_importbids(root, subjects=[3])
+
+
+def test_unlabelled_bids_round_trip(tmp_path):
+    root = tmp_path / "bids"
+    folder = root / "sub-02" / "eeg"
+    folder.mkdir(parents=True)
+    (root / "dataset_description.json").write_text('{"Name": "Rest", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    pop_saveset(_eeg(), folder / "sub-02_task-rest_eeg.set")
+
+    study, alleeg = pop_importbids(root, outputdir=tmp_path / "out")
+    for records in (alleeg, study["datasetinfo"]):
+        assert [(row["session"], row["run"]) for row in records] == [(1, 1)]
+
+    exported = Path(pop_exportbids(alleeg, tmp_path / "export", study=study))
+    assert len(list((exported / "sub-02" / "eeg").glob("*_eeg.set"))) == 1
+    for path in exported.rglob("*"):
+        assert "ses-" not in path.name and "_run-" not in path.name
+
+
+def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Sessions", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    expected = {}
+    for session, label in [(1, "post"), (2, "pre")]:
+        folder = root / "sub-01" / f"ses-{label}" / "eeg"
+        folder.mkdir(parents=True)
+        for run in (1, 2):
+            name = f"sub-01_ses-{label}_task-rest_run-{run}_eeg.set"
+            pop_saveset(_eeg(), folder / name)
+            expected[name] = (session, run)
+    plain = Path("sub-02/eeg/sub-02_task-rest_eeg.set")
+    (root / plain).parent.mkdir(parents=True)
+    pop_saveset(_eeg(), root / plain)
+
+    output = tmp_path / "out"
+    study, alleeg = pop_importbids(root, outputdir=output)
+    for records in (alleeg, study["datasetinfo"]):
+        pairs = {row["filename"]: (row["session"], row["run"]) for row in records}
+        assert pairs == {**expected, plain.name: (1, 1)}
+    assert {path.relative_to(output) for path in output.rglob("*.set")} == {
+        path.relative_to(root) for path in root.rglob("*.set")
+    }
+    recording = Path("sub-01/ses-pre/eeg/sub-01_ses-pre_task-rest_run-2_eeg.set")
+    saved = pop_loadset(output / recording)
+    assert (saved["session"], saved["run"]) == (2, 2)
+
+    _, selected = pop_importbids(root, sessions=["pre"], outputdir=tmp_path / "filtered")
+    assert {row["filename"]: row["session"] for row in selected} == {name: 2 for name in expected if "ses-pre" in name}
+
+    monkeypatch.chdir(root / recording.parent)
+    single = pop_importbids(recording.name)
+    assert (single["session"], single["run"]) == (2, 2)
 
 
 @pytest.fixture
