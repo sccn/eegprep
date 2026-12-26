@@ -2935,15 +2935,18 @@ def test_channel_dialog_ok_without_plot_and_cancel_after_plot():
 
 
 @pytest.mark.parametrize(
-    ("conditions", "group", "topotime", "expected"),
+    ("conditions", "group", "subject", "topotime", "expected"),
     [
-        (["A"], None, [100, 200], ["ERP - A, 100-200ms"]),
-        (["A", "B"], None, [100, 200], ["ERP - A, 100-200ms", "ERP - B, 100-200ms"]),
-        (["A"], "All groups", 100, ["ERP - All groups, A, 100ms"]),
-        (["A"], None, [125.0, 125.0], ["ERP - A, 125ms"]),
+        (["A"], None, None, [100, 200], ["ERP - A, 100-200ms"]),
+        (["A", "B"], None, None, [100, 200], ["ERP - A, 100-200ms", "ERP - B, 100-200ms"]),
+        (["A"], "All groups", None, 100, ["ERP - All groups, A, 100ms"]),
+        (["A"], None, None, [125.0, 125.0], ["ERP - A, 125ms"]),
+        (["A"], None, "S1", [100, 200], ["S1 ERP, A, 100-200ms"]),
+        (["A"], None, None, [33.33333, 66.66667], ["ERP - A, 33.3333-66.6667ms"]),
+        (["A"], None, None, [0.12345678, 100.5], ["ERP - A, 0.12346-100.5ms"]),
     ],
 )
-def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset(conditions, group, topotime, expected):
+def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset(conditions, group, subject, topotime, expected):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     datasets = [dict(eeg, subject="S1", condition=condition, group=group or "") for condition in conditions]
     study, alleeg = pop_study(None, datasets, name="Sample study")
@@ -2951,10 +2954,11 @@ def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset(conditions, group
     study = std_makedesign(study, alleeg, 1, variable1="condition", values1=conditions, **second_factor)
     study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
     labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
-    _, data, times, figure = std_erpplot(study, alleeg, channels=labels, topotime=topotime)
+    options = {"channels": labels, "topotime": topotime, "subject": subject}
+    _, data, times, figure = std_erpplot(study, alleeg, **options)
     titles = [axis.get_title() for axis in figure.axes if axis.get_label() != "<colorbar>"]
     plt.close(figure)
-    _, unplotted, unplotted_times, _ = std_erpplot(study, alleeg, channels=labels, topotime=topotime, noplot="on")
+    _, unplotted, unplotted_times, _ = std_erpplot(study, alleeg, **options, noplot="on")
     np.testing.assert_array_equal(data, unplotted)
     np.testing.assert_array_equal(times, unplotted_times)
     assert figure.eegprep_plot_metadata["groups"] == ["All groups"]

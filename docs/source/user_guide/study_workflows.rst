@@ -417,7 +417,10 @@ For channel scalp maps, ``std_erpplot`` shows the design levels and the
 requested ``topotime`` in milliseconds. For example, condition A with
 ``topotime=[100, 200]`` gives ``ERP - A, 100-200ms`` even when the sample
 times differ from the requested endpoints. With two factors, the second
-factor appears first, as in ``ERP - Controls, A, 100ms``.
+factor appears first, as in ``ERP - Controls, A, 100ms``. Selecting
+``subject="S1"`` for condition A gives ``S1 ERP, A, 100-200ms``. The title
+rounds fractional times for display, for example ``33.3333-66.6667ms``
+for ``topotime=[33.33333, 66.66667]``.
 
 For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each

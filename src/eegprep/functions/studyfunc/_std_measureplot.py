@@ -10,12 +10,14 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_list
 from eegprep.functions.studyfunc._study_measure_cells import (
     GroupedMeasure,
+    _subject_values,
     group_channel_measures,
     group_component_measures,
 )
@@ -152,6 +154,7 @@ def std_measureplot(
             ALLEEG,
             topography=topography,
             factor_count=len(_design_variables(study, design)),
+            subject=subject,
             channel_names=channel_names,
             topotime=parameters.get("topotime"),
             topofreq=parameters.get("topofreq"),
@@ -627,6 +630,7 @@ def _plot_channel_topographies(
     *,
     channel_names: list[str] | None,
     factor_count: int,
+    subject: Any,
     topotime: Any,
     topofreq: Any,
     caxis: Any,
@@ -653,6 +657,8 @@ def _plot_channel_topographies(
     columns = len(grouped.groups)
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows))
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
+    subjects = _subject_values(subject)
+    subject_name = next(iter(subjects)) if len(subjects) == 1 else None
     topo_kwargs = _topoplot_options(topoplotopt)
     topo_kwargs.setdefault("colorbar", False)
     if limits.size == 2:
@@ -669,7 +675,7 @@ def _plot_channel_topographies(
                 axis.axis("off")
             if datatype == "erp":
                 levels = (condition, group)[:factor_count]
-                axis.set_title(_erp_topography_title(levels, topotime))
+                axis.set_title(_erp_topography_title(levels, topotime, subject_name))
             else:
                 axis.set_title(f"{condition} / {group}")
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
@@ -678,11 +684,12 @@ def _plot_channel_topographies(
     return fig
 
 
-def _erp_topography_title(levels: tuple[str, ...], topotime: Any) -> str:
+def _erp_topography_title(levels: tuple[str, ...], topotime: Any, subject: str | None) -> str:
     times = np.asarray(topotime, dtype=float).ravel()
     endpoints = times[:1] if times[0] == times[-1] else times[:2]
-    window = "-".join(np.format_float_positional(value, trim="-") for value in endpoints)
-    return "ERP - " + ", ".join([*reversed(levels), f"{window}ms"])
+    window = "-".join(_matlab_num2str(value) for value in endpoints)
+    prefix = f"{subject} ERP, " if subject else "ERP - "
+    return prefix + ", ".join([*reversed(levels), f"{window}ms"])
 
 
 def _channel_count(values: np.ndarray, datatype: str) -> int:
