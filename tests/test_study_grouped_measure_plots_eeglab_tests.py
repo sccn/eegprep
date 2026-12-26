@@ -15,6 +15,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 from matplotlib import pyplot as plt
+from matplotlib.collections import LineCollection
 import numpy as np
 import pytest
 from scipy.fft import fft
@@ -22,12 +23,18 @@ from scipy.signal import detrend
 from scipy.stats import ttest_rel
 
 from eegprep import (
+    pop_erspparams,
     pop_statparams,
     pop_study,
     std_erpplot,
+    std_erspplot,
+    std_itcplot,
     std_precomp,
     std_stat,
 )
+from eegprep.functions.studyfunc._std_measureplot import _plot_grouped_images
+from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
+from eegprep.functions.studyfunc.std_stat import StudyStatistics
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test, load_matlab_test_fixture
 from tests.eeglab_tests.gui import close_reference_gui
 
@@ -1042,6 +1049,151 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
                     }
                 )
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    "case, datatype, cond, group, effect, alpha, limits",
+    [
+        ("ersp_group", "ersp", "off", "on", "marginal", 0.05, [-6, 6]),
+        ("ersp_group_main", "ersp", "off", "on", "main", 0.05, None),
+        ("ersp_condition", "ersp", "on", "off", "marginal", 0.05, None),
+        ("ersp_condition_main", "ersp", "on", "off", "main", 0.05, None),
+        ("ersp_empty", "ersp", "off", "on", "marginal", 1e-12, None),
+        ("itc_group", "itc", "off", "on", "marginal", 0.05, [0, 1]),
+        ("itc_condition", "itc", "on", "off", "marginal", 0.05, None),
+        ("ersp_both", "ersp", "on", "on", "main", 0.05, [-6, 6]),
+    ],
+)
+def test_maskdata_matches_std_plottf(case, datatype, cond, group, effect, alpha, limits, caplog):
+    # EEGLAB fa04ed5e585f848e818a349c29d9fd87b9479bbe includes PR 1267, absent from the suite pin.
+    fixture = load_matlab_test_fixture(Path(__file__).parent / "matlab" / "std_plottf_maskdata_reference.mat")
+    ref = fixture[case][0, 0]
+    cells = fixture[datatype].tolist()
+    grouped = GroupedMeasure(cells, ["C1", "C2"], ["G1", "G2"], [])
+    config = {
+        "condstats": cond,
+        "groupstats": group,
+        "paired": ["on", "off"],
+        "effect": effect,
+        "eeglab": {"alpha": alpha, "method": "param"},
+    }
+    stats = std_stat(cells, config, return_result=True)
+    for masks, field in zip(stats.output(), ("condmask", "groupmask", "intermask"), strict=True):
+        np.testing.assert_array_equal(masks, ref[field].ravel().tolist())
+
+    figure = _plot_grouped_images(
+        grouped,
+        datatype,
+        fixture["times"].ravel(),
+        fixture["freqs"].ravel(),
+        stats,
+        title="Cz",
+        caxis=limits,
+        plotsubjects=False,
+        maskdata=True,
+        effect=effect,
+    )
+    try:
+        if case == "ersp_both":
+            assert "Cannot use 'maskdata' option with both condition stat. and group stat. on" in caplog.text
+        assert figure.eegprep_plot_metadata["statistics"] is stats
+        for index, expected in np.ndenumerate(ref["images"]):
+            axis = figure.axes[2 * index[0] + index[1]]
+            mesh = axis.collections[0]
+            image = mesh.get_array().reshape(expected.shape)
+            np.testing.assert_array_equal(image == 0, expected == 0)
+            np.testing.assert_allclose(image, expected, rtol=0, atol=1e-12)
+            assert not any(isinstance(item, LineCollection) for item in axis.collections)
+            np.testing.assert_allclose(mesh.get_clim(), ref["clim"][index].ravel(), rtol=0, atol=1e-12)
+            if case == "ersp_empty":
+                assert mesh.get_clim() == (-1, 1)
+            if case == "ersp_both":
+                np.testing.assert_array_equal(image, fixture[datatype][index].mean(axis=-1))
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+def test_maskdata_keyword_and_stored_option_only_change_display(plot):
+    study, alleeg = _factorial_study()
+    # The pure sinusoids have identical phase locking across subjects.
+    for index, eeg in enumerate(alleeg):
+        eeg["data"][0] += 0.1 * np.random.default_rng(index).standard_normal(eeg["data"][0].shape)
+    grid = {"freqs": [8, 30], "nfreqs": 4, "timesout": 10, "cycles": 0}
+    study, alleeg = std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=grid)
+    options = dict(channels=[1], groupstats="on", threshold=0.05, return_stats=True)
+
+    def images(study, **kwargs):
+        _, cells, times, freqs, _, _, inter, figure = plot(study, alleeg, **options, **kwargs)
+        try:
+            panels = [axis.collections[0].get_array().reshape(len(freqs), len(times)) for axis in figure.axes[:4]]
+            return cells, inter[1], np.stack(panels)
+        finally:
+            plt.close(figure)
+
+    cells, mask, plain = images(study, maskdata="off")
+    assert np.any(mask) and np.any(mask == 0)
+    expected = np.where(mask != 0, plain, 0)
+    assert np.any(plain != expected)
+    for returned, actual_mask, drawn in (
+        images(study, maskdata="on"),
+        images(pop_erspparams(study, maskdata="on")),
+    ):
+        np.testing.assert_array_equal(actual_mask, mask)
+        np.testing.assert_array_equal(returned, cells)
+        np.testing.assert_array_equal(drawn, expected)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("effect, row", [("main", 1), ("marginal", 2)])
+def test_significance_outline_follows_effect(effect, row):
+    freqs = np.arange(1, 5)
+    times = np.arange(5)
+    cells = [[np.ones((4, 5, 3)) for _ in range(2)] for _ in range(2)]
+    grouped = GroupedMeasure(cells, ["C1", "C2"], ["G1", "G2"], [])
+    main = np.zeros((4, 5), dtype=bool)
+    marginal = np.zeros_like(main)
+    main[1] = True
+    marginal[2] = True
+    stats = StudyStatistics([], [], [], [], [marginal, marginal], [marginal, main, marginal], 0.05, "param", "none")
+    figure = _plot_grouped_images(
+        grouped, "ersp", times, freqs, stats, title="Cz", caxis=None, plotsubjects=False, effect=effect
+    )
+    try:
+        mesh, outline = figure.axes[0].collections
+        edges = mesh.get_coordinates()[:, 0, 1]
+        drawn = np.unique(np.concatenate([path.vertices[:, 1] for path in outline.get_paths()]))
+        np.testing.assert_array_equal(drawn, edges[row : row + 2])
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.gui
+def test_maskdata_applies_graded_masks_before_channel_average():
+    cell = np.broadcast_to(np.array([2.0, 6.0])[None, None, :, None], (2, 2, 2, 3))
+    grouped = GroupedMeasure([[cell, cell]], ["All"], ["G1", "G2"], [])
+    mask = np.array([[[2, 0], [0, 1]], [[1, 1], [0, 0]]])
+    stats = StudyStatistics([], [], [], [], [mask], [], (0.01, 0.05), "param", "none")
+    figure = _plot_grouped_images(
+        grouped,
+        "ersp",
+        np.arange(2),
+        np.arange(2),
+        stats,
+        title="Cz, Pz",
+        caxis=None,
+        plotsubjects=False,
+        maskdata=True,
+        effect="main",
+    )
+    try:
+        mesh = figure.axes[0].collections[0]
+        np.testing.assert_allclose(mesh.get_array().reshape(2, 2), np.sqrt([[2, 18], [20, 0]]))
+        assert mesh.get_clim() == (-6, 6)
+    finally:
+        plt.close(figure)
 
 
 def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
