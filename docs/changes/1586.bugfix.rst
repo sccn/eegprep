@@ -1,0 +1,4 @@
+``pop_importbids`` now records filters, study options, and loader options given
+as keyword arguments in its history command, except ``dtype``, ``numeric_null``,
+``verbose``, and ``return_report``. Passing ``bidschanloc="off"`` now skips BIDS
+channel locations instead of loading them.

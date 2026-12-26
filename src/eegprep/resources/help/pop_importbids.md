@@ -29,7 +29,9 @@ an error that names `pop_importbids` and shows the valid range. The history
 command records the numbers, for example `'subjects', [1 2]`. A folder import
 records `[STUDY ALLEEG] = pop_importbids(...)` and does not pass
 `return_study`. It includes the selected recordings, task, sessions, and
-runs. Running that command again rebuilds the same study. Passing
+runs. Options given as arguments are recorded too, except `dtype`,
+`numeric_null`, `verbose`, and `return_report`. A session, task, or recording
+chosen by number is recorded by name. Running that command again rebuilds the same study. Passing
 `subjects=[1, 2]` to `pop_importbids` uses those same 1-based indices, so the
 recorded command imports the same participants. For subjects, sessions, runs,
 tasks and recordings, a NumPy array selects the same files as a list with

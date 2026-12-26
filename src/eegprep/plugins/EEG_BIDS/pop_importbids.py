@@ -73,6 +73,19 @@ def pop_importbids(
         dialog_options = selected
     loader_options = _loader_options(kwargs, dialog_options)
     list_filters = _list_filters(kwargs, dialog_options)
+    study_name = dialog_options.get("studyName") or _folded(kwargs, "studyName")
+    output_dir = dialog_options.get("outputdir") or _folded(kwargs, "outputdir")
+    history_options: dict[str, Any] = dict(loader_options)
+    for key in ("subjects", "sessions", "runs", "recordings"):
+        if key in list_filters:
+            history_options[key] = list_filters[key]
+    if "tasks" in list_filters:
+        history_options["bidstask"] = list_filters["tasks"]
+    if study_name:
+        history_options["studyName"] = str(study_name)
+    if output_dir:
+        history_options["outputdir"] = output_dir
+    study_name = str(study_name or source.name)
     if source.is_dir() and list_filters.get("subjects"):
         list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
@@ -85,12 +98,15 @@ def pop_importbids(
             f"pop_importbids: no supported EEG files found in {source}. "
             "Point it at a BIDS folder that contains .set, .edf, .bdf, or .vhdr files."
         )
+    for key, token in (("sessions", "ses-"), ("recordings", "recording-"), ("tasks", "task-")):
+        if any(isinstance(item, int) for item in list_filters.get(key, ())):
+            # pop_importbids.m accepts only names here, so record those of the selected files.
+            labels = sorted({_entity_value(Path(file).name, token) for file in files} - {""})
+            list_filters[key] = history_options["bidstask" if key == "tasks" else key] = labels
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
-    study_name = str(dialog_options.get("studyName") or _folded(kwargs, "studyName") or source.name)
-    output_dir = dialog_options.get("outputdir") or _folded(kwargs, "outputdir")
     if source.is_dir():
         eegs = _save_derivatives(eegs, source, output_dir)
-    command = _history_command(source, dialog_options, return_study=return_study or source.is_dir())
+    command = _history_command(source, history_options, return_study=return_study or source.is_dir())
     if source.is_dir() or return_study:
         task_name = _study_task_name(list_filters.get("tasks"))
         study = ensure_study({"name": study_name, "task": task_name})
@@ -377,6 +393,10 @@ def _loader_options(kwargs: dict[str, Any], dialog: dict[str, Any]) -> dict[str,
         options["bidsevent"] = "replace"
     elif options.get("bidsevent") == "off":
         options["bidsevent"] = False
+    if options.get("bidschanloc") == "on":
+        options["bidschanloc"] = True
+    elif options.get("bidschanloc") == "off":
+        options["bidschanloc"] = False
     if "bidschanloc" in dialog:
         options["bidschanloc"] = dialog["bidschanloc"]
     if "bidsevent" in dialog:
@@ -504,21 +524,32 @@ def _split_list(value: Any) -> list[str]:
     return [item for item in text.split() if item]
 
 
-def _history_command(source: Path, dialog: dict[str, Any], *, return_study: bool) -> str:
+def _history_command(source: Path, options: dict[str, Any], *, return_study: bool) -> str:
     parts = [format_history_value(source)]
-    if dialog.get("eventtype"):
-        parts.extend([format_history_value("eventtype"), format_history_value(dialog["eventtype"])])
-    if "bidsevent" in dialog:
-        parts.extend([format_history_value("bidsevent"), "'on'" if dialog["bidsevent"] else "'off'"])
-    if "bidschanloc" in dialog:
-        parts.extend([format_history_value("bidschanloc"), "'on'" if dialog["bidschanloc"] else "'off'"])
-    if dialog.get("studyName"):
-        parts.extend([format_history_value("studyName"), format_history_value(dialog["studyName"])])
-    if dialog.get("outputdir"):
-        parts.extend([format_history_value("outputdir"), format_history_value(Path(dialog["outputdir"]))])
+    if options.get("eventtype"):
+        parts.extend([format_history_value("eventtype"), format_history_value(options["eventtype"])])
+    if "bidsevent" in options:
+        bidsevent = options["bidsevent"]
+        if bidsevent in ("merge", "append"):
+            bidsevent_value = format_history_value(bidsevent)
+        else:
+            bidsevent_value = "'on'" if bidsevent else "'off'"
+        parts.extend([format_history_value("bidsevent"), bidsevent_value])
+    if "bidschanloc" in options:
+        parts.extend([format_history_value("bidschanloc"), "'on'" if options["bidschanloc"] else "'off'"])
+    if options.get("studyName"):
+        parts.extend([format_history_value("studyName"), format_history_value(options["studyName"])])
+    if options.get("outputdir"):
+        parts.extend([format_history_value("outputdir"), format_history_value(Path(options["outputdir"]))])
+    for key in ("bidsmetadata", "infer_locations"):
+        if options.get(key) is not None:
+            parts.extend([format_history_value(key), format_history_value(options[key])])
     for key in ("bidstask", "sessions", "runs", "recordings", "subjects"):
-        if dialog.get(key):
-            parts.extend([format_history_value(key), format_history_value(dialog[key])])
+        value = options.get(key)
+        if value:
+            if isinstance(value, str) and key != "bidstask":
+                value = [value]  # pop_importbids.m accepts these labels only in a cell array
+            parts.extend([format_history_value(key), format_history_value(value)])
     call = f"pop_importbids({', '.join(parts)})"
     if return_study:
         return f"[STUDY ALLEEG] = {call};"
