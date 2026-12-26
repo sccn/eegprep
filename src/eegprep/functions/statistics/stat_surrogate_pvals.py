@@ -35,10 +35,15 @@ def stat_surrogate_pvals(distribution: Any, observed: Any, tail: str = "both") -
 
     n_samples = surrogates.shape[-1]
     expanded = observed_values[..., None]
-    tolerance = _TIE_TOLERANCE * np.abs(expanded)
-    tolerance[np.isinf(tolerance)] = 0
-    p_right = (1 + np.sum(surrogates >= expanded - tolerance, axis=-1)) / (n_samples + 1)
-    p_left = (1 + np.sum(surrogates <= expanded + tolerance, axis=-1)) / (n_samples + 1)
+    # MATLAB's eps('single') rounds the tolerance and each bound, even for double observations.
+    bound_dtype = np.complex64 if np.iscomplexobj(expanded) else np.float32
+    with np.errstate(over="ignore"):
+        tolerance = (_TIE_TOLERANCE * np.abs(expanded)).astype(np.float32)
+        tolerance[np.isinf(tolerance)] = 0
+        lower = (expanded - tolerance).astype(bound_dtype)
+        upper = (expanded + tolerance).astype(bound_dtype)
+    p_right = (1 + np.sum(surrogates >= lower, axis=-1)) / (n_samples + 1)
+    p_left = (1 + np.sum(surrogates <= upper, axis=-1)) / (n_samples + 1)
 
     tail_name = tail.lower()
     if tail_name in {"right", "upper", "one"}:

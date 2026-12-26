@@ -96,6 +96,9 @@ def test_surrogate_pvals_and_ci_use_last_axis():
         ([1, 2, 3, 4], 5, "both", 0.4),
         ([np.inf, 0, 0, 0], np.inf, "one", 0.4),
         (np.array([np.pi, 0, 0, 0], dtype=np.float32), np.pi + 1e-6, "one", 0.4),
+        ([3.2999606370925902, 0, 0, 0], 3.3, "right", 0.4),
+        ([-4.0999512, 0, 0, 0], -4.1, "left", 0.2),
+        (np.array([1.37498355] + [0] * 39, dtype=np.float32), np.float32(1.375), "both", 4 / 41),
         ([1, 2, 3, 4], np.nan, "both", np.nan),
         ([np.nan, 1, 2, 3], 2, "one", 0.6),
     ],
@@ -383,10 +386,25 @@ def _run_matlab_statistics(
 
 
 @pytest.mark.matlab
-def test_matlab_parity_for_fdr_and_surrogate_helpers(matlab_statistics_engine, tmp_path):
+@pytest.mark.parametrize(
+    ("distribution", "observed"),
+    [
+        (
+            np.array([[1, 2, 3, 4], [4, 5, 6, 7], [1, 2, 3, 4], [np.pi, 0, 0, 0]], dtype=np.float32),
+            np.array([[3], [5], [np.nan], [np.pi + 1e-6]]),
+        ),
+        (
+            np.array([[3.2999606370925902, 0, 0, 0], [-4.0999512, 0, 0, 0]]),
+            np.array([[3.3], [-4.1]]),
+        ),
+        (
+            np.array([[1.37498355] + [0] * 39, [-1.37498355] + [0] * 39], dtype=np.float32),
+            np.array([[1.375], [-1.375]], dtype=np.float32),
+        ),
+    ],
+)
+def test_matlab_parity_for_fdr_and_surrogate_helpers(matlab_statistics_engine, tmp_path, distribution, observed):
     pvals = np.array([0.001, 0.01, 0.03, 0.2], dtype=float)
-    distribution = np.array([[1, 2, 3, 4], [4, 5, 6, 7], [1, 2, 3, 4], [np.pi, 0, 0, 0]], dtype=np.float32)
-    observed = np.array([[3], [5], [np.nan], [np.pi + 1e-6]])
 
     reference = Path(__file__).resolve().parent / "matlab" / "eeglab_b40e93c9"
     matlab_statistics_engine.addpath(str(reference), nargout=0)
