@@ -598,13 +598,13 @@ with different options, while each channel can still be read on its own. A PAC
 stored before this check is computed once more. EEGLAB reuses its PAC file
 whatever the options and prints a message.
 
-Empirical p-value conventions are explicit. ``pac`` applies the common
-``(exceedances + 1) / (permutations + 1)`` finite-sample convention,
-``bootstat`` exposes exact permutation proportions for bootstrap helper tests,
-and statistics helpers such as ``stat_surrogate_pvals`` follow EEGLAB's
-surrogate-tail convention with FDR correction available through the statistics
-module. These definitions are intentionally not collapsed when they answer
-different inferential questions.
+For surrogate tests, ``pac_cont`` and ``stat_surrogate_pvals`` count the observed
+statistic as one draw. Each tail has probability ``(count + 1) / (n + 1)``,
+where ``n`` is the number of surrogates and ``count`` includes near ties.
+This rule also applies to pointwise permutation and bootstrap tests in
+``statcond`` and ``std_stat``. The smallest two sided p value is
+``2 / (n + 1)``, so use enough draws to reach the corrected threshold when
+testing many hypotheses. ``bootstat`` keeps exact proportions.
 
 EEGPrep provides a standalone LIMO-compatible path from design preparation to
 core hierarchical statistics. ``std_limodesign`` builds categorical and
