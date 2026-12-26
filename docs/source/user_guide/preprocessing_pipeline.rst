@@ -143,6 +143,20 @@ string:
        return_com=True,
    )
 
+To keep an EOG trace without cleaning it, pass ``Channels_ignore=["EOG1"]``.
+To clean only a list of channels, pass their labels in ``Channels``.
+Both options keep the other channels in their original order and remove the
+same time intervals from every channel. Only channels rejected during
+cleaning disappear from the result. If you clean the recording again,
+``vis_artifacts`` shows channels removed in either pass when you compare
+the result with the original recording.
+
+Both options require channel labels, even when you specify channel numbers.
+If your recording has no labels, add them with ``pop_chanedit`` first.
+If several channels share a label chosen for cleaning, EEGPrep logs a warning and
+copies cleaned data only to the first match. Later matches keep their
+original values at the retained samples.
+
 Use ``clean_artifacts`` when you need lower-level state outputs:
 
 .. code-block:: python

@@ -404,9 +404,11 @@ def bids_preproc(
     Distance : str
         Distance metric for ASR processing ('euclidian'). Default 'euclidian'.
     Channels : Sequence[str] or None
-        List of channel labels to include before cleaning (pop_select). Default None.
+        Clean only these labels. Other channels keep their original values
+        at the retained samples. Default None.
     Channels_ignore : Sequence[str] or None
-        List of channel labels to exclude before cleaning. Default None.
+        Skip these labels during cleaning. The skipped channels remain in
+        the data passed to ICA. Default None.
     availableRAM_GB : float or None
         Available system RAM in GB to adjust MaxMem. Default None.
 
