@@ -849,6 +849,11 @@ def eeg_checkset(EEG, *checks):
 
     _fill_reject_stats_defaults(EEG)
 
+    # eeg_checkset.m:1283. MATLAB isempty also covers empty text.
+    ref = EEG.get('ref')
+    if _array_is_empty(ref) or (isinstance(ref, str) and ref == ''):
+        EEG['ref'] = 'common'
+
     expected_types = {
         'setname': str,
         'filename': str,
