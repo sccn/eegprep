@@ -349,6 +349,50 @@ def test_reference_subcomp_remove_history_replays(eeglab_backend, eeglab_suite_r
     np.testing.assert_array_equal(replayed["data"], removed["data"], strict=True)
 
 
+@pytest.mark.parity
+def test_reference_subcomp_rejection_flags(eeglab_backend, request):
+    matlab = request.config.getoption("--eeglab-backend") == "matlab"
+    data = np.array(
+        [[4, 4, 4, 4, -4, -4, -4, -4], [2, 2, -2, -2, 2, 2, -2, -2], [1, -1, 1, -1, 1, -1, 1, -1]],
+        dtype=float,
+    )
+    weights = np.eye(2, 3)
+    for flags, nonzero_rows, n_components in (
+        (np.empty((0, 0)), 3, 2),
+        (np.zeros((1, 2), dtype=bool), 2, 2),
+        (np.array([[False, True]]), 1, 1),
+    ):
+        eeg = {
+            "data": data.copy(),
+            "nbchan": 3,
+            "pnts": 8,
+            "trials": 1,
+            "srate": 128,
+            "filename": "test.set",
+            "filepath": str(Path.cwd()),
+            "setname": "test",
+            "etc": {"eeglabvers": "test"},
+            "icachansind": np.array([[1.0, 2.0, 3.0]]) if matlab else np.arange(3),
+            "icaweights": weights,
+            "icasphere": np.eye(3),
+            "icawinv": np.eye(3, 2),
+            "icaact": weights @ data,
+            "reject": {"gcompreject": flags},
+        }
+        result, com = eeglab_backend("pop_subcomp", eeg, np.empty((0, 0)), 0.0, nargout=2)
+        expected = data.copy()
+        expected[nonzero_rows:] = 0
+        np.testing.assert_array_equal(result["data"], expected)
+        assert result["icaweights"].shape[0] == n_components
+        assert result["icawinv"].shape[1] == n_components
+        if flags.size:
+            assert result["setname"] == "test pruned with ICA"
+            assert "[], 0, 0);" in com
+        else:
+            assert result["setname"] == "test"
+            assert np.asarray(com).size == 0 or com == ""
+
+
 def _continuous_eeg(name: str = "continuous", *, nbchan: int = 4, pnts: int = 240) -> dict:
     srate = 100.0
     samples = np.arange(pnts, dtype=float)
