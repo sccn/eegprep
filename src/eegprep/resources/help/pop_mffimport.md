@@ -2,6 +2,8 @@
 
 `pop_mffimport` reads an EGI `.mff` folder. Segmented recordings stay as epochs. Continuous recordings stay continuous. When a continuous recording was paused, the gap between two `epochs.xml` epochs is removed and a `boundary` event marks the cut, with the gap length in samples as its duration. Synthetic stimulus channels (`stm+`, `resp`, `fbk+`, `LRND`) are not kept as EEG channels.
 
+When `coordinates.xml` is present, electrode positions keep the units of the file. EEG channels use the sensor number as their label, for example `E257` for sensor 257. The reference sensor sets `ref` for the dataset and each EEG channel. Fiducials are stored in `chaninfo.nodatchans`.
+
 Choose the event field to use as the event type. The default is `code`. Cancel closes the dialog and does not change the current dataset.
 
 Events that share a latency stay in file order. Each track event includes `begintime`, `classid` (`EVNT` when the file omits it), `relativebegintime`, `mffkeys` (`[cel#: 1, ...]`), `mffkeysbackup`, `status`, and `urevent`. A clock latency is the exact microsecond difference between the event time and the recording time, times the sampling rate. EEGLAB's `mff_decodetime` reports a different sample count; that difference is described in the migration notes.
