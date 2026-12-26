@@ -103,7 +103,10 @@ Practical rules:
   keeps events whose ``epoch`` is NaN. It sorts them by latency after events
   with numbered epochs and leaves them out of every trial's event list.
   When you crop the time range, ``pop_select`` uses the event latency to
-  assign a trial. ``pop_mergeset`` shifts the latency and keeps the NaN.
+  assign a trial. ``eeg_eeg2mne`` also uses latency to assign the trial on
+  export. The original event keeps its NaN, but the event imported back
+  from MNE has the inferred trial number.
+  ``pop_mergeset`` shifts the latency and keeps the NaN.
   ``pop_resample`` drops events with a NaN epoch.
   ``eeg_checkset`` removes events with an epoch below 1 or above ``EEG["trials"]``.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
