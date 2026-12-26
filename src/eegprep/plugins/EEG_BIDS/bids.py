@@ -79,9 +79,10 @@ def root_for_fpath(fn: str) -> str:
     return bids_root
 
 
-def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
+def query_for_adjacent_fpath(fn: str, *, layout: bids.BIDSLayout | None = None, **overrides) -> Dict[str, Any]:
     """Generate a query dictionary (of entities) for a given file path in a BIDS dataset."""
-    layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")
+    if layout is None:
+        layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")
     query_entities = layout.parse_file_entities(os.path.abspath(fn)).copy()
     query_entities.update(overrides)
     return query_entities
@@ -173,8 +174,12 @@ def _root_anchored_config(config_path: str, root: str) -> dict:
 
 def layout_for_fpath(filepath: str, *, feature: str = "layout_for_fpath") -> bids.BIDSLayout:
     """Get the applicable BIDS layout object for a given file path."""
+    return layout_for_root(os.path.abspath(root_for_fpath(filepath)), feature=feature)
+
+
+def layout_for_root(bids_root: str, *, feature: str) -> bids.BIDSLayout:
+    """Get the cached layout for an explicit absolute dataset root."""
     bids = import_optional_dependency("bids", feature=feature)
-    bids_root = os.path.abspath(root_for_fpath(filepath))
     try:
         return layout_cache[bids_root]
     except KeyError:

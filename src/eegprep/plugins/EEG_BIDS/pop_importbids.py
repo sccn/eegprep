@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import os
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,8 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc._study_utils import ensure_study
-from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
+from eegprep.plugins.EEG_BIDS.bids import layout_for_root, root_for_fpath
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import _list_eeg_files_in_layout, bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
@@ -77,7 +79,13 @@ def pop_importbids(
         list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
-        files = bids_list_eeg_files(str(source), **list_filters)
+        folder = Path(os.path.abspath(source))
+        if folder.is_relative_to(Path(root_for_fpath(str(folder))) / "derivatives"):
+            layout = layout_for_root(str(folder), feature="pop_importbids")
+            files = _list_eeg_files_in_layout(layout, **list_filters)
+            loader_options["_layout"] = layout
+        else:
+            files = bids_list_eeg_files(str(source), **list_filters)
     else:
         files = [str(source)]
     if not files:

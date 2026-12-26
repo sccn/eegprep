@@ -1,0 +1,3 @@
+``pop_importbids`` now reads recordings and events from the selected
+derivative folder even when it lacks ``dataset_description.json``.
+Previously, it could import data from the parent study.

@@ -24,7 +24,6 @@ from eegprep.plugins.EEG_BIDS.coords import (
 from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
-from eegprep.extras import import_optional_dependency
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
 import numpy as np
@@ -84,6 +83,7 @@ def pop_load_frombids(
     numeric_null: Any = np.array([]),
     return_report: bool = False,
     verbose: bool = True,
+    _layout: Any = None,
 ) -> Dict[str, Any] | Tuple[Dict[str, Any], Dict[str, Any]]:
     """Load an EEG data file of a supported format from a BIDS dataset.
 
@@ -170,7 +170,7 @@ def pop_load_frombids(
     _path, ext = os.path.splitext(filename)
     ext = ext.lower()
 
-    root = root_for_fpath(filename)
+    root = _layout.root if _layout is not None else root_for_fpath(filename)
 
     if verbose:
         logger.info(f"Loading EEG data from {filename}...")
@@ -185,11 +185,13 @@ def pop_load_frombids(
     report['EEGFileHadEvents'] = len(EEG['event'])
     report['EventsFrom'] = os.path.relpath(filename, root)
 
+    layout = _layout
+    if layout is None and (bidsmetadata or bidschanloc or bidsevent):
+        layout = layout_for_fpath(filename, feature="pop_load_frombids")
+
     if bidsmetadata:
         if verbose:
             logger.info("  applying BIDS metadata...")
-        bids = import_optional_dependency("bids", feature="pop_load_frombids")
-        layout: bids.BIDSLayout = layout_for_fpath(filename)
         metadata: Dict[str, Any] = metadata_for_bids_file(layout, filename, include_entities=True)
 
         EEG['subject'] = metadata.get('subject', '')
@@ -198,10 +200,7 @@ def pop_load_frombids(
         EEG['etc']['BIDS'] = metadata
 
     if bidschanloc:
-        bids = import_optional_dependency("bids", feature="pop_load_frombids")
-        layout: bids.BIDSLayout = layout_for_fpath(filename)
-
-        query_entities = query_for_adjacent_fpath(filename, suffix='channels', extension='.tsv')
+        query_entities = query_for_adjacent_fpath(filename, layout=layout, suffix='channels', extension='.tsv')
         # retrieve the list of all such files
         channel_file_list = layout_get_lenient(
             layout,
@@ -256,7 +255,7 @@ def pop_load_frombids(
 
             break
 
-        query_entities = query_for_adjacent_fpath(filename, suffix='electrodes', extension='.tsv')
+        query_entities = query_for_adjacent_fpath(filename, layout=layout, suffix='electrodes', extension='.tsv')
         # retrieve the list of all such files
         elec_file_list = layout_get_lenient(
             layout,
@@ -278,7 +277,9 @@ def pop_load_frombids(
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
             elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
-            query_entities = query_for_adjacent_fpath(elec_fo.path, suffix='coordsystem', extension='.json')
+            query_entities = query_for_adjacent_fpath(
+                elec_fo.path, layout=layout, suffix='coordsystem', extension='.json'
+            )
             coordsystem_file_list = layout_get_lenient(
                 layout,
                 **query_entities,
@@ -418,10 +419,7 @@ def pop_load_frombids(
                     report['NotfoundChanlocs'] = notfound
 
     if bidsevent:
-        bids = import_optional_dependency("bids", feature="pop_load_frombids")
-        layout: bids.BIDSLayout = layout_for_fpath(filename)
-
-        query_entities = query_for_adjacent_fpath(filename, suffix='events', extension='.tsv')
+        query_entities = query_for_adjacent_fpath(filename, layout=layout, suffix='events', extension='.tsv')
         try:
             # retrieve the list of all such files
             events_file_list = layout.get(**query_entities, return_type='object')
