@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import hashlib
 import json
@@ -716,7 +717,9 @@ def bids_preproc(
             except FileExistsError as e:
                 if e.filename != desc_path:
                     raise
-            except PermissionError as e:
+            except OSError as e:
+                if not isinstance(e, PermissionError) and e.errno != errno.EROFS:
+                    raise
                 logger.error(f"Failed to write {desc_path}: {e}")
 
         # JSON report file
