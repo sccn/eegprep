@@ -512,6 +512,48 @@ def sidecar_recording(tmp_path):
     return root, src, common
 
 
+def _lookup_recording(src, labels, types):
+    eeg = pop_select(pop_loadset(str(src)), channel=list(range(len(labels))))
+    eeg["chanlocs"] = [{"labels": name, "type": kind} for name, kind in zip(labels, types, strict=True)]
+    src.with_name("sub-01_task-rest_channels.tsv").write_text(
+        "name\ttype\tunits\n" + "".join(f"{name}\t{kind}\tuV\n" for name, kind in zip(labels, types, strict=True))
+    )
+    return eeg
+
+
+def test_bipolar_lookup_preserves_recorded_channels(sidecar_recording, caplog):
+    root, src, options = sidecar_recording
+    labels = (
+        "Fp1-F7 F7-T7 T7-P7 P7-O1 Fp1-F3 F3-C3 C3-P3 P3-O1 "
+        "Fp2-F4 F4-C4 C4-P4 P4-O2 Fp2-F8 F8-T8 T8-P8 P8-O2 Fz-Cz Cz-Pz"
+    ).split()
+    eeg = _lookup_recording(src, labels, ["EEG"] * len(labels))
+    eeg["data"][-2] = 0
+    pop_saveset(eeg, str(src))
+    options["FlatlineCriterion"] = 5
+    (result,) = bids_preproc(str(root), WithInterp=True, CommonAverageReference=False, ApplyEvents=False, **options)
+
+    np.testing.assert_array_equal(result["data"], np.delete(eeg["data"], -2, axis=0))
+    assert [ch["labels"] for ch in result["chanlocs"]] == [name.split("-")[0] for name in labels if name != "Fz-Cz"]
+    report = json.loads(next(root.rglob("*desc-report*.json")).read_text())
+    assert report["ChannelInterp"] == {"Applied": False, "Reason": "Duplicate channel labels"}
+    assert "Duplicate channel labels" in caplog.text
+
+
+def test_modality_selection_with_duplicate_lookup_labels(sidecar_recording):
+    root, src, options = sidecar_recording
+    eeg = _lookup_recording(src, ["Fp1-EOG1", "Fp1-REF", "Cz-REF"], ["EOG", "EEG", "EEG"])
+    pop_saveset(eeg, str(src))
+    (result,) = bids_preproc(
+        str(root), OnlyModalities=["EEG"], CommonAverageReference=False, ApplyEvents=False, **options
+    )
+
+    np.testing.assert_array_equal(result["data"], eeg["data"][1:])
+    assert [ch["type"] for ch in result["chanlocs"]] == ["EEG", "EEG"]
+    report = json.loads(next(root.rglob("*desc-report*.json")).read_text())
+    assert report["ChannelSelection"]["Retain"] == ["Fp1", "Cz"]
+
+
 @pytest.mark.parametrize(
     "step, use_hashes",
     [("pop_resample", True), ("eeg_runica", True), ("eeg_runica", False)],

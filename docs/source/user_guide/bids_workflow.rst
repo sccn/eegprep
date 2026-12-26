@@ -276,7 +276,11 @@ Important processing options:
    * - ``BurstCriterion`` and ``WindowCriterion``
      - ASR repair/rejection and final window rejection criteria.
    * - ``WithInterp``
-     - Reinterpolate removed channels after cleaning.
+     - Restore removed channels after cleaning. If labels repeat before
+       cleaning (for example, ``Fp1-F7`` and ``Fp1-F3`` both become ``Fp1``),
+       EEGPrep keeps the remaining channels, skips interpolation and records
+       the reason in the report. ``OnlyModalities`` filters each channel
+       by its own type even when labels repeat.
    * - ``WithICA`` / ``ICAAlgorithm`` / ``WithPicard``
      - Run ICA after cleaning. Use this only when the data length and runtime
        budget are appropriate.

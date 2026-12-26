@@ -343,8 +343,8 @@ def bids_preproc(
         Desired sampling rate for the preprocessed data. If not specified, will retain
         the original sampling rate.
     WithInterp : bool
-        Whether to reinterpolate dropped channels, thus retaining the same channel
-        count as the raw data.
+        Restore dropped channels by interpolation. If channel labels repeat before
+        cleaning, skip interpolation and record the reason in the report.
     WithICA : bool
         Whether to apply PICARD ICA decomposition after cleaning.
     AmicaArgs : dict or None
@@ -805,13 +805,13 @@ def bids_preproc(
                             return typ.upper()
 
                         keep &= [get_chan_type(ch) in OM for ch in EEG['chanlocs']]
-                    retain = [ch['labels'] for ch, kp in zip(EEG['chanlocs'], keep) if kp]
+                    retain = np.flatnonzero(keep).tolist()
                     if 0 < len(retain) < len(EEG['chanlocs']):
                         EEG = pop_select(EEG, channel=retain)
                         EEG = eeg_checkset(EEG)
                         report["ChannelSelection"] = {
                             "Applied": True,
-                            "Retain": retain,
+                            "Retain": [ch['labels'] for ch in EEG['chanlocs']],
                         }
                     else:
                         detail = 'no' if not retain else 'all'
@@ -1072,7 +1072,14 @@ def bids_preproc(
                             tmp = select_channels(tmp)
                         old_chanlocs = tmp['chanlocs']
                         del tmp
-                    if nDropped := (len(old_chanlocs) - len(EEG['chanlocs'])):
+                    nDropped = len(old_chanlocs) - len(EEG['chanlocs'])
+                    if not nDropped:
+                        report["ChannelInterp"] = {"Applied": False, "Reason": "No channels were removed"}
+                    elif len({ch['labels'] for ch in old_chanlocs}) < len(old_chanlocs):
+                        # eeg_interp matches recorded rows to the original channels by label.
+                        logger.warning("Duplicate channel labels prevent interpolation of dropped channels.")
+                        report["ChannelInterp"] = {"Applied": False, "Reason": "Duplicate channel labels"}
+                    else:
                         logger.info(f"Reinterpolating {nDropped} dropped channels.")
                         # note: this assumes that no non-ExG channels were dropped by
                         # the above preproc, since those can't really be restored by
@@ -1109,8 +1116,6 @@ def bids_preproc(
                             else:
                                 raise
                         save_stage(EEG, 11, 'interp')
-                    else:
-                        report["ChannelInterp"] = {"Applied": False, "Reason": "No channels were removed"}
                     StagesToGo.remove('ChannelInterp')
                 else:
                     report["ChannelInterp"] = {
