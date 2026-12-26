@@ -968,6 +968,44 @@ def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
     assert len(recordings(availableRAM_GB=1.0)) == 6
 
 
+def test_only_modalities_without_match_warns(bids_recording, caplog):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    for channel in eeg["chanlocs"]:
+        channel["type"] = "EEG"
+    eeg["chanlocs"][-2]["type"] = "EOG"
+    eeg["chanlocs"][-1]["type"] = "MISC"
+    pop_saveset(eeg, str(recording))
+    out = ds / "derivatives" / "eegprep"
+
+    with caplog.at_level(logging.WARNING):
+        result = bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            NumJobs=1,
+            OnlyModalities=["EGG"],
+            ReturnData=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    warnings = [
+        r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "OnlyModalities" in r.getMessage()
+    ]
+    assert len(warnings) == 1
+    assert "EGG" in warnings[0]
+    assert result["nbchan"] == 32
+    (report_path,) = out.rglob("*desc-report*_eeg.json")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["Errors"] == []
+    assert report["ChannelSelection"]["Applied"] is False
+    assert report["ChannelSelection"]["Reason"] == warnings[0]
+
+
 class TestCoordsToMm(unittest.TestCase):
     """Regression tests that coords_to_mm never mutates the caller's array."""
 

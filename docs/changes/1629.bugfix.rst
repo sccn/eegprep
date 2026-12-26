@@ -1,0 +1,3 @@
+``bids_preproc`` now warns and records the reason in the report when
+``OnlyModalities`` is set and no channel meets the selection criteria.
+It still keeps all channels in this case.
