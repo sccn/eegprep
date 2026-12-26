@@ -381,7 +381,10 @@ class TestChannelUnits:
         channel = eeg["etc"]["nemar"]["units"]["channels"][2]
         assert (channel["stated"], channel["factor"], channel["source"]) == (unit, None, "none")
 
-    @pytest.mark.parametrize("missing", [None, "", " ", "n/a", "N/A"])
+    @pytest.mark.parametrize(
+        "missing",
+        [None, "", " ", "n/a", "N/A", "nan", "NaN", "NA", "n.a.", "N.A.", "none", "None", "null", "Unknown", "-"],
+    )
     @pytest.mark.parametrize("types", [None, ("EEG", "eeg", "EEG"), ("EEG", "", "EEG")])
     def test_an_eeg_channel_without_a_unit_is_refused_by_name(self, missing: str | None, types) -> None:
         with pytest.raises(ValueError, match=r"no unit.*: E2\b.*estimate_units") as caught:

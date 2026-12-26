@@ -38,6 +38,10 @@ API_MARKER = "recording-v2"
 #: that some tools write. They are escaped here because the three look alike on screen.
 _MICROVOLTS_PER = {"V": 1e6, "mV": 1e3, "uV": 1.0, "\u00b5V": 1.0, "\u03bcV": 1.0}
 
+#: What a file writes, in any letter case, when it has no unit to state. Wider than the words
+#: that ``stored_channel_type`` reads as no type, and kept apart so that types do not change.
+_NO_UNIT = frozenset({"", "n/a", "na", "n.a.", "nan", "none", "null", "unknown", "-"})
+
 #: A voltage, whether or not the table above can read it: ``V`` or ``volt(s)``, alone or after
 #: one SI prefix, as a letter (either mu included) or as a word. Case is ignored, and so is
 #: space after the prefix.
@@ -72,7 +76,7 @@ def microvolts_per(unit: str | None) -> float:
 
 
 def _states_no_unit(unit: str | None) -> bool:
-    return unit is None or unit.strip().lower() in ("", "n/a")
+    return unit is None or unit.strip().lower() in _NO_UNIT
 
 
 def _robust_spread(row: np.ndarray) -> float:
