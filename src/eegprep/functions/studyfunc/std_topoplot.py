@@ -9,12 +9,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_readdata import std_readtopo
+
+
+_POLARITY_RADIUS = 0.55
 
 
 def std_topoplot(
@@ -81,15 +85,19 @@ def _cluster_maps(
     _study, raw, _channel_axis = std_readtopo(study, datasets, clusters=cluster_index)
     maps = np.asarray(raw[0], dtype=float)
     cluster = cluster_list(study)[cluster_index - 1]
+    sets = sets_array(cluster.get("sets")).astype(int)
     if maps.ndim == 3:
-        maps = maps.reshape(-1, maps.shape[-1])
-        maps = maps[~np.isnan(maps).all(axis=1)]
+        present = ~np.isnan(maps).all(axis=2)
+        dataset_indices = np.nonzero(present)[0]
+        maps = maps[present]
+    else:
+        dataset_indices = sets[0] - 1
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     positions = _member_positions(components, maps.shape[0])
-    maps = maps[positions]
-    aligned, polarity = _align_polarity(maps)
-    sets = sets_array(cluster.get("sets")).astype(int)
+    selected = dataset_indices[positions]
+    locations = {index: _ica_locations(datasets[index]) for index in np.unique(selected)}
+    aligned, polarity = _align_polarity(maps[positions], [locations[index] for index in selected])
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     labels = []
     for position in positions.tolist():
@@ -109,16 +117,30 @@ def _cluster_maps(
     }
 
 
-def _align_polarity(maps: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    aligned = np.asarray(maps, dtype=float).copy()
-    reference = aligned[0]
-    polarity = np.ones(aligned.shape[0], dtype=int)
-    for index in range(1, aligned.shape[0]):
-        finite = np.isfinite(reference) & np.isfinite(aligned[index])
-        if np.count_nonzero(finite) >= 2 and np.dot(reference[finite], aligned[index, finite]) < 0:
-            aligned[index] *= -1
-            polarity[index] = -1
-    return aligned, polarity
+def _ica_locations(dataset: dict[str, Any]) -> list[dict[str, Any]]:
+    locations = chanlocs_as_list(dataset.get("chanlocs"))
+    indices = normalize_icachansind(dataset.get("icachansind"), nbchan=len(locations))
+    return [locations[index] for index in indices] if indices.size else locations
+
+
+def _align_polarity(maps: np.ndarray, locations: list[list[dict[str, Any]]]) -> tuple[np.ndarray, np.ndarray]:
+    samples = []
+    for values, locs in zip(maps, locations, strict=True):
+        grid = topoplot(values, locs, noplot="on", plotrad=_POLARITY_RADIUS, intrad=_POLARITY_RADIUS)[1]
+        # std_readtopoclust samples grid(1:4:end) in MATLAB column order.
+        samples.append(grid.ravel(order="F")[::4])
+    grids = np.stack(samples)
+    grids = grids[:, ~np.isnan(grids).any(axis=0)]
+    polarity = np.ones(len(maps), dtype=int)
+    for _ in range(3):
+        reference = grids.mean(axis=0)
+        if reference.size < 2 or np.ptp(reference) == 0:
+            break
+        for index, grid in enumerate(grids):
+            if np.ptp(grid) and np.corrcoef(reference, grid)[0, 1] < 0:
+                grid *= -1
+                polarity[index] *= -1
+    return maps * polarity[:, None], polarity
 
 
 def _cache_cluster_maps(study: dict[str, Any], records: list[dict[str, Any]]) -> None:

@@ -413,9 +413,16 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
-For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
-member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+For component clusters, ``std_topoplot`` draws the mean scalp map or the
+individual member maps. It aligns their signs in three passes. Each pass
+compares the interpolated maps with their current mean and reverses maps
+with a negative Pearson correlation. Changing the display radius does not
+affect this calculation.
+
+Each plotted cluster stores the final signs in ``topopol`` in member order.
+A value of +1 keeps the original map and −1 reverses it. Each row of
+``topoall`` holds the signed channel values for one member. The cluster
+centroid ``topo`` is the mean of these rows at each channel.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using

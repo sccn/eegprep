@@ -1,0 +1,3 @@
+``std_topoplot`` now aligns component signs by correlating interpolated scalp
+maps with the cluster mean, matching EEGLAB. This corrects the signs in
+``topopol``, the member maps in ``topoall``, and the mean map in ``topo``.
