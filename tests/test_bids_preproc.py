@@ -20,6 +20,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.plugins.EEG_BIDS.bids import metadata_for_bids_file
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
 from eegprep.plugins.ICLabel.eeg_icflag import eeg_icflag
@@ -932,6 +933,128 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     report = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
     input_file = json.loads(report.read_text(encoding="utf-8"))["Import"]["InputFile"]
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
+
+
+def test_single_recording_describes_output_folder(tmp_path, bids_recording):
+    _, recording = bids_recording
+    out = tmp_path / "out"
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(str(recording), OutputDir=str(out), **no_clean)
+
+    desc_path = out / "dataset_description.json"
+    desc = json.loads(desc_path.read_text(encoding="utf-8"))
+    assert desc["DatasetType"] == "derivative"
+    assert desc["Name"] == "t"
+    assert desc["IsEpoched"] is False
+
+    eeg_out = out / "sub-01" / "eeg"
+    assert sorted(bids_list_eeg_files(str(out))) == [
+        str(eeg_out / "sub-01_task-rest_desc-cleaned_eeg.set"),
+        str(eeg_out / "sub-01_task-rest_desc-final_eeg.set"),
+    ]
+
+    custom = b'{"Name": "custom", "BIDSVersion": "1.9.0", "DatasetType": "derivative"}\n'
+    desc_path.write_bytes(custom)
+    bids_preproc(str(recording), OutputDir=str(out), SamplingRate=64, SkipIfPresent=False, **no_clean)
+    assert desc_path.read_bytes() == custom
+
+
+@pytest.mark.parametrize(
+    "doi",
+    [None, "doi:10.18112/openneuro.ds002680.v1.2.0", "https://doi.org/10.18112/openneuro.ds002680.v1.2.0"],
+)
+def test_single_recording_default_output_matches_folder_call(bids_recording, doi):
+    ds, recording = bids_recording
+    source = ds / "dataset_description.json"
+    desc = json.loads(source.read_text(encoding="utf-8"))
+    desc["DatasetDOI"] = doi
+    source.write_text(json.dumps(desc), encoding="utf-8")
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(str(recording), **no_clean)
+    desc_path = ds / "derivatives" / "eegprep" / "dataset_description.json"
+    single_text = desc_path.read_text(encoding="utf-8")
+    expected = [{"DOI": doi, "URL": "https://openneuro.org/datasets/ds002680"}] if doi else []
+    assert json.loads(single_text)["SourceDatasets"] == expected
+    assert (desc_path.parent / "sub-01" / "eeg" / "sub-01_task-rest_desc-final_eeg.set").is_file()
+
+    desc_path.write_text('{"Name": "stale", "BIDSVersion": "1.9.0"}\n', encoding="utf-8")
+    bids_preproc(str(ds), **no_clean)
+    assert desc_path.read_text(encoding="utf-8") == single_text
+
+
+def test_single_recording_reuses_read_only_output(bids_recording, caplog):
+    ds, recording = bids_recording
+    out = ds / "derivatives" / "eegprep"
+    options = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+    bids_preproc(str(recording), **options)
+    (final,) = out.rglob("*desc-final_eeg.set")
+    expected = pop_loadset(str(final))["data"]
+    desc = out / "dataset_description.json"
+    desc.unlink()
+    mode = out.stat().st_mode
+    try:
+        out.chmod(0o555)
+        if os.access(out, os.W_OK):
+            pytest.skip("Cannot enforce a read-only output directory")
+        result = bids_preproc(str(recording), ReturnData=True, **options)
+    finally:
+        out.chmod(mode)
+
+    np.testing.assert_array_equal(result["data"], expected)
+    assert not desc.exists()
+    assert str(desc) in caplog.text
+
+
+@pytest.mark.parametrize("linked", [None, "dataset", "subject"])
+def test_single_recording_output_inside_raw_dataset(bids_recording, monkeypatch, linked):
+    ds, recording = bids_recording
+    fn = recording.name
+    if linked:
+        if linked == "subject":
+            link = ds / "sub-01"
+            target = link.rename(ds.parent / "external")
+            fn = str(recording)
+        else:
+            link = ds.parent / "linked"
+            target = ds
+            fn = str(link / recording.relative_to(ds))
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except OSError as exc:
+            pytest.skip(f"Cannot create a directory symlink: {exc}")
+    monkeypatch.chdir(recording.parent)
+    no_clean = dict(
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(fn, OutputDir=".", **no_clean)
+    bids_preproc(fn, OutputDir=".", **no_clean)
+
+    assert not (recording.parent / "dataset_description.json").exists()
 
 
 def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
