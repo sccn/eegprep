@@ -1043,6 +1043,42 @@ def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path
     assert unused.stat().st_mode & 0o777 == 0
 
 
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
+@pytest.mark.parametrize(("removed", "stage"), [("desc-picard", "ICA"), ("desc-cleaned", "CleanArtifacts")])
+def test_reprocessing_keeps_iclabel_open_in_another_process(tmp_path, removed, stage):
+    pytest.importorskip("onnxruntime")
+    root, cleaned = _dataset_with_cleaned_file(tmp_path)
+    options = dict(NumJobs=1, WithICLabel=True, MinimizeDiskUsage=False, ReturnData=True)
+    bids_preproc(str(root), **options)
+    folder = cleaned.parent
+    (iclabel,) = folder.glob("*desc-iclabel*.set")
+    pop_saveset(pop_loadset(str(iclabel)), str(iclabel), version="7.3")
+    for desc in ("desc-final", removed):
+        (path,) = folder.glob(f"*{desc}*.set")
+        path.unlink()
+        path.with_suffix(".fdt").unlink()
+    inodes = {path: path.stat().st_ino for path in folder.iterdir() if path.suffix in (".set", ".fdt")}
+
+    with dataset_open_in_another_process(iclabel):
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    assert result is None
+    for path, inode in inodes.items():
+        assert path.stat().st_ino == inode
+    (report,) = folder.glob("*desc-report*.json")
+    step = json.loads(report.read_text(encoding="utf-8"))[stage]
+    assert step["Applied"] == "Error"
+    assert "open in another program" in step["Error"]["Message"]
+    with h5py.File(iclabel) as file:
+        assert file.attrs["edited"] == 1
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+    assert result is not None
+
+
 def _strict_json(path):
     def reject(token):
         raise ValueError(f"Invalid JSON number {token}")
@@ -1130,6 +1166,53 @@ def test_final_file_open_in_another_process_is_kept(tmp_path):
     with h5py.File(final) as file:
         assert file.attrs["edited"] == 1
     assert final.with_suffix(".fdt").stat().st_ino == samples_id
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
+@pytest.mark.parametrize(
+    ("locked", "removed", "skip", "stage"),
+    [
+        ("desc-cleaned", None, False, "CleanArtifacts"),
+        ("desc-epoch", "desc-final", True, "Epoching"),
+        ("desc-final", "desc-epoch", True, "Epoching"),
+    ],
+)
+def test_stage_file_open_in_another_process_is_not_written_again(tmp_path, locked, removed, skip, stage):
+    epochs = dict(EpochEvents=["square"], EpochLimits=(-0.2, 0.5))
+    options = dict(NumJobs=1, ReturnData=True, **epochs)
+    root, final = _dataset_with_final_file(tmp_path, **epochs)
+    path = final.with_name(final.name.replace("desc-final", locked))
+    pop_saveset(pop_loadset(str(path)), str(path), version="7.3")
+    if removed:
+        unused = final.with_name(final.name.replace("desc-final", removed))
+        unused.unlink()
+        unused.with_suffix(".fdt").unlink()
+    if locked == "desc-final":
+        # Make the expected epochs different from those in the old final file.
+        options["EpochLimits"] = (-0.5, 1.0)
+        control = shutil.copytree(root, tmp_path / "control")
+        (expected,) = bids_preproc(str(control), SkipIfPresent=skip, **options)
+    inodes = {p: p.stat().st_ino for p in final.parent.iterdir() if p.suffix in (".set", ".fdt")}
+
+    with dataset_open_in_another_process(path):
+        (result,) = bids_preproc(str(root), SkipIfPresent=skip, **options)
+
+    assert result is None
+    assert {p: p.stat().st_ino for p in final.parent.iterdir() if p.suffix in (".set", ".fdt")} == inodes
+    (report_path,) = final.parent.glob("*desc-report*.json")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert "open in another program" in report["Errors"][-1]["Message"]
+    assert report[stage]["Applied"] == "Error"
+    with h5py.File(path) as file:
+        assert file.attrs["edited"] == 1
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=skip, **options)
+    assert result is not None
+    if locked == "desc-final":
+        np.testing.assert_array_equal(result["data"], expected["data"])
+        np.testing.assert_array_equal(pop_loadset(str(final))["data"], expected["data"])
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
