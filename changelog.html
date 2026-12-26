@@ -505,6 +505,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now sets the study task from <code class="docutils literal notranslate"><span class="pre">tasks</span></code> the same way as from
+<code class="docutils literal notranslate"><span class="pre">bidstask</span></code>, instead of leaving <code class="docutils literal notranslate"><span class="pre">study[&quot;task&quot;]</span></code> empty when only <code class="docutils literal notranslate"><span class="pre">tasks</span></code> is
+passed. (#1584)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code> dialog now shows the same current reference every time when
 several references are equally common: the first in sorted order, as EEGLAB
 does. Empty references are shown as <code class="docutils literal notranslate"><span class="pre">unknown</span></code> only after this choice, so they

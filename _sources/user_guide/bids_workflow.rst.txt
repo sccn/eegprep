@@ -120,6 +120,10 @@ a subdirectory. EEGPrep applies the same filter at the dataset root, so
 type column, BIDS event import starts unchecked and the menu shows ``n/a``.
 A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
 pass ``return_study``. Running that command again rebuilds the same study.
+``bidstask`` accepts one task name or a list of task names. The study task is
+that name, or those names joined by a comma and a space. ``tasks`` is another
+name for ``bidstask`` that selects the same files and sets the same study task,
+and ``bidstask`` is used when both are given.
 
 This export is useful for learning EEGPrep's BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.

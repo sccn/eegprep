@@ -648,7 +648,11 @@ a subdirectory. EEGPrep applies the same filter at the dataset root, so
 <code class="docutils literal notranslate"><span class="pre">onset</span></code> and <code class="docutils literal notranslate"><span class="pre">duration</span></code> stay out of the menu at every level. With no event
 type column, BIDS event import starts unchecked and the menu shows <code class="docutils literal notranslate"><span class="pre">n/a</span></code>.
 A folder import records <code class="docutils literal notranslate"><span class="pre">[STUDY</span> <span class="pre">ALLEEG]</span> <span class="pre">=</span> <span class="pre">pop_importbids(...)</span></code> and does not
-pass <code class="docutils literal notranslate"><span class="pre">return_study</span></code>. Running that command again rebuilds the same study.</p>
+pass <code class="docutils literal notranslate"><span class="pre">return_study</span></code>. Running that command again rebuilds the same study.
+<code class="docutils literal notranslate"><span class="pre">bidstask</span></code> accepts one task name or a list of task names. The study task is
+that name, or those names joined by a comma and a space. <code class="docutils literal notranslate"><span class="pre">tasks</span></code> is another
+name for <code class="docutils literal notranslate"><span class="pre">bidstask</span></code> that selects the same files and sets the same study task,
+and <code class="docutils literal notranslate"><span class="pre">bidstask</span></code> is used when both are given.</p>
 <p>This export is useful for learning EEGPrep’s BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.</p>
 </section>
