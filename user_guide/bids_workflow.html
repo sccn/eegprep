@@ -912,6 +912,18 @@ and the file also has a <code class="docutils literal notranslate"><span class="
 after a serial run shows the peak RAM needed for one dataset. Avoid enabling ICA
 or ICLabel until the cleaning-only derivative workflow is correct.</p>
 </section>
+<section id="damaged-final-files">
+<h3>Damaged Final Files<a class="headerlink" href="#damaged-final-files" title="Link to this heading">#</a></h3>
+<p>With <code class="docutils literal notranslate"><span class="pre">ReturnData=True</span></code>, if <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> cannot read a <code class="docutils literal notranslate"><span class="pre">desc-final</span></code> file
+after an interrupted write, it rebuilds the file from earlier results and
+continues with the next recording. This repair keeps the existing
+<code class="docutils literal notranslate"><span class="pre">desc-epoch</span></code> file, unless cleaning, ICA or ICLabel has to run again too: the
+<code class="docutils literal notranslate"><span class="pre">desc-epoch</span></code> file is then rebuilt as described in the next section. The
+repair does not replace a file that it has no permission to read, or a MATLAB
+v7.3 file that another program is writing. With <code class="docutils literal notranslate"><span class="pre">ReturnData=False</span></code>,
+<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> skips matching outputs without reading them, so it cannot
+detect a damaged file.</p>
+</section>
 <section id="stale-derivative-results">
 <h3>Stale Derivative Results<a class="headerlink" href="#stale-derivative-results" title="Link to this heading">#</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">SkipIfPresent=True</span></code> skips files that already have matching derivatives. When
@@ -987,6 +999,7 @@ rebuild. To repeat everything, set <code class="docutils literal notranslate"><s
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#no-files-found">No Files Found</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#wrong-events-or-labels">Wrong Events or Labels</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#batch-job-uses-too-much-memory">Batch Job Uses Too Much Memory</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#damaged-final-files">Damaged Final Files</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stale-derivative-results">Stale Derivative Results</a></li>
 </ul>
 </li>

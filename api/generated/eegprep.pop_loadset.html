@@ -698,6 +698,8 @@ If the file chooser is cancelled, <code class="docutils literal notranslate"><sp
 <section id="raises">
 <h2>Raises<a class="headerlink" href="#raises" title="Link to this heading">#</a></h2>
 <dl class="simple">
+<dt>PermissionError</dt><dd><p>If another program has a MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file open for writing.</p>
+</dd>
 <dt>RuntimeError</dt><dd><p>If no file name is given and the file chooser cannot open, because
 PySide6 is not installed or no display is available.</p>
 </dd>

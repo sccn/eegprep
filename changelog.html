@@ -575,6 +575,11 @@ and references in <code class="docutils literal notranslate"><span class="pre">c
 such as <code class="docutils literal notranslate"><span class="pre">01</span></code> keep their leading zeros and match their channel types and
 electrode positions. Previously, the import skipped the types or stopped
 with a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. (#1461)</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">ReturnData=True</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now rebuilds a truncated
+<code class="docutils literal notranslate"><span class="pre">desc-final</span></code> file and returns the remaining recordings instead of
+stopping the run. This repair keeps the <code class="docutils literal notranslate"><span class="pre">desc-epoch</span></code> file, and does not
+replace a file that it has no permission to read or a MATLAB v7.3 file that
+another program is writing. (#1458)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadstudy</span></code> now reports a <code class="docutils literal notranslate"><span class="pre">.study</span></code> file it cannot read, such as a file cut
 short or a git-annex pointer file whose content was not fetched, with a
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> that names the file and says how to recover. The original error is
