@@ -1,0 +1,3 @@
+``eeg_checkset`` and ``pop_loadset`` now remove ``chanlocs.urchan`` when the
+original channel table (``urchanlocs``) is empty. With a populated table,
+channel indices survive a SET file round trip.
