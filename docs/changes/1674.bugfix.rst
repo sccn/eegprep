@@ -1,0 +1,3 @@
+``std_precomp`` with ``erpim="on"`` and ``recompute="on"`` now removes earlier
+ERP images for omitted channels while keeping their other measures and saved
+trials. Include every channel whose image you want to keep.
