@@ -51,7 +51,10 @@ def pop_importbids(
     ``gui=True`` shows the options dialog from ``pop_importbids.m`` lines
     104-164. ``subjects=[1, 2]`` selects 1-based rows of ``participants.tsv``
     (or sorted ``sub-*`` folders when that file is missing), the same indices
-    the dialog records. A folder import copies every dataset into
+    the dialog records. Both ALLEEG and STUDY.datasetinfo follow this
+    participant order unless you specify an order with ``subjects``.
+    Files within each participant keep their original order.
+    A folder import copies every dataset into
     ``derivatives/eeglab`` (or ``outputdir``) and writes a ``.study`` file
     there, next to the data. A read-only location such as a DataLad or
     OpenNeuro mount cannot store those files; copy the dataset to a writable
@@ -78,6 +81,9 @@ def pop_importbids(
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
         files = bids_list_eeg_files(str(source), **list_filters)
+        participants = list_filters.get("subjects") or _indexed_participants(source)
+        rank = {label: index for index, label in enumerate(participants)}
+        files.sort(key=lambda filename: rank.get(_entity_value(Path(filename).name, "sub-"), len(participants)))
     else:
         files = [str(source)]
     if not files:

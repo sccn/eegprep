@@ -689,6 +689,37 @@ def filtered_bids_root(tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("filters", "expected"),
+    [
+        ({}, ["03", "01", "02"]),
+        ({"runs": [1, 3]}, ["03", "01"]),
+        ({"subjects": [1]}, ["03"]),
+        ({"subjects": [3, 1, 2]}, ["02", "03", "01"]),
+        ({"subjects": ["02", "01"]}, ["02", "01"]),
+    ],
+)
+def test_import_participant_order(filtered_bids_root, tmp_path, filters, expected):
+    study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out", **filters)
+    assert _imported_subjects(alleeg) == expected
+    assert _imported_subjects(study["datasetinfo"]) == expected
+
+
+def test_import_participant_order_keeps_runs_together(filtered_bids_root, tmp_path):
+    run3 = next(filtered_bids_root.rglob("sub-03_*_run-3_*.set"))
+    run4 = run3.with_name(run3.name.replace("run-3", "run-4"))
+    shutil.copyfile(run3, run4)
+
+    study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out")
+    info = study["datasetinfo"]
+    assert _imported_subjects(alleeg) == ["03", "03", "01", "02"]
+    assert _imported_subjects(info) == _imported_subjects(alleeg)
+    filenames = [eeg["filename"] for eeg in alleeg]
+    assert filenames[:2] == [run3.name, run4.name]
+    assert [entry["filename"] for entry in info] == filenames
+    assert [entry["index"] for entry in info] == [1, 2, 3, 4]
+
+
+@pytest.mark.parametrize(
     ("key", "values"),
     [
         ("subjects", [1, 2]),
