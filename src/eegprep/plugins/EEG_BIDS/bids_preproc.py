@@ -24,6 +24,7 @@ from eegprep.extras import import_optional_dependency
 if TYPE_CHECKING:
     from bids import BIDSLayout
 
+from ...functions.adminfunc.eeg_checkset import strict_mode as eeg_checkset_strict_mode
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
     ExceptionUnlessDebug,
@@ -34,7 +35,7 @@ from ...functions.miscfunc.misc import (
 )
 from ...functions.popfunc._file_io import json_safe
 from ...functions.popfunc._matlab_fields import dataset_from_mat
-from ...functions.popfunc.pop_loadset import _is_hdf5_file
+from ...functions.popfunc.pop_loadset import _is_hdf5_file, pop_loadset
 from ...functions.popfunc.pop_loadset_h5 import _read_value
 from ...functions.popfunc.pop_saveset import _save_two_files
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
@@ -149,6 +150,22 @@ def _access_denied(path: str) -> bool:
             return False
     except PermissionError:
         return True
+
+
+def _check_removable(fpath: str) -> None:
+    """Raise PermissionError if a stored .set file cannot be opened, or may need an .fdt file that cannot be opened."""
+    fpath_fdt = os.path.splitext(fpath)[0] + '.fdt'
+    if not os.path.exists(fpath):
+        return
+    if _access_denied(fpath):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), fpath)
+    if os.path.exists(fpath_fdt) and _access_denied(fpath_fdt):
+        try:
+            # a .set file that loads now holds its own samples
+            with eeg_checkset_strict_mode(False):
+                pop_loadset(fpath)
+        except (OSError, ValueError) as e:
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), fpath_fdt) from e
 
 
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
@@ -374,7 +391,7 @@ def bids_preproc(
         cleaned file on disk. Older files that all lack an ID are reused together.
         If a .set file to remove or replace, or its .fdt file, cannot be read, none
         is removed and the recording stops with an error. An unreadable .fdt file
-        without its .set file is kept while the others are removed. The recording
+        that no .set file uses is kept while the others are removed. The recording
         then stops only if a requested stage would replace that .fdt file.
         Regardless of SkipIfPresent, a write lock on a later MATLAB v7.3 .set file
         stops removal and fails the recording.
@@ -575,11 +592,9 @@ def bids_preproc(
         eeg_runica,
         eeg_picard,
         iclabel,
-        pop_loadset,
         pop_resample,
         eeg_interp,
         pop_select,
-        eeg_checkset_strict_mode,
         pop_reref,
         eeg_icflag,
         pop_subcomp,
@@ -873,24 +888,21 @@ def bids_preproc(
                     # Check every file before the first removal so a lock leaves all later files intact.
                     for fpath in fpaths:
                         _check_not_open_for_writing(fpath)
-                    # The .fdt can be left alone if an earlier removal failed halfway.
-                    pairs = [(fpath, os.path.splitext(fpath)[0] + '.fdt') for fpath in fpaths]
-                    stale = [path for pair in pairs for path in pair if os.path.exists(path)]
-                    unreadable = [path for path in stale if SkipIfPresent and _access_denied(path)]
-                    # Refuse before the first removal, so a protected dataset stays complete.
-                    for set_path, fdt_path in pairs:
-                        for path in (set_path, fdt_path):
-                            if path in unreadable and os.path.exists(set_path):
-                                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), path)
-                    for path in stale:
-                        if not os.path.exists(path):
-                            continue  # with FinalDesc='desc-final', two stages share one file
-                        if path in unreadable:
-                            # An .fdt without its .set is never loaded. The stage that would replace it checks it.
-                            logger.warning(f"Keeping {path}, which cannot be read and has no .set file.")
-                            continue
-                        logger.info(f"Removing {path} because an earlier stage was recomputed.")
-                        os.remove(path)
+                    if SkipIfPresent:
+                        # Refuse before the first removal, so a protected dataset stays complete.
+                        for fpath in fpaths:
+                            _check_removable(fpath)
+                    for fpath in fpaths:
+                        # The .fdt can be left alone if an earlier removal failed halfway.
+                        for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
+                            if not os.path.exists(path):
+                                continue
+                            if SkipIfPresent and _access_denied(path):
+                                # No .set file needs this .fdt. The stage that would replace it checks it.
+                                logger.warning(f"Keeping {path}, which cannot be read and is not used by a .set file.")
+                                continue
+                            logger.info(f"Removing {path} because an earlier stage was recomputed.")
+                            os.remove(path)
 
                 def drop_previous_final():
                     """Remove the desc-final file of earlier epochs, but not a stage of this run saved under that name."""
@@ -903,8 +915,6 @@ def bids_preproc(
                         os.path.exists(stage) and os.path.samefile(stage, fpath_final) for stage in stages
                     ):
                         return
-                    if SkipIfPresent:
-                        _check_read_access(fpath_final)
                     drop_stale(fpath_final)
 
                 def select_channels(EEG, report=None):
@@ -1125,9 +1135,10 @@ def bids_preproc(
                         if SkipIfPresent and save_ica:
                             # an .fdt left without its .set may hold the only copy of the samples
                             _check_read_access(fpath_picard, EEG)
-                        if SkipIfPresent and WithICLabel and os.path.exists(fpath_iclabel):
+                        if SkipIfPresent and WithICLabel:
                             # the new ICA would replace this file, so stop before computing it
-                            _check_read_access(fpath_iclabel)
+                            _check_not_open_for_writing(fpath_iclabel)
+                            _check_removable(fpath_iclabel)
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
                         elif ICAAlgorithm == 'amica':
