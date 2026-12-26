@@ -277,6 +277,12 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
+hash. A new label for a later stage reuses the saved files of the earlier
+stages, and the renamed stage is written under its new label. With ICLabel, the
+ICA file is saved only when ``MinimizeDiskUsage=False``. Without it, the ICA can
+run again.
+
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
@@ -395,6 +401,19 @@ Batch Job Uses Too Much Memory
 Start with ``NumJobs=1`` and ``ReturnData=False``. Add ``ReservePerJob`` only
 after a serial run shows the peak RAM needed for one dataset. Avoid enabling ICA
 or ICLabel until the cleaning-only derivative workflow is correct.
+
+Damaged Final Files
+-------------------
+
+With ``ReturnData=True``, if ``bids_preproc`` cannot read a ``desc-final`` file
+after an interrupted write, it rebuilds the file from earlier results and
+continues with the next recording. This repair keeps the existing
+``desc-epoch`` file, unless cleaning, ICA or ICLabel has to run again too: the
+``desc-epoch`` file is then rebuilt as described in the next section. The
+repair does not replace a file that it has no permission to read, or a MATLAB
+v7.3 file that another program is writing. With ``ReturnData=False``,
+``bids_preproc`` skips matching outputs without reading them, so it cannot
+detect a damaged file.
 
 Stale Derivative Results
 ------------------------
