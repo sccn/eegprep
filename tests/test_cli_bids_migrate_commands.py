@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
+from eegprep.cli.main import main as cli_main
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
@@ -64,6 +66,40 @@ def test_bids_validate_reports_error_when_no_eeg_files(tmp_path):
     assert payload["status"] == "error"
     assert payload["can_continue"] is False
     assert [issue["code"] for issue in payload["errors"]] == ["BIDS_EEG_FILES_MISSING"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["bids", "import", "{root}", "--output", "{out}"],
+        ["bids", "import", "{root}", "--task", "rest", "--output", "{out}"],
+        ["batch", "run", "--bids-root", "{root}", "--pipeline", "{config}", "--output-dir", "{out}"],
+    ],
+    ids=["import", "import task", "batch"],
+)
+def test_derivative_folder_without_description_is_a_bids_validation_error(tmp_path, capsys, command):
+    from eegprep.cli.commands import bids as bids_cli
+
+    input_set = tmp_path / "input.set"
+    study = tmp_path / "study"
+    prev = study / "derivatives" / "prev"
+    pop_saveset(_eeg(), input_set)
+    bids_cli.export_dataset(input_set, study, subject="02", task="rest")
+    bids_cli.export_dataset(input_set, prev, subject="01", task="rest")
+    (prev / "dataset_description.json").unlink()
+    config = tmp_path / "pipeline.yaml"
+    config.write_text("schema_version: eegprep.pipeline.v1\nsteps:\n  - name: qc\n", encoding="utf-8")
+    output = tmp_path / "output"
+    before = sorted(tmp_path.rglob("*"))
+
+    exit_code = cli_main([part.format(root=prev, out=output, config=config) for part in command] + ["--json"])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert exit_code == 1
+    assert payload["code"] == "BIDS_VALIDATION_FAILED"
+    assert payload["path"] == str(prev)
+    assert "dataset_description.json" in payload["message"]
+    assert sorted(tmp_path.rglob("*")) == before
 
 
 def test_bids_import_set_file_uses_eeglab_loader_without_error_sniffing(tmp_path, monkeypatch):

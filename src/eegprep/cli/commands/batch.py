@@ -95,7 +95,11 @@ def run_batch(args: argparse.Namespace) -> dict[str, Any]:
 def _resolve_inputs(args: argparse.Namespace) -> list[Path]:
     if args.bids_root:
         subjects = [_strip_prefix(subject, "sub") for subject in (args.subjects or [])]
-        return [Path(path) for path in bids_list_eeg_files(args.bids_root, subjects=subjects)]
+        try:
+            files = bids_list_eeg_files(args.bids_root, subjects=subjects)
+        except ValueError as exc:
+            raise EEGPrepCLIError("BIDS_VALIDATION_FAILED", str(exc), path=args.bids_root) from exc
+        return [Path(path) for path in files]
     return [Path(path).expanduser().resolve() for path in args.inputs]
 
 

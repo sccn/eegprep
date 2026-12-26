@@ -1,11 +1,12 @@
 """BIDS EEG file listing utilities."""
 
 import logging
+import os
 from typing import List, Sequence
 
 import numpy as np
 
-from .bids import layout_for_fpath
+from .bids import layout_for_fpath, root_for_fpath
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,23 @@ def bids_list_eeg_files(
     -------
     List[str]
         A list of file paths to EEG files in the BIDS dataset.
+
+    Raises
+    ------
+    ValueError
+        If ``root`` lies under ``derivatives/`` of the dataset it resolves to
+        without its own ``dataset_description.json``, or if query values are
+        invalid.
     """
+    path = os.path.abspath(root)
+    dataset_root = root_for_fpath(path)
+    # pybids does not index derivatives/, so the index of dataset_root holds no recording of path
+    if os.path.relpath(path, dataset_root).split(os.sep)[0] == 'derivatives':
+        raise ValueError(
+            f"{path} is in the derivatives tree of the dataset {dataset_root}, and no "
+            "dataset_description.json marks it as a dataset of its own. Add a dataset_description.json "
+            f"to the root folder of the derivative dataset, or pass {dataset_root} to list the parent dataset."
+        )
     layout = layout_for_fpath(root, feature="bids_list_eeg_files")
 
     filters = {
