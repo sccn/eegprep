@@ -26,7 +26,7 @@ from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_export import pop_export
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _join_epochs, pop_fileio
 from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
@@ -1583,6 +1583,32 @@ def test_recording_import_honours_an_explicit_format(tmp_path):
     assert imported["data"].shape[0] == 2
 
 
+@pytest.mark.parametrize("pnts", [10, 11])
+@pytest.mark.parametrize("latencies", [[], [13], [3, 13, 23]])
+def test_join_epochs(pnts, latencies):
+    eeg = eeg_emptyset()
+    samples = np.arange(1, 6 * pnts + 1, dtype=float)
+    eeg.update(
+        data=samples.reshape((2, pnts, 3), order="F"),
+        nbchan=2,
+        pnts=pnts,
+        trials=3,
+        srate=100.0,
+        xmin=0.0,
+        xmax=(pnts - 1) / 100,
+        event=[{"type": "stim", "latency": t, "epoch": (t - 1) // pnts + 1} for t in latencies],
+    )
+
+    joined = _join_epochs(eeg)
+
+    boundaries = [ev for ev in joined["event"] if ev["type"] == "boundary"]
+    assert [ev["latency"] for ev in boundaries] == [pnts + 0.5, 2 * pnts + 0.5]
+    assert all(np.isnan(ev["duration"]) for ev in boundaries)
+    assert [ev["latency"] for ev in joined["event"] if ev["type"] == "stim"] == latencies
+    assert joined["trials"] == 1
+    np.testing.assert_array_equal(joined["data"], samples.reshape((2, 3 * pnts), order="F"))
+
+
 def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
     pytest.importorskip("mne")
     pytest.importorskip("defusedxml")
@@ -1614,8 +1640,11 @@ def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
             np.testing.assert_array_equal(cropped["data"], joined[:, 50:350])
             first_stm = next(ev for ev in cropped["event"] if ev["type"] == "stm+")
             assert float(first_stm["latency"]) == pytest.approx(0.99)
-            boundaries = [float(ev["latency"]) for ev in cropped["event"] if ev["type"] == "boundary"]
-            assert (250.5 in boundaries) is is_segmented
+            boundaries = [ev for ev in cropped["event"] if ev["type"] == "boundary"]
+            assert [ev["latency"] for ev in boundaries] == ([0.5, 250.5, 300.5] if is_segmented else [0.5, 300.5])
+            np.testing.assert_array_equal(
+                [ev["duration"] for ev in boundaries], [50, np.nan, 250] if is_segmented else [50, 250]
+            )
 
     tail = _read_recording(path, blockrange=[1.2, 99])
     assert tail["pnts"] == 300
