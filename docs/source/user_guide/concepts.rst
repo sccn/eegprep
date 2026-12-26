@@ -99,6 +99,12 @@ Practical rules:
   ``epoch[k]["eventurevent"]`` follow the same rule: zero-based in memory,
   one-based on disk. An event whose ``urevent`` is missing, ``None``, or
   empty is saved without one.
+* When ``eeg_checkset(EEG, "eventconsistency")`` removes the last event, it
+  clears ``eventdescription`` and removes epoch fields whose names start with
+  ``event``. It keeps other fields, such as condition labels, when there is
+  one epoch record per trial. Otherwise, or if no fields remain, it clears
+  ``epoch``. The original ``urevent`` records are preserved. This cleanup
+  does not run if the event list was already empty.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
