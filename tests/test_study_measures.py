@@ -179,14 +179,30 @@ def test_std_precomp_drops_stale_measures(study_subjects, target, field):
     np.testing.assert_array_equal(result[field][0]["specdata"], expected[field][0]["specdata"])
 
 
-@pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
-@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
-def test_std_precomp_reuses_saved_dataset_identities(study_subjects, tmp_path, filename, target, field):
+@pytest.fixture
+def saved_study(study_subjects, tmp_path):
     datasets = deepcopy(study_subjects[:2])
     for eeg in datasets:
         eeg.update(filename=f"{eeg['subject']}.set", filepath=str(tmp_path))
         pop_saveset(eeg, str(tmp_path / eeg["filename"]))
-    study, alleeg = pop_study(None, datasets, name="Saved")
+    return pop_study(None, datasets, name="Saved")
+
+
+@pytest.mark.parametrize("savetrials", ["off", "on"])
+def test_std_precomp_after_erpim_reload(saved_study, tmp_path, savetrials):
+    study, alleeg = saved_study
+    expected, _ = std_precomp(study, alleeg, [1], erp="on")
+    images, alleeg = std_precomp(study, alleeg, [1], erpim="on", savetrials=savetrials)
+    pop_savestudy(images, alleeg, filename="images.study", filepath=tmp_path)
+    loaded, alleeg = pop_loadstudy("images.study", filepath=tmp_path)
+    result, _ = std_precomp(loaded, alleeg, [1], erp="on")
+    np.testing.assert_array_equal(result["changrp"][0]["erpdata"], expected["changrp"][0]["erpdata"])
+
+
+@pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
+@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
+def test_std_precomp_reuses_saved_dataset_identities(saved_study, tmp_path, filename, target, field):
+    study, alleeg = saved_study
     study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
     sentinel = (np.asarray(study[field][0]["erpdata"]) + 1000).tolist()
     study[field][0]["erpdata"] = sentinel

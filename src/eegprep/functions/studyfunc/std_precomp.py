@@ -293,12 +293,15 @@ def _merge_channel_groups(
         old = cached.get(name, {})
         kept = {key: value for key, value in old.items() if key not in stale}
         entry = {**kept, **group}
-        prior = old.get("measureinfo", {})
+        # A .study file retains metadata without the measures and reloads empty structs as arrays.
+        prior = old.get("measureinfo", {}) if name in merged else {}
         current = group["measureinfo"]
         info = {**prior, **current}
         info["computed"] = _unique_preserving_order([*prior.get("computed", []), *computed])
         counts = {**prior.get("ntrials", {}), **current.get("ntrials", {})}
         info["ntrials"] = {key: value for key, value in counts.items() if f"{key}data" in entry}
+        if not info["ntrials"]:
+            del info["ntrials"]
         if "specdata" not in entry:
             info.pop("logtrials", None)
         if "erspdata" not in entry:
@@ -418,7 +421,6 @@ def _precompute_channels(
             },
         }
         counts: dict[str, list[int]] = {}
-        entry["measureinfo"]["ntrials"] = counts
         if "erpim" in computed:
             if _keep_cached(prior, "erpimdata", force):
                 _carry(entry, prior, ERPIMAGE_FIELDS)
@@ -507,6 +509,8 @@ def _precompute_channels(
                     entry["itcdatatrials"] = tf["itcdatatrials"]
                     entry["itcsubjinds"] = tf["subjinds"]
                     entry["itctrialinfo"] = tf["trialinfo"]
+        if counts:
+            entry["measureinfo"]["ntrials"] = counts
         if savetrials:
             trial_cache = {}
             if "erp" in computed:
@@ -517,7 +521,8 @@ def _precompute_channels(
                 trial_cache["erspdatatrials"] = "linear baseline-corrected power"
             if "itc" in computed:
                 trial_cache["itcdatatrials"] = "phase radians"
-            entry["measureinfo"]["trial_cache"] = trial_cache
+            if trial_cache:
+                entry["measureinfo"]["trial_cache"] = trial_cache
         groups.append(entry)
     return groups
 
