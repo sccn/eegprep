@@ -505,6 +505,13 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code> dialog now shows the same current reference every time when
+several references are equally common: the first in sorted order, as EEGLAB
+does. Empty references are shown as <code class="docutils literal notranslate"><span class="pre">unknown</span></code> only after this choice, so they
+no longer add to the count of a reference named <code class="docutils literal notranslate"><span class="pre">unknown</span></code>. (#1549)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">clean</span></code> and pipeline <code class="docutils literal notranslate"><span class="pre">clean</span></code> steps now write <code class="docutils literal notranslate"><span class="pre">'Distance',</span>
+<span class="pre">'Euclidian'</span></code> in the dataset history, the spelling EEGLAB reads, so replaying
+that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR. (#1544)</p></li>
 <li><p>On continuous data without events, or when the first event type is not text,
 <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of one sample and subtracts that sample
 from each selected channel, matching EEGLAB. Previously it failed with an
