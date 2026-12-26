@@ -8,6 +8,7 @@ import json
 from copy import deepcopy
 import contextlib
 import multiprocessing
+import shutil
 import time
 from time import time as now
 import logging
@@ -632,10 +633,24 @@ def bids_preproc(
         if ReportDir is not None:
             report = os.path.join(destination, ReportDir, os.path.basename(report))
         paths['report'] = report
-        for suffix in ('events', 'channels', 'electrodes', 'coordsystem', 'eeg'):
-            extension = '.json' if suffix in ('coordsystem', 'eeg') else '.tsv'
-            paths[suffix] = gen_derived_fpath(recording, outputdir=destination, suffix=suffix, extension=extension)
         return {name: os.path.normpath(path) for name, path in paths.items()}
+
+    def sidecar_paths(recording, destination, stage):
+        # Sidecars apply to every stage by BIDS inheritance, unless the stage label is joined to one of the input.
+        key = keywords[stage].partition('-')[0] + '-'
+        joined = any(part.startswith(key) for part in os.path.basename(recording).split('_'))
+        return {
+            suffix: os.path.normpath(
+                gen_derived_fpath(
+                    recording,
+                    outputdir=destination,
+                    keyword=keywords[stage] if joined else '',
+                    suffix=suffix,
+                    extension='.json' if suffix in ('coordsystem', 'eeg') else '.tsv',
+                )
+            )
+            for suffix in ('events', 'channels', 'electrodes', 'coordsystem', 'eeg')
+        }
 
     def check_collisions(selected, destination):
         # A disabled stage can still have cached files from a previous run.
@@ -652,7 +667,8 @@ def bids_preproc(
         owners = {}
         for recordings, find_owner in ((selected, owners.setdefault), (neighbors, owners.get)):
             for recording in recordings:
-                for path in output_paths(recording, destination).values():
+                sidecars = {sidecar_paths(recording, destination, stage)['eeg'] for stage in keywords}
+                for path in (*output_paths(recording, destination).values(), *sorted(sidecars)):
                     owner = find_owner(folded_stem(path), recording)
                     if folded_stem(owner) != folded_stem(recording):
                         raise ValueError(f"bids_preproc: {owner} and {recording} share output path {path}")
@@ -1195,13 +1211,17 @@ def bids_preproc(
                 if need_final:
                     pop_saveset(EEG, fpath_final)
 
+                saved_stages = [stage for stage in keywords if os.path.exists(paths[stage])]
+                last_stage = [stage for stage in saved_stages if paths[stage] in needed_files][-1]
+                sidecars = sidecar_paths(fn, OutputDir, last_stage)
+
                 # rewrite the events file
                 if len(EEG['event']):
-                    fpath_events = paths['events']
+                    fpath_events = sidecars['events']
                     _write_events_tsv(EEG, fpath_events)
 
                 # rewrite the channels file
-                fpath_channels = paths['channels']
+                fpath_channels = sidecars['channels']
                 with open(fpath_channels, 'w', newline='\n') as fp:
                     print('name\ttype\tunits', file=fp)
                     for ch in EEG['chanlocs']:
@@ -1210,7 +1230,7 @@ def bids_preproc(
                         print(f"{ch['labels']}\t{ch_type}\t{ch_unit}", file=fp)
 
                 # rewrite the electrodes file
-                fpath_elecs = paths['electrodes']
+                fpath_elecs = sidecars['electrodes']
                 with open(fpath_elecs, 'w', newline='\n') as fp:
                     print('name\tx\ty\tz', file=fp)
                     for ch in EEG['chanlocs']:
@@ -1218,7 +1238,7 @@ def bids_preproc(
                             print(f"{ch['labels']}\t{ch['X']}\t{ch['Y']}\t{ch['Z']}", file=fp)
 
                 # rewrite/update the coordsystem file
-                fpath_coordsystem = paths['coordsystem']
+                fpath_coordsystem = sidecars['coordsystem']
                 coordsystem = EEG['etc'].get('BIDSCoordsystem', {})
                 coordsystem.update(
                     {
@@ -1231,7 +1251,7 @@ def bids_preproc(
                     json.dump(coordsystem, fp, indent=4)
 
                 # rewrite/update the _eeg.json file
-                fpath_eeg = paths['eeg']
+                fpath_eeg = sidecars['eeg']
                 if os.path.exists(fpath_eeg):
                     content = read_bids_json(fpath_eeg)
                 else:
@@ -1305,6 +1325,12 @@ def bids_preproc(
 
                 with open(fpath_eeg, 'w', newline='\n') as fp:
                     json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)
+
+                # with a joined label, each saved stage needs its own copy
+                for stage in saved_stages:
+                    for suffix, path in sidecar_paths(fn, OutputDir, stage).items():
+                        if path != sidecars[suffix] and os.path.exists(sidecars[suffix]):
+                            shutil.copyfile(sidecars[suffix], path)
 
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:

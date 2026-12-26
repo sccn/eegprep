@@ -16,6 +16,7 @@ import h5py
 import numpy as np
 import pytest
 
+from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
@@ -658,8 +659,6 @@ def test_final_desc_with_picard_alias_labels_ica_file(bids_recording):
     [
         ("desc-preproc", "desc-preprocraw", {"FinalDesc": "desc-rawfinal"}, "desc-preprocrawfinal_eeg.set"),
         ("desc-preproc", "desc-preprocraw", {"FinalDesc": "desc-Rawfinal"}, "desc-preprocrawfinal_eeg.set"),
-        ("desc-preproc", "desc-preprocreport", {}, "desc-preprocreport_eeg.json"),
-        ("desc-preproc", "desc-preprocfinal", {}, "desc-preprocfinal_eeg."),
         (
             "acq-a",
             "acq-araw",
@@ -743,6 +742,49 @@ def test_recording_typed_in_another_case_does_not_collide_with_itself(bids_recor
     )
 
     assert eeg["data"].shape == (32, 30504)
+
+
+@pytest.mark.parametrize(
+    ("entities", "neighbor_entities"),
+    [
+        ("desc-preproc", "desc-preprocfinal"),
+        ("desc-preproc", "desc-preprocreport"),
+        ("run-01_desc-preproc", "desc-preprocfinal"),
+        ("run-01_desc-preproc", "desc-preproccleaned"),
+        ("run-01_desc-preproc", "run-02_desc-preprocfinal"),
+        ("run-01_desc-preproc", ""),
+    ],
+)
+def test_saved_recordings_keep_their_own_metadata(tmp_path, entities, neighbor_entities):
+    pytest.importorskip("bids")
+    eeg_dir = tmp_path / "ds" / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "ds" / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    EEG = pop_loadset(str(SAMPLE_DATASET_PATH))
+    neighbor = pop_select(EEG, point=[1, 15000])
+    pop_saveset(EEG, str(eeg_dir / f"sub-01_task-rest_{entities}_eeg.set"))
+    pop_saveset(neighbor, str(eeg_dir / "_".join(filter(None, ["sub-01_task-rest", neighbor_entities, "eeg.set"]))))
+
+    bids_preproc(
+        str(tmp_path / "ds"),
+        OutputDir=str(tmp_path / "out"),
+        NumJobs=1,
+        CommonAverageReference=True,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    outputs = sorted((tmp_path / "out").rglob("*_eeg.set"))
+    assert len(outputs) == 4
+    durations = {data["pnts"]: data["xmax"] - data["xmin"] for data in (EEG, neighbor)}
+    for path in outputs:
+        saved = pop_loadset(str(path))
+        loaded = pop_load_frombids(str(path))
+        assert loaded["etc"]["BIDS"]["RecordingDuration"] == pytest.approx(durations[saved["pnts"]]), path.name
 
 
 def test_processes_set_recording_beside_same_stem_edf(tmp_path):

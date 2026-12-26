@@ -286,7 +286,10 @@ Important processing options:
 By default, each stage uses one ``desc-`` entity, such as ``desc-cleaned`` or
 ``desc-final``. If the input already has a ``desc-`` entity, ``bids_preproc``
 appends the stage label to it. For example, ``desc-preproc`` becomes
-``desc-preprocfinal`` in the final output.
+``desc-preprocfinal`` in the final output. The events, channels, electrodes,
+coordinate system and EEG sidecars of such an input carry the same label as the
+data file, with one copy for each saved stage. Without a ``desc-`` entity in
+the input, one set of sidecars applies to all stages.
 
 If two recordings would share an output path, ``bids_preproc`` raises a
 ``ValueError`` naming both inputs and the path before processing them.
@@ -296,11 +299,9 @@ The check also covers EEG recordings in the same folder that you did not
 select, even when stage names use another key such as ``acq-``. It includes
 disabled stages because earlier runs may have saved their outputs.
 
-For example, the report for ``desc-preproc`` can have the same name as the
-EEG sidecar for ``desc-preprocreport``. Set ``ReportDir="reports"`` to keep
-reports separate. A data file and the EEG sidecar of another recording must
-not share a name either, because the sidecar would describe the wrong data.
-In these cases, choose distinct stage labels.
+For example, with ``FinalDesc="desc-rawfinal"``, the final output for
+``desc-preproc`` has the same name as the output of ``desc-preprocraw`` with the
+default label ``desc-final``. In these cases, choose distinct stage labels.
 
 With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
 hash. A new label for a later stage reuses the saved files of the earlier
