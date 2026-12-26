@@ -2849,6 +2849,22 @@ def test_averagechan_full_montage_fits_screen(study_subjects):
     for axis in panels:
         assert not axis.get_xlabel() and not axis.get_ylabel()
         assert not axis.get_xticklabels() and not axis.get_yticklabels()
+    figure.canvas.draw()
+    boxes = [axis.get_tightbbox() for axis in panels]
+    title, time, frequency = (
+        next(text.get_window_extent() for text in figure.texts if text.get_text().startswith(start))
+        for start in ("STUDY", "Time", "Frequency")
+    )
+    assert title.y0 > max(box.y1 for box in boxes)
+    assert time.y1 < min(box.y0 for box in boxes)
+    assert frequency.x1 < min(box.x0 for box in boxes)
+
+    _, _, _, _, figure = std_erspplot(study, alleeg, channels=[1, 2, 3, 4])
+    plt.close(figure)
+    panels = [axis for axis in figure.axes if axis.get_title()]
+    assert len(panels) == 8
+    for axis in panels:
+        assert axis.get_xlabel() == "Time (ms)" and axis.get_ylabel() == "Frequency (Hz)"
 
 
 @pytest.fixture(scope="module")

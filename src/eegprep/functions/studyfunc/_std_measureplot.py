@@ -541,7 +541,7 @@ def _plot_grouped_images(
             title = f"{len(channel_names)} channels"
             if panels[0][2] is None:
                 title = f"Average of {title}"
-    compact = height / rows < 3
+    compact = height / rows < 2.5
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(width, height))
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     for axis, panel in zip(axes.flat, panels):
@@ -574,8 +574,10 @@ def _plot_grouped_images(
     fig.suptitle(f"STUDY {datatype.upper()} — {title}")
     _attach_metadata(fig, grouped, statistics)
     if compact:
+        # tight_layout reserves the outer margin for these texts, so they must sit at the edge.
+        fig.suptitle(fig.get_suptitle(), y=0.995)
         fig.supxlabel(f"Time ({x_axis[0]:g} to {x_axis[-1]:g} ms)", fontsize=10)
-        fig.supylabel(f"Frequency ({y_axis[0]:g} to {y_axis[-1]:g} Hz)", fontsize=10)
+        fig.supylabel(f"Frequency ({y_axis[0]:g} to {y_axis[-1]:g} Hz)", fontsize=10, x=0.005)
         fig.tight_layout(pad=0.5)
     else:
         fig.tight_layout()
