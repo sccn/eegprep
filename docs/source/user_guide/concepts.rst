@@ -99,7 +99,9 @@ Practical rules:
   ``epoch[k]["eventurevent"]`` follow the same rule: zero-based in memory,
   one-based on disk. An event whose ``urevent`` is missing, ``None``, or
   empty is saved without one. The same rule applies to a channel whose
-  ``urchan`` is missing, ``None``, or empty.
+  ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
+  original channels, an existing ``urchan`` field stays in the file even
+  when every index is empty.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead

@@ -419,6 +419,22 @@ class TestPopSaveset(unittest.TestCase):
             self.assertEqual(np.size(saved[index].urchan), 0)
             self.assertEqual(np.size(reloaded[index]['urchan']), 0)
 
+    def test_saveset_keeps_empty_urchan_with_original_channels(self):
+        EEG = self._continuous([])
+        EEG['nbchan'] = 2
+        EEG['data'] = np.arange(16).reshape(2, EEG['pnts'])
+        EEG['urchanlocs'] = np.array([('Cz',), ('Pz',)], dtype=[('labels', 'U2')])
+        EEG['chanlocs'] = [{'labels': 'Cz'}, {'labels': 'Pz', 'urchan': []}]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'original-channels.set')
+            pop_saveset(EEG, out, version='6')
+            saved = scipy.io.loadmat(out, struct_as_record=False, squeeze_me=True)['chanlocs']
+            reloaded = pop_loadset(out)['chanlocs']
+
+        for index in (0, 1):
+            self.assertEqual(np.size(saved[index].urchan), 0)
+            self.assertEqual(np.size(reloaded[index]['urchan']), 0)
+
     def test_saveset_preserves_structured_urchan(self):
         EEG = self._continuous([])
         EEG['nbchan'] = 2
@@ -445,7 +461,9 @@ class TestPopSaveset(unittest.TestCase):
             raw.save(source)
             EEG = pop_mneio(source)
             samples = EEG['data'].astype(np.float32)
-            pop_saveset(EEG, out)
+            pop_saveset(EEG, out, version='6')
+            saved = scipy.io.loadmat(out)['chanlocs']
+            self.assertNotIn('urchan', saved.dtype.names)
             reloaded = pop_loadset(out)
 
         np.testing.assert_array_equal(reloaded['data'].astype(np.float32), samples)
