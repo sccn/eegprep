@@ -93,6 +93,17 @@ the way MATLAB ``num2str`` does, so a numeric type ``1`` stays ``1``. A
 field. The electrodes and coordinate-system file names omit ``task-`` and
 ``desc-``.
 
+The **Edit event info** dialog and ``*_events.json`` use the same long names
+and descriptions for ``onset``, ``duration``, ``sample``, ``value``, ``trial_type``,
+``response_time``, and ``stim_file``. The JSON describes all seven fields even
+when some are absent from ``events.tsv``. The default unit for ``onset``,
+``duration``, and ``response_time`` is ``second``.
+
+Accepting the dialog leaves untouched defaults in place. Each saved row in
+``EEG["etc"]["bids"]["event"]`` replaces the defaults for that field. Export
+uses unit symbols for edited rows, such as ``s`` for second and ``ms`` for
+millisecond.
+
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
 memory. The File menu imports BIDS but does not export it. From a script or
 ``eegprep-console``, ``pop_exportbids(EEG, gui=True)`` opens the output-folder
