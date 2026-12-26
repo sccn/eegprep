@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,8 @@ def pop_importbids(
             "Point it at a BIDS folder that contains .set, .edf, .bdf, or .vhdr files."
         )
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
+    for filename, eeg in zip(files, eegs, strict=True):
+        _set_session_and_run(eeg, Path(filename))
     study_name = str(dialog_options.get("studyName") or _folded(kwargs, "studyName") or source.name)
     output_dir = dialog_options.get("outputdir") or _folded(kwargs, "outputdir")
     if source.is_dir():
@@ -539,17 +542,31 @@ def _on_off(value: Any, name: str) -> bool:
     return bool(value)
 
 
+def _session_folder(eeg_folder: Path) -> Path | None:
+    return eeg_folder.parent if eeg_folder.parent.name.startswith("ses-") else None
+
+
+def _set_session_and_run(eeg: dict[str, Any], path: Path) -> None:
+    folder = _session_folder(path.parent)
+    if folder is not None:
+        # pop_importbids.m:736 uses iFold. Count all sessions so filtering keeps the same positions.
+        sessions = sorted(item.name for item in folder.parent.glob("ses-*") if item.is_dir())
+        eeg["session"] = sessions.index(folder.name) + 1
+    run = re.search(r"_run-(\d+)", path.name)
+    if run:
+        eeg["run"] = int(run.group(1))
+
+
 def _save_derivatives(eegs: list[dict[str, Any]], source: Path, output_dir: Any) -> list[dict[str, Any]]:
     """Copy imported datasets into ``derivatives/eeglab`` and point filename there."""
     root = Path(output_dir) if output_dir else source / "derivatives" / "eeglab"
     saved = []
     for eeg in eegs:
         subject = _entity_id(_field_text(eeg.get("subject"), "01"))
-        session = _entity_id(_field_text(eeg.get("session"), ""))
-        source_path = f"{eeg.get('filepath') or ''}/{eeg.get('filename') or ''}".replace("\\", "/")
+        session = _session_folder(Path(eeg.get("filepath") or ""))
         folder = root / f"sub-{subject}"
-        if session and f"/ses-{session}/" in f"/{source_path}/":
-            folder = folder / f"ses-{session}"
+        if session is not None:
+            folder = folder / session.name
         folder = folder / "eeg"
         _write_import_output(root, lambda folder=folder, eeg=eeg: _write_derivative_dataset(folder, eeg))
         saved.append(eeg)

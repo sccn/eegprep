@@ -668,6 +668,37 @@ def test_import_dialog_subject_history_replays_the_same_participants(tmp_path):
         pop_importbids(root, subjects=[3])
 
 
+def test_import_bids_session_and_run_by_filename(tmp_path):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Sessions", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    expected = {}
+    for session, label in [(1, "post"), (2, "pre")]:
+        folder = root / "sub-01" / f"ses-{label}" / "eeg"
+        folder.mkdir(parents=True)
+        for run in (1, 2):
+            name = f"sub-01_ses-{label}_task-rest_run-{run}_eeg.set"
+            pop_saveset(_eeg(), folder / name)
+            expected[name] = (session, run)
+    plain = Path("sub-02/eeg/sub-02_task-rest_eeg.set")
+    (root / plain).parent.mkdir(parents=True)
+    pop_saveset(_eeg(), root / plain)
+
+    output = tmp_path / "out"
+    study, alleeg = pop_importbids(root, outputdir=output)
+    for records, empty in [(alleeg, ""), (study["datasetinfo"], [])]:
+        pairs = {row["filename"]: (row["session"], row["run"]) for row in records}
+        assert pairs == {**expected, plain.name: (empty, empty)}
+    assert {path.relative_to(output) for path in output.rglob("*.set")} == {
+        path.relative_to(root) for path in root.rglob("*.set")
+    }
+    saved = pop_loadset(output / "sub-01/ses-pre/eeg/sub-01_ses-pre_task-rest_run-2_eeg.set")
+    assert (saved["session"], saved["run"]) == (2, 2)
+
+    _, selected = pop_importbids(root, sessions=["pre"], outputdir=tmp_path / "filtered")
+    assert {row["filename"]: row["session"] for row in selected} == {name: 2 for name in expected if "ses-pre" in name}
+
+
 @pytest.fixture
 def filtered_bids_root(tmp_path):
     root = tmp_path / "bids"
