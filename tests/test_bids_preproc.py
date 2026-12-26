@@ -550,6 +550,25 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
 
 
+def test_rerun_without_events_removes_old_events_file(sidecar_recording):
+    root, src, common = sidecar_recording
+    events_file = root / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_events.tsv"
+
+    first = bids_preproc(str(src), SkipIfPresent=False, **common)
+    assert len(first["event"]) > 0
+    assert len(events_file.read_text().splitlines()) == len(first["event"]) + 1
+
+    eeg = pop_loadset(str(src))
+    eeg["event"] = []
+    eeg["urevent"] = []
+    pop_saveset(eeg, str(src))
+    second = bids_preproc(str(src), SkipIfPresent=False, **common)
+
+    assert second is not None
+    assert len(second["event"]) == 0
+    assert not events_file.exists()
+
+
 class TestWriteEventsTsv(unittest.TestCase):
     """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
 

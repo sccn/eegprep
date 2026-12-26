@@ -1,0 +1,2 @@
+When ``bids_preproc`` processes a recording again and the new data have no
+events, it now removes the earlier run's ``events.tsv`` from the derivatives.
