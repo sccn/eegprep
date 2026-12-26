@@ -305,6 +305,27 @@ selection (``Subjects``, ``Sessions``, ``Runs``, ``Tasks``), file locations
 ``bids_preproc`` skips completed recordings without writing new reports or stage
 files. Set ``SkipIfPresent=False`` to recompute them and write the requested files.
 
+When cleaning leaves a recording with no samples, ``bids_preproc`` omits that
+recording from the derivative ``.set`` outputs and from the returned list
+instead of stopping in later stages such as ICA or epoching. Its report JSON
+records an ``Excluded`` entry with the reason and marks the remaining stages as
+``Skipped``. When ``WithReport=True`` on a BIDS root folder, ``bids_preproc``
+also writes the omitted relative paths to ``excluded_recordings.json`` inside
+``OutputDir`` (or ``OutputDir/ReportDir`` when ``ReportDir`` is set). With
+``WithReport=False``, neither file is written or updated.
+
+Later runs with ``SkipIfPresent=True`` leave out a recording whose report
+contains ``Excluded``, unless a run in between saved a cleaned file with data.
+Pass ``SkipIfPresent=False`` to force a new try, for example after changing the
+cleaning options.
+
+When such a forced run leaves out a recording that an earlier run had kept, it
+removes the earlier ``desc-cleaned``, ``desc-picard``, ``desc-iclabel``,
+``desc-epoch`` and ``desc-final`` files, so that its rejected samples are not used
+again. The ``.tsv`` and ``.json`` files of that earlier run stay in the output
+folder. Check ``excluded_recordings.json`` before you load derivative files for a
+group analysis.
+
 Batch Script Pattern
 ====================
 

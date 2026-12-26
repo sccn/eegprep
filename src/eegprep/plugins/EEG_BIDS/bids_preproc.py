@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import hashlib
 import json
 from copy import deepcopy
@@ -55,6 +56,59 @@ all_stages = [
     'Epoching',
     'CommonAverageReference',
 ]
+
+EXCLUDED_REASON = "No data left after clean_artifacts"
+_POST_CLEAN_STAGES = tuple(all_stages[all_stages.index('CleanArtifacts') + 1 :])
+
+
+def _has_no_data(EEG: dict) -> bool:
+    return EEG['pnts'] == 0 or np.size(EEG['data']) == 0
+
+
+def _clear_exclusion(report: dict) -> None:
+    """Drop the ``Excluded`` entry of an earlier run and the stage entries of that run."""
+    for entry in ("Excluded", *all_stages):
+        report.pop(entry, None)
+
+
+def _remove_replaced_file(fpath: str, source: str) -> None:
+    """Remove the derivative that this run would have overwritten, but never the source recording."""
+    if os.path.exists(fpath) and not os.path.samefile(fpath, source):
+        Path(fpath).unlink()
+        Path(fpath).with_suffix('.fdt').unlink(missing_ok=True)
+
+
+def _relpath_posix(fpath: str, root: str) -> str:
+    resolved_file = os.path.join(os.path.realpath(os.path.dirname(fpath)), os.path.basename(fpath))
+    return Path(os.path.relpath(resolved_file, os.path.realpath(root))).as_posix()
+
+
+def _update_excluded_recordings(
+    report_dir: str,
+    root: str,
+    all_files: Sequence[str],
+    excluded_files: Sequence[str],
+) -> None:
+    fpath = os.path.join(report_dir, 'excluded_recordings.json')
+    file_exists = os.path.exists(fpath)
+    existing: list[dict[str, str]] = []
+    if file_exists:
+        try:
+            with open(fpath, 'r') as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("Excluded"), list):
+                existing = [e for e in data["Excluded"] if isinstance(e, dict) and "File" in e]
+        except (OSError, json.JSONDecodeError) as e:
+            logger.warning(f"Failed to parse existing excluded recordings file {fpath}: {e}; regenerating.")
+
+    called = {_relpath_posix(fn, root) for fn in all_files}
+    merged = [e for e in existing if e["File"] not in called]
+    merged.extend({"File": _relpath_posix(fn, root), "Reason": EXCLUDED_REASON} for fn in excluded_files)
+
+    if merged or file_exists:
+        os.makedirs(report_dir, exist_ok=True)
+        with open(fpath, 'w', newline='\n') as f:
+            json.dump({"Excluded": merged}, f, indent=4)
 
 
 def _checked_outputdir(outputdir: str, root: str) -> str:
@@ -246,6 +300,7 @@ def bids_preproc(
     # Reserved parameters
     _lock: Optional[multiprocessing.Lock] = contextlib.nullcontext(),
     _n_skipped: Optional[multiprocessing.Value] = None,
+    _excluded: Optional[list] = None,
     _k: int = 0,
     _n_total: int = 1,
     _n_jobs: int = 1,
@@ -472,6 +527,15 @@ def bids_preproc(
     result : Dict[str,Any] | List[Dict[str, Any]] | None
         Depending on ReturnData, either a list of EEG objects (if BIDS root folder was
         specified) or a single EEG object (if a single file was specified), otherwise None.
+        A recording with no data left after cleaning is left out of the returned list
+        (a single file call returns None). When WithReport is True on a BIDS root folder,
+        excluded recordings are written to ``excluded_recordings.json`` in OutputDir
+        (or ``os.path.join(OutputDir, ReportDir)`` when ReportDir is set). An existing
+        recording report with ``Excluded`` keeps that recording out while
+        ``SkipIfPresent=True``, unless a later run saved a cleaned file with data.
+        When a run with ``SkipIfPresent=False`` leaves a recording out, the cleaned, ICA,
+        ICLabel, epoch and final files of an earlier run are removed. Its ``.tsv`` and
+        ``.json`` files stay.
     """
     import_optional_dependency("bids", feature="bids_preproc")
     if isinstance(EpochEvents, np.ndarray):
@@ -701,12 +765,59 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
+        def exclude_recording() -> None:
+            logger.warning(f"Leaving out {fn}: {EXCLUDED_REASON}")
+            report["Excluded"] = {"Reason": EXCLUDED_REASON}
+            for stage in _POST_CLEAN_STAGES:
+                if stage in StagesToGo:
+                    report[stage] = {"Applied": "Skipped", "Reason": EXCLUDED_REASON}
+            if _excluded is not None:
+                _excluded.append(fn)
+
+        def write_report() -> None:
+            logger.info(f"Writing report to {fpath_report}")
+            try:
+                os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
+                with open(fpath_report, 'w', newline='\n') as f:
+                    json.dump(_json_safe(json_safe(report)), f, indent=4, allow_nan=False)
+            except OSError as e:
+                logger.error(f"Failed to write report file {fpath_report}: {e}")
+
+        def cleaned_file_has_data() -> bool:
+            if not os.path.exists(fpath_cln):
+                return False
+            try:
+                with eeg_checkset_strict_mode(False):
+                    return not _has_no_data(pop_loadset(fpath_cln))
+            except (OSError, ValueError):
+                # an unreadable file gets the usual handling below
+                return True
+
+        restore_report = False
+        if "Excluded" in report:
+            # a later run, possibly one without a report, may have saved a cleaned file with data
+            if SkipIfPresent and not cleaned_file_has_data():
+                excluded_info = report["Excluded"]
+                reason = (
+                    excluded_info.get("Reason", EXCLUDED_REASON) if isinstance(excluded_info, dict) else EXCLUDED_REASON
+                )
+                logger.warning(f"Leaving out {fn}: {reason}")
+                if _excluded is not None:
+                    _excluded.append(fn)
+                with _lock:
+                    _n_skipped.value += 1
+                return None
+            _clear_exclusion(report)
+            restore_report = WithReport
+        for st in SkippedStages:
+            report[st] = {"Applied": False}
+
         # whether only the _final.set file has to be written again
         repair_final = False
         if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
             EEG = None
             last_file_readable = True
-            if ReturnData:
+            if ReturnData or restore_report:
                 try:
                     with eeg_checkset_strict_mode(False):
                         EEG = pop_loadset(needed_files[-1])
@@ -720,9 +831,18 @@ def bids_preproc(
                     repair_final = need_final
             if last_file_readable:
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
+                if restore_report:
+                    report.update(_recorded_steps(EEG))
+                    write_report()
+                # an empty last file can also come from a later stage, such as epoching with no complete epoch
+                if EEG is not None and _has_no_data(EEG) and not cleaned_file_has_data():
+                    logger.warning(f"Leaving out {fn}: {EXCLUDED_REASON}")
+                    if _excluded is not None:
+                        _excluded.append(fn)
+                    EEG = None
                 with _lock:
                     _n_skipped.value += 1
-                return EEG
+                return EEG if ReturnData else None
 
         try:
             # if we get here we need to process at least one stage
@@ -951,12 +1071,20 @@ def bids_preproc(
                             "Distance": Distance,
                         }
 
-                        _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
-                        pop_saveset(EEG, fpath_cln)
-                        StagesToGo.remove('CleanArtifacts')
-                        save_stage(EEG, 8, 'window')
+                        if _has_no_data(EEG):
+                            # left in place, the next cached run would return its rejected samples
+                            _remove_replaced_file(fpath_cln, fn)
+                        else:
+                            _record_steps(EEG, report, ('Import', 'ChannelSelection', 'Resample', 'CleanArtifacts'))
+                            pop_saveset(EEG, fpath_cln)
+                            StagesToGo.remove('CleanArtifacts')
+                            save_stage(EEG, 8, 'window')
+
+                if _has_no_data(EEG):
+                    exclude_recording()
+                    return None
 
                 if WithICA:
                     if os.path.exists(fpath_picard) and SkipIfPresent:
@@ -1018,10 +1146,11 @@ def bids_preproc(
                         EEG = pop_subcomp(EEG, [], gui=False)
 
                         drop_stale(fpath_epoch, fpath_final)
-                        pop_saveset(EEG, fpath_iclabel)
                         report["ICLabel"] = {
                             "Applied": True,
                         }
+                        _record_steps(EEG, report, ('ICLabel',))
+                        pop_saveset(EEG, fpath_iclabel)
                     StagesToGo.remove('ICLabel')
                 else:
                     report["ICLabel"] = {
@@ -1120,6 +1249,13 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
+                                report["Epoching"] = {
+                                    "Applied": True,
+                                    "TimeLimits": EpochLimits,
+                                    "EventTypes": EpochEvents,
+                                    "Baseline": EpochBaseline,
+                                }
+                                _record_steps(EEG, report, ('ChannelInterp', 'Epoching'))
                                 # A final repair keeps the saved epoch file, unless an earlier
                                 # stage ran again and removed it.
                                 if not repair_final or not os.path.exists(fpath_epoch):
@@ -1129,12 +1265,6 @@ def bids_preproc(
                                 else:
                                     save_stage(EEG, 13, 'baseline')
 
-                            report["Epoching"] = {
-                                "Applied": True,
-                                "TimeLimits": EpochLimits,
-                                "EventTypes": EpochEvents,
-                                "Baseline": EpochBaseline,
-                            }
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
                                 report["Epoching"] = {
@@ -1158,6 +1288,7 @@ def bids_preproc(
 
                 # optionally write out the final preprocessed file
                 if need_final:
+                    _record_steps(EEG, report, ('ChannelInterp', 'Epoching', 'CommonAverageReference'))
                     pop_saveset(EEG, fpath_final)
 
                 # rewrite the events file
@@ -1284,18 +1415,9 @@ def bids_preproc(
                 _n_skipped.value += 1
             return None
         finally:
-            for st in SkippedStages:
-                report[st] = {"Applied": False}
-
             # rewrite report
             if WithReport:
-                logger.info(f"Writing report to {fpath_report}")
-                try:
-                    os.makedirs(os.path.dirname(fpath_report), exist_ok=True)
-                    with open(fpath_report, 'w', newline='\n') as f:
-                        json.dump(_json_safe(json_safe(report)), f, indent=4, allow_nan=False)
-                except OSError as e:
-                    logger.error(f"Failed to write report file {fpath_report}: {e}")
+                write_report()
 
     elif os.path.isdir(root):
         OutputDir = _checked_outputdir(OutputDir, root)
@@ -1376,6 +1498,7 @@ def bids_preproc(
         with multiprocessing.Manager() as manager:
             n_skipped = manager.Value('i', 0)
             lock = manager.Lock()
+            excluded = manager.list()
 
             if n_jobs == 1:
                 # run sequentially
@@ -1388,6 +1511,7 @@ def bids_preproc(
                             # reserved parameters
                             _lock=lock,
                             _n_skipped=n_skipped,
+                            _excluded=excluded,
                             _k=k,
                             _n_total=n_total,
                             _n_jobs=n_jobs,
@@ -1409,6 +1533,7 @@ def bids_preproc(
                                 **kwargs,
                                 '_lock': lock,
                                 '_n_skipped': n_skipped,
+                                '_excluded': excluded,
                                 '_k': k,
                                 '_n_total': n_total,
                                 '_n_jobs': n_jobs,
@@ -1420,9 +1545,25 @@ def bids_preproc(
                     # wait for all jobs to finish
                     results = [result.get() for result in results]
 
+            excluded_set = set(list(excluded))
+            excluded_files = [f for f in all_files if f in excluded_set]
+            if excluded_files:
+                rel_excluded = [_relpath_posix(f, root) for f in excluded_files]
+                logger.warning(
+                    f"Left out {len(excluded_files)} recording(s) with no data after cleaning: "
+                    f"{', '.join(rel_excluded)}"
+                )
+
+            results = [r for f, r in zip(all_files, results) if f not in excluded_set]
+
+            if WithReport:
+                report_dir = os.path.join(OutputDir, ReportDir) if ReportDir else OutputDir
+                _update_excluded_recordings(report_dir, root, all_files, excluded_files)
+
             logger.info(
                 f"Processed {n_total - n_skipped.value} files, "
-                f"skipped {n_skipped.value} files; total time: "
+                f"skipped {n_skipped.value} files, "
+                f"left out {len(excluded_files)} files; total time: "
                 f"{humanize_seconds(now() - t0)}."
             )
 
