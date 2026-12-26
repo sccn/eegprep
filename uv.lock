@@ -716,6 +716,7 @@ iclabel = [
 ]
 mne = [
     { name = "defusedxml" },
+    { name = "mffpy" },
     { name = "mne" },
 ]
 mne-io = [
@@ -748,6 +749,7 @@ dev = [
     { name = "defusedxml" },
     { name = "hypothesis" },
     { name = "ipython" },
+    { name = "mffpy" },
     { name = "mne" },
     { name = "oct2py" },
     { name = "onnxruntime", version = "1.23.2", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
@@ -800,7 +802,8 @@ requires-dist = [
     { name = "h5py", specifier = ">=3.12.1" },
     { name = "ipython", marker = "extra == 'console'", specifier = ">=8.16" },
     { name = "matplotlib", specifier = ">=3.8.0" },
-    { name = "mffpy", marker = "extra == 'mne-io'", specifier = ">=0.5.7" },
+    { name = "mffpy", marker = "extra == 'mne'", specifier = ">=0.11" },
+    { name = "mffpy", marker = "extra == 'mne-io'", specifier = ">=0.11" },
     { name = "mne", marker = "extra == 'mne'", specifier = ">=1.10.0" },
     { name = "mne", marker = "extra == 'mne-io'", specifier = ">=1.10.0" },
     { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=1.0.0" },
@@ -842,6 +845,7 @@ dev = [
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "hypothesis", specifier = ">=6.130" },
     { name = "ipython", specifier = ">=8.16" },
+    { name = "mffpy", specifier = ">=0.11" },
     { name = "mne", specifier = ">=1.10.0" },
     { name = "oct2py", specifier = ">=5.5.0" },
     { name = "onnxruntime", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'", specifier = ">=1.20" },
