@@ -1,0 +1,4 @@
+``pop_load_frombids`` now loads the electrode positions of a recording that has
+an ``_electrodes.tsv`` file and no ``_channels.tsv`` file, where it stopped with
+``UnboundLocalError``. Its messages about electrode positions now name the
+electrodes file.

@@ -1398,6 +1398,55 @@ def test_pop_load_frombids_leaves_unknown_frame_unlocated(tmp_path: Path, system
     ]
 
 
+ELECTRODES_FILE = "sub-01_task-x_electrodes.tsv"
+
+
+@pytest.mark.parametrize("verbose", [True, False])
+@pytest.mark.parametrize("with_channels", [False, True])
+def test_pop_load_frombids_reads_electrodes_with_or_without_channels(
+    tmp_path: Path, with_channels: bool, verbose: bool
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg_dir = edf_path.parent
+    # metres, RAS (no coordsystem.json). ZZ is not a channel of the recording.
+    (eeg_dir / ELECTRODES_FILE).write_text(
+        "name\tx\ty\tz\nC0\t-0.032\t0.077\t0.019\nC1\t0.032\t0.077\t0.019\nZZ\t0\t0\t0.1\n"
+    )
+    if not with_channels:
+        (eeg_dir / "sub-01_task-x_channels.tsv").unlink()
+
+    eeg, report = pop_load_frombids(str(edf_path), infer_locations=False, return_report=True, verbose=verbose)
+
+    xyz = [[loc[field] for field in ("X", "Y", "Z")] for loc in eeg["chanlocs"]]
+    np.testing.assert_allclose(xyz, [[77, 32, 19], [77, -32, 19]])
+    assert report["ElectrodesFrom"].endswith(ELECTRODES_FILE)
+    assert report["NumUpdatedChanlocs"] == 2
+    assert report["NotfoundChanlocs"] == ["ZZ"]
+    assert len(report["Warnings"]) == 2
+    assert all(ELECTRODES_FILE in warning for warning in report["Warnings"]), report["Warnings"]
+
+
+@pytest.mark.parametrize("with_channels", [False, True])
+def test_pop_load_frombids_names_the_electrodes_file_when_units_are_unknown(
+    tmp_path: Path, with_channels: bool
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg_dir = edf_path.parent
+    (eeg_dir / ELECTRODES_FILE).write_text("name\tx\ty\tz\nC0\t-32\t77\t19\nC1\t32\t77\t19\n")
+    if not with_channels:
+        (eeg_dir / "sub-01_task-x_channels.tsv").unlink()
+
+    eeg, report = pop_load_frombids(str(edf_path), infer_locations=False, return_report=True, verbose=False)
+
+    assert all(_empty_coordinate(loc[field]) for loc in eeg["chanlocs"] for field in _COORD_FIELDS)
+    assert len(report["Warnings"]) == 2
+    assert all(ELECTRODES_FILE in warning for warning in report["Warnings"]), report["Warnings"]
+
+
 def test_bids_edf_reader_counts_annotations_from_the_first_record(tmp_path: Path) -> None:
     """EDF+ onsets count from the header start time, and sample 1 is at the first record's time stamp."""
     from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
