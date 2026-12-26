@@ -412,8 +412,8 @@ continues with the next recording. This repair keeps the existing
 ``desc-epoch`` file is then rebuilt as described in the next section. The
 repair does not replace a file that it has no permission to read, or a MATLAB
 v7.3 file that another program is writing. With ``ReturnData=False``,
-``bids_preproc`` skips matching outputs without reading them, so it cannot
-detect a damaged file.
+``bids_preproc`` reads only the cleaning ID of each matching output. It rebuilds
+a file whose ID it cannot read, but does not detect other damage.
 
 Stale Derivative Results
 ------------------------
@@ -429,3 +429,30 @@ requested. For example, if you delete the ``desc-cleaned`` files, the next run
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set ``SkipIfPresent=False``.
+
+If one of these later ``.set`` files or its ``.fdt`` file cannot be read, for
+example because of its access rights, ``bids_preproc`` removes none of the later
+files and stops that recording with an error in its report. The same happens
+while another program is writing one of the MATLAB v7.3 ``.set`` files. An unreadable
+``.fdt`` file whose ``.set`` file is missing is also kept, but the other later
+files are removed. The recording then stops only if a stage you requested would
+replace that ``.fdt`` file.
+
+Each new cleaning gets a unique ID in ``EEG.etc.eegprep_clean_id``. ICA,
+ICLabel, epoch and final files keep the ID of the cleaned file they came from.
+With ``SkipIfPresent=True``, ``bids_preproc`` rebuilds a file if its ID differs
+from that of the current cleaned file. With ``UseHashes=True``, files made
+with other options stay on disk until you run those options again. Older
+files are still reused together if none of them has an ID.
+
+When ``bids_preproc`` saves recomputed epochs or skips epoching, it removes the
+matching ``desc-final`` file and its ``.fdt`` companion. If you shorten epochs
+with common average referencing off, the next run with referencing on rebuilds the
+final file using the shorter epochs. The old final file stays in place if epoching
+fails. It also stays if ``SkipIfPresent=True`` and you have no permission to read
+it. The report then names the file, and no new epochs are saved.
+
+With ``UseHashes=True``, each stage, final file and report includes eight
+hexadecimal digits at the end of its ``desc`` label, as in
+``sub-01_task-rest_desc-cleaned5d37ed2d_eeg.set``.
+With ``FinalDesc=''``, the hash alone forms the label, as in ``desc-190fff80``.
