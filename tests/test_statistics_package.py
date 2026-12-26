@@ -25,6 +25,7 @@ from eegprep.functions.statistics import (
     stat_surrogate_ci,
     stat_surrogate_pvals,
     statcond,
+    statcondfieldtrip,
     surrogdistrib,
     ttest2_cell,
     ttest_cell,
@@ -177,6 +178,69 @@ def test_matlab_twister_matches_rng_default_draws():
         ]
     )
     npt.assert_array_equal(np.array([stream.rand() for _ in range(5)]), expected)
+
+
+def _statcond_cell(n):
+    return np.arange(n, n + 3, dtype=float).reshape(1, -1)
+
+
+@pytest.mark.parametrize("options", [{}, {"verbose": "on"}])
+@pytest.mark.parametrize(
+    "shape, pairing, test_name",
+    [
+        ("2 x 2", "paired", "2-way repeated measure ANOVA"),
+        ("2 x 2", "unpaired", "2-way ANOVA for independent groups (Type III, equivalent to Matlab anovan)"),
+        ("1 x 3", "paired", "1-way repeated measure ANOVA"),
+        ("1 x 3", "unpaired", "1-way ANOVA (equivalent to Matlab anova1)"),
+        ("1 x 2", "paired", "paired t-test"),
+        ("1 x 2", "unpaired", "unpaired t-test"),
+    ],
+)
+def test_statcond_names_test(capsys, shape, pairing, test_name, options):
+    paired = pairing == "paired"
+    first = _statcond_cell(1)
+    second = _statcond_cell(2) ** 2 if paired else _statcond_cell(2)
+    if shape == "2 x 2":
+        data = [[first, second], [_statcond_cell(3), _statcond_cell(6)]]
+    elif shape == "1 x 3":
+        data = [first, second, _statcond_cell(3)]
+    else:
+        data = [first, second]
+
+    result = statcond(data, paired=paired, **options)
+    statistic = "T" if shape == "1 x 2" else "F"
+    assert capsys.readouterr().out == f"{shape}, {pairing} data, computing {statistic} values\nUsing {test_name}\n"
+    if not paired and shape == "2 x 2":
+        npt.assert_allclose([result.stat.rows, result.stat.columns, result.stat.interaction], [[27], [12], [3]])
+        assert result.df == TwoWayEffects((1, 8), (1, 8), (1, 8))
+    if not paired and shape == "1 x 3":
+        npt.assert_allclose(result.stat, [3])
+        assert result.df == (2, 6)
+
+
+def test_statcond_names_forced_anova(capsys):
+    statcond([_statcond_cell(1), _statcond_cell(2)], paired="off", forceanova="on")
+    assert capsys.readouterr().out == (
+        "1 x 2, unpaired data, computing F values\nUsing 1-way ANOVA (equivalent to Matlab anova1)\n"
+    )
+
+
+@pytest.mark.parametrize("method, label", [("perm", "Permutations"), ("bootstrap", "Bootstraps")])
+def test_statcond_reports_resampling_count(capsys, method, label):
+    data = [_statcond_cell(1), _statcond_cell(2), _statcond_cell(3)]
+    statcond(data, paired="off", method=method, naccu=20, rng=42)
+    assert capsys.readouterr().out == (
+        f"1 x 3, unpaired data, computing F values\nUsing 1-way ANOVA (equivalent to Matlab anova1)\n{label} (of 20):\n"
+    )
+
+
+def test_statcond_silent_calls(capsys):
+    data = [_statcond_cell(1), _statcond_cell(2) ** 2]
+    result = statcond(data, method="perm", naccu=20, rng=42, verbose="off")
+    statcond(data, surrog=result.surrogate, stats=result.stat)
+    statcond(data, method="perm", naccu=20, rng=42, return_resampling_array=True)
+    statcondfieldtrip(data, method="montecarlo", naccu="all")
+    assert capsys.readouterr().out == ""
 
 
 def test_statcond_accepts_matlab_name_value_pairs():
@@ -512,8 +576,9 @@ def test_anova1rm_cell_repeated_cases():
         eegprep.anova1rm_cell([first[:, :1], second[:, :1]])
 
 
-def test_teststat_reproduces_finite_statistics():
+def test_teststat_reproduces_finite_statistics(capsys):
     result = eegprep.teststat(seed=0)
     assert result.keys() == {"paired_t_mean", "one_way_f_mean", "two_way_interaction_mean"}
     assert all(np.isfinite(value) for value in result.values())
     assert result == eegprep.teststat(seed=0)
+    assert capsys.readouterr().out == ""

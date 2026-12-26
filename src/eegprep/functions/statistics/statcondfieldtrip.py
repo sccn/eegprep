@@ -164,6 +164,7 @@ def statcondfieldtrip(
     result = statcond(
         grid[0],
         paired=paired_value,
+        verbose="off",
         method="param" if exact or method_name == "analytic" else "perm",
         naccu=1 if exact else count,
         variance=variance_name,
@@ -265,7 +266,7 @@ def _exact_surrogate_statistics(
         )
     statistics = []
     for sample in _exact_condition_permutations(conditions, paired=paired):
-        sample_result = statcond(sample, paired=paired, method="param", variance=variance)
+        sample_result = statcond(sample, paired=paired, method="param", variance=variance, verbose="off")
         if not isinstance(sample_result, StatcondResult):  # pragma: no cover - fixed by call arguments
             raise RuntimeError("statcond returned resampling arrays instead of statistics")
         statistics.append(np.asarray(sample_result.stat, dtype=float))
