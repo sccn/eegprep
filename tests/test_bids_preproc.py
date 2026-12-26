@@ -2,12 +2,14 @@
 Test suite for bids_preproc.py
 """
 
+import contextlib
 import importlib
 import json
 import logging
 import os
 import shutil
 import socket
+import subprocess
 import tempfile
 import unittest
 
@@ -1357,6 +1359,328 @@ def _prepare_bids_dataset(root):
     output = root / "derivatives" / "eegprep"
     output.mkdir(parents=True)
     return output / "sub-01" / "eeg"
+
+
+def _create_60s_bids_dataset(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    (root / "sub-01" / "eeg").mkdir(parents=True)
+    (root / "README").write_text("Sample EEG recording", encoding="utf-8")
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
+    pop_saveset(eeg, str(root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"))
+    return root
+
+
+def _remove_set_and_flip_fdt(set_path):
+    samples = set_path.with_suffix(".fdt")
+    set_path.unlink()
+    original = samples.read_bytes()
+    marked = bytes([original[0] ^ 0xFF]) + original[1:]
+    samples.write_bytes(marked)
+    return samples, marked
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.parametrize(
+    ("stage_desc", "options", "error_stage"),
+    [
+        ("desc-picard", {"WithICA": True, "ICAAlgorithm": "picard"}, "ICA"),
+        ("desc-iclabel", {"WithICLabel": True, "ICAAlgorithm": "picard"}, "ICLabel"),
+        ("desc-epoch", {"EpochEvents": [], "EpochLimits": (-0.2, 0.5)}, "Epoching"),
+        ("desc-final", {"WithInterp": True, "CommonAverageReference": False}, "ChannelInterp"),
+        ("desc-final", {}, "CommonAverageReference"),
+    ],
+)
+def test_protected_later_stage_fdt_is_kept_when_set_is_missing(tmp_path, stage_desc, options, error_stage):
+    if options.get("ICAAlgorithm") == "picard":
+        pytest.importorskip("picard")
+    if options.get("WithICLabel"):
+        pytest.importorskip("onnxruntime")
+    root = _create_60s_bids_dataset(tmp_path)
+    common = dict(NumJobs=1, BurstCriterion="off", WindowCriterion="off", **options)
+
+    bids_preproc(str(root), **common)
+    (report_path,) = (root / "derivatives").rglob("*desc-report*.json")
+    first_clean = json.loads(report_path.read_text(encoding="utf-8"))["CleanArtifacts"]
+    (stage_set,) = (root / "derivatives").rglob(f"*{stage_desc}*.set")
+    samples, marked = _remove_set_and_flip_fdt(stage_set)
+    inode = samples.stat().st_ino
+    samples.chmod(0)
+    try:
+        if os.access(samples, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **common)
+        assert result is None
+        assert samples.stat().st_mode & 0o777 == 0
+        assert samples.stat().st_ino == inode
+        second_report = json.loads(report_path.read_text(encoding="utf-8"))
+        assert samples.name in second_report["Errors"][-1]["Message"]
+        assert second_report[error_stage]["Applied"] == "Error"
+        assert second_report["CleanArtifacts"] == first_clean
+    finally:
+        if samples.exists():
+            samples.chmod(0o600)
+    assert samples.read_bytes() == marked
+
+    (recovered,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **common)
+    assert recovered is not None
+    assert stage_set.exists()
+    assert samples.read_bytes() != marked
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_protected_unwritten_ica_fdt_does_not_block_iclabel(tmp_path):
+    pytest.importorskip("picard")
+    pytest.importorskip("onnxruntime")
+    root = _create_60s_bids_dataset(tmp_path)
+    protected = root / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-picard_eeg.fdt"
+    protected.parent.mkdir(parents=True)
+    marked = b"protected-ica-samples"
+    protected.write_bytes(marked)
+    inode = protected.stat().st_ino
+    protected.chmod(0)
+    try:
+        if os.access(protected, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(
+            str(root),
+            NumJobs=1,
+            BurstCriterion="off",
+            WindowCriterion="off",
+            WithICLabel=True,
+            ICAAlgorithm="picard",
+            SkipIfPresent=True,
+            ReturnData=True,
+        )
+        assert result is not None
+        assert not protected.with_suffix(".set").exists()
+        assert protected.stat().st_mode & 0o777 == 0
+        assert protected.stat().st_ino == inode
+    finally:
+        if protected.exists():
+            protected.chmod(0o600)
+    assert protected.read_bytes() == marked
+
+
+@contextlib.contextmanager
+def _read_denied(path):
+    if os.name == "nt":
+        user = os.environ["USERNAME"]
+        deny, restore = ["/deny", f"{user}:(RD)"], ["/remove:d", user]
+        subprocess.run(["icacls", str(path), *deny], check=True, capture_output=True)
+    else:
+        path.chmod(0)
+    try:
+        yield
+    finally:
+        if path.exists():
+            if os.name == "nt":
+                subprocess.run(["icacls", str(path), *restore], check=True, capture_output=True)
+            else:
+                path.chmod(0o600)
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_protected_final_files_are_kept_when_cleaning_runs_again(tmp_path):
+    root = _create_60s_bids_dataset(tmp_path)
+    common = dict(NumJobs=1, BurstCriterion="off", WindowCriterion="off")
+    bids_preproc(str(root), **common)
+    (final_set,) = (root / "derivatives").rglob("*desc-final*.set")
+    (clean_set,) = (root / "derivatives").rglob("*desc-cleaned*.set")
+    samples = final_set.with_suffix(".fdt")
+    before = final_set.read_bytes(), samples.read_bytes()
+    clean_set.unlink()
+    with _read_denied(samples):
+        if os.name != "nt" and os.access(samples, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **common)
+        assert result is None
+        assert not clean_set.exists()
+    assert (final_set.read_bytes(), samples.read_bytes()) == before
+    (report_path,) = (root / "derivatives").rglob("*desc-report*.json")
+    assert samples.name in json.loads(report_path.read_text(encoding="utf-8"))["Errors"][-1]["Message"]
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_protected_samples_shared_by_cleaned_and_final_file_are_kept(tmp_path):
+    root = _create_60s_bids_dataset(tmp_path)
+    options = dict(NumJobs=1, ReturnData=True, BurstCriterion="off", WindowCriterion="off", FinalDesc="desc-final")
+    (first,) = bids_preproc(str(root), **options)
+    (final_set,) = (root / "derivatives").rglob("*desc-final*.set")
+    samples, marked = _remove_set_and_flip_fdt(final_set)
+    with _read_denied(samples):
+        if os.name != "nt" and os.access(samples, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+        assert result is None
+    assert samples.read_bytes() == marked
+    assert not final_set.exists()
+
+    (retry,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    np.testing.assert_array_equal(retry["data"], first["data"])
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_epochs_are_not_saved_when_the_final_file_is_protected(tmp_path):
+    root = _create_60s_bids_dataset(tmp_path)
+    options = dict(
+        NumJobs=1,
+        ReturnData=True,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+    )
+    (first,) = bids_preproc(str(root), **options)
+    (clean_set, epoch_set, final_set) = (
+        next((root / "derivatives").rglob(f"*{desc}*.set")) for desc in ("desc-cleaned", "desc-epoch", "desc-final")
+    )
+    pop_saveset(pop_select(pop_loadset(str(clean_set)), time=[0, 30]), str(clean_set))
+    epoch_set.unlink()
+    with _read_denied(final_set.with_suffix(".fdt")):
+        if os.name != "nt" and os.access(final_set.with_suffix(".fdt"), os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+        assert result is None
+    assert not epoch_set.exists()
+
+    (retry,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    assert retry["trials"] < first["trials"]
+    assert retry["trials"] == pop_loadset(str(epoch_set))["trials"]
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_protected_epoch_fdt_does_not_block_continuous_data_without_valid_epochs(tmp_path):
+    root = _create_60s_bids_dataset(tmp_path)
+    raw = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    eeg = pop_select(pop_loadset(str(raw)), time=[0, 10])
+    # Each epoch of -0.2 to 0.5 s crosses the boundary that follows its event.
+    eeg["event"] = [
+        {"type": kind, "latency": latency, "duration": duration}
+        for kind, latency, duration in [
+            ("stim", 300.0, 0.0),
+            ("boundary", 304.5, 1.0),
+            ("stim", 800.0, 0.0),
+            ("boundary", 804.5, 1.0),
+        ]
+    ]
+    pop_saveset(eeg, str(raw))
+    options = dict(
+        NumJobs=1,
+        ReturnData=True,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["stim"],
+        EpochLimits=(-0.2, 0.5),
+    )
+    (expected,) = bids_preproc(str(root), **options)
+    assert expected["trials"] == 1
+    (final_set,) = (root / "derivatives").rglob("*desc-final*.set")
+    final_set.unlink()
+    protected = final_set.with_name(final_set.name.replace("desc-final", "desc-epoch")).with_suffix(".fdt")
+    protected.write_bytes(b"protected epochs")
+    with _read_denied(protected):
+        if os.name != "nt" and os.access(protected, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    np.testing.assert_array_equal(result["data"], expected["data"])
+    assert final_set.exists()
+    assert protected.read_bytes() == b"protected epochs"
+
+
+@pytest.mark.parametrize("reuse", [False, True])
+def test_rerun_rebuilds_epochs_saved_as_desc_final(tmp_path, reuse):
+    root = _create_60s_bids_dataset(tmp_path)
+    options = dict(
+        NumJobs=1,
+        ReturnData=True,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+        CommonAverageReference=False,
+        FinalDesc="desc-final",
+    )
+    (first,) = bids_preproc(str(root), **options)
+    (epoch_set,) = (root / "derivatives").rglob("*desc-final*.set")
+    (clean_set,) = (root / "derivatives").rglob("*desc-cleaned*.set")
+    if reuse:
+        clean_set.unlink()
+
+    (second,) = bids_preproc(str(root), SkipIfPresent=reuse, **options)
+
+    np.testing.assert_array_equal(second["data"], first["data"])
+    np.testing.assert_array_equal(pop_loadset(str(epoch_set))["data"], first["data"])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("missing", [("desc-final",), ("desc-picard", "desc-iclabel", "desc-epoch", "desc-final")])
+def test_unused_fdt_without_read_access_does_not_block_a_stage(tmp_path, missing):
+    pytest.importorskip("picard")
+    pytest.importorskip("onnxruntime")
+    root = _create_60s_bids_dataset(tmp_path)
+    source = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    pop_saveset(pop_loadset(str(source)), str(source), savemode="onefile")
+    source.with_suffix(".fdt").unlink()
+    options = dict(
+        NumJobs=1,
+        ReturnData=True,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        WithICLabel=True,
+        ICAAlgorithm="picard",
+        MinimizeDiskUsage=False,
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+    )
+    (first,) = bids_preproc(str(root), **options)
+    stages = {
+        stage: next((root / "derivatives").rglob(f"*{stage}*.set"))
+        for stage in ("desc-picard", "desc-iclabel", "desc-epoch", "desc-final")
+    }
+    for stage in missing:
+        stages[stage].unlink()
+    unused = [stages[stage].with_suffix(".fdt") for stage in {"desc-epoch", *missing}]
+
+    with contextlib.ExitStack() as denied:
+        for path in unused:
+            path.write_bytes(b"unused samples")
+            denied.enter_context(_read_denied(path))
+        if os.name != "nt" and os.access(unused[0], os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (second,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    np.testing.assert_allclose(second["data"], first["data"], rtol=0, atol=1e-3)
+    assert all(path.exists() for path in stages.values())
+    assert [path.read_bytes() for path in unused] == [b"unused samples"] * len(unused)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_skip_if_present_false_replaces_protected_final_fdt(tmp_path):
+    root = _create_60s_bids_dataset(tmp_path)
+    common = dict(NumJobs=1, BurstCriterion="off", WindowCriterion="off")
+    bids_preproc(str(root), **common)
+    (final_set,) = (root / "derivatives").rglob("*desc-final*.set")
+    samples, marked = _remove_set_and_flip_fdt(final_set)
+    samples.chmod(0)
+    try:
+        if os.access(samples, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=False, ReturnData=True, **common)
+        assert result is not None
+        assert final_set.exists()
+    finally:
+        if samples.exists():
+            samples.chmod(0o600)
+    assert samples.read_bytes() != marked
 
 
 def test_numpy_options_write_same_json_as_plain_values(tmp_path):
