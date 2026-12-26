@@ -2154,7 +2154,7 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     sidecar = json.loads(next(Path(root).rglob("*_events.json")).read_text())
     assert cells == ["s", "m", term]
     assert sidecar["onset"] == {"Description": "Event onset", "Units": "s"}
-    assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
+    assert sidecar["sample"]["Description"] == "0-based sample index of the event onset"
     assert sidecar["duration"] == {"Units": "s"}
     assert sidecar["delay"] == {"Units": "ms"}
     assert sidecar["amplitude"] == {"Units": "uV"}

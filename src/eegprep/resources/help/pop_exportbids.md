@@ -13,7 +13,9 @@ output_dir, com = pop_exportbids([EEG1, EEG2], "bids_out", return_com=True)
 The exporter writes `dataset_description.json`, `README`, `participants.tsv`,
 `*_eeg.json`, channel tables, electrode tables, `*_coordsystem.json`, event
 tables, and EEG dataset files. Event tables have `onset`, `duration`, `sample`,
-and `value`. A numeric event type is written as `1`, not `1.0`. Electrode and
+and `value`. `sample` is `latency - 1` (zero based) and keeps decimals as MATLAB
+`num2str` writes them, so latency `129.00875` is written `128.0087`. A numeric
+event type is written as `1`, not `1.0`. Electrode and
 coordinate-system file names omit `task-` and `desc-`.
 
 `pop_exportbids(EEG, folder)` writes that dataset from memory. The File menu

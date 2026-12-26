@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.macos import activate_application
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -20,7 +21,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 EVENT_SIDECAR_DEFAULTS = {
     "onset": {"Description": "Event onset", "Units": "s"},
     "duration": {"Description": "Event duration", "Units": "s"},
-    "sample": {"Description": "1-based sample index of the event onset"},
+    "sample": {"Description": "0-based sample index of the event onset"},
     "value": {"Description": "Event value"},
 }
 _SI_PREFIX_SYMBOLS = {
@@ -883,7 +884,7 @@ def _duration_cell(event: dict[str, Any], srate: float) -> str:
 
 
 def _sample_cell(event: dict[str, Any]) -> str:
-    # bids_writeeventfile.m:197 stores latency-1.
+    # bids_writeeventfile.m:196 stores num2str(latency-1).
     latency = event.get("latency")
     try:
         number = float(latency)
@@ -891,7 +892,7 @@ def _sample_cell(event: dict[str, Any]) -> str:
         return "n/a"
     if not np.isfinite(number):
         return "n/a"
-    return str(int(round(number)) - 1)
+    return _matlab_num2str(number - 1)
 
 
 def _value_cell(event: dict[str, Any]) -> str:
