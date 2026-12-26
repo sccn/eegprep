@@ -509,6 +509,8 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 several references are equally common: the first in sorted order, as EEGLAB
 does. Empty references are shown as <code class="docutils literal notranslate"><span class="pre">unknown</span></code> only after this choice, so they
 no longer add to the count of a reference named <code class="docutils literal notranslate"><span class="pre">unknown</span></code>. (#1549)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code>, STUDY channel scalp maps and <code class="docutils literal notranslate"><span class="pre">pop_limo</span></code> now accept datasets
+loaded with <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> instead of raising <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. (#1547)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_pac</span></code> no longer reuses the stored PAC of a STUDY channel after a change
 of options, phase channels, <code class="docutils literal notranslate"><span class="pre">timerange</span></code>, or <code class="docutils literal notranslate"><span class="pre">freqrange</span></code>. It computes the
 requested channels again while keeping other channels unchanged, and
