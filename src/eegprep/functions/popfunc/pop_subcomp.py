@@ -124,7 +124,6 @@ def _remove_components(EEG: dict, components: Any, keepcomp: int | bool) -> tupl
     n_comps = int(np.asarray(output["icaweights"]).shape[0])
     remove_components = _components_to_remove(output, components, keepcomp, n_comps)
     if not remove_components:
-        logger.warning("No components specified, no rejection performed")
         return output, False
 
     zero_based = np.asarray([component - 1 for component in remove_components], dtype=int)
@@ -207,7 +206,11 @@ def _components_to_remove(EEG: dict, components: Any, keepcomp: int | bool, n_co
         parsed = _flagged_components(EEG)
     elif _is_on(keepcomp):
         parsed = [component for component in range(1, n_comps + 1) if component not in set(parsed)]
+        if not parsed:
+            logger.warning("all components retained, no rejection performed")
+            return []
     if not parsed:
+        logger.warning("No components specified, no rejection performed")
         return []
     if min(parsed) < 1 or max(parsed) > n_comps:
         raise ValueError("Component index out of range")

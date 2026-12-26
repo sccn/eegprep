@@ -183,6 +183,10 @@ installs (``uv add "eegprep[iclabel]"``):
 ``EEG["etc"]["ic_classification"]["ICLabel"]["classifications"]``. The class
 order is Brain, Muscle, Eye, Heart, Line Noise, Channel Noise, and Other.
 
+If you list every component with ``keepcomp=1``, ``pop_subcomp`` warns that all
+components were retained, leaves the data unchanged, and returns an empty
+history command when ``return_com=True``.
+
 GUI Review
 ==========
 
