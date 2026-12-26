@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ import pyedflib
 import pytest
 import scipy.io
 
+from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 
 EDF_SRATE = 100
@@ -57,6 +59,39 @@ def _write_edf_bids_dataset(root: Path) -> Path:
         "onset\tduration\ttrial_type\n0.0\t0.5\tA\n1.0\t0.5\tB\n5.0\t0.5\tD\n"
     )
     return edf_path
+
+
+@pytest.mark.parametrize("cwd", ["ds/sub-02/eeg", "ds/sub-02", "ds", "."])
+def test_pop_load_frombids_relative_path_uses_subject_sidecars(tmp_path: Path, monkeypatch, cwd: str) -> None:
+    first = _write_edf_bids_dataset(tmp_path / "ds")
+    eeg_dir = tmp_path / "ds/sub-02/eeg"
+    eeg_dir.mkdir(parents=True)
+    for source in first.parent.iterdir():
+        shutil.copyfile(source, eeg_dir / source.name.replace("sub-01", "sub-02"))
+    recording = eeg_dir / "sub-02_task-x_eeg.edf"
+    sidecar = recording.with_suffix(".json")
+    metadata = json.loads(sidecar.read_text())
+    metadata["EEGReference"] = "Pz"
+    sidecar.write_text(json.dumps(metadata))
+    channels = eeg_dir / "sub-02_task-x_channels.tsv"
+    channels.write_text(channels.read_text().replace("EEG", "MISC"))
+    monkeypatch.chdir(tmp_path / cwd)
+
+    eeg, report = pop_load_frombids(
+        os.path.relpath(recording), infer_locations=False, return_report=True, verbose=False
+    )
+    full, full_report = pop_load_frombids(str(recording), infer_locations=False, return_report=True, verbose=False)
+
+    assert eeg["subject"] == full["subject"] == "02"
+    assert eeg["etc"]["BIDS"] == full["etc"]["BIDS"]
+    assert eeg["etc"]["BIDS"]["EEGReference"] == "Pz"
+    assert [ch["type"] for ch in eeg["chanlocs"]] == [ch["type"] for ch in full["chanlocs"]] == ["MISC", "MISC"]
+    assert [(ev["type"], ev["latency"]) for ev in eeg["event"]] == [(ev["type"], ev["latency"]) for ev in full["event"]]
+    assert np.array_equal(eeg["data"], full["data"])
+    assert Path(report["ChanlocsFrom"]) == channels.relative_to(tmp_path / "ds")
+    assert Path(report["EventsFrom"]) == Path("sub-02/eeg/sub-02_task-x_events.tsv")
+    for key in ("ChanlocsFrom", "EventsFrom", "Warnings"):
+        assert report[key] == full_report[key]
 
 
 def test_raw_edf_loader_returns_one_based_event_latencies(tmp_path: Path) -> None:
@@ -927,6 +962,73 @@ def test_pop_load_frombids_more_specific_sidecar_overrides_same_directory(tmp_pa
     metadata = pop_load_frombids(str(edf_path), bidsevent=False, infer_locations=False, verbose=False)["etc"]["BIDS"]
     assert metadata["EEGReference"] == "specific"
     assert metadata["PowerLineFrequency"] == 50
+
+
+@pytest.mark.parametrize("dataset_type", ["raw", "derivative"])
+@pytest.mark.parametrize(
+    "labels",
+    [
+        ("_desc-cleaned", "_desc-final"),
+        ("_desc-cleaned#5d37ed2d", "_desc-cleaned#dd6cd8fc"),
+        ("", "_desc-final"),
+    ],
+)
+def test_pop_load_frombids_json_sidecar_matches_full_desc_label(
+    tmp_path: Path,
+    dataset_type: str,
+    labels: tuple[str, str],
+) -> None:
+    from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+    from eegprep.plugins.EEG_BIDS.bids import layout_for_fpath
+
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text(
+        json.dumps(
+            {
+                "Name": "labels",
+                "BIDSVersion": "1.9.0",
+                "DatasetType": dataset_type,
+                "GeneratedBy": [{"Name": "eegprep"}],
+            }
+        )
+    )
+    (tmp_path / "task-rest_eeg.json").write_text(json.dumps({"Manufacturer": "root", "PowerLineFrequency": 50}))
+
+    records = [
+        (labels[0], "A", "InstitutionName"),
+        (labels[1], "B", "ManufacturersModelName"),
+    ]
+    paths = []
+    for label, manufacturer, unique_key in records:
+        edf_path = eeg_dir / f"sub-01_task-rest{label}_eeg.edf"
+        _write_edf_family(
+            edf_path,
+            [np.zeros(EDF_SRATE)],
+            labels=["Cz"],
+            srate=EDF_SRATE,
+            file_type=pyedflib.FILETYPE_EDF,
+            digital_min=-32768,
+            digital_max=32767,
+        )
+        (eeg_dir / f"sub-01_task-rest{label}_eeg.json").write_text(
+            json.dumps({"Manufacturer": manufacturer, unique_key: label or "shared"})
+        )
+        paths.append(edf_path)
+
+    for index, ((label, manufacturer, unique_key), edf_path) in enumerate(zip(records, paths, strict=True)):
+        other_label, _other_manufacturer, other_key = records[1 - index]
+        metadata = pop_load_frombids(str(edf_path), bidsevent=False, infer_locations=False, verbose=False)["etc"][
+            "BIDS"
+        ]
+        assert metadata["Manufacturer"] == manufacturer
+        assert metadata["PowerLineFrequency"] == 50
+        assert metadata[unique_key] == (label or "shared")
+        if other_label:
+            assert other_key not in metadata
+        else:
+            assert metadata[other_key] == "shared"
+        assert layout_for_fpath(str(edf_path)).parse_file_entities(str(edf_path)).items() <= metadata.items()
 
 
 def test_latin1_bids_json_is_rejected(tmp_path: Path) -> None:

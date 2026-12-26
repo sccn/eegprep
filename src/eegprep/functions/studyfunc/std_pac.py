@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from eegprep.functions.popfunc.plot_utils import (
     eeg_epoch_data,
     numeric_vector,
 )
+from eegprep.functions.popfunc._file_io import json_safe
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.studyfunc._study_utils import (
     as_alleeg_list,
@@ -21,6 +23,7 @@ from eegprep.functions.studyfunc._study_utils import (
     dataset_identities,
     ensure_study,
     pac_dataset_identities,
+    pac_request,
     range_mask,
 )
 from eegprep.functions.studyfunc.std_checkset import std_checkset
@@ -62,6 +65,7 @@ def std_pac(
     ``STUDY.changrp[*].pacdata`` using EEGPrep's in-memory measure contract.
     A stored STUDY PAC is reused only for the same datasets in the same order.
     Use ``recompute="on"`` after changing data in memory under the same names.
+    It is also reused only for the same options, phase channels and ranges.
     """
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     components1 = options.pop("components1", components1)
@@ -198,9 +202,15 @@ def _std_pac_study(
 
     selected1 = _channel_indices(channels1, channel_labels(datasets[0]))
     selected2 = _channel_indices(channels2, channel_labels(datasets[0]))
+    request = _pac_request(params, selected2, timerange, freqrange)
     groups = _ensure_channel_groups(study, datasets[0], selected1)
     for group in groups:
-        if "pacdata" in group and not is_on(recompute) and _pac_is_current(group, dataset_ids):
+        if (
+            "pacdata" in group
+            and not is_on(recompute)
+            and _pac_is_current(group, dataset_ids)
+            and pac_request(group) == request
+        ):
             continue
         amp_channel = int(group["inds"][0])
         cache_rows = []
@@ -251,6 +261,7 @@ def _std_pac_study(
                     "parameters": params,
                     "storage": "STUDY.changrp in-memory pacdata",
                     "dataset_ids": list(dataset_ids),
+                    "request": request,
                 },
             }
         )
@@ -426,6 +437,19 @@ def _parameters(
         "freqs": _vector_or_default(freqs, [12.0, srate / 2.0]),
         "pac_options": deepcopy(pac_options),
     }
+
+
+def _pac_request(params: dict[str, Any], channels2: np.ndarray, timerange: Any, freqrange: Any) -> str:
+    # One JSON text, since the separate fields change type after a .study save and reload.
+    parameters = deepcopy(params)
+    parameters["pac_options"].pop("newfig", None)
+    request = {
+        "parameters": parameters,
+        "channels2": (channels2 + 1).astype(int).tolist(),
+        "timerange": numeric_vector(timerange, dtype=float).tolist(),
+        "freqrange": numeric_vector(freqrange, dtype=float).tolist(),
+    }
+    return json.dumps(json_safe(request), sort_keys=True)
 
 
 def _vector_or_default(value: Any, default: list[float]) -> list[float]:

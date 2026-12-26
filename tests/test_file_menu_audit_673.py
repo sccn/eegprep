@@ -1634,9 +1634,12 @@ def test_real_testmff_matches_eeglab_epochs():
 def test_cluster_sets_round_trip_as_a_numeric_matrix(tmp_path):
     import scipy.io
 
-    eeg = _continuous()
-    eeg["subject"] = "S01"
-    study, alleeg = pop_study(None, [eeg], name="Clusters")
+    datasets = []
+    for index in range(1, 5):
+        eeg = _continuous()
+        eeg["subject"] = f"S0{index}"
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets, name="Clusters")
     study["cluster"] = [
         {"name": "One", "sets": [[1], [2]], "comps": [1]},
         {"name": "Two", "sets": [[1, 2], [3, 4]], "comps": [1, 2]},

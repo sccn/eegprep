@@ -1,0 +1,3 @@
+``pop_clean_rawdata`` called with ``Distance='Euclidean'`` now writes
+``'Distance', 'Euclidian'`` in the dataset history, the spelling EEGLAB reads,
+so replaying that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR.
