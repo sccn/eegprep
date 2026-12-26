@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from itertools import permutations
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,7 @@ from tests.fixtures import matlab_engine_available
 
 ANOVA_PARITY_RTOL = 1e-4
 ANOVA_PARITY_ATOL = 1e-5
+UNEQUAL_GROUP_SIZES = tuple(permutations((7, 12, 17)))
 
 
 def test_fdr_matches_bh_and_by_thresholds():
@@ -190,6 +192,41 @@ def test_statcond_accepts_matlab_name_value_pairs():
     assert keyword.df == positional.df
     with pytest.raises(ValueError, match="unsupported option"):
         statcond([first, second], "notanoption", 1)
+
+
+@pytest.mark.parametrize("sizes", UNEQUAL_GROUP_SIZES)
+@pytest.mark.parametrize("flat", [False, True])
+def test_unequal_anova_identical_observations(sizes, flat):
+    groups = [np.full(n if flat else (1, n), 0.1) for n in sizes]
+    f_values, df = anova1_cell(groups)
+    result = statcond(groups, "paired", "off", "verbose", "off")
+
+    assert df == result.df == (2, 33)
+    for value in (f_values, result.stat, result.pvalue):
+        assert np.shape(value) == (() if flat else (1,))
+        assert np.isnan(value).all()
+
+
+@pytest.mark.parametrize("sizes", UNEQUAL_GROUP_SIZES)
+def test_unequal_anova_only_undefined_at_identical_points(sizes):
+    groups = []
+    for n in sizes:
+        sequence = np.arange(1.0, n + 1)
+        constants = [np.full(n, value) for value in (1, 0.1, 100000 / 3)]
+        groups.append(np.vstack((*constants, sequence, sequence * 2**-50, np.full(n, n))).T)
+
+    f_values, df = anova1_cell(groups, axis=0)
+    result = statcond(groups, paired="off", axis=0)
+    assert df == result.df == (2, 33)
+    npt.assert_array_equal(f_values, result.stat)
+    assert np.isnan(result.stat[:3]).all()
+    assert np.isnan(result.pvalue[:3]).all()
+    for column in (3, 4):
+        alone = statcond([group[:, column] for group in groups], paired="off")
+        assert result.stat[column] == alone.stat
+        assert result.pvalue[column] == alone.pvalue
+    assert np.isposinf(result.stat[5])
+    assert result.pvalue[5] == 0
 
 
 def test_statcond_unpaired_matlab_cells_follow_anova2_order():
