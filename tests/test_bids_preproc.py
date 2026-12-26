@@ -942,6 +942,86 @@ def test_skips_shared_eeg_coordsystem_files(bids_recording, other_folder, kept_s
         assert (derivatives / rel).read_text(encoding="utf-8") == texts[rel]
 
 
+LANDMARKS = {"NAS": [0, 0.092, 0], "LPA": [-0.076, 0, 0], "RPA": [0.076, 0, 0]}
+CAPTRAK = {
+    "EEGCoordinateSystem": "CapTrak",
+    "EEGCoordinateUnits": "m",
+    "EEGCoordinateSystemDescription": "RAS",
+    "AnatomicalLandmarkCoordinates": LANDMARKS,
+}
+OTHER = {
+    "EEGCoordinateSystem": "Other",
+    "EEGCoordinateUnits": "cm",
+    "AnatomicalLandmarkCoordinates": {"NAS": [1, 2, 3]},
+}
+
+
+@pytest.mark.parametrize(
+    "electrodes, coordsystems",
+    [
+        pytest.param("sub-01_electrodes.tsv", {"sub-01/sub-01_coordsystem.json": CAPTRAK}, id="subject"),
+        pytest.param("sub-01_electrodes.tsv", {"sub-01/eeg/sub-01_coordsystem.json": CAPTRAK}, id="eeg"),
+        pytest.param(
+            "sub-01_electrodes.tsv",
+            {
+                "coordsystem.json": CAPTRAK,
+                "sub-01/eeg/sub-01_coordsystem.json": {"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"},
+            },
+            id="root-and-eeg-without-landmarks",
+        ),
+        pytest.param(
+            "sub-01_electrodes.tsv",
+            {"coordsystem.json": OTHER, "sub-01/sub-01_coordsystem.json": CAPTRAK},
+            id="closest-landmarks",
+        ),
+        pytest.param(
+            "sub-01_space-CapTrak_electrodes.tsv",
+            {
+                "sub-01/sub-01_space-Aligned_coordsystem.json": OTHER,
+                "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+            },
+            id="space-of-electrodes",
+        ),
+        pytest.param(None, {"sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK}, id="no-electrodes"),
+    ],
+)
+def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, electrodes, coordsystems):
+    ds, recording = bids_recording
+    for rel, fields in coordsystems.items():
+        (ds / rel).write_text(json.dumps(fields), encoding="utf-8")
+    chanlocs = pop_loadset(str(recording))["chanlocs"]
+    tables = {"sub-01_task-rest_channels.tsv": ["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)]}
+    if electrodes:
+        tables[electrodes] = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    for name, rows in tables.items():
+        (recording.parent / name).write_text("\n".join(rows), encoding="utf-8")
+    options = dict(
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+    )
+    derivatives = ds / "derivatives" / "eegprep"
+    written = derivatives / "sub-01/eeg/sub-01_task-rest_coordsystem.json"
+
+    for _run in ("fresh", "from the cleaned file"):
+        (result,) = bids_preproc(str(ds), ReturnData=True, **options)
+        assert result is not None
+        assert list(derivatives.rglob("*coordsystem.json")) == [written]
+        fields = json.loads(written.read_text(encoding="utf-8"))
+        assert (fields["EEGCoordinateSystem"], fields["EEGCoordinateUnits"]) == ("EEGLAB", "mm")
+        assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
+        assert fields["AnatomicalLandmarkCoordinateSystem"] == "CapTrak"
+        assert fields["AnatomicalLandmarkCoordinateUnits"] == "m"
+        assert fields["AnatomicalLandmarkCoordinateSystemDescription"] == "RAS"
+        written.unlink()
+        for final in derivatives.rglob("*desc-final*"):
+            final.unlink()
+
+
 class TestCoordsToMm(unittest.TestCase):
     """Regression tests that coords_to_mm never mutates the caller's array."""
 
