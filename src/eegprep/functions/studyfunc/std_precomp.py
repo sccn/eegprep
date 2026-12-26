@@ -547,7 +547,7 @@ def _precompute_components(
     )
     same_components = _has_component_pairs(cached, pair_sets, pair_comps)
     if scalp:
-        cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
+        cluster["topodata"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
         if same_components and _keep_cached(cached, "erpimdata", force):
             _carry(cluster, cached, ERPIMAGE_FIELDS)
