@@ -302,6 +302,30 @@ measures one after another. **Ok** closes the window and records one
 ``pop_chanplot`` history line for each plot you opened, while **Cancel** records
 no history and leaves open figures on screen.
 
+ERSP units and baselines
+------------------------
+
+``std_readdata(..., datatype="ersp")`` and ``std_readersp`` return **linear power**
+for channels and components. Component preclustering uses this power too.
+To get decibels without drawing a figure, call
+``std_erspplot(STUDY, ALLEEG, channels=["Pz"], noplot="on")``.
+
+The plot averages the selected trials in each design cell. For each
+frequency, the default baseline is the mean power at the selected times
+before 0 ms. The plot returns ``10 * log10(power / baseline)``. Channels and cases
+stay separate. Statistics use these dB values. With ``subbaseline="on"``,
+conditions with matching cases in the same group share the arithmetic mean
+of their baselines.
+
+Set ``erspparams={"baseline": [-500, -100]}`` in ``std_precomp`` to use a
+specific interval in milliseconds. With ``baseline`` set to ``np.nan``, the
+plot returns ``10 * log10(power)`` without dividing by a baseline.
+Neither setting changes the default linear reader output.
+
+For caches created before units were recorded, rerun ``std_precomp`` with
+``ersp="on", recompute="on"`` and your original settings. Older dB caches
+cannot be read or used for preclustering until you recompute them.
+
 ERP images
 ----------
 
@@ -405,7 +429,7 @@ and aggregate them within each subject before forming condition and group
 cells. ``erpdatatrials`` stores baseline-corrected amplitudes;
 ``specdatatrials`` stores linear power (spectral density for ``'psd'``, squared
 FFT magnitude for ``'fft'``); ``erspdatatrials`` stores
-linear, baseline-corrected power; and ``itcdatatrials`` stores phase in radians.
+linear power before the cell baseline correction. ``itcdatatrials`` stores phase in radians.
 For the cells of a trial-level design, spectrum and ERSP power are averaged
 before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
 uses circular phase averaging. These EEGPrep-owned cache fields remain

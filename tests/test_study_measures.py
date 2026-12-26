@@ -1485,9 +1485,11 @@ _ERSP_CASES = [
 _PZ_GRID = {"cycles": 0, "nfreqs": 10, "ntimesout": 10, "freqs": [4, 64]}
 
 
-def _sample_power(target, baseline=0):
+def _sample_power(target, baseline=0, activations=None):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     eeg["subject"] = "S01"
+    if activations is not None:
+        eeg["icaact"] = activations
     study, alleeg = std_precomp(
         {},
         [eeg],
@@ -1517,11 +1519,11 @@ def test_ersp_reader_keeps_linear_power_after_plotting():
 
 @pytest.mark.parametrize(("target", "baseline"), [("channels", 0.0), ("channels", np.nan), ("components", 0.0)])
 def test_matlab_std_readdata_ersp(eeglab_matlab_engine, target, baseline):
-    power, db, times, freqs, itc = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_readdata_ersp", str(_SAMPLE_EPOCHS), target, baseline, nargout=5
+    power, db, times, freqs, itc, activations = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_readdata_ersp", str(_SAMPLE_EPOCHS), target, baseline, nargout=6
     )
     channel = target == "channels"
-    study, alleeg = _sample_power(["Pz"] if channel else target, baseline)
+    study, alleeg = _sample_power(["Pz"] if channel else target, baseline, None if channel else activations)
     selection = {"channels": ["Pz"]} if channel else {"components": [1]}
     _, data, t, f = std_readdata(study, alleeg, datatype="ersp", **selection)
     study, plotted, pt, pf, _ = std_erspplot(study, alleeg, noplot="on", **selection)

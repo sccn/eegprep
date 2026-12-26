@@ -66,6 +66,7 @@ STUDY_DATA_FIELDS = (
     "topopol",
     "dipoles",
 )
+ERSP_UNIT = "linear power"
 MEASURE_DATA_FIELDS = {"erp": "erpdata", "spec": "specdata", "ersp": "erspdata", "itc": "itcdata", "erpim": "erpimdata"}
 MEASURE_X_AXIS_FIELDS = {
     "erp": "erptimes",

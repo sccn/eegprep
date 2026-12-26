@@ -1,0 +1,4 @@
+``std_readdata`` and ``std_readersp`` now return linear ERSP power for
+channels and components. ``std_erspplot`` applies the baseline and converts
+to decibels after grouping the selected trials. Recompute older ERSP caches
+with ``std_precomp`` before reading or preclustering them.

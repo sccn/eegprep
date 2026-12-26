@@ -240,7 +240,7 @@ def _has_dataset_value(value: Any) -> bool:
 
 
 def _aggregate_trials(values: np.ndarray, datatype: str) -> np.ndarray:
-    if datatype in {"spec", "ersp"}:
+    if datatype == "spec":
         power = np.nanmean(values, axis=-1)
         return 10.0 * np.log10(np.maximum(power, np.finfo(float).tiny))
     if datatype == "itc":

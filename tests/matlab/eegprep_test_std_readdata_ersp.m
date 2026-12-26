@@ -1,4 +1,4 @@
-function [power, db, times, freqs, itc] = eegprep_test_std_readdata_ersp(filename, target, baseline)
+function [power, db, times, freqs, itc, activations] = eegprep_test_std_readdata_ersp(filename, target, baseline)
 % Compare the public reader and plot on the same temporary S01 files.
 if nargin < 1, filename = fullfile(fileparts(which('eeglab')), 'sample_data', 'eeglab_data_epochs_ica.set'); end
 if nargin < 2, target = 'Pz'; end
@@ -12,8 +12,11 @@ EEG = pop_saveset(EEG, 'filename', 'S01.set', 'filepath', folder);
     'commands', { { 'index', 1, 'subject', 'S01' } });
 opts = {'cycles', 0, 'nfreqs', 10, 'ntimesout', 10, 'freqs', [4 64], 'baseline', baseline};
 selection = {'channels', {'Pz'}};
+activations = [];
 if strcmp(target, 'components')
     selection = {'clusters', 1};
+    % Use the same component input as std_ersp.m to isolate ERSP from ICA rounding.
+    activations = eeg_getdatact(A, 'component', 1:size(A.icaweights, 1));
 elseif strcmp(target, 'channels')
     % The pinned reader needs all channel indices in the file.
     target = {};
