@@ -584,10 +584,12 @@ def _max_statistic_pvalues(
     distribution = np.asarray(surrogate, dtype=float)
     if distribution.shape[:-1] != observed.shape:
         raise ValueError("surrogate shape must equal statistic shape plus a final permutation axis")
+    features = distribution.reshape(-1, distribution.shape[-1])
     if two_sided:
         observed = np.abs(observed)
-        distribution = np.abs(distribution)
-    null_maximum = np.max(distribution.reshape(-1, distribution.shape[-1]), axis=0)
+        null_maximum = np.max(np.abs(features), axis=0)
+    else:
+        null_maximum = np.fmax.reduce(features, axis=0)
     exceedances = np.sum(null_maximum >= observed[..., np.newaxis], axis=-1)
     correction = int(plus_one)
     pvalues = (exceedances + correction) / (distribution.shape[-1] + correction)

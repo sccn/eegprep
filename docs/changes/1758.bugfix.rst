@@ -1,0 +1,2 @@
+Fixed a bug in ``statcondfieldtrip`` where a flat feature could make other
+features appear significant in a one-way ANOVA with ``mcorrect="max"``.

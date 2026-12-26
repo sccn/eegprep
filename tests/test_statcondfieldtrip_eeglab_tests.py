@@ -304,6 +304,23 @@ def test_statcondfieldtrip_montecarlo_max_correction_is_seeded_and_familywise():
     np.testing.assert_array_equal(result.raw_pvalue, pointwise_expected)
 
 
+def test_statcondfieldtrip_exact_max_ignores_undefined_f_tests():
+    rng = np.random.default_rng(1656)
+    rng.standard_normal(126)
+    shift = np.array([1.5, 1.2, 0.0, -1.4, -1.1, 0.3])[:, None]
+    fa = rng.standard_normal((6, 2))
+    fb = rng.standard_normal((6, 2)) + shift
+    fc = rng.standard_normal((6, 3)) - shift
+    for group in (fa, fb, fc):
+        group[2] = 0.0
+
+    result = statcondfieldtrip([fa, fb, fc], paired=False, method="montecarlo", naccu="all", mcorrect="max", alpha=0.05)
+
+    expected = np.array([4, 180, np.nan, 38, 120, 140]) / 210
+    np.testing.assert_allclose(result.pvalue, expected, rtol=0, atol=1e-12, equal_nan=True)
+    np.testing.assert_array_equal(result.mask, [True, False, False, False, False, False])
+
+
 def test_statcondfieldtrip_exact_paired_cluster_null_is_exhaustively_checkable():
     first = np.array([[1.0, 2.0, 3.0], [2.0, 3.0, 4.0], [-2.0, -3.0, -4.0]])
     second = np.zeros_like(first)

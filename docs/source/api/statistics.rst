@@ -90,6 +90,10 @@ documented two-tailed output contract directly; FieldTrip's internal
 ``correcttail='alpha'`` representation instead pairs a one-tail probability
 with a halved alpha threshold.
 
+For one-way ANOVA with ``mcorrect="max"``, each permutation's maximum
+ignores undefined F values. A feature with an undefined observed F value
+keeps a ``NaN`` p-value and a ``False`` mask.
+
 Paired one-way and two-way ANOVA are rejected because the maintained EEGLAB
 test disables those FieldTrip paths. Use ``statcond`` for the supported paired
 and two-way ANOVA designs without FieldTrip correction.
