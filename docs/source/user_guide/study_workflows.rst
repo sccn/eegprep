@@ -227,6 +227,11 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
+stops if any dataset has only one trial or is continuous. Disregard an ITC
+of 1 stored by an earlier version for such a dataset because a single trial
+cannot show consistency across trials.
+
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.
