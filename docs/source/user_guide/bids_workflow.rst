@@ -347,6 +347,17 @@ Derivative files written as EEGLAB ``.set`` files can be loaded directly with
    derivative_files = bids_list_eeg_files("/path/to/bids-root/derivatives/eegprep")
    EEG = pop_load_frombids(derivative_files[0])
 
+With ``UseHashes=True``, each option set writes its own metadata files. Their
+names carry the same ``desc`` label as the final recording. Earlier stages of
+the same run have no metadata files of their own. When ``bids_preproc`` removes
+an outdated recording, it removes the metadata files with the same label too.
+
+For both file and folder inputs, a new labelled EEG JSON file starts with
+the metadata beside the raw recording, if present. Folder processing skips
+plain copies of that recording's EEG and coordinate system JSON files.
+Shared files from older versions or runs with ``UseHashes=False`` stay in
+place. Remove obsolete copies by hand or use a fresh derivatives folder.
+
 Each processed recording's ``*_eeg.json`` sidecar takes ``PowerLineFrequency``
 from the input dataset, including shared JSON files above the recording, and
 writes ``"n/a"`` only when the dataset does not give a value. To update

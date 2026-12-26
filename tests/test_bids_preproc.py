@@ -2,6 +2,7 @@
 Test suite for bids_preproc.py
 """
 
+import csv
 import importlib
 import json
 import logging
@@ -10,6 +11,7 @@ import shutil
 import socket
 import tempfile
 import unittest
+from pathlib import Path
 
 import h5py
 import numpy as np
@@ -46,6 +48,142 @@ if curhost in ['ck-carbon', 'MacBook-Pro-10.local', 'MacBook-Pro-10.lan', 'jammi
     reservation = '8GB'
 else:
     reservation = ''
+
+
+METADATA_SUFFIXES = ('eeg.json', 'events.tsv', 'channels.tsv', 'electrodes.tsv', 'coordsystem.json')
+
+
+def _preproc_dataset(tmp_path):
+    root = tmp_path / 'ds'
+    recording = root / 'sub-01' / 'eeg' / 'sub-01_task-rest_eeg.set'
+    recording.parent.mkdir(parents=True)
+    (root / 'dataset_description.json').write_text(json.dumps({'Name': 'test', 'BIDSVersion': '1.9.0'}))
+    shutil.copy(SAMPLE_DATASET_PATH.with_name('eeglab_data_hdf5.set'), recording)
+    options = dict(
+        Highpass='off',
+        FlatlineCriterion='off',
+        ChannelCriterion='off',
+        LineNoiseCriterion='off',
+        BurstCriterion='off',
+        WindowCriterion='off',
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        CommonAverageReference=False,
+        NumJobs=1,
+        ReturnData=False,
+    )
+    return str(recording), root / 'derivatives' / 'eegprep' / 'sub-01' / 'eeg', options
+
+
+def test_hashed_metadata_matches_each_final_recording(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    labels = [ch['labels'] for ch in pop_loadset(recording)['chanlocs'][:8]]
+    bids_preproc(
+        recording,
+        UseHashes=True,
+        SamplingRate=100,
+        Channels=labels,
+        EpochEvents=['square'],
+        EpochLimits=(-0.2, 0.5),
+        **options,
+    )
+    (epoch_file,) = out.glob('*desc-epoch*_eeg.set')
+    first_run = set(out.glob('*.set'))
+    bids_preproc(recording, UseHashes=True, **options)
+    (continuous_file,) = set(out.glob('*.set')) - first_run
+
+    epoched = pop_loadset(str(epoch_file))
+    continuous = pop_loadset(str(continuous_file))
+    assert epoched['srate'] != continuous['srate']
+    assert epoched['nbchan'] != continuous['nbchan']
+    assert len(epoched['event']) != len(continuous['event'])
+
+    for path, eeg, kind in [(epoch_file, epoched, 'epoched'), (continuous_file, continuous, 'continuous')]:
+        stem = path.name.removesuffix('_eeg.set')
+        metadata = json.loads((out / f'{stem}_eeg.json').read_text())
+        assert metadata['SamplingFrequency'] == eeg['srate']
+        assert metadata['RecordingType'] == kind
+        if kind == 'continuous':
+            assert 'pop_resample' not in metadata['SoftwareFilters']
+            assert 'pop_epoch' not in metadata['SoftwareFilters']
+        with (out / f'{stem}_channels.tsv').open() as fp:
+            assert [row['name'] for row in csv.DictReader(fp, delimiter='\t')] == [
+                ch['labels'] for ch in eeg['chanlocs']
+            ]
+        with (out / f'{stem}_events.tsv').open() as fp:
+            assert len(list(csv.DictReader(fp, delimiter='\t'))) == len(eeg['event'])
+        assert (out / f'{stem}_electrodes.tsv').is_file()
+        assert (out / f'{stem}_coordsystem.json').is_file()
+
+    for suffix in METADATA_SUFFIXES:
+        assert not (out / f'sub-01_task-rest_{suffix}').exists()
+
+
+def test_hashed_metadata_matches_recording_when_epoching_is_skipped(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    options.update(UseHashes=True, SkipIfPresent=False, EpochEvents=['square'], EpochLimits=(-0.2, 0.5))
+    bids_preproc(recording, **options)
+    assert any(out.glob('*desc-epoch*_events.tsv'))
+
+    eeg = pop_loadset(recording)
+    eeg['event'] = [{'type': 'boundary', 'latency': 256.5, 'duration': 30.0}]
+    eeg['urevent'] = []
+    pop_saveset(eeg, recording)
+    bids_preproc(recording, **options)
+
+    (result,) = out.glob('*.set')
+    stem = result.name.removesuffix('_eeg.set')
+    metadata = {p.name for suffix in METADATA_SUFFIXES for p in out.glob(f'*_{suffix}') if 'desc-report' not in p.name}
+    assert metadata == {f'{stem}_{suffix}' for suffix in METADATA_SUFFIXES}
+
+
+def test_hashed_metadata_of_cleaned_file_is_removed_when_another_option_set_rewrites_it(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    options.update(UseHashes=True)
+    bids_preproc(recording, **{**options, 'CommonAverageReference': False})
+    assert any(out.glob('*desc-cleaned*_events.tsv'))
+
+    pop_saveset(pop_select(pop_loadset(recording), time=[0, 5]), recording)
+    bids_preproc(recording, **{**options, 'CommonAverageReference': True, 'SkipIfPresent': False})
+
+    assert any(out.glob('*desc-cleaned*_eeg.set'))
+    for suffix in METADATA_SUFFIXES:
+        assert not list(out.glob(f'*desc-cleaned*_{suffix}'))
+        assert any(out.glob(f'*desc-final*_{suffix}'))
+
+
+def test_hashed_folder_preserves_raw_metadata_without_plain_copies(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    raw = Path(recording)
+    metadata = {
+        'TaskName': 'rest',
+        'Manufacturer': 'Acme',
+        'PowerLineFrequency': 60,
+        'SamplingFrequency': 128,
+        'SoftwareFilters': 'n/a',
+    }
+    raw.with_suffix('.json').write_text(json.dumps(metadata))
+    coords = raw.with_name('sub-01_task-rest_coordsystem.json')
+    coords.write_text(json.dumps({'EEGCoordinateSystem': 'CapTrak', 'EEGCoordinateUnits': 'm'}))
+
+    bids_preproc(str(tmp_path / 'ds'), UseHashes=True, SamplingRate=100, **options)
+
+    (result,) = out.glob('*desc-cleaned*_eeg.set')
+    sidecar = json.loads(result.with_suffix('.json').read_text())
+    assert sidecar['TaskName'] == 'rest'
+    assert sidecar['Manufacturer'] == 'Acme'
+    assert sidecar['PowerLineFrequency'] == 60
+    assert sidecar['SamplingFrequency'] == 100
+    assert not (out / raw.with_suffix('.json').name).exists()
+    assert not (out / coords.name).exists()
+
+
+def test_unhashed_metadata_keeps_plain_names(tmp_path):
+    recording, out, options = _preproc_dataset(tmp_path)
+    bids_preproc(recording, UseHashes=False, **options)
+    for suffix in METADATA_SUFFIXES:
+        assert (out / f'sub-01_task-rest_{suffix}').is_file()
 
 
 @pytest.mark.slow
@@ -533,9 +671,14 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
 
     assert bids_preproc(str(src), OutputDir=str(reused), **common, **first) is not None
     assert bids_preproc(str(src), OutputDir=str(reused), **common, **second) is not None
-    (reused / sidecar).unlink()
+    if not use_hashes:
+        (reused / sidecar).unlink()
     eeg = bids_preproc(str(src), OutputDir=str(reused), **common, **last)
     assert bids_preproc(str(src), OutputDir=str(fresh), **common, **last) is not None
+    if use_hashes:
+        # With hashes, the sidecar carries the label of the final recording.
+        (final,) = fresh.rglob("*_desc-final*_eeg.set")
+        sidecar = final.relative_to(fresh).with_suffix(".json")
 
     if step == "pop_resample":
         assert eeg["srate"] == 100
