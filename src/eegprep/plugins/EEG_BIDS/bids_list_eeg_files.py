@@ -82,33 +82,26 @@ def bids_list_eeg_files(
             if all(v is None for v in data_values):
                 # key is missing from entire dataset: ignore the filter
                 logger.info(f"Dataset at {root} does not contain any files with the key '{key}'; ignoring the filter.")
-            elif all(isinstance(v, int) for v in data_values):
-                # all items are integers; make sure our queries are also integers if they're not already
+            elif all(isinstance(v, int) for v in data_values if v is not None):
+                # numeric entity (missing values ignored), compare query values as integers
                 if any(isinstance(v, str) for v in query_values):
                     # uniformize query values to integer
                     try:
                         query_values = [int(v) for v in query_values]
                     except Exception as e:
                         raise ValueError(f"When filtering by {key}, use integers for the query ({e})")
-                eeg_files = [f for f in eeg_files if f.entities[key] in query_values]
+                eeg_files = [f for f in eeg_files if f.entities.get(key) in query_values]
             else:
                 # data values might be some sort of mix of ints, strings, or None
                 # querying those strings by index (with integers)
                 if all(isinstance(v, int) for v in query_values):
-                    # Special case: runs should NOT use 0-based indexing since run numbers
-                    # are already integers (run-1, run-2, etc.)
-                    if key == 'run':
-                        # For runs, integer query values are run numbers, not indices
-                        # Convert to strings to match how BIDS stores them
-                        query_values = [str(v) for v in query_values]
-                    else:
-                        # index the applicable values (eg subjects) with integers, alphabetically
-                        # strip any missing candidates
-                        data_values = [dv for dv in data_values if dv is not None and dv != '']
-                        data_values = [str(dv) for dv in data_values]
-                        uq_values = sorted(set(data_values))
-                        # rewrite the query values into the first k sorted unique strings
-                        query_values = [uq_values[i] for i in query_values if i < len(uq_values)]
+                    # index the applicable values (eg subjects) with integers, alphabetically
+                    # strip any missing candidates
+                    data_values = [dv for dv in data_values if dv is not None and dv != '']
+                    data_values = [str(dv) for dv in data_values]
+                    uq_values = sorted(set(data_values))
+                    # rewrite the query values into the first k sorted unique strings
+                    query_values = [uq_values[i] for i in query_values if i < len(uq_values)]
                 if all(isinstance(v, str) for v in query_values):
                     # all query values are strings now, can do a direct lookup
                     eeg_files = [f for f in eeg_files if str(f.entities.get(key)) in query_values]
