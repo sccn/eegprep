@@ -175,6 +175,10 @@ jobs:
         run: |
           uv sync --python ${{ matrix.python-version }} --all-extras --group dev
 
+      - name: Install Neuroscan plugin for BIDS reader tests
+        if: matrix.os == 'ubuntu-22.04' && matrix.python-version == '3.12'
+        run: uv pip install --no-deps eeglab_neuroscanio==1.9
+
       - name: Set up MATLAB
         if: steps.matlab-availability.outputs.available == 'true'
         uses: matlab-actions/setup-matlab@v2

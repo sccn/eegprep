@@ -1,5 +1,6 @@
-"""Importer routing regressions for F18/F23."""
+"""Importer routing regressions for F18/F23/F119."""
 
+import struct
 from eegprep.functions.popfunc.pop_biosig import _parse_header, pop_biosig
 from tests.test_bids_load_frombids_helpers import _signal_headers, _write_edf_bids_dataset
 import eegprep
@@ -12,6 +13,64 @@ import pytest
 
 from eegprep.functions.popfunc.pop_fileio import _read_recording
 from eegprep.functions.sigprocfunc.writegdf import writegdf
+
+
+def _write_neuroscan_eeg(path, *, dtype="short", xmin=-0.1):
+    header = bytearray(900)
+    header[:8] = b"VERSION3"
+    struct.pack_into("<H", header, 362, 2)
+    struct.pack_into("<H", header, 368, 3)
+    struct.pack_into("<H", header, 370, 2)
+    struct.pack_into("<H", header, 376, 250)
+    struct.pack_into("<f", header, 505, xmin)
+    struct.pack_into("<f", header, 509, 0.1)
+    electrode_headers = bytearray()
+    if dtype == "int32":
+        struct.pack_into("<i", header, 12, 100)
+        header[152] = 1
+    for label, baseline, sensitivity, calibration in [("Fz", 100, 2.0, 1.0), ("Cz", 200, 4.0, 2.0)]:
+        record = bytearray(75)
+        record[: len(label)] = label.encode("ascii")
+        struct.pack_into("<H", record, 47, baseline)
+        struct.pack_into("<f", record, 59, sensitivity)
+        struct.pack_into("<f", record, 71, calibration)
+        electrode_headers.extend(record)
+    first = np.asarray([[110, 120, 130], [220, 230, 240]])
+    second = np.asarray([[140, 150, 160], [250, 260, 270]])
+    raw_dtype = np.dtype("<i2" if dtype == "short" else "<i4")
+    output = bytearray(header + electrode_headers)
+    output.extend(struct.pack("<BHHfHH", 1, 11, 1, 350.0, 21, 0))
+    output.extend(first.astype(raw_dtype).reshape(-1, order="F").tobytes())
+    output.extend(struct.pack("<BHHfHH", 0, 12, 0, 450.0, 22, 0))
+    output.extend(second.astype(raw_dtype).reshape(-1, order="F").tobytes())
+    path.write_bytes(output)
+    return first, second
+
+
+@pytest.mark.parametrize('dtype', ['short', 'int32'])
+def test_f119_neuroscan_eeg_loads_epochs_and_sweep_events(tmp_path, dtype):
+    pytest.importorskip("eeglab_neuroscanio")
+    path = tmp_path / 'recording.EEG'
+    first, second = _write_neuroscan_eeg(path, dtype=dtype, xmin=0.0)
+    eeg = _read_recording(path)
+    expected = np.stack([first, second], axis=2).astype(float) - np.array([100, 200])[:, None, None]
+    expected *= np.array([2 / 204.8, 8 / 204.8])[:, None, None]
+    np.testing.assert_allclose(eeg['data'], expected)
+    assert (eeg['nbchan'], eeg['pnts'], eeg['trials'], eeg['srate']) == (2, 3, 2, 250)
+    assert [loc['labels'] for loc in eeg['chanlocs']] == ['Fz', 'Cz']
+    assert [event['type'] for event in eeg['event']] == ['trial', 'accept', 'correct', 'response', 'rt'] * 2
+    assert [event['value'] for event in eeg['event']] == [11, 1, 1, 21, 350, 12, 0, 0, 22, 450]
+    assert [event['latency'] for event in eeg['event']] == [1] * 5 + [4] * 5
+
+
+def test_f119_neuroscan_selection_keeps_trial_metadata(tmp_path):
+    pytest.importorskip("eeglab_neuroscanio")
+    path = tmp_path / 'recording.eeg'
+    _write_neuroscan_eeg(path)
+    eeg = _read_recording(path, channels=[2], trials=[2, 2])
+    assert eeg['data'].shape[:2] == (1, 3)
+    assert eeg['chanlocs'][0]['labels'] == 'Cz'
+    assert eeg['event'][0]['value'] == 12
 
 
 def test_f10_biosig_reference_range_and_event_controls(tmp_path):
