@@ -604,6 +604,48 @@ def test_saveset_v73_matlab_contract(tmp_path, dtype, expected_class):
         assert bytes(data.attrs['MATLAB_class']) == expected_class
 
 
+@pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('structured', [False, True], ids=['dicts', 'structured'])
+def test_saveset_mixed_urchan(tmp_path, version, structured):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=2,
+        pnts=8,
+        trials=1,
+        srate=100.0,
+        xmin=0.0,
+        xmax=0.07,
+        times=np.arange(8) * 10.0,
+        data=np.arange(16, dtype=np.float32).reshape(2, 8),
+    )
+    eeg['urchanlocs'] = np.array([('Cz',), ('Pz',)], dtype=[('labels', 'U2')])
+    if structured:
+        eeg['chanlocs'] = np.array([('Cz', np.array([])), ('Pz', 1)], dtype=[('labels', 'U2'), ('urchan', object)])
+    else:
+        eeg['chanlocs'] = [{'labels': 'Cz', 'urchan': np.array([])}, {'labels': 'Pz', 'urchan': 1}]
+
+    for name in ('first.set', 'second.set'):
+        path = tmp_path / name
+        pop_saveset(eeg, str(path), savemode='onefile', version=version)
+        if version == '6':
+            raw = scipy.io.loadmat(path, mat_dtype=True, struct_as_record=False, squeeze_me=False)
+            assert raw['chanlocs'][0, 0].urchan.size == 0
+            index = raw['chanlocs'][0, 1].urchan
+        else:
+            with h5py.File(path, 'r') as handle:
+                refs = handle['chanlocs/urchan']
+                empty = handle[refs[0, 0]]
+                assert empty.attrs['MATLAB_empty'] == 1
+                np.testing.assert_array_equal(empty[()], [0, 0])
+                populated = handle[refs[1, 0]]
+                assert populated.attrs['MATLAB_class'] == b'double'
+                index = populated[()]
+        assert index.dtype == np.float64
+        np.testing.assert_array_equal(index, [[2.0]])
+        assert eeg['chanlocs'][0]['urchan'].size == 0
+        assert eeg['chanlocs'][1]['urchan'] == 1
+
+
 def test_saveset_v73_rejects_unsupported_values(tmp_path):
     base = pop_loadset(os.path.join(local_url, 'eeglab_data.set'))
     with_complex = copy.deepcopy(base)
