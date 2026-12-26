@@ -1,0 +1,3 @@
+When a cut leaves boundary events only at the start or end of a continuous
+recording, ``pop_rmbase`` now corrects only the requested samples. Samples
+outside the baseline range stay unchanged.
