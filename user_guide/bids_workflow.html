@@ -815,7 +815,12 @@ probability above 0.9 without prompting. Needs the <code class="docutils literal
 <td><p>Return final EEG dictionaries instead of only writing derivatives. This
 can use substantial memory for large studies.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">NumJobs</span></code> / <code class="docutils literal notranslate"><span class="pre">ReservePerJob</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MinimizeDiskUsage</span></code></p></td>
+<td><p>When <code class="docutils literal notranslate"><span class="pre">WithICLabel=True</span></code>, the default (<code class="docutils literal notranslate"><span class="pre">True</span></code>) omits the separate ICA
+file (<code class="docutils literal notranslate"><span class="pre">desc-picard</span></code>). Set <code class="docutils literal notranslate"><span class="pre">MinimizeDiskUsage=False</span></code> to keep it.
+On a rerun, EEGPrep repeats ICA for each recording missing that file.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">NumJobs</span></code> / <code class="docutils literal notranslate"><span class="pre">ReservePerJob</span></code></p></td>
 <td><p>Control multiprocessing. Use an <code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">__name__</span> <span class="pre">==</span> <span class="pre">&quot;__main__&quot;:</span></code> guard in
 scripts that launch multiple processes.</p></td>
 </tr>

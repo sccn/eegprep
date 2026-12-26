@@ -663,6 +663,10 @@ relative recording paths without raising <code class="docutils literal notransla
 to <code class="docutils literal notranslate"><span class="pre">/derivatives</span></code> at the root of the file system. For relative inputs,
 <code class="docutils literal notranslate"><span class="pre">root_for_fpath</span></code> returns an absolute dataset path and <code class="docutils literal notranslate"><span class="pre">gen_derived_fpath</span></code>
 returns an absolute path with the default output directory. (#1429)</p></li>
+<li><p>With ICLabel enabled, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> omits the separate ICA file
+(<code class="docutils literal notranslate"><span class="pre">desc-picard</span></code>) by default. Setting <code class="docutils literal notranslate"><span class="pre">MinimizeDiskUsage=False</span></code> now
+reruns ICA for each recording missing that file, even when an ICLabel
+result already exists. (#1423)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accepts one recording given by a relative path, for
 example its bare file name from inside the <code class="docutils literal notranslate"><span class="pre">eeg</span></code> folder. It stopped with
 <code class="docutils literal notranslate"><span class="pre">IndexError</span></code> before, or aimed the output at <code class="docutils literal notranslate"><span class="pre">/derivatives</span></code> when the path
