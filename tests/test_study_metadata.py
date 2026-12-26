@@ -720,6 +720,19 @@ def test_rebuild_drops_missing_group_selection_only_in_requested_design():
     assert updated["currentdesign"] == 2
 
 
+def test_rebuild_keeps_condition_after_reload_with_variable_length_trial_events(epochs, tmp_path):
+    study, alleeg = pop_study(None, [dict(epochs, subject="S01", condition=c) for c in ("pre", "post")])
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["pre"])
+    # Older STUDY files store all event positions for each epoch.
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"eventposition": epoch["eventposition"]} for epoch in epochs["epoch"]]
+    pop_savestudy(study, alleeg, filename="epochs.study", filepath=tmp_path)
+    loaded, _ = pop_loadstudy("epochs.study", filepath=tmp_path, load_datasets="off")
+
+    rebuilt = std_rebuilddesign(loaded, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == ["pre"]
+
+
 def test_rebuild_preserves_trial_code_order_after_reload(tmp_path):
     study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
     study["datasetinfo"][0]["trialinfo"] = [{"code": code} for code in (1, 2, 3)]

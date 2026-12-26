@@ -108,6 +108,8 @@ If every dataset is now ``pre``, the rebuild removes the constant condition
 variable. If one dataset has condition ``pre`` and another has a blank condition,
 the rebuild keeps ``pre``. Empty numeric entries do not count as distinct levels.
 The rebuild also removes a variable if none of its selected levels remain.
+You can also rebuild a reloaded ``.study`` file when epochs contain different
+numbers of events.
 
 EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3
 if the study exceeds the v6 size limit. To write JSON, pass
