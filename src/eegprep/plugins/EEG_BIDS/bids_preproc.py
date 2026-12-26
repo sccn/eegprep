@@ -66,11 +66,9 @@ def _has_no_data(EEG: dict) -> bool:
 
 
 def _clear_exclusion(report: dict) -> None:
-    """Drop the ``Excluded`` entry of an earlier run and the stage entries written with it."""
-    report.pop("Excluded", None)
-    for stage in _POST_CLEAN_STAGES:
-        if report.get(stage, {}).get("Reason") == EXCLUDED_REASON:
-            del report[stage]
+    """Drop the ``Excluded`` entry of an earlier run and the stage entries of that run."""
+    for entry in ("Excluded", *all_stages):
+        report.pop(entry, None)
 
 
 def _remove_replaced_file(fpath: str, source: str) -> None:
@@ -787,6 +785,7 @@ def bids_preproc(
                 # an unreadable file gets the usual handling below
                 return True
 
+        restore_report = False
         if "Excluded" in report:
             # a later run, possibly one without a report, may have saved a cleaned file with data
             if SkipIfPresent and not cleaned_file_has_data():
@@ -801,15 +800,16 @@ def bids_preproc(
                     _n_skipped.value += 1
                 return None
             _clear_exclusion(report)
-            if WithReport:
-                write_report()
+            restore_report = WithReport
+        for st in SkippedStages:
+            report[st] = {"Applied": False}
 
         # whether only the _final.set file has to be written again
         repair_final = False
         if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
             EEG = None
             last_file_readable = True
-            if ReturnData:
+            if ReturnData or restore_report:
                 try:
                     with eeg_checkset_strict_mode(False):
                         EEG = pop_loadset(needed_files[-1])
@@ -823,6 +823,9 @@ def bids_preproc(
                     repair_final = need_final
             if last_file_readable:
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
+                if restore_report:
+                    report.update(_recorded_steps(EEG))
+                    write_report()
                 # an empty last file can also come from a later stage, such as epoching with no complete epoch
                 if EEG is not None and _has_no_data(EEG) and not cleaned_file_has_data():
                     logger.warning(f"Leaving out {fn}: {EXCLUDED_REASON}")
@@ -831,7 +834,7 @@ def bids_preproc(
                     EEG = None
                 with _lock:
                     _n_skipped.value += 1
-                return EEG
+                return EEG if ReturnData else None
 
         try:
             # if we get here we need to process at least one stage
@@ -1066,7 +1069,7 @@ def bids_preproc(
                             # left in place, the next cached run would return its rejected samples
                             _remove_replaced_file(fpath_cln, fn)
                         else:
-                            _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
+                            _record_steps(EEG, report, ('Import', 'ChannelSelection', 'Resample', 'CleanArtifacts'))
                             pop_saveset(EEG, fpath_cln)
                             StagesToGo.remove('CleanArtifacts')
                             save_stage(EEG, 8, 'window')
@@ -1135,10 +1138,11 @@ def bids_preproc(
                         EEG = pop_subcomp(EEG, [], gui=False)
 
                         drop_stale(fpath_epoch, fpath_final)
-                        pop_saveset(EEG, fpath_iclabel)
                         report["ICLabel"] = {
                             "Applied": True,
                         }
+                        _record_steps(EEG, report, ('ICLabel',))
+                        pop_saveset(EEG, fpath_iclabel)
                     StagesToGo.remove('ICLabel')
                 else:
                     report["ICLabel"] = {
@@ -1237,6 +1241,13 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
+                                report["Epoching"] = {
+                                    "Applied": True,
+                                    "TimeLimits": EpochLimits,
+                                    "EventTypes": EpochEvents,
+                                    "Baseline": EpochBaseline,
+                                }
+                                _record_steps(EEG, report, ('ChannelInterp', 'Epoching'))
                                 # A final repair keeps the saved epoch file, unless an earlier
                                 # stage ran again and removed it.
                                 if not repair_final or not os.path.exists(fpath_epoch):
@@ -1246,12 +1257,6 @@ def bids_preproc(
                                 else:
                                     save_stage(EEG, 13, 'baseline')
 
-                            report["Epoching"] = {
-                                "Applied": True,
-                                "TimeLimits": EpochLimits,
-                                "EventTypes": EpochEvents,
-                                "Baseline": EpochBaseline,
-                            }
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
                                 report["Epoching"] = {
@@ -1275,6 +1280,7 @@ def bids_preproc(
 
                 # optionally write out the final preprocessed file
                 if need_final:
+                    _record_steps(EEG, report, ('ChannelInterp', 'Epoching', 'CommonAverageReference'))
                     pop_saveset(EEG, fpath_final)
 
                 # rewrite the events file
@@ -1401,9 +1407,6 @@ def bids_preproc(
                 _n_skipped.value += 1
             return None
         finally:
-            for st in SkippedStages:
-                report[st] = {"Applied": False}
-
             # rewrite report
             if WithReport:
                 write_report()

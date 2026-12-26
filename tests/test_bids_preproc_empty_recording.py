@@ -152,15 +152,39 @@ def test_forced_exclusion_removes_the_later_files_of_the_earlier_run(short_recor
     assert [p.name for p in derived.iterdir() if p.suffix in (".set", ".fdt")] == []
 
 
-def test_retry_without_report_supersedes_the_exclusion(short_recording: Path) -> None:
-    assert _returned_samples(short_recording, REJECT_ALL) == []
-    assert _returned_samples(short_recording, KEEP_ALL, SkipIfPresent=False, WithReport=False) == [N_SAMPLES]
+@pytest.mark.parametrize(
+    "late_stages",
+    [
+        {"CommonAverageReference": True},
+        {"CommonAverageReference": True, "ReturnData": False},
+        {"WithInterp": True, "EpochEvents": ["square"], "EpochLimits": (-0.2, 0.5)},
+        {"WithICLabel": True, "ICAAlgorithm": "picard"},
+    ],
+)
+def test_retry_without_report_supersedes_the_exclusion(short_recording: Path, late_stages: dict) -> None:
+    root = str(short_recording.parents[2])
+    derivatives = short_recording.parents[2] / "derivatives" / "eegprep"
+    report_name = "sub-01_task-rest_desc-report_eeg.json"
+    keep_all = {**KEEP_ALL, **late_stages}
+    bids_preproc(root, **{**REJECT_ALL, **late_stages, "ApplyEvents": True, "SamplingRate": 64})
+    assert _derived_json(short_recording, report_name)["Excluded"] == {"Reason": REASON}
+    bids_preproc(root, **keep_all, SkipIfPresent=False, WithReport=False)
+    derived = derivatives / "sub-01" / "eeg"
+    saved = {p.name: p.read_bytes() for p in derived.iterdir() if p.suffix in (".set", ".fdt")}
 
-    assert _returned_samples(short_recording, KEEP_ALL, WithReport=False) == [N_SAMPLES]
-    assert _returned_samples(short_recording, KEEP_ALL) == [N_SAMPLES]
-    assert "Excluded" not in _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
-    excluded_list = short_recording.parents[2] / "derivatives" / "eegprep" / "excluded_recordings.json"
-    assert json.loads(excluded_list.read_text(encoding="utf-8")) == {"Excluded": []}
+    bids_preproc(root, **keep_all, WithReport=False)
+    bids_preproc(root, **keep_all)
+    assert {p.name: p.read_bytes() for p in derived.iterdir() if p.suffix in (".set", ".fdt")} == saved
+    cached_report = _derived_json(short_recording, report_name)
+    excluded_list = json.loads((derivatives / "excluded_recordings.json").read_text(encoding="utf-8"))
+    assert excluded_list == {"Excluded": []}
+
+    # the report must describe the saved files, as the report of a fresh run does
+    (derived / report_name).unlink()
+    bids_preproc(root, **keep_all, SkipIfPresent=False)
+    fresh_report = _derived_json(short_recording, report_name)
+    del cached_report["LastUpdated"], fresh_report["LastUpdated"]
+    assert cached_report == fresh_report
 
 
 def test_retry_drops_the_stage_entries_of_the_exclusion(short_recording: Path) -> None:
