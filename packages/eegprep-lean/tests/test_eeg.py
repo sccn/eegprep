@@ -357,6 +357,9 @@ class TestChannelUnits:
             "microvolt",
             "MicroVolts",
             "uVolts",
+            "milli volts",
+            "m V",
+            "\u00b5 V",
         ],
     )
     def test_an_eeg_channel_in_a_voltage_the_table_lacks_is_refused_by_name(

@@ -39,11 +39,12 @@ API_MARKER = "recording-v2"
 _MICROVOLTS_PER = {"V": 1e6, "mV": 1e3, "uV": 1.0, "\u00b5V": 1.0, "\u03bcV": 1.0}
 
 #: A voltage, whether or not the table above can read it: ``V`` or ``volt(s)``, alone or after
-#: one SI prefix, as a letter (either mu included) or as a word. Case is ignored.
+#: one SI prefix, as a letter (either mu included) or as a word. Case is ignored, and so is
+#: space after the prefix.
 _VOLTAGE_LIKE = re.compile(
     "(?:[qryzafpnu\u00b5\u03bcmcdhkgte]"
     "|quecto|ronto|yocto|zepto|atto|femto|pico|nano|micro|milli|centi|deci"
-    "|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)?(?:v|volts?)",
+    "|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)?\\s*(?:v|volts?)",
     re.IGNORECASE,
 )
 
