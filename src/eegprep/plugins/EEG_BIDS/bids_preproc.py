@@ -43,6 +43,9 @@ _CACHED_STEPS_KEY = 'bids_preproc_steps'
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
 
+# folders of the other modalities whose recordings can use a shared coordsystem.json file
+_COORDSYSTEM_FOLDERS = {'meg', 'emg', 'ieeg', 'nirs'}
+
 # list of all possible processing stages, in the order in which they apply
 all_stages = [
     'Import',
@@ -68,12 +71,34 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
+def _is_eeg_coordsystem(fpath: str, root: str, paths: List[str]) -> bool:
+    """Return whether a coordsystem.json file only gives coordinates of EEG recordings.
+
+    A modality folder decides by its name, because PyBIDS knows no datatype for
+    some of them (emg). A file shared by a dataset, subject or session decides
+    by its fields, unless one of the dataset's files (paths) below it belongs to
+    another modality that can use them. An unreadable shared file does not count.
+    """
+    folders = os.path.relpath(fpath, root).split(os.sep)[:-1]
+    if folders and not folders[-1].startswith(('sub-', 'ses-')):
+        return folders[-1] == 'eeg'
+    level = os.path.join(os.path.dirname(fpath), '')
+    if any(p.startswith(level) and _COORDSYSTEM_FOLDERS.intersection(p[len(level) :].split(os.sep)) for p in paths):
+        return False
+    try:
+        fields = read_bids_json(fpath)
+    except (OSError, ValueError):
+        return False
+    return any(field.startswith('EEGCoordinate') for field in fields)
+
+
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
 
     layout: BIDSLayout = layout_for_fpath(root)
     files = layout.get()
+    paths = [f.path for f in files]
     # 1. none of the excluded files
     exclude = set(exclude)
     files = [f for f in files if f.path not in exclude]
@@ -89,6 +114,12 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     # 4. no events, electrodes or channels files (since we'll rewrite those)
     no_suffixes = {'channels', 'events', 'electrodes'}
     files = [f for f in files if f.entities.get('suffix') not in no_suffixes]
+    # 5. no coordsystem files that only apply to EEG recordings, at any level (each recording gets its own)
+    files = [
+        f
+        for f in files
+        if f.entities.get('suffix') != 'coordsystem' or not _is_eeg_coordsystem(f.path, layout.root, paths)
+    ]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
         relpath = os.path.relpath(srcpath, root)

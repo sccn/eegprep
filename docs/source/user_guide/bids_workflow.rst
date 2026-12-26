@@ -283,6 +283,14 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+Each processed recording gets its own ``*_coordsystem.json`` with ``EEGLAB``
+coordinates in ``mm``. Shared EEG coordinate system files from the input
+dataset are not copied into the derivatives. A file shared by a dataset, subject
+or session is still copied unchanged when MEG, EMG, iEEG or NIRS data lies below
+it, because those recordings can use it. The file of the processed EEG recording
+then takes precedence for that recording. Any shared copy left by an older
+version stays in place, so remove it by hand or use a fresh derivatives folder.
+
 With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
 hash. A new label for a later stage reuses the saved files of the earlier
 stages, and the renamed stage is written under its new label. With ICLabel, the
