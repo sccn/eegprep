@@ -86,7 +86,7 @@ def pop_importbids(
                     f"pop_importbids: no subject folders found directly in {folder}. "
                     "Select one pipeline folder containing sub-* folders."
                 )
-            layout = layout_for_root(str(folder), feature="pop_importbids")
+            layout = layout_for_root(str(folder), feature="pop_importbids", direct_subjects_only=True)
             files = _list_eeg_files_in_layout(layout, **list_filters)
             loader_options["_layout"] = layout
         else:

@@ -1,5 +1,5 @@
 ``pop_importbids`` now reads recordings and events from the selected
 derivative folder even when it lacks ``dataset_description.json``.
-Previously, it could import data from the parent study. Selecting the
-shared ``derivatives`` folder above multiple pipelines now stops the import
-before recordings with the same name can overwrite each other.
+It imports only direct ``sub-*`` folders so that a nested pipeline cannot
+replace a recording or its events. If there are no direct subject folders,
+the import stops before writing any files.

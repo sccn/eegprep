@@ -25,7 +25,7 @@ __all__ = [
 ]
 
 
-# cache of BIDS layout objects, by root path
+# Cache layouts by root and scope so a folder import cannot narrow other callers.
 layout_cache = {}
 
 # incomplete list of bids suffixes that may occur in an EEG/multimodal study
@@ -177,19 +177,30 @@ def layout_for_fpath(filepath: str, *, feature: str = "layout_for_fpath") -> bid
     return layout_for_root(os.path.abspath(root_for_fpath(filepath)), feature=feature)
 
 
-def layout_for_root(bids_root: str, *, feature: str) -> bids.BIDSLayout:
+def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool = False) -> bids.BIDSLayout:
     """Get the cached layout for an explicit absolute dataset root."""
     bids = import_optional_dependency("bids", feature=feature)
+    key = (bids_root, direct_subjects_only)
     try:
-        return layout_cache[bids_root]
+        return layout_cache[key]
     except KeyError:
+        ignore = None
+        if direct_subjects_only:
+            # PyBIDS matches root-relative paths with a leading separator. Keep shared sidecars at the root.
+            ignore = []
+            for entry in os.scandir(bids_root):
+                if entry.is_dir() and entry.name.startswith("sub-"):
+                    continue
+                if entry.is_file() and entry.name.endswith((".json", ".tsv")):
+                    continue
+                ignore.append(re.compile(r"^[/\\]" + re.escape(entry.name) + "$"))
         layout = bids.BIDSLayout(
             bids_root,
             validate=False,
             config=[_root_anchored_config(bids.config.get_option('config_paths')['bids'], bids_root)],
-            indexer=bids.BIDSLayoutIndexer(index_metadata=False),
+            indexer=bids.BIDSLayoutIndexer(index_metadata=False, ignore=ignore),
         )
-        layout_cache[bids_root] = layout
+        layout_cache[key] = layout
         return layout
 
 
