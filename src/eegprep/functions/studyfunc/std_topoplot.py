@@ -104,12 +104,16 @@ def _cluster_maps(
         dataset_id = int(sets[0, position])
         subject = str((study.get("datasetinfo") or [{}])[dataset_id - 1].get("subject") or f"S{dataset_id}")
         labels.append(f"{subject}/IC{int(comps[position])}")
+    # Outside the scalp every saved grid has NaN, so there is no mean to compute.
+    covered = ~np.isnan(aligned).all(axis=0)
+    centroid = np.full(aligned.shape[1], np.nan)
+    centroid[covered] = np.nanmean(aligned[:, covered], axis=0)
     return {
         "index": cluster_index,
         "grid_shape": grids.shape[-2:] if "topogrid" in study["cluster"][0] else None,
         "name": str(cluster.get("name") or f"Cluster {cluster_index}"),
         "maps": aligned,
-        "centroid": np.nanmean(aligned, axis=0),
+        "centroid": centroid,
         "polarity": polarity,
         "labels": labels,
     }

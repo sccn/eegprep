@@ -60,7 +60,7 @@ from eegprep.functions.studyfunc.std_readdata import (
 )
 from eegprep.functions.studyfunc.std_readfile import std_readfile
 from eegprep.functions.studyfunc.std_savedat import std_savedat, _needs_v73
-from eegprep.functions.studyfunc.std_topoplot import std_topoplot
+from eegprep.functions.studyfunc.std_topoplot import _cluster_maps, std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
@@ -3033,6 +3033,7 @@ def test_measure_files_pooled_interleaved(tmp_path):
 
 
 @pytest.mark.parametrize("version", ["v6", "v73"])
+@pytest.mark.filterwarnings("error:Mean of empty slice")
 def test_measure_files_roundtrip(tmp_path, version):
     eeg = _saved_sample(tmp_path)
     study, datasets = pop_study(None, [eeg], name="exchange")
@@ -3061,8 +3062,11 @@ def test_measure_files_roundtrip(tmp_path, version):
             np.testing.assert_array_equal(u, x)
             np.testing.assert_array_equal(v, y)
             np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
-    _, [maps], _ = std_readtopo(reopened, data, clusters=1, components=[3])
+    restored, [maps], _ = std_readtopo(reopened, data, clusters=1, components=[3])
     np.testing.assert_allclose(maps[0, 0], eeg["icawinv"][:, 2])
+    record = _cluster_maps(restored, data, 1, None)
+    assert record["grid_shape"] == (67, 67)
+    np.testing.assert_array_equal(np.isnan(record["centroid"]), np.isnan(record["maps"]).all(axis=0))
 
 
 @pytest.mark.parametrize("v6", [0, 1])
