@@ -4,6 +4,7 @@ import importlib
 import io
 import json
 import logging
+import sys
 from pathlib import Path
 
 import pytest
@@ -87,6 +88,25 @@ def test_f89_preferences_apply_immediately_and_reload(options, qapp, dialogs):
         restarted.window.close()
     finally:
         window.window.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Creating symbolic links may require extra privileges on Windows")
+def test_preferences_save_through_a_symbolic_link(tmp_path):
+    store = tmp_path / "store"
+    store.mkdir()
+    target = store / "opt.json"
+    target.write_text("{}")
+    target.chmod(0o664)
+    link = tmp_path / "opt.json"
+    link.symlink_to(Path("store") / "opt.json")
+
+    pop_editoptions({"option_single": 1}, "option_single", 0, options_path=link, persist=True, gui=False)
+
+    assert link.is_symlink()
+    assert link.readlink() == Path("store") / "opt.json"
+    assert json.loads(target.read_text())["option_single"] == 0
+    assert target.stat().st_mode & 0o777 == 0o664
+    assert list(store.iterdir()) == [target]
 
 
 def test_importing_pop_editoptions_does_not_load_saved_preferences(options):

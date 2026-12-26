@@ -39,6 +39,9 @@ GUI changes are saved to `~/.eegprep/options.json` and restored on the next
 launch. Cancel leaves current and saved preferences unchanged. MATLAB's
 `eeg_options.m` is not modified.
 
+If the options file is a symbolic link, EEGPrep writes to the linked file
+and keeps the link.
+
 Programmatic calls accept named options:
 
 ```python

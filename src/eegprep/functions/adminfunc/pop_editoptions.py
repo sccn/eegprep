@@ -43,6 +43,7 @@ from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.value_parsing import parse_key_value_args
 from eegprep.functions.popfunc._pop_utils import format_history_value
+from eegprep.functions.popfunc.pop_saveset import _existing_mode
 
 
 _OPTION_LABELS = {
@@ -108,13 +109,19 @@ def pop_editoptions(
         persist = True
     validated = _validate_options(target, options)
     if persist:
+        # MATLAB fopen writes through a symbolic link. Renaming over the link would replace it.
+        if path.is_symlink():
+            path = path.resolve()
         path.parent.mkdir(parents=True, exist_ok=True)
+        mode = _existing_mode(path)
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
             temporary = Path(stream.name)
             try:
                 json.dump(dict(target, **validated), stream, indent=2)
                 stream.write("\n")
                 stream.close()
+                if mode is not None:
+                    temporary.chmod(mode)
                 temporary.replace(path)
             finally:
                 temporary.unlink(missing_ok=True)
