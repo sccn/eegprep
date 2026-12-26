@@ -1,6 +1,7 @@
 ``bids_preproc`` no longer copies shared EEG ``*coordsystem.json`` files from
 the input dataset into the derivatives, because each processed recording gets
-its own ``*_coordsystem.json`` (``EEGLAB``, ``mm``). Coordinate system files
-for other modalities are still copied. Any shared copy left in an existing
-derivatives folder by an older version stays in place, so remove it by hand or
-use a fresh derivatives folder.
+its own ``*_coordsystem.json`` (``EEGLAB``, ``mm``). A shared file that also
+names the coordinate system of another modality is copied without its EEG
+fields. Files for other modalities are still copied. Any shared copy left in an
+existing derivatives folder by an older version stays in place, so remove it by
+hand or use a fresh derivatives folder.
