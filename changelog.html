@@ -571,6 +571,13 @@ and aliases are resolved. A default written out (<code class="docutils literal n
 <code class="docutils literal notranslate"><span class="pre">WithICA=True,</span> <span class="pre">ICAAlgorithm='picard'</span></code> now give the same file names, so the same
 cleaning is no longer run again. All hashes change once, so files saved under the
 old hashes are computed again once. (#1487)</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, a change of <code class="docutils literal notranslate"><span class="pre">FinalDesc</span></code> or <code class="docutils literal notranslate"><span class="pre">StageNames</span></code> in
+<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> no longer changes the hash. A new label for a later stage
+reuses the saved files of the earlier stages, and the renamed stage is written
+under its new label. With ICLabel, the ICA file is saved only when
+<code class="docutils literal notranslate"><span class="pre">MinimizeDiskUsage=False</span></code>. Without it, the ICA can run again. All hashes
+change once, so stored hashed files are computed again at the next run, after
+which the old files can be deleted. (#1486)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> and <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accept NumPy arrays for
 subjects, sessions, runs and tasks. This also applies to recording filters
 in <code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code>. Previously, arrays with multiple values raised

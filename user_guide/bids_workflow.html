@@ -816,6 +816,11 @@ scripts that launch multiple processes.</p></td>
 </tbody>
 </table>
 </div>
+<p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, <code class="docutils literal notranslate"><span class="pre">FinalDesc</span></code> and <code class="docutils literal notranslate"><span class="pre">StageNames</span></code> are not part of the
+hash. A new label for a later stage reuses the saved files of the earlier
+stages, and the renamed stage is written under its new label. With ICLabel, the
+ICA file is saved only when <code class="docutils literal notranslate"><span class="pre">MinimizeDiskUsage=False</span></code>. Without it, the ICA can
+run again.</p>
 <p>For exploratory runs, start with one subject, <code class="docutils literal notranslate"><span class="pre">NumJobs=1</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">ReturnData=False</span></code>. Then inspect the derivative files and reports before
 expanding to the full dataset.</p>
