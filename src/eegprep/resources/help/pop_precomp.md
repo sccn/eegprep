@@ -80,7 +80,19 @@ Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
 - the spectral method is not `'fft'` or `'psd'` (not available yet). "Test"
   refuses it as well.
 - the parameter text of a checked measure cannot be read
-- ERPs, ERSPs or ITCs are checked and a dataset has only one trial
+- ERP or component ERSP/ITC is checked and a dataset has only one trial
+- channel ERSP/ITC is checked and a single epoch cannot be combined as described below
+
+For channel ERSP and ITC, a dataset with one epoch must come first in
+`ALLEEG` for its subject and session. It must be followed by one or more
+datasets with at least two epochs each, matching the sample count, sampling
+rate and epoch limits. A blank session counts as session 1. Runs and
+conditions do not affect this check. For example, 1 then 12 epochs works,
+but 12 then 1 stops. Group both conditions in one design cell to use all
+13 epochs. Test still uses only the first dataset.
+
+When a design selects individual trials, ERSP uses the baseline of each
+dataset. Splitting a recording can then change the result.
 
 The power spectrum of a dataset with only one trial (continuous data) is
 computed on 1 s epochs, one every 0.5 s, as in EEGLAB. For such a STUDY the

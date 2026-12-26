@@ -11,6 +11,7 @@ from scipy.signal import detrend
 
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.miscfunc.matlab_inputs import matlab_ints
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._rejection import component_rejection_flags
@@ -69,6 +70,10 @@ _SPEC_EPOCH_RECURRENCE = 0.5
 _SPEC_EPOCH_LIMITS = [0, 1]
 _NO_SPEC_EPOCH_ERROR = (
     "std_precomp: a continuous dataset holds no 1 s epoch without a boundary event, cannot compute its spectrum"
+)
+# std_ersp.m lines 285 to 287.
+_NO_TRIALS_ERSP_ERROR = (
+    "The data is continuous for one of the dataset. ERSP can only be computed when data trials are present"
 )
 
 
@@ -133,6 +138,10 @@ def std_precomp(
     epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
     higher lower limit. ``newtimef`` also chooses the frequency count unless
     ``nfreqs`` is set.
+
+    For channel ERSP and ITC, a single epoch may come first for a subject
+    and session if followed by multi-epoch datasets on the same time grid.
+    Other single epochs, including any in component analyses, raise ``ValueError``.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -176,6 +185,8 @@ def std_precomp(
         computed.append("scalp")
     if not computed:
         raise ValueError("std_precomp requires at least one measure enabled")
+    if "ersp" in computed or "itc" in computed:
+        _validate_ersp_trials(study, datasets, is_components=kind == "components")
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
     if kind == "channels":
@@ -255,6 +266,32 @@ def std_precomp(
         savetrials=savetrials,
     )
     return (study, datasets, command) if return_com else (study, datasets)
+
+
+def _validate_ersp_trials(study: dict[str, Any], datasets: list[dict[str, Any]], *, is_components: bool) -> None:
+    if not any(eeg["trials"] == 1 for eeg in datasets):
+        return
+    if is_components:
+        raise ValueError(_NO_TRIALS_ERSP_ERROR)
+
+    # std_precomp.m pools in ALLEEG order across conditions and runs within each subject and session.
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for info, eeg in zip(study["datasetinfo"], datasets, strict=True):
+        session = 1 if is_empty_value(info["session"]) else info["session"]
+        numbers = matlab_ints(session)
+        key = (info["subject"], str(numbers[0] if numbers and len(numbers) == 1 else session))
+        groups.setdefault(key, []).append(eeg)
+
+    for group in groups.values():
+        if all(eeg["trials"] == 1 for eeg in group):
+            raise ValueError(_NO_TRIALS_ERSP_ERROR)
+        # eeg_getdatact.m treats a singleton appended to epochs as continuous.
+        first = group[0]
+        for eeg in group[1:]:
+            if eeg["trials"] == 1 or (
+                first["trials"] == 1 and any(eeg[k] != first[k] for k in ("pnts", "srate", "xmin", "xmax"))
+            ):
+                raise ValueError("Trying to concatenate continuous and epoched datasets")
 
 
 def _removed_components(

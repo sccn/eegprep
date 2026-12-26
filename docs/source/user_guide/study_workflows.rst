@@ -227,6 +227,24 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+For channel ERSP and ITC, check the order of datasets in ``ALLEEG`` for
+each subject and session. An empty session counts as session 1. The first
+dataset may contain a single epoch if at least one more dataset follows.
+Each following dataset must contain at least two epochs with the same
+sample count, sampling rate and time limits as the first. Conditions and
+runs do not split this check. Component ERSP and ITC require at least two
+epochs in every dataset.
+
+For example, to combine one epoch from condition c1 with 12 from c2,
+put c1 first and group both conditions in one design cell. Use
+``std_erspplot`` or ``std_itcplot`` with ``noplot="on"`` to read the cell.
+``std_readdata`` returns separate dataset rows. An ITC of 1 for an isolated
+epoch says nothing about consistency across trials.
+
+If a design selects individual trials, ERSP uses each dataset's own
+baseline. Splitting a recording can then change the result even when the
+cell selects all the same trials.
+
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.

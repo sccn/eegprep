@@ -22,12 +22,13 @@ from eegprep.functions.popfunc.plot_utils import (
 )
 from eegprep.functions.sigprocfunc.icadefs import icadefs
 from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
-from eegprep.functions.studyfunc._study_utils import as_alleeg_list, build_python_call, ensure_study
+from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study, sync_study_datasets
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_precomp import (
     _channel_time_frequency,
     _single_trial_spectra,
     _trial_average_db,
+    _validate_ersp_trials,
     std_precomp,
 )
 
@@ -114,8 +115,7 @@ def pop_precomp_dialog_spec(
 
     ``renderer`` shows the parameter dialogs that the "..." buttons open.
     """
-    study = ensure_study(STUDY)
-    datasets = as_alleeg_list(ALLEEG)
+    study, datasets = sync_study_datasets(STUDY, ALLEEG)
     is_components = isinstance(chanorcomp, str) and chanorcomp.lower() == "components"
     measure_kind = "component" if is_components else "channel"
     heading = f"Pre-compute {measure_kind} measures for STUDY '{study.get('name') or ''}'"
@@ -304,14 +304,14 @@ def pop_precomp_dialog_spec(
         help_text="pophelp('pop_precomp')",
         layout="supergui",
         geomvert=(1, 0.5, *intro_geomvert, 0.5, 1, 1, 1, 1, 1, 1, 1, *((1,) if is_components else ()), 1),
-        validate=partial(_validate_precomp, datasets, is_components),
+        validate=partial(_validate_precomp, study, datasets, is_components),
         known_differences=(
             "EEGPrep stores STUDY measures in the STUDY dictionary instead of EEGLAB .dat/.ica sidecar files.",
             "The selected design is recorded in measure metadata; Phase 5b cached arrays are dataset-level averages and "
             "are not split into EEGLAB design cells.",
             "The ERP-image row is disabled: EEGPrep has no ERP-image precompute.",
             "Ok refuses what EEGPrep cannot precompute ("
-            "spectral methods other than 'fft' and 'psd', single-trial datasets). EEGLAB warns about single-trial "
+            "spectral methods other than 'fft' and 'psd', invalid trial counts). EEGLAB warns about single-trial "
             "datasets when the measure box is clicked.",
             "No notice that ERSP plus ITC requires disk space: EEGPrep writes no measure file.",
             "The dialog does not keep single trials (EEGLAB always sends 'savetrials', 'on').",
@@ -436,7 +436,9 @@ def _test_ersp(datasets: list[dict[str, Any]], values: dict[str, Any], _update: 
     return figure
 
 
-def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, values: dict[str, Any]) -> None:
+def _validate_precomp(
+    study: dict[str, Any], datasets: list[dict[str, Any]], is_components: bool, values: dict[str, Any]
+) -> None:
     """Refuse on Ok what EEGPrep cannot precompute, so that no checked box is ignored without a word."""
     erp, spec, ersp, itc = (is_on(values.get(tag)) for tag in ("erp_on", "spectra_on", "ersp_on", "itc_on"))
     if not (erp or spec or ersp or itc or is_on(values.get("scalp_on"))):
@@ -451,11 +453,13 @@ def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, value
         _spectrum_params(values.get("spec_params"))
     if ersp or itc:
         parse_plot_options_text(values.get("ersp_params"))
-    if any(int(eeg.get("trials", 1) or 1) == 1 for eeg in datasets):
-        if erp:
-            raise ValueError("Some datasets have only one trial, cannot compute ERPs")
-        if ersp or itc:
-            raise ValueError("Some datasets have only one trial, cannot compute ERSP/ITC")
+    if erp and any(int(eeg.get("trials", 1) or 1) == 1 for eeg in datasets):
+        raise ValueError("Some datasets have only one trial, cannot compute ERPs")
+    if ersp or itc:
+        try:
+            _validate_ersp_trials(study, datasets, is_components=is_components)
+        except ValueError as error:
+            raise ValueError("Some datasets have only one trial, cannot compute ERSP/ITC") from error
 
 
 def _options_from_gui(result: dict[str, Any]) -> dict[str, Any]:
