@@ -787,6 +787,63 @@ def test_saved_recordings_keep_their_own_metadata(tmp_path, entities, neighbor_e
         assert loaded["etc"]["BIDS"]["RecordingDuration"] == pytest.approx(durations[saved["pnts"]]), path.name
 
 
+def test_desc_input_sidecars_describe_each_saved_stage(tmp_path):
+    pytest.importorskip("bids")
+    eeg_dir = tmp_path / "ds" / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "ds" / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    source = {
+        "desc-preproc": {"PowerLineFrequency": 60, "Manufacturer": "Alpha"},
+        "desc-preprocfinal": {"PowerLineFrequency": 50, "Manufacturer": "Beta"},
+        "desc-preprocreport": {"PowerLineFrequency": 50, "Manufacturer": "Gamma"},
+    }
+    for label, metadata in source.items():
+        shutil.copyfile(
+            SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), eeg_dir / f"sub-01_task-rest_{label}_eeg.set"
+        )
+        (eeg_dir / f"sub-01_task-rest_{label}_eeg.json").write_text(json.dumps(metadata))
+
+    options = dict(
+        OutputDir=str(tmp_path / "out"),
+        NumJobs=1,
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+        CommonAverageReference=True,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+    bids_preproc(str(tmp_path / "ds"), **options)
+    # the report of the first run lists all steps when the second run saves the first stage again
+    bids_preproc(str(tmp_path / "ds"), SkipIfPresent=False, **options)
+
+    output = tmp_path / "out" / "sub-01" / "eeg"
+    assert len(list(output.glob("*.set"))) == 9
+    steps = {
+        "cleaned": {"clean_artifacts"},
+        "epoch": {"clean_artifacts", "pop_epoch"},
+        "final": {"clean_artifacts", "pop_epoch", "pop_reref"},
+    }
+    for label, metadata in source.items():
+        for stage, applied in steps.items():
+            stem = f"sub-01_task-rest_{label}{stage}"
+            saved = pop_loadset(str(output / f"{stem}_eeg.set"))
+            sidecar = json.loads((output / f"{stem}_eeg.json").read_text())
+            assert {key: sidecar[key] for key in metadata} == metadata, stem
+            assert sidecar["RecordingType"] == ("continuous" if stage == "cleaned" else "epoched"), stem
+            assert sidecar["RecordingDuration"] == pytest.approx((saved["xmax"] - saved["xmin"]) * saved["trials"])
+            assert sidecar["EEGReference"] == saved["ref"], stem
+            assert set(sidecar["SoftwareFilters"]) == applied, stem
+            rows = (output / f"{stem}_events.tsv").read_text().splitlines()[1:]
+            onsets = [(event["latency"] - 1) / saved["srate"] for event in saved["event"]]
+            np.testing.assert_allclose([float(row.split("\t")[0]) for row in rows], onsets, err_msg=stem)
+        report = json.loads((output / f"sub-01_task-rest_{label}report_eeg.json").read_text())
+        assert "Manufacturer" not in report
+
+
 def test_processes_set_recording_beside_same_stem_edf(tmp_path):
     pytest.importorskip("bids")
     eeg_dir = tmp_path / "sub-01" / "eeg"

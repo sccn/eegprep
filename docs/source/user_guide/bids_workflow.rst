@@ -288,8 +288,8 @@ By default, each stage uses one ``desc-`` entity, such as ``desc-cleaned`` or
 appends the stage label to it. For example, ``desc-preproc`` becomes
 ``desc-preprocfinal`` in the final output. The events, channels, electrodes,
 coordinate system and EEG sidecars of such an input carry the same label as the
-data file, with one copy for each saved stage. Without a ``desc-`` entity in
-the input, one set of sidecars applies to all stages.
+data file, and each saved stage has its own. Without a ``desc-`` entity in the
+input, one set of sidecars, written for the last stage, applies to all stages.
 
 If two recordings would share an output path, ``bids_preproc`` raises a
 ``ValueError`` naming both inputs and the path before processing them.

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import hashlib
 import json
 from copy import deepcopy
@@ -635,10 +634,13 @@ def bids_preproc(
         paths['report'] = report
         return {name: os.path.normpath(path) for name, path in paths.items()}
 
+    def joins_label(path, *stages):
+        # gen_derived_fpath joins a stage label to an entity that the name already has.
+        keys = tuple(keywords[stage].partition('-')[0] + '-' for stage in stages)
+        return any(part.startswith(keys) for part in os.path.basename(path).split('_'))
+
     def sidecar_paths(recording, destination, stage):
-        # Sidecars apply to every stage by BIDS inheritance, unless the stage label is joined to one of the input.
-        key = keywords[stage].partition('-')[0] + '-'
-        joined = any(part.startswith(key) for part in os.path.basename(recording).split('_'))
+        joined = joins_label(recording, stage)
         return {
             suffix: os.path.normpath(
                 gen_derived_fpath(
@@ -688,6 +690,8 @@ def bids_preproc(
         fpath_epoch = paths['epoch']
         fpath_final = paths['final']
         fpath_report = paths['report']
+        # Without such a label, one set of sidecars applies to all stages by BIDS inheritance.
+        own_sidecars = joins_label(fn, *keywords)
 
         # JSON report file
         if os.path.exists(fpath_report):
@@ -824,6 +828,132 @@ def bids_preproc(
                             logger.info(f"Saved stage {stage_num} ({stage_name}) to {stage_path}")
                         except Exception as e:
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
+
+                def write_sidecars(EEG, stage):
+                    sidecars = sidecar_paths(fn, OutputDir, stage)
+
+                    # rewrite the events file
+                    if len(EEG['event']):
+                        fpath_events = sidecars['events']
+                        _write_events_tsv(EEG, fpath_events)
+
+                    # rewrite the channels file
+                    fpath_channels = sidecars['channels']
+                    with open(fpath_channels, 'w', newline='\n') as fp:
+                        print('name\ttype\tunits', file=fp)
+                        for ch in EEG['chanlocs']:
+                            ch_type = ch.get('type', 'EEG')
+                            ch_unit = 'uV' if ch_type == 'EEG' else 'n/a'
+                            print(f"{ch['labels']}\t{ch_type}\t{ch_unit}", file=fp)
+
+                    # rewrite the electrodes file
+                    fpath_elecs = sidecars['electrodes']
+                    with open(fpath_elecs, 'w', newline='\n') as fp:
+                        print('name\tx\ty\tz', file=fp)
+                        for ch in EEG['chanlocs']:
+                            if chanloc_has_coords(ch):
+                                print(f"{ch['labels']}\t{ch['X']}\t{ch['Y']}\t{ch['Z']}", file=fp)
+
+                    # rewrite/update the coordsystem file
+                    fpath_coordsystem = sidecars['coordsystem']
+                    coordsystem = dict(EEG['etc'].get('BIDSCoordsystem', {}))
+                    coordsystem.update(
+                        {
+                            "EEGCoordinateSystem": "EEGLAB",
+                            "EEGCoordinateUnits": "mm",
+                            "EEGCoordinateSystemDescription": "ALS | +x is front, +y is left, +z is up",
+                        }
+                    )
+                    with open(fpath_coordsystem, 'w', newline='\n') as fp:
+                        json.dump(coordsystem, fp, indent=4)
+
+                    # rewrite/update the _eeg.json file
+                    fpath_eeg = sidecars['eeg']
+                    if own_sidecars:
+                        content = metadata_for_bids_file(layout_for_fpath(fn), fn)
+                    elif os.path.exists(fpath_eeg):
+                        content = read_bids_json(fpath_eeg)
+                    else:
+                        content = {}
+
+                    # rewrite mandatory fields
+                    if (ref := EEG.get('ref', 'unknown')) != 'unknown' or 'EEGReference' not in content:
+                        content['EEGReference'] = ref
+                    if content.get('PowerLineFrequency', 'n/a') == 'n/a':
+                        inherited = metadata_for_bids_file(layout_for_fpath(fn), fn)
+                        content['PowerLineFrequency'] = inherited.get('PowerLineFrequency', 'n/a')
+                    content['SamplingFrequency'] = EEG['srate']
+
+                    labels = [
+                        str(lab['type']).lower() if isinstance(lab['type'], str) else repr(lab['type'])
+                        for lab in EEG['chanlocs']
+                    ]
+                    content['EEGChannelCount'] = n_eeg = sum(lab == 'eeg' for lab in labels)
+                    content['ECGChannelCount'] = n_ecg = sum(lab == 'ecg' for lab in labels)
+                    content['EMGChannelCount'] = n_emg = sum(lab == 'emg' for lab in labels)
+                    content['EOGChannelCount'] = n_eog = sum(lab == 'eog' for lab in labels)
+                    n_trig = sum(lab == 'trig' for lab in labels)
+                    content['MiscChannelCount'] = len(EEG['chanlocs']) - (n_eeg + n_ecg + n_emg + n_eog + n_trig)
+
+                    if 'MISCChannelCount' in content:
+                        del content['MISCChannelCount']
+                    if 'TriggerChannelCount' in content:
+                        del content['TriggerChannelCount']
+
+                    # other things that likely changed as a result of preprocessing
+                    is_epoched = EEG['data'].ndim == 3
+                    if not is_epoched:
+                        content.pop('EpochLength', None)
+                        content['RecordingDuration'] = EEG['xmax'] - EEG['xmin']
+                    else:
+                        content['EpochLength'] = EEG['xmax'] - EEG['xmin']
+                        content['RecordingDuration'] = (EEG['xmax'] - EEG['xmin']) * EEG['data'].shape[-1]
+                    if is_epoched:
+                        content['RecordingType'] = 'epoched'
+                    elif any(ev['type'] == 'boundary' for ev in EEG['event']):
+                        content['RecordingType'] = 'discontinuous'
+                    else:
+                        content['RecordingType'] = 'continuous'
+
+                    # complete a few fields that may be missing
+                    # Note: EEGPlacementScheme is not in the BIDS schema but is
+                    # commonly used; only add it if already present in source sidecar
+                    if 'EEGPlacementScheme' not in content:
+                        labelscheme = EEG['etc'].get('labelscheme')
+                        if labelscheme and labelscheme != 'unknown':
+                            content['EEGPlacementScheme'] = labelscheme
+
+                    if ('SoftwareFilters' not in content) or not isinstance(content['SoftwareFilters'], dict):
+                        content['SoftwareFilters'] = sw_filts = {}
+                    else:
+                        sw_filts = content['SoftwareFilters']
+
+                    filter_report = deepcopy(report)
+                    # mapping from the name in the report to the name in the _eeg file
+                    filter_names = {
+                        'Resample': 'pop_resample',
+                        'CleanArtifacts': 'clean_artifacts',
+                        'ICA': 'eeg_runica',
+                        'ChannelInterp': 'eeg_interp',
+                        'Epoching': 'pop_epoch+pop_rmbase' if EpochBaseline is not None else 'pop_epoch',
+                        'CommonAverageReference': 'pop_reref',
+                    }
+                    # An extended report can hold later steps of a previous run.
+                    done = {'cleaned': 'CleanArtifacts', 'ica': 'ICA', 'iclabel': 'ICA', 'epoch': 'Epoching'}
+                    if stage in done:
+                        steps = list(filter_names)
+                        filter_names = {step: filter_names[step] for step in steps[: steps.index(done[stage]) + 1]}
+                    for in_report, in_filters in filter_names.items():
+                        if (flt := filter_report.get(in_report, {'Applied': False})).pop('Applied'):
+                            sw_filts[in_filters] = flt
+
+                    with open(fpath_eeg, 'w', newline='\n') as fp:
+                        json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)
+
+                def save_output(EEG, stage):
+                    pop_saveset(EEG, paths[stage])
+                    if own_sidecars:
+                        write_sidecars(EEG, stage)
 
                 def drop_stale(*fpaths):
                     for fpath in fpaths:
@@ -1005,7 +1135,7 @@ def bids_preproc(
                         _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
-                        pop_saveset(EEG, fpath_cln)
+                        save_output(EEG, 'cleaned')
                         StagesToGo.remove('CleanArtifacts')
                         save_stage(EEG, 8, 'window')
 
@@ -1031,7 +1161,7 @@ def bids_preproc(
                         _record_steps(EEG, report, ('ICA',))
                         drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
                         if not WithICLabel or not MinimizeDiskUsage:
-                            pop_saveset(EEG, fpath_picard)
+                            save_output(EEG, 'ica')
                         save_stage(EEG, 9, 'ica')
                     StagesToGo.remove('ICA')
                 else:
@@ -1069,7 +1199,7 @@ def bids_preproc(
                         EEG = pop_subcomp(EEG, [], gui=False)
 
                         drop_stale(fpath_epoch, fpath_final)
-                        pop_saveset(EEG, fpath_iclabel)
+                        save_output(EEG, 'iclabel')
                         report["ICLabel"] = {
                             "Applied": True,
                         }
@@ -1173,19 +1303,19 @@ def bids_preproc(
 
                                 # A final repair keeps the saved epoch file, unless an earlier
                                 # stage ran again and removed it.
-                                if not repair_final or not os.path.exists(fpath_epoch):
-                                    pop_saveset(EEG, fpath_epoch)
+                                keep_epoch_file = repair_final and os.path.exists(fpath_epoch)
+                                report["Epoching"] = {
+                                    "Applied": True,
+                                    "TimeLimits": EpochLimits,
+                                    "EventTypes": EpochEvents,
+                                    "Baseline": EpochBaseline,
+                                }
+                                if not keep_epoch_file:
+                                    save_output(EEG, 'epoch')
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
                                 else:
                                     save_stage(EEG, 13, 'baseline')
-
-                            report["Epoching"] = {
-                                "Applied": True,
-                                "TimeLimits": EpochLimits,
-                                "EventTypes": EpochEvents,
-                                "Baseline": EpochBaseline,
-                            }
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
                                 report["Epoching"] = {
@@ -1209,128 +1339,10 @@ def bids_preproc(
 
                 # optionally write out the final preprocessed file
                 if need_final:
-                    pop_saveset(EEG, fpath_final)
+                    save_output(EEG, 'final')
 
-                saved_stages = [stage for stage in keywords if os.path.exists(paths[stage])]
-                last_stage = [stage for stage in saved_stages if paths[stage] in needed_files][-1]
-                sidecars = sidecar_paths(fn, OutputDir, last_stage)
-
-                # rewrite the events file
-                if len(EEG['event']):
-                    fpath_events = sidecars['events']
-                    _write_events_tsv(EEG, fpath_events)
-
-                # rewrite the channels file
-                fpath_channels = sidecars['channels']
-                with open(fpath_channels, 'w', newline='\n') as fp:
-                    print('name\ttype\tunits', file=fp)
-                    for ch in EEG['chanlocs']:
-                        ch_type = ch.get('type', 'EEG')
-                        ch_unit = 'uV' if ch_type == 'EEG' else 'n/a'
-                        print(f"{ch['labels']}\t{ch_type}\t{ch_unit}", file=fp)
-
-                # rewrite the electrodes file
-                fpath_elecs = sidecars['electrodes']
-                with open(fpath_elecs, 'w', newline='\n') as fp:
-                    print('name\tx\ty\tz', file=fp)
-                    for ch in EEG['chanlocs']:
-                        if chanloc_has_coords(ch):
-                            print(f"{ch['labels']}\t{ch['X']}\t{ch['Y']}\t{ch['Z']}", file=fp)
-
-                # rewrite/update the coordsystem file
-                fpath_coordsystem = sidecars['coordsystem']
-                coordsystem = EEG['etc'].get('BIDSCoordsystem', {})
-                coordsystem.update(
-                    {
-                        "EEGCoordinateSystem": "EEGLAB",
-                        "EEGCoordinateUnits": "mm",
-                        "EEGCoordinateSystemDescription": "ALS | +x is front, +y is left, +z is up",
-                    }
-                )
-                with open(fpath_coordsystem, 'w', newline='\n') as fp:
-                    json.dump(coordsystem, fp, indent=4)
-
-                # rewrite/update the _eeg.json file
-                fpath_eeg = sidecars['eeg']
-                if os.path.exists(fpath_eeg):
-                    content = read_bids_json(fpath_eeg)
-                else:
-                    content = {}
-
-                # rewrite mandatory fields
-                if (ref := EEG.get('ref', 'unknown')) != 'unknown' or 'EEGReference' not in content:
-                    content['EEGReference'] = ref
-                if content.get('PowerLineFrequency', 'n/a') == 'n/a':
-                    inherited = metadata_for_bids_file(layout_for_fpath(fn), fn)
-                    content['PowerLineFrequency'] = inherited.get('PowerLineFrequency', 'n/a')
-                content['SamplingFrequency'] = EEG['srate']
-
-                labels = [
-                    str(lab['type']).lower() if isinstance(lab['type'], str) else repr(lab['type'])
-                    for lab in EEG['chanlocs']
-                ]
-                content['EEGChannelCount'] = n_eeg = sum(lab == 'eeg' for lab in labels)
-                content['ECGChannelCount'] = n_ecg = sum(lab == 'ecg' for lab in labels)
-                content['EMGChannelCount'] = n_emg = sum(lab == 'emg' for lab in labels)
-                content['EOGChannelCount'] = n_eog = sum(lab == 'eog' for lab in labels)
-                n_trig = sum(lab == 'trig' for lab in labels)
-                content['MiscChannelCount'] = len(EEG['chanlocs']) - (n_eeg + n_ecg + n_emg + n_eog + n_trig)
-
-                if 'MISCChannelCount' in content:
-                    del content['MISCChannelCount']
-                if 'TriggerChannelCount' in content:
-                    del content['TriggerChannelCount']
-
-                # other things that likely changed as a result of preprocessing
-                is_epoched = EEG['data'].ndim == 3
-                if not is_epoched:
-                    content.pop('EpochLength', None)
-                    content['RecordingDuration'] = EEG['xmax'] - EEG['xmin']
-                else:
-                    content['EpochLength'] = EEG['xmax'] - EEG['xmin']
-                    content['RecordingDuration'] = (EEG['xmax'] - EEG['xmin']) * EEG['data'].shape[-1]
-                if is_epoched:
-                    content['RecordingType'] = 'epoched'
-                elif any(ev['type'] == 'boundary' for ev in EEG['event']):
-                    content['RecordingType'] = 'discontinuous'
-                else:
-                    content['RecordingType'] = 'continuous'
-
-                # complete a few fields that may be missing
-                # Note: EEGPlacementScheme is not in the BIDS schema but is
-                # commonly used; only add it if already present in source sidecar
-                if 'EEGPlacementScheme' not in content:
-                    labelscheme = EEG['etc'].get('labelscheme')
-                    if labelscheme and labelscheme != 'unknown':
-                        content['EEGPlacementScheme'] = labelscheme
-
-                if ('SoftwareFilters' not in content) or not isinstance(content['SoftwareFilters'], dict):
-                    content['SoftwareFilters'] = sw_filts = {}
-                else:
-                    sw_filts = content['SoftwareFilters']
-
-                filter_report = deepcopy(report)
-                # mapping from the name in the report to the name in the _eeg file
-                filter_names = {
-                    'Resample': 'pop_resample',
-                    'CleanArtifacts': 'clean_artifacts',
-                    'ICA': 'eeg_runica',
-                    'ChannelInterp': 'eeg_interp',
-                    'Epoching': 'pop_epoch+pop_rmbase' if EpochBaseline is not None else 'pop_epoch',
-                    'CommonAverageReference': 'pop_reref',
-                }
-                for in_report, in_filters in filter_names.items():
-                    if (flt := filter_report.get(in_report, {'Applied': False})).pop('Applied'):
-                        sw_filts[in_filters] = flt
-
-                with open(fpath_eeg, 'w', newline='\n') as fp:
-                    json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)
-
-                # with a joined label, each saved stage needs its own copy
-                for stage in saved_stages:
-                    for suffix, path in sidecar_paths(fn, OutputDir, stage).items():
-                        if path != sidecars[suffix] and os.path.exists(sidecars[suffix]):
-                            shutil.copyfile(sidecars[suffix], path)
+                if not own_sidecars:
+                    write_sidecars(EEG, 'final')
 
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
@@ -1366,7 +1378,15 @@ def bids_preproc(
         n_total = len(all_files)
         t0 = now()
 
-        _copy_misc_root_files(root, OutputDir, exclude=all_files)
+        # The copy of a source sidecar could take the name of another recording's new sidecar.
+        renamed_sidecars = [
+            path
+            for path in layout_for_fpath(root).get(
+                suffix=['eeg', 'coordsystem'], extension='.json', return_type='filename'
+            )
+            if joins_label(path, *keywords)
+        ]
+        _copy_misc_root_files(root, OutputDir, exclude=[*all_files, *renamed_sidecars])
 
         # rewrite the dataset_description.json file
         dataset_desc_path = os.path.join(root, 'dataset_description.json')
