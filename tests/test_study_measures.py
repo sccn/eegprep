@@ -1265,10 +1265,48 @@ def test_std_precomp_erpim_sorted():
     )
 
 
-def _sample_component_image(icaact=None):
+def test_std_precomp_components_ignore_stale_activations():
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 25)))
+    weights = np.einsum("ij,jk->ik", eeg["icaweights"], eeg["icasphere"], dtype=float)
+    data = eeg["data"].copy()
+    stale = np.einsum("ij,jpt->ipt", weights, data)
+    data[:, 99:200, :] *= 2
+    eeg["data"] = data
+
+    def precompute(activations):
+        study, alleeg = pop_study(None, [{**eeg, "icaact": activations}], name="Edited samples")
+        study, _ = std_precomp(
+            study,
+            alleeg,
+            "components",
+            allcomps="on",
+            erp="on",
+            spec="on",
+            ersp="on",
+            itc="on",
+            erpim="on",
+            recompute="on",
+            erspparams={"cycles": [3, 0.5], "nfreqs": 4, "timesout": 20},
+            erpimparams=_ERPIM_PARAMS,
+        )
+        return study["cluster"][0]
+
+    stored = precompute(stale)
+    cleared = precompute([])
+    projection = np.einsum("ij,jpt->ipt", weights, data)
+    scale = np.sqrt(np.mean(eeg["icawinv"][:, 0] ** 2))
+    np.testing.assert_allclose(stored["erpdata"][0][0], projection[0].mean(axis=1) * scale, rtol=0, atol=1e-5)
+    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata"):
+        np.testing.assert_array_equal(stored[field], cleared[field], err_msg=field)
+
+
+def _sample_component_image(activations=None):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
-    if icaact is not None:
-        eeg["icaact"] = icaact
+    if activations is not None:
+        # Project EEGLAB activations unchanged while keeping the original scalp map scale.
+        eeg["data"] = activations
+        eeg["icaweights"] = np.eye(32)
+        eeg["icasphere"] = np.eye(32)
     study, alleeg = pop_study(None, [eeg], name="Sample study")
     study, _ = std_precomp(study, alleeg, "components", erpim="on", allcomps="on", erpimparams=_ERPIM_PARAMS)
     _, [image], _, _ = std_readdata(study, datatype="erpim", clusters=1)

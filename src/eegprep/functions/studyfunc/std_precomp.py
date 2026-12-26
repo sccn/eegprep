@@ -99,6 +99,7 @@ def std_precomp(
 ) -> Any:
     """Precompute ERP, ERP image, spectrum, ERSP, and ITC measures for a STUDY.
 
+    Component measures use the current data and ICA weights, ignoring stored activations.
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
     parent ``STUDY.cluster`` entry for components. Stored measures are reused
     only for the same datasets in the same order. Use ``recompute="on"`` after
@@ -522,9 +523,10 @@ def _precompute_components(
     savetrials: bool,
 ) -> dict[str, Any]:
     try:
-        activations = [component_activations(eeg) for eeg in datasets]
+        # std_erp.m, std_spec.m, std_ersp.m and std_erpimage.m clear EEG.icaact because it may be stale.
+        activations = [component_activations(eeg, use_stored=False) for eeg in datasets]
     except ValueError as exc:
-        raise ValueError("component precompute requires ICA activations or weights for every dataset") from exc
+        raise ValueError("component precompute requires ICA weights for every dataset") from exc
     selected, selection_mask, pair_sets, pair_comps = _component_selection(study, activations, allcomps=allcomps)
     cluster: dict[str, Any] = {
         "name": "ParentCluster",
@@ -1273,7 +1275,7 @@ def _component_selection(
     allcomps: bool,
 ) -> tuple[np.ndarray, np.ndarray, list[int], list[int]]:
     if not activations or min(acts.shape[0] for acts in activations) <= 0:
-        raise ValueError("component precompute requires ICA activations or weights")
+        raise ValueError("component precompute requires ICA weights")
 
     pair_sets = []
     pair_comps = []
