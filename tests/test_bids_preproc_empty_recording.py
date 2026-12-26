@@ -1,6 +1,7 @@
 """Tests for bids_preproc leaving out recordings emptied by cleaning."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -185,6 +186,50 @@ def test_retry_without_report_supersedes_the_exclusion(short_recording: Path, la
     fresh_report = _derived_json(short_recording, report_name)
     del cached_report["LastUpdated"], fresh_report["LastUpdated"]
     assert cached_report == fresh_report
+
+
+NEEDS_CHMOD = pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+
+
+@pytest.mark.parametrize("suffix", [".fdt", ".set"])
+@pytest.mark.parametrize("damage", [pytest.param("protected", marks=NEEDS_CHMOD), "shortened"])
+def test_restoring_a_report_does_not_read_or_repair_the_samples(
+    short_recording: Path, suffix: str, damage: str
+) -> None:
+    root = short_recording.parents[2]
+    other = root / "sub-02" / "eeg" / "sub-02_task-rest_eeg.set"
+    other.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(short_recording)), str(other))
+    common = {"CommonAverageReference": True, "ReturnData": False}
+    options = {**KEEP_ALL, **common}
+    bids_preproc(str(root), **{**REJECT_ALL, **common}, Subjects=["01"])
+    bids_preproc(str(root), **options, Subjects=["01"], SkipIfPresent=False, WithReport=False)
+    rejected = _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
+    assert rejected["Excluded"] == {"Reason": REASON}
+
+    final = root / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-final_eeg.set"
+    damaged = final.with_suffix(suffix)
+    if damage == "shortened":
+        damaged.write_bytes(damaged.read_bytes()[: damaged.stat().st_size // 2])
+    contents = {path: path.read_bytes() for path in (final, final.with_suffix(".fdt"))}
+    if damage == "protected":
+        damaged.chmod(0)
+
+    bids_preproc(str(root), **options)
+
+    assert list(root.glob("derivatives/eegprep/sub-02/eeg/*desc-final_eeg.set"))
+    if damage == "protected":
+        assert damaged.stat().st_mode & 0o777 == 0
+        damaged.chmod(0o600)
+    assert {path: path.read_bytes() for path in contents} == contents
+    report = _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
+    if suffix == ".fdt":
+        assert "Excluded" not in report
+        assert report["CleanArtifacts"]["WindowCriterion"] == "off"
+        assert report["CommonAverageReference"] == {"Applied": True}
+    else:
+        # nothing is known about the saved file, so a later run has to restore the report
+        assert report == rejected
 
 
 def test_retry_drops_the_stage_entries_of_the_exclusion(short_recording: Path) -> None:

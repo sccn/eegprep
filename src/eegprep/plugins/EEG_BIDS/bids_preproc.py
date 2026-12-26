@@ -780,7 +780,7 @@ def bids_preproc(
                 return False
             try:
                 with eeg_checkset_strict_mode(False):
-                    return not _has_no_data(pop_loadset(fpath_cln))
+                    return pop_loadset(fpath_cln, loadmode='info')['pnts'] > 0
             except (OSError, ValueError):
                 # an unreadable file gets the usual handling below
                 return True
@@ -809,7 +809,7 @@ def bids_preproc(
         if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
             EEG = None
             last_file_readable = True
-            if ReturnData or restore_report:
+            if ReturnData:
                 try:
                     with eeg_checkset_strict_mode(False):
                         EEG = pop_loadset(needed_files[-1])
@@ -824,8 +824,14 @@ def bids_preproc(
             if last_file_readable:
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
                 if restore_report:
-                    report.update(_recorded_steps(EEG))
-                    write_report()
+                    try:
+                        with eeg_checkset_strict_mode(False):
+                            saved = pop_loadset(needed_files[-1], loadmode='info')
+                    except (OSError, ValueError) as e:
+                        logger.warning(f"Keeping the earlier report of {fn}, cannot read {needed_files[-1]}: {e}")
+                    else:
+                        report.update(_recorded_steps(saved))
+                        write_report()
                 # an empty last file can also come from a later stage, such as epoching with no complete epoch
                 if EEG is not None and _has_no_data(EEG) and not cleaned_file_has_data():
                     logger.warning(f"Leaving out {fn}: {EXCLUDED_REASON}")
@@ -834,7 +840,7 @@ def bids_preproc(
                     EEG = None
                 with _lock:
                     _n_skipped.value += 1
-                return EEG if ReturnData else None
+                return EEG
 
         try:
             # if we get here we need to process at least one stage
