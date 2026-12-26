@@ -17,6 +17,7 @@ from eegprep.functions.statistics._shared import (
     TwoWayEffects,
     condition_grid,
     effect_map,
+    flatten_grid,
     normalize_method,
     paired_flag,
     rng_from_seed,
@@ -103,8 +104,8 @@ def statcond(
     ``mode``, ``verbose``, ``returnresamplingarray``, and ``structoutput``.
 
     Args:
-        data: One- or two-dimensional sequence of condition arrays. The case
-            dimension is the last axis by default.
+        data: One- or two-dimensional sequence of condition arrays with matching
+            feature shapes. The case dimension is the last axis by default.
         paired: ``"auto"``, ``"on"``/``True``, or ``"off"``/``False``.
         method: ``"param"``, ``"perm"``, or ``"bootstrap"``. ``mode`` is the
             legacy alias and wins when it is non-empty.
@@ -129,13 +130,15 @@ def statcond(
         verbose: ``"on"`` logs the selected design. The default is ``"off"``.
         structoutput: Accepted for EEGLAB calls. The Python return is still a
             :class:`StatcondResult`; a single MATLAB output is the struct.
-        cluster: ``"on"`` replaces pointwise permutation p-values with cluster
-            extent results for one-way designs. The cluster-forming threshold
-            uses the test degrees of freedom. EEGLAB's ``statcond.m:470`` calls
-            ``tcdf(-abs(surrogval), size(surrogval,1))`` and ``statcond.m:490``
-            calls ``tcdf(-abs(ori_vals), length(ori_vals))``, so both thresholds
-            use the feature count. That degrees-of-freedom choice is not
-            reproduced.
+        cluster: For one-way resampling tests, ``"on"`` groups consecutive
+            absolute statistics above a fixed t or F cutoff. For k conditions,
+            F has k - 1 numerator degrees of freedom. The denominator uses
+            ``(k - 1) * (cases per condition - 1)`` for paired data and total
+            cases minus k for unpaired data. The t cutoff is the square root
+            of the two-condition F cutoff, even for Welch's test. If b surrogates
+            have a run at least as long as the observed cluster, its p-value
+            is ``(1 + b) / (1 + naccu)``. Significance requires a p-value below
+            ``alpha``, so use at least ``1 / alpha`` surrogates (20 at 0.05).
 
     Returns:
         A :class:`StatcondResult`, or a :class:`SurrogateDistribution` when
@@ -194,11 +197,18 @@ def statcond(
         )
         return SurrogateDistribution(distribution.samples, matlab_primary=cells)
 
+    feature_shape = grid[0][0].shape[:-1]
     statistic_kind = None
     pvalue_tail = tail
     if surrog is not None:
         if stats is None:
             raise ValueError("stats must be supplied when surrog is supplied")
+        for condition in flatten_grid(grid):
+            if condition.shape[:-1] != feature_shape:
+                raise ValueError(
+                    f"statcond received feature shapes {feature_shape} and {condition.shape[:-1]}. "
+                    "Match all condition dimensions except the case axis."
+                )
         observed_stat = _align_supplied_statistic(stats, surrog)
         observed_df = None
         surrogate_stat = surrog
@@ -227,20 +237,12 @@ def statcond(
             pvalue_tail = "one" if statistic_kind.startswith("f") else tail
             pvalue = _surrogate_pvalues(surrogate_stat, observed_stat, pvalue_tail)
 
-    if cluster and method_name != "param" and not isinstance(observed_stat, TwoWayEffects):
-        cluster_df = observed_df
-        cluster_kind = statistic_kind
-        if cluster_df is None:
-            _design_stat, cluster_df, cluster_kind = _compute_statistic(
-                grid,
-                paired=paired_flag_value,
-                variance=variance,
-                forceanova=forceanova,
-            )
+    if cluster and method_name != "param" and len(grid) == 1:
         if alpha is None:
             alpha = 0.05
             logger.warning("Alpha value set to 0.05 automatically")
-        pvalue = _cluster_pvalues(observed_stat, surrogate_stat, cluster_df, alpha, cluster_kind)
+        cutoff = _cluster_cutoff(grid[0], paired=paired_flag_value, forceanova=forceanova, alpha=alpha)
+        pvalue = _cluster_pvalues(observed_stat, surrogate_stat, cutoff)
 
     ci = None
     mask = None
@@ -250,7 +252,6 @@ def statcond(
         ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
         mask = effect_map(pvalue, lambda value: value < alpha)
 
-    feature_shape = grid[0][0].shape[:-1]
     n_conditions = sum(len(row) for row in grid)
     return _package_result(
         observed_stat,
@@ -677,49 +678,40 @@ def _matlab_ci(ci: Any, feature_shape: tuple[int, ...], paired: bool, dtype: np.
     return np.stack(bounds, axis=0)
 
 
-def _longest_run(mask: np.ndarray) -> int:
-    longest = 0
-    current = 0
-    for flag in mask:
-        if flag:
-            current += 1
-            longest = max(longest, current)
-        else:
-            current = 0
-    return longest
+def _cluster_cutoff(conditions: Sequence[np.ndarray], *, paired: bool, forceanova: bool, alpha: float) -> float:
+    if alpha == 0:
+        return np.inf
+    df1 = len(conditions) - 1
+    # EEGLAB uses a single design cutoff even when Welch's test returns a df per point.
+    if paired:
+        df2 = df1 * (conditions[0].shape[-1] - 1)
+    else:
+        df2 = sum(condition.shape[-1] for condition in conditions) - len(conditions)
+    x = special.betaincinv(df2 / 2, df1 / 2, alpha)
+    cutoff = df2 * (1 - x) / (df1 * x)
+    return np.sqrt(cutoff) if df1 == 1 and not forceanova else cutoff
 
 
-def _tail_mask(values: np.ndarray, df: Any, alpha: float, kind: str) -> np.ndarray:
-    if kind == "t":
-        return scipy_stats.t.sf(np.abs(values), df) * 2 < alpha
-    return scipy_stats.f.sf(values, df[0], df[1]) < alpha
+def _find_runs(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    edges = np.diff(mask, prepend=0, append=0)
+    starts = np.flatnonzero(edges == 1)
+    return starts, np.flatnonzero(edges == -1) - starts
 
 
-def _cluster_pvalues(observed: Any, surrogate: Any, df: Any, alpha: float, kind: str) -> np.ndarray:
+def _cluster_pvalues(observed: Any, surrogate: Any, cutoff: float) -> np.ndarray:
     observed_array = np.asarray(observed, dtype=float)
-    observed_flat = observed_array.ravel(order="F")
     surrogate_array = np.asarray(surrogate, dtype=float)
-    naccu = int(surrogate_array.shape[-1])
-    flat_replicates = np.stack(
-        [surrogate_array[..., index].ravel(order="F") for index in range(naccu)],
-        axis=1,
-    )
-    surrogate_mask = _tail_mask(flat_replicates, df, alpha, kind)
-    observed_mask = _tail_mask(observed_flat, df, alpha, kind)
-    extents = np.array([_longest_run(surrogate_mask[:, index]) for index in range(naccu)], dtype=int)
-    index = _matlab_round(naccu * (1.0 - alpha))
-    if not 1 <= index <= naccu:
-        raise ValueError("cluster extent threshold is outside the null distribution")
-    threshold = int(np.sort(extents)[index - 1])
-    pvalues = np.ones(observed_flat.shape, dtype=float)
-    start = None
-    for position, flag in enumerate(np.concatenate([observed_mask, [False]])):
-        if flag and start is None:
-            start = position
-        elif not flag and start is not None:
-            if position - start >= threshold:
-                pvalues[start:position] = 0.0
-            start = None
+    naccu = surrogate_array.shape[-1]
+    flat_replicates = surrogate_array.reshape(-1, naccu, order="F")
+    longest = np.empty(naccu, dtype=int)
+    for index, replicate in enumerate(flat_replicates.T):
+        _, lengths = _find_runs(np.abs(replicate) > cutoff)
+        longest[index] = lengths.max(initial=0)
+
+    starts, lengths = _find_runs(np.abs(observed_array.ravel(order="F")) > cutoff)
+    pvalues = np.ones(observed_array.size)
+    for start, length in zip(starts, lengths, strict=True):
+        pvalues[start : start + length] = (1 + np.count_nonzero(longest >= length)) / (1 + naccu)
     return pvalues.reshape(observed_array.shape, order="F")
 
 
