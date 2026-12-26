@@ -30,14 +30,21 @@ from eegprep.functions.popfunc.plot_utils import (
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
 from eegprep.functions.sigprocfunc.erpimage_engine import compute_erpimage
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
-from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
+from eegprep.functions.studyfunc._cluster_utils import _parent_component_cache_array, cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
+    MEASURE_DATA_FIELDS,
+    MEASURE_X_AXIS_FIELDS,
+    MEASURE_Y_AXIS_FIELDS,
     STUDY_DATA_FIELDS,
+    SUMMARY_FIELDS,
+    _normalize_optional_number,
+    align_component_cache,
     as_alleeg_list,
     build_python_call,
     dataset_identities,
     ensure_study,
     measures_match_datasets,
+    stored_dataset_positions,
     trialinfo_from_eeg,
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
@@ -63,6 +70,15 @@ _TRIAL_FIELDS = {
     "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
     "erpim": (),
 }
+
+_DATA_FIELDS = {**MEASURE_DATA_FIELDS, "scalp": "topo"}
+_COMPONENT_FIELDS = {
+    *_DATA_FIELDS.values(),
+    "erspbase",
+    *(field for fields in _TRIAL_FIELDS.values() for field in fields if not field.endswith("trialinfo")),
+}
+_ROW_FIELDS = {*_COMPONENT_FIELDS, "erpimevents", *(field for fields in _TRIAL_FIELDS.values() for field in fields)}
+_CACHE_FIELDS = _ROW_FIELDS | set(MEASURE_X_AXIS_FIELDS.values()) | set(MEASURE_Y_AXIS_FIELDS.values())
 
 # std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
 _SPEC_EPOCH_RECURRENCE = 0.5
@@ -100,11 +116,11 @@ def std_precomp(
     """Precompute ERP, ERP image, spectrum, ERSP, and ITC measures for a STUDY.
 
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
-    parent ``STUDY.cluster`` entry for components. Stored measures are reused
-    only for the same datasets in the same order. Use ``recompute="on"`` after
-    changing data in memory under the same names. For unchanged datasets,
-    a channel call keeps other channels and unrequested measures on selected
-    channels.
+    parent ``STUDY.cluster`` entry for components. A change in dataset identity
+    or order recomputes the requested measures. After removal, renaming or
+    reordering, other measures and channels follow uniquely matched datasets
+    if the component selection is unchanged. Use ``recompute="on"`` for each
+    affected measure after changing data under the same names.
     Channels are matched across datasets by label in the merged montage order
     from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
@@ -179,9 +195,8 @@ def std_precomp(
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
     if kind == "channels":
-        cached = {
-            name: _current_measures(group, dataset_ids) for name, group in _cached_by_name(study.get("changrp")).items()
-        }
+        original = _cached_by_name(study.get("changrp"))
+        cached = {name: _current_measures(group, dataset_ids) for name, group in original.items()}
         groups = _precompute_channels(
             datasets,
             chanorcomp,
@@ -199,9 +214,13 @@ def std_precomp(
         )
         for group in groups:
             group["measureinfo"]["dataset_ids"] = list(dataset_ids)
-        study["changrp"] = _merge_channel_groups(cached, groups, computed)
+        for name, group in original.items():
+            if not measures_match_datasets(group, dataset_ids):
+                cached[name] = _align_measures(study, datasets, group, dataset_ids) or cached[name]
+        study["changrp"] = _merge_channel_groups(cached, groups)
     else:
-        parent = _current_measures(_first_cluster(study.get("cluster")), dataset_ids)
+        original_parent = _first_cluster(study.get("cluster"))
+        parent = _current_measures(original_parent, dataset_ids)
         cluster = _precompute_components(
             study,
             datasets,
@@ -218,13 +237,12 @@ def std_precomp(
             savetrials=is_on(savetrials),
         )
         cluster["measureinfo"]["dataset_ids"] = list(dataset_ids)
-        # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
-        stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
+        if not measures_match_datasets(original_parent, dataset_ids):
+            parent = _align_measures(study, datasets, original_parent, dataset_ids) or parent
         if not _has_component_pairs(parent, cluster["sets"][0], cluster["comps"]):
-            stale.update(STUDY_DATA_FIELDS)
-        kept = {key: value for key, value in parent.items() if key not in stale}
+            parent = _without_measures(parent)
         clusters = list(study.get("cluster") or [parent])
-        clusters[0] = {**kept, **cluster}
+        clusters[0] = _merge_measures(parent, cluster)
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
@@ -277,9 +295,7 @@ def _removed_components(
     return [sorted(components) for components in removed]
 
 
-def _merge_channel_groups(
-    cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]], computed: list[str]
-) -> list[dict[str, Any]]:
+def _merge_channel_groups(cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if not cached:
         return groups
     # Keep stored positions, ignoring empty groups from EEGLAB.
@@ -288,23 +304,28 @@ def _merge_channel_groups(
         for name, group in cached.items()
         if "pacdata" in group or not group.keys().isdisjoint(STUDY_DATA_FIELDS)
     }
-    stale = {field for measure in computed for field in _TRIAL_FIELDS[measure]}
     for group in groups:
         name = group["name"]
-        old = cached.get(name, {})
-        kept = {key: value for key, value in old.items() if key not in stale}
-        entry = {**kept, **group}
-        prior = old.get("measureinfo", {})
-        current = group["measureinfo"]
-        info = {**prior, **current}
-        info["computed"] = _unique_preserving_order([*prior.get("computed", []), *computed])
-        trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
-        info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
-        if not info["trial_cache"]:
-            del info["trial_cache"]
-        entry["measureinfo"] = info
-        merged[name] = entry
+        merged[name] = _merge_measures(cached.get(name, {}), group)
     return list(merged.values())
+
+
+def _merge_measures(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    prior = old.get("measureinfo", {})
+    current = new["measureinfo"]
+    # std_ersp.m lines 338-362 rewrite trials with their axes.
+    stale = {field for measure in current["computed"] for field in _TRIAL_FIELDS.get(measure, ())}
+    entry = {key: value for key, value in old.items() if key not in stale}
+    entry.update(new)
+    info = {**prior, **current}
+    names = _unique_preserving_order([*prior.get("computed", []), *current["computed"]])
+    info["computed"] = [name for name in names if name not in _DATA_FIELDS or _DATA_FIELDS[name] in entry]
+    trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
+    info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
+    if not info["trial_cache"]:
+        del info["trial_cache"]
+    entry["measureinfo"] = info
+    return entry
 
 
 def _precompute_channels(
@@ -1194,13 +1215,119 @@ def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict
 def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str, Any]:
     if measures_match_datasets(entry, dataset_ids):
         return entry
-    # A partial update must not label an old, unrequested measure with the new dataset IDs.
+    return _without_measures(entry)
+
+
+def _without_measures(entry: dict[str, Any]) -> dict[str, Any]:
     kept = {key: value for key, value in entry.items() if key not in STUDY_DATA_FIELDS}
-    info = entry.get("measureinfo")
+    info = kept.pop("measureinfo", None)
     if isinstance(info, dict):
-        computed = [name for name in info.get("computed", []) if name not in MEASURE_NAMES]
+        computed = [name for name in info.get("computed", []) if name not in _DATA_FIELDS]
         kept["measureinfo"] = {**info, "computed": computed}
+        kept["measureinfo"].pop("trial_cache", None)
     return kept
+
+
+def _align_measures(
+    study: dict[str, Any], datasets: list[dict[str, Any]], entry: dict[str, Any], dataset_ids: list[str]
+) -> dict[str, Any] | None:
+    info = entry.get("measureinfo")
+    if not isinstance(info, dict) or info.get("kind") not in {"channels", "components"}:
+        return None
+    aligned = None
+    try:
+        if info["kind"] == "components":
+            data = _parent_component_cache_array(entry)
+            if data is None or data.shape[1] != len(info.get("components", [])):
+                return None
+            aligned = align_component_cache(study, entry, data, "component")
+            rows = aligned.dataset_positions
+        else:
+            first = next((entry[key] for key in MEASURE_DATA_FIELDS.values() if key in entry), [])
+            rows = stored_dataset_positions(study, entry, "channel", expected_rows=len(first))
+        leading = (len(info["dataset_ids"]),)
+        if aligned is not None:
+            leading += (len(info["components"]),)
+        if not _valid_measure_shapes(entry, leading):
+            return None
+    except (TypeError, ValueError):
+        return None
+    stored = info["dataset_ids"]
+    if len(set(stored)) != len(stored) or len(set(dataset_ids)) != len(dataset_ids):
+        return None
+    # std_checkset can carry a previous subject's metadata over to a replacement file.
+    for idx, row in enumerate(rows):
+        if stored[row] == dataset_ids[idx]:
+            continue
+        eeg, record = datasets[idx], study["datasetinfo"][idx]
+        for key in SUMMARY_FIELDS:
+            if not is_empty_value(eeg.get(key)) and str(_normalize_optional_number(eeg[key])) != str(
+                _normalize_optional_number(record.get(key))
+            ):
+                return None
+
+    numbers = list(range(1, len(rows) + 1))
+    result = {key: value for key, value in entry.items() if key not in STUDY_DATA_FIELDS or key in _CACHE_FIELDS}
+    result["measureinfo"] = {**info, "dataset_ids": dataset_ids, "datasets": numbers}
+    result["sets"] = numbers
+    if aligned is not None:
+        result["sets"] = [aligned.pair_sets]
+        result["comps"] = aligned.pair_comps
+        result["measureinfo"]["components"] = aligned.component_axis.tolist()
+    for key in _ROW_FIELDS.intersection(entry):
+        values = entry[key]
+        if isinstance(values, np.ndarray):
+            values = values.tolist()
+        if key == "erpimevents" and is_empty_value(values):
+            continue
+        if not isinstance(values, list) or len(values) != len(stored):
+            return None
+        selected = [values[row] for row in rows]
+        if aligned is not None and key in _COMPONENT_FIELDS:
+            if any(not isinstance(row, list) or len(row) != len(info["components"]) for row in selected):
+                return None
+            selected = [[row[col] for col in aligned.comp_positions] for row in selected]
+        result[key] = selected
+    return result
+
+
+def _valid_measure_shapes(entry: dict[str, Any], leading: tuple[int, ...]) -> bool:
+    for measure, key in MEASURE_DATA_FIELDS.items():
+        if key not in entry:
+            continue
+        axes = [MEASURE_X_AXIS_FIELDS[measure]]
+        if measure in MEASURE_Y_AXIS_FIELDS:
+            axes.insert(0, MEASURE_Y_AXIS_FIELDS[measure])
+        expected = leading + tuple(len(entry.get(axis, [])) for axis in axes)
+        if np.shape(entry[key]) != expected:
+            return False
+    return True
+
+
+def _restore_removed_dataset_measures(
+    original: dict[str, Any], study: dict[str, Any], datasets: list[dict[str, Any]]
+) -> None:
+    """Keep the original cache identities until the next precompute realigns them."""
+    if not datasets:
+        return
+    dataset_ids = dataset_identities(study)
+    groups = _cached_by_name(study.get("changrp"))
+    for name, group in _cached_by_name(original.get("changrp")).items():
+        aligned = _align_measures(study, datasets, group, dataset_ids)
+        if aligned is None:
+            continue
+        target = groups.get(name)
+        if target is None:
+            target = {key: group[key] for key in ("name", "channels", "inds") if key in group}
+            study["changrp"].append(target)
+        target["sets"] = aligned["sets"]
+        target["measureinfo"] = group["measureinfo"]
+        _carry(target, group, tuple(_CACHE_FIELDS))
+    parent = _first_cluster(original.get("cluster"))
+    if _align_measures(study, datasets, parent, dataset_ids) is not None:
+        target = study["cluster"][0]
+        target["measureinfo"] = parent["measureinfo"]
+        _carry(target, parent, tuple(_CACHE_FIELDS))
 
 
 def _keep_cached(prior: dict[str, Any], data_field: str, force: bool) -> bool:

@@ -28,6 +28,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_findsameica import std_findsameica
+from eegprep.functions.studyfunc.std_precomp import _restore_removed_dataset_measures
 from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_text
 
@@ -103,6 +104,8 @@ def std_editset(
     if inbrain == "on" and not any(str(flat[i]).lower() == "dipselect" for i in range(0, len(flat), 2)):
         flat.extend(["dipselect", 0.15])
 
+    removal_only = flat and all(str(key).lower() == "remove" for key in flat[::2]) and addchannellabels == "off"
+    original = study.copy() if removal_only else None
     subject_updated = [False] * len(datasets)
     if flat:
         datasets, subject_updated, stopped = _apply_commands(study, datasets, flat, inbrain=inbrain)
@@ -163,6 +166,8 @@ def std_editset(
         study["changrp"] = []
         study["cluster"] = _reset_clusters(datasets)
     study, datasets = std_checkset(study, datasets)
+    if original is not None:
+        _restore_removed_dataset_measures(original, study, datasets)
     if filename is not None and str(filename) != "":
         combined = Path(filepath) / filename if filepath is not None and str(filepath) != "" else Path(filename)
         study["filename"] = combined.name
