@@ -839,6 +839,21 @@ def test_import_argument_history_replays_the_same_study(filtered_bids_root, tmp_
     assert replayed_study["task"] == expected_task
 
 
+@pytest.mark.parametrize(
+    ("key", "label"), [("subjects", "01"), ("sessions", "pre"), ("runs", "01"), ("recordings", "head")]
+)
+def test_import_history_writes_one_label_as_a_cell(filtered_bids_root, tmp_path, key, label):
+    commands = []
+    for value in (label, [label]):
+        out = tmp_path / "out"
+        _study, alleeg, command = pop_importbids(filtered_bids_root, outputdir=out, return_com=True, **{key: value})
+        assert _imported_subjects(alleeg) == ["01"]
+        shutil.rmtree(out)
+        commands.append(command)
+    assert f"'{key}', {{'{label}'}}" in commands[0]
+    assert commands[0] == commands[1]
+
+
 def test_import_loader_options_history_replays_file_locations_and_events(tmp_path):
     eeg = _eeg(events=[{"type": "from_file", "latency": 6.0, "duration": 0.0}])
     eeg["chanlocs"] = [

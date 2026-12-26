@@ -540,8 +540,11 @@ def _history_command(source: Path, options: dict[str, Any], *, return_study: boo
         if options.get(key) is not None:
             parts.extend([format_history_value(key), format_history_value(options[key])])
     for key in ("bidstask", "sessions", "runs", "recordings", "subjects"):
-        if options.get(key):
-            parts.extend([format_history_value(key), format_history_value(options[key])])
+        value = options.get(key)
+        if value:
+            if isinstance(value, str) and key != "bidstask":
+                value = [value]  # pop_importbids.m accepts these labels only in a cell array
+            parts.extend([format_history_value(key), format_history_value(value)])
     call = f"pop_importbids({', '.join(parts)})"
     if return_study:
         return f"[STUDY ALLEEG] = {call};"
