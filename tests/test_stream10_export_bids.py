@@ -25,6 +25,7 @@ from eegprep.functions.popfunc.pop_expica import pop_expica
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg, pop_writeeeg_dialog_spec
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     pop_eventinfo,
     pop_eventinfo_dialog_spec,
@@ -718,6 +719,45 @@ def test_import_rejects_zero_before_writing(filtered_bids_root, tmp_path, subjec
         pop_importbids(filtered_bids_root, outputdir=output, subjects=subjects)
     assert not output.exists()
     assert not (filtered_bids_root / "derivatives").exists()
+
+
+@pytest.fixture
+def rest_only_bids_root(tmp_path):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Rest", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\nsub-01\nsub-02\n", encoding="utf-8")
+    for subject in ("01", "02"):
+        folder = root / f"sub-{subject}" / "eeg"
+        folder.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["subject"] = subject
+        pop_saveset(eeg, folder / f"sub-{subject}_task-rest_eeg.set")
+    return root
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"runs": ["1"]},
+        {"runs": [1]},
+        {"subjects": ["01"], "runs": ["1"]},
+        {"sessions": ["01"]},
+        {"recordings": ["x"]},
+    ],
+)
+def test_import_rejects_missing_entities_before_writing(rest_only_bids_root, tmp_path, filters):
+    output = tmp_path / "output"
+    with pytest.raises(ValueError, match="no EEG file"):
+        pop_importbids(rest_only_bids_root, outputdir=output, **filters)
+    assert not output.exists()
+    assert not (rest_only_bids_root / "derivatives").exists()
+
+
+def test_list_missing_entities(rest_only_bids_root):
+    root = str(rest_only_bids_root)
+    assert len(bids_list_eeg_files(root, runs=["1"])) == 2
+    assert bids_list_eeg_files(root, runs=["1"], ignore_missing_entities=False) == []
 
 
 def test_import_dialog_study_history_replays_two_subjects(tmp_path):
