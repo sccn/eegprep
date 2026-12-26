@@ -1,0 +1,2 @@
+``eeg_getdatact`` no longer reads ICA activations from a ``<name>.icaact`` file beside the dataset.
+An empty ``icaact`` is always computed from the current samples.

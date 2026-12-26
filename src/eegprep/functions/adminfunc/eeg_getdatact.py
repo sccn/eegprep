@@ -205,8 +205,6 @@ def _component_data(
             pnts, trials = _metadata_dimensions(EEG)
         else:
             pnts, trials = data.shape[1:]
-    if not cached.size:
-        cached = _external_component_activity(EEG, weights.shape[0], pnts, trials)
     if cached.size:
         cached3d = _as_3d(cached, pnts, trials)
         return np.array(cached3d[component_indices], copy=True)
@@ -216,21 +214,6 @@ def _component_data(
     flattened = np.asarray(data[ica_channels]).reshape(len(ica_channels), -1, order="F")
     activations = matlab_mtimes(matlab_mtimes(weights[component_indices], sphere), flattened)
     return np.reshape(activations, (len(component_indices), pnts, trials), order="F")
-
-
-def _external_component_activity(EEG: dict[str, Any], component_count: int, pnts: int, trials: int) -> np.ndarray:
-    set_name = str(EEG.get("filename", ""))
-    if not set_name:
-        return np.array([])
-    filename = Path(str(EEG.get("filepath", ""))) / f"{Path(set_name).stem}.icaact"
-    if not filename.is_file():
-        return np.array([])
-    values = np.fromfile(filename, dtype="<f4")
-    expected = component_count * pnts * trials
-    if values.size != expected:
-        raise ValueError(f"ICA activity file contains {values.size} values; expected {expected}")
-    rows = values.reshape(component_count, pnts * trials)
-    return np.stack([row.reshape(pnts, trials, order="F") for row in rows])
 
 
 def _removed_component_projection(

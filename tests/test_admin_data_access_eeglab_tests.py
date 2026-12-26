@@ -382,14 +382,16 @@ def test_eeg_getdatact_accepts_cached_components_without_inverse_and_interpolate
     assert np.all(np.isfinite(interpolated[4]))
 
 
-def test_eeg_getdatact_reads_external_component_activity(tmp_path):
+def test_eeg_getdatact_ignores_external_component_activity(tmp_path):
     eeg = _eeg(epoched=True)
-    activity = np.asarray(eeg["icaact"], dtype=np.float32)
+    expected = eeg["icaact"].copy()
+    activity = np.asarray(2 * expected, dtype=np.float32)
     rows = np.stack([component.reshape(-1, order="F") for component in activity])
     rows.tofile(tmp_path / "external.icaact")
-    eeg["data"] = np.array([])
     eeg["icaact"] = np.array([])
     eeg["filepath"] = str(tmp_path)
     eeg["filename"] = "external.set"
 
-    np.testing.assert_array_equal(eeg_getdatact(eeg, component=[2]), activity[[1]])
+    np.testing.assert_allclose(eeg_getdatact(eeg, component=[2]), expected[[1]], rtol=0, atol=1e-10)
+    remaining = eeg["data"] - eeg["icawinv"][:, 1, None, None] * expected[1]
+    np.testing.assert_allclose(eeg_getdatact(eeg, rmcomps=[2]), remaining, rtol=0, atol=1e-10)
