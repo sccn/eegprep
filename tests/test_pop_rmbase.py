@@ -194,14 +194,31 @@ def test_pop_rmbase_keeps_a_baseline_nan_local():
     numeric = pop_rmbase(_nan_baseline_recording(first_type=65), pointrange=range(1, 31))
     text = pop_rmbase(_nan_baseline_recording(first_type="stim"), pointrange=range(1, 31))
     absent = pop_rmbase(_nan_baseline_recording(events=False), pointrange=range(1, 31))
-    epoched = pop_rmbase(_nan_baseline_recording(n_trials=2), pointrange=range(1, 31))
 
     np.testing.assert_allclose(numeric["data"], text["data"])
     for out in (numeric, text, absent):
         assert np.isnan(out["data"][0, :4]).all()
         assert np.isfinite(out["data"][0, 4:]).all()
-    assert np.isnan(epoched["data"][0, :4, :]).all()
-    assert np.isfinite(epoched["data"][0, 4:, :]).all()
+
+
+_EPOCH_NAN_BASELINES = (([-200, 0],), ([], []), ([], list(range(10, 21))), ([], [20]), ([100, 300],))
+
+
+@pytest.mark.parametrize("arguments", _EPOCH_NAN_BASELINES)
+def test_pop_rmbase_epoched_baseline_nan_fills_that_channel_and_epoch(arguments):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    two, _ = pop_epoch(eeg, ["square"], [-0.25, 0.5], eventindices=[1, 4])
+    expected = pop_rmbase(two, *arguments)["data"]
+    two["data"][0, 19, 0] = np.nan
+
+    out = pop_rmbase(two, *arguments)
+
+    assert expected.shape[1:] == (96, 2)
+    if arguments == ([100, 300],):
+        expected[0, 19, 0] = np.nan
+    else:
+        expected[0, :, 0] = np.nan
+    np.testing.assert_array_equal(out["data"], expected)
 
 
 def test_pop_rmbase_returns_an_empty_dataset_unchanged(caplog):
@@ -464,6 +481,17 @@ class TestPopRmbaseParity(unittest.TestCase):
 
         self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
         np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
+
+    def test_parity_epoched_baseline_nan(self):
+        two, _ = pop_epoch(self.eeg, ["square"], [-0.25, 0.5], eventindices=[1, 4])
+        two["data"][0, 19, 0] = np.nan
+
+        for arguments in _EPOCH_NAN_BASELINES:
+            with self.subTest(arguments=arguments):
+                py_data = pop_rmbase(copy.deepcopy(two), *arguments)["data"]
+                ml_data = self.eeglab.pop_rmbase(copy.deepcopy(two), *arguments)["data"]
+                np.testing.assert_array_equal(np.isnan(py_data), np.isnan(ml_data))
+                np.testing.assert_allclose(py_data, ml_data, atol=1e-6, rtol=1e-6)
 
     def test_parity_one_sample_baseline_across_epochs(self):
         two = _two_cue_epochs(self.eeg)

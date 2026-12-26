@@ -208,14 +208,12 @@ def _apply_pop_rmbase_one(
     channel_indices, history_chanlist = _resolve_channel_indices(output, chanlist)
     if data.ndim == 2:
         data = _remove_continuous_baseline(output, data, channel_indices, baseline_indices)
-    elif baseline_indices.size == 1:
-        # rmbase() reads a single index as its whole-epoch flag (rmbase.m:57).
-        # pop_rmbase.m:201-204 takes the mean itself for epochs, so one
-        # baseline sample is subtracted from each epoch.
-        block = data[channel_indices, :, :]
-        data[channel_indices, :, :] = block - block[:, baseline_indices, :]
     else:
-        data[channel_indices, :, :] = rmbase(data[channel_indices, :, :], pnts, baseline_indices + 1)
+        # pop_rmbase.m uses mean(double(...)) for epochs, so a baseline NaN
+        # propagates. Only the continuous path uses rmbase(), which ignores NaNs.
+        block = data[channel_indices, ...]
+        means = block[:, baseline_indices, ...].mean(axis=1, keepdims=True, dtype=np.float64)
+        data[channel_indices, ...] = np.subtract(block, means, out=block, casting="unsafe")
 
     output["data"] = mapped_output_like(source_data, data)
     output["nbchan"] = nbchan
