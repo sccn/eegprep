@@ -155,18 +155,24 @@ def _eventconsistency(EEG):
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
 
-    # 4. Remove events with invalid epoch numbers (MATLAB lines 456-477)
-    if trials > 1:
+    # 4. Check epoch numbers before single-trial cleanup removes the field.
+    if trials >= 1:
         keep = []
         for event in events:
             epoch = event.get('epoch')
             if epoch is None:
                 keep.append(event)
-            elif _real_number(epoch) is not None and 1 <= epoch <= trials:
+            elif _real_number(epoch) is None:
+                if trials == 1:
+                    keep.append(event)
+            elif 1 <= epoch <= trials:
                 keep.append(event)
         if len(keep) < len(events):
             logger.info(f"eeg_checkset: {len(events) - len(keep)} events with invalid epoch removed")
         events = keep
+        if not events:
+            EEG['event'] = np.asarray(events, dtype=object)
+            return EEG
 
     # 5. Chain durations of consecutive equal-latency boundary-list entries (MATLAB lines 521-546)
     boundary_idx = eeg_findboundaries(EEG={'event': events, 'setname': '_'})

@@ -1,0 +1,3 @@
+With one trial, ``eeg_checkset(EEG, "eventconsistency")`` now removes events
+assigned to a trial below or above 1. It keeps events with epoch 1, a missing
+epoch or NaN and clears the epoch field on the remaining events.
