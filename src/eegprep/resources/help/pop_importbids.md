@@ -41,6 +41,19 @@ task is that name, or those names joined by a comma and a space. `tasks` is
 another name for `bidstask` that selects the same files and sets the same
 study task, and `bidstask` is used when both are given.
 
+`EEG["session"]` is the position of the session folder among all of the
+participant's `ses-*` folders, sorted by name and numbered from 1.
+`EEG["run"]` is the run number in the filename. Both values appear in
+`STUDY["datasetinfo"]`. The original session label stays in
+`EEG["etc"]["BIDS"]["session"]` and in the derivative path
+`sub-XX/ses-YY/eeg`. Files without a session folder stay in `sub-XX/eeg`.
+
+For example, with `ses-post` and `ses-pre`, importing only `ses-pre` gives
+session 2. EEGLAB numbers the filtered list and gives session 1. If the
+session folder or run label is absent, EEGPrep keeps the corresponding
+field unchanged. EEGLAB sets it to 1. Leaving an empty field empty avoids
+adding a label on export.
+
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D
 file with gaps are joined as in EEGLAB, without marking the gaps, and channels
