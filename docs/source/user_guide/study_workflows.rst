@@ -451,6 +451,12 @@ before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
 and later STUDY synchronization preserves those derived rows.
 
+When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
+creates a separate cell for each combination of condition and group.
+To pool groups within each condition, pass ``variable2="none"`` or
+``variable2=""``. If you remove group in the editor, replaying the recorded
+command keeps it removed.
+
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous
 trial factor such as ``rt`` is stored on ``STUDY.design`` with pairing ``off``.

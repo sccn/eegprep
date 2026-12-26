@@ -1,0 +1,3 @@
+``std_makedesign`` now adds a varying group when only the first factor is
+named and it is not group. Set ``variable2="none"`` or ``variable2=""`` to
+keep a single factor. The editor and command history preserve this choice.

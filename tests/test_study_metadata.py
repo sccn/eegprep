@@ -20,8 +20,10 @@ from eegprep.functions.studyfunc.std_builddesignmat import std_builddesignmat
 from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
+from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
@@ -295,6 +297,65 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         std_makedesign(study, alleeg, 1, variable1="missing")
     with pytest.raises(ValueError, match="Cannot select"):
         std_selectdesign(study, alleeg, 3)
+
+
+@pytest.mark.parametrize("designind", [1, 2])
+@pytest.mark.parametrize("variable2", [None, "none", ""])
+def test_std_makedesign_group_default_and_history(designind, variable2):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg(f"{subject}_{condition}", subject=subject, condition=condition, group=group)
+            for subject, group in (("S01", "g1"), ("S02", "g2"))
+            for condition in ("pre", "post")
+        ],
+    )
+    options = {} if variable2 is None else {"variable2": variable2}
+    result, command = std_makedesign(study, alleeg, designind, variable1="condition", return_com=True, **options)
+    assert result["currentdesign"] == designind
+    variables = result["design"][designind - 1]["variable"]
+    labels = [variable["label"] for variable in variables]
+    if variable2 is None:
+        assert labels == ["condition", "group"]
+        assert variables[1]["value"] == ["g1", "g2"]
+        explicit = std_makedesign(study, alleeg, designind, variable1="condition", variable2="group")
+        assert variables == explicit["design"][designind - 1]["variable"]
+    else:
+        assert labels == ["condition"]
+
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][designind - 1]["variable"] == variables
+
+    result, alleeg = std_precomp(result, alleeg, [1], erp="on")
+    _, cells, *_ = std_erpplot(result, alleeg, channels=[1], noplot="on")
+    assert len(cells) == 2
+    if variable2 is None:
+        assert [len(row) for row in cells] == [2, 2]
+        assert all(cell.shape[-1] == 1 for row in cells for cell in row)
+    else:
+        assert all(cell.shape[-1] == 2 for cell in cells)
+
+
+@pytest.mark.parametrize(
+    ("groups", "options", "expected"),
+    [
+        (("", ""), {"variable1": "condition"}, "condition"),
+        (("g1", "g1"), {"variable1": "condition"}, "condition"),
+        (("g1", "g2"), {"variable1": "condition", "defaultdesign": "forceoff"}, "condition"),
+        (("g1", "g2"), {"variable1": "group"}, "group"),
+    ],
+)
+def test_std_makedesign_skips_group_default(groups, options, expected):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="pre", group=groups[0]),
+            _eeg("two", subject="S02", condition="post", group=groups[1]),
+        ],
+    )
+    result = std_makedesign(study, alleeg, 1, **options)
+    assert [variable["label"] for variable in result["design"][0]["variable"]] == [expected]
 
 
 def test_std_makedesign_delfiles_off_preserves_cached_measures():
