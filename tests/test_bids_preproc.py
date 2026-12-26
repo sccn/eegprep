@@ -863,6 +863,114 @@ def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, 
     assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
 
 
+def _dataset_with_stored_ica(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    (root / "sub-01" / "eeg").mkdir(parents=True)
+    (root / "README").write_text("Sample EEG recording")
+    EEG = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
+    pop_saveset(EEG, str(root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"))
+    options = dict(NumJobs=1, WithICA=True, WithICLabel=False)
+
+    bids_preproc(str(root), **options)
+    (stored,) = (root / "derivatives").rglob("*desc-picard*.set")
+    for final in (root / "derivatives").rglob("*desc-final*.set"):
+        final.unlink()
+    return root, options, stored
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("suffix", [".set", ".fdt"])
+def test_truncated_ica_stage_file_is_recomputed(tmp_path, suffix):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    damaged = stored.with_suffix(suffix)
+    intact = damaged.read_bytes()
+    damaged.write_bytes(intact[: len(intact) // 2])
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is not None
+    assert pop_loadset(str(stored))["icaweights"].size > 0
+    assert list((root / "derivatives").rglob("*desc-final*.set"))
+
+
+@pytest.mark.slow
+def test_truncated_iclabel_file_recomputes_ica_that_was_not_stored(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60]), str(raw))
+    options = dict(NumJobs=1, WithICLabel=True, MinimizeDiskUsage=True, ReturnData=True)
+
+    (fresh,) = bids_preproc(str(tmp_path), **options)
+    derivatives = tmp_path / "derivatives"
+    assert not list(derivatives.rglob("*desc-picard*.set"))
+    (iclabel_file,) = derivatives.rglob("*desc-iclabel*.set")
+    for final in derivatives.rglob("*desc-final*.set"):
+        final.unlink()
+    iclabel_file.write_bytes(iclabel_file.read_bytes()[: iclabel_file.stat().st_size // 2])
+
+    (result,) = bids_preproc(str(tmp_path), SkipIfPresent=True, **options)
+
+    assert result is not None
+    np.testing.assert_allclose(result["data"], fresh["data"], rtol=1e-5, atol=1e-4)
+    assert pop_loadset(str(iclabel_file))["icaweights"].size > 0
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
+def test_ica_stage_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    protected = stored.with_suffix(suffix)
+    if halve_set:
+        stored.write_bytes(stored.read_bytes()[: stored.stat().st_size // 2])
+    contents = {path: path.read_bytes() for path in (stored, stored.with_suffix(".fdt"))}
+    protected.chmod(0)
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is None
+    assert protected.stat().st_mode & 0o777 == 0
+    protected.chmod(0o600)
+    assert {path: path.read_bytes() for path in contents} == contents
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+def test_unused_fdt_without_read_access_does_not_block_the_ica_stage_file(tmp_path):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    pop_saveset(pop_loadset(str(stored)), str(stored), savemode="onefile")
+    unused = stored.with_suffix(".fdt")
+    unused.chmod(0)
+
+    (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is not None
+    assert unused.stat().st_mode & 0o777 == 0
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.parametrize("stage", ["desc-cleaned", "desc-picard", "desc-iclabel"])
+def test_stage_file_open_in_another_process_is_kept(tmp_path, stage):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    options["WithICLabel"] = stage == "desc-iclabel"
+    in_use = stored.with_name(stored.name.replace("desc-picard", stage))
+    pop_saveset(pop_loadset(str(stored)), str(in_use), version="7.3")
+    samples = in_use.with_suffix(".fdt")
+    samples_id = samples.stat().st_ino
+
+    with dataset_open_in_another_process(in_use):
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
+
+    assert result is None
+    with h5py.File(in_use) as file:
+        assert file.attrs["edited"] == 1
+    assert samples.stat().st_ino == samples_id
+
+
 def test_use_hashes_ignores_stage_labels(bids_recording):
     ds, recording = bids_recording
     output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
