@@ -395,7 +395,16 @@ Pass ``return_stats=True`` to ``std_erpplot``, ``std_specplot``,
 is NaN and numeric significance masks when a finite ``threshold`` is set,
 matching EEGLAB's output contract. A sequence of thresholds produces EEGLAB's
 graded masks. ``mcorrect="fdr"`` applies
-Benjamini-Hochberg correction.
+Benjamini-Hochberg correction. Use ``mcorrect="bonferoni"`` for Bonferroni
+or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
+of tests (N) in each map. Without a threshold, Bonferroni can return
+adjusted p-values above 1.
+
+For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
+count is below ``floor(2 * N / alpha)``, using the smallest threshold.
+For example, 71 channels at one time point and a threshold of 0.05 need
+at least 2,840 permutations.
+
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
