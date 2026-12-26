@@ -5,13 +5,17 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+
 from eegprep.functions.studyfunc._study_utils import (
+    _empty_value,
     build_python_call,
     ensure_study,
     sync_study_datasets,
-    variable_values,
+    value_matches,
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 
 
 def std_rebuilddesign(
@@ -21,28 +25,61 @@ def std_rebuilddesign(
     *,
     return_com: bool = False,
 ) -> Any:
-    """Refresh STUDY design variables after dataset metadata changes."""
-    study, datasets = sync_study_datasets(deepcopy(ensure_study(STUDY)), ALLEEG)
+    """Keep selected levels still present in the STUDY after metadata changes.
+
+    A single selected level is valid if the factor still varies across the
+    STUDY. Remove constant factors and those with no selected levels left.
+    """
+    study, _ = sync_study_datasets(deepcopy(ensure_study(STUDY)), ALLEEG)
+    labels, values, _, _ = std_getindvar(study)
+    observed = dict(zip(labels, values, strict=True))
     designs = list(study.get("design") or [])
     indices = range(1, len(designs) + 1) if designind is None else [int(designind)]
     for index in indices:
         if index < 1 or index > len(designs):
             raise ValueError(f"designind must be 1-based and within 1..{len(designs)}")
         design = designs[index - 1]
-        for variable in design.get("variable") or []:
-            if not isinstance(variable, dict):
+        variables = []
+        for variable in design.get("variable", []):
+            if not isinstance(variable, dict) or variable.get("label") not in observed:
                 continue
-            values = variable_values(study, str(variable.get("label") or ""))
-            if str(variable.get("vartype") or "categorical").lower() == "categorical":
-                variable["value"] = values
-                variable["levelindex"] = list(range(1, len(values) + 1))
-        designs[index - 1] = design
+            stored = variable.get("value")
+            # Imported continuous regressors use the data directly, without explicit levels.
+            if _empty_value(stored) and str(variable.get("vartype")).lower() == "continuous":
+                variables.append(variable)
+                continue
+            levels = _intersect_levels(stored, observed[variable["label"]])
+            if levels:
+                variable["value"] = levels
+                variable["levelindex"] = list(range(1, len(levels) + 1))
+                variables.append(variable)
+        design["variable"] = variables
     study["design"] = designs
     study = std_addvarlevel(study, designind)
     study["saved"] = "no"
     kwargs = {"designind": designind} if designind is not None else {}
     command = build_python_call(("STUDY",), "std_rebuilddesign", "STUDY", "ALLEEG", **kwargs)
     return (study, command) if return_com else study
+
+
+def _intersect_levels(stored: Any, observed: list[Any]) -> list[Any]:
+    if _empty_value(stored):
+        return []
+    if isinstance(stored, np.ndarray):
+        stored = stored.ravel(order="F").tolist()
+    if not isinstance(stored, (list, tuple)):
+        stored = [stored]
+
+    levels = []
+    for level in stored:
+        if isinstance(level, (list, tuple, np.ndarray)):
+            # EEGLAB's intersect sorts members within a combined level only.
+            members = [value for value in observed if value_matches(value, level)]
+            if members:
+                levels.append(members)
+        elif value_matches(level, observed):
+            levels.append(level)
+    return levels
 
 
 __all__ = ["std_rebuilddesign"]

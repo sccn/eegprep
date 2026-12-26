@@ -667,6 +667,75 @@ def test_design_variable_helpers_build_factors_and_matrices():
     np.testing.assert_array_equal(catflag, np.asarray([True, True, False, False]))
 
 
+def test_rebuild_keeps_selected_condition_until_it_is_constant():
+    study, alleeg = pop_study(
+        None, [_eeg("pre", subject="S01", condition="pre"), _eeg("post", subject="S01", condition="post")]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["pre"])
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    variable = rebuilt["design"][0]["variable"][0]
+    assert variable["value"] == ["pre"]
+    assert variable["levelindex"] == [1]
+
+    rebuilt["datasetinfo"][1]["condition"] = "pre"
+    assert std_rebuilddesign(rebuilt, alleeg)["design"][0]["variable"] == []
+
+
+def test_rebuild_drops_missing_group_selection_only_in_requested_design():
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", group="control"), _eeg("two", subject="S02", group="patient")]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="group", values1=["control"])
+    study = std_makedesign(study, alleeg, 2, variable1="group", values1=["patient"])
+    rebuilt = std_rebuilddesign(study, alleeg, designind=1)
+    assert rebuilt["design"][0]["variable"][0]["value"] == ["control"]
+
+    rebuilt["datasetinfo"][0]["group"] = "other"
+    updated = std_rebuilddesign(rebuilt, alleeg, designind=1)
+    assert updated["design"][0]["variable"] == []
+    assert updated["design"][1] == study["design"][1]
+    assert updated["currentdesign"] == 2
+
+
+def test_rebuild_preserves_trial_code_order_after_reload(tmp_path):
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    study["datasetinfo"][0]["trialinfo"] = [{"code": code} for code in (1, 2, 3)]
+    study = std_makedesign(study, alleeg, 1, variable1="code", values1=[3, 1])
+    pop_savestudy(study, alleeg, filename="codes.study", filepath=tmp_path)
+    loaded, _ = pop_loadstudy("codes.study", filepath=tmp_path, load_datasets="off")
+
+    rebuilt = std_rebuilddesign(loaded, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == [3, 1]
+    rebuilt["datasetinfo"][0]["trialinfo"] = [{"code": 2}, {"code": 3}]
+    updated = std_rebuilddesign(rebuilt, alleeg)
+    variable = updated["design"][0]["variable"][0]
+    assert variable["value"] == [3]
+    assert variable["levelindex"] == [1]
+
+
+def test_rebuild_filters_members_of_combined_levels():
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", condition="target"), _eeg("two", subject="S01", condition="standard")]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=[["target", "standard"], ["standard"]])
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == [["standard", "target"], ["standard"]]
+
+    study["datasetinfo"][1]["condition"] = "oddball"
+    updated = std_rebuilddesign(study, alleeg)
+    assert updated["design"][0]["variable"][0]["value"] == [["target"]]
+
+
+def test_rebuild_keeps_continuous_regressor_without_explicit_levels():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01"), _eeg("two", subject="S02")])
+    study = pop_importgroupvar(study, 1, variable="age", values=[26, 45], vartype="continuous")
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    matrix, labels, _ = std_builddesignmat(rebuilt["design"][0], rebuilt["datasetinfo"])
+    np.testing.assert_array_equal(matrix[:, labels.index("age")], [26, 45])
+
+
 def test_import_save_and_rebuild_independent_variables():
     study, alleeg = pop_study(
         None,
@@ -693,7 +762,8 @@ def test_import_save_and_rebuild_independent_variables():
     assert "pop_importgroupvar" in import_command
     assert saved["etc"]["eegprep"]["independent_variables"]
     assert "std_saveindvar" in save_command
-    assert "oddball" in rebuilt["design"][0]["variable"][0]["value"]
+    condition = next(var for var in rebuilt["design"][0]["variable"] if var["label"] == "condition")
+    assert condition["value"] == ["target"]
     assert "std_rebuilddesign" in rebuild_command
     assert std_findgroupvars(imported) == ["condition", "group", "age_group"]
 

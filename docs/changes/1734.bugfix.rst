@@ -1,0 +1,2 @@
+``std_rebuilddesign`` now keeps only selected levels still present in the STUDY
+and removes variables that are constant or have no selected levels left.

@@ -101,6 +101,12 @@ Build and inspect design variables:
        expanding=True,
    )
 
+After editing metadata, call ``STUDY = std_rebuilddesign(STUDY, ALLEEG)`` to
+keep only the selected levels that still exist. For example, a design restricted
+to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.
+If every dataset is now ``pre``, the rebuild removes the constant condition
+variable. It also removes a variable if none of its selected levels remain.
+
 EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3
 if the study exceeds the v6 size limit. To write JSON, pass
 ``fileformat='json'`` or use a ``.json`` filename. Resaving at the existing
