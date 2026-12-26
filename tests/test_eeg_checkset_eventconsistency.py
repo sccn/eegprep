@@ -1,12 +1,57 @@
 """Tests for eeg_checkset eventconsistency mode and pop_epoch boundary detection."""
 
 import numpy as np
+import pytest
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, _eventconsistency
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.eeg_eegrej import eeg_eegrej
+from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
+from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_select import pop_select
+
+
+class TestCheckedNanEpoch:
+    @pytest.fixture(params=[np.nan, np.float32("nan")])
+    def checked_eeg(self, request):
+        EEG = eeg_emptyset()
+        EEG.update(nbchan=1, srate=100, pnts=100, trials=3, xmin=0, xmax=0.99, data=np.zeros((1, 100, 3)))
+        EEG["event"] = np.array(
+            [
+                {"type": "X", "latency": latency, "duration": 0, "epoch": epoch}
+                for latency, epoch in [(1, 1), (151, request.param), (226, 3)]
+            ],
+            dtype=object,
+        )
+
+        return eeg_checkset(EEG, "eventconsistency")
+
+    def test_keeps_nan_epoch_after_numbered_events(self, checked_eeg):
+        result = checked_eeg
+        np.testing.assert_array_equal([e["latency"] for e in result["event"]], [1, 226, 151])
+        np.testing.assert_array_equal([e["epoch"] for e in result["event"]], [1, 3, np.nan])
+        assert [trial["event"] for trial in result["epoch"]] == [[0], [], [1]]
+
+    def test_resample_drops_nan_epoch(self, checked_eeg):
+        result = pop_resample(checked_eeg, 50)
+
+        np.testing.assert_array_equal([e["latency"] for e in result["event"]], [1, 113.5])
+        np.testing.assert_array_equal([e["epoch"] for e in result["event"]], [1, 3])
+
+    def test_mergeset_offsets_latency_and_keeps_nan_epoch(self, checked_eeg):
+        result = pop_mergeset(checked_eeg, checked_eeg)
+
+        np.testing.assert_array_equal([e["latency"] for e in result["event"]], [1, 226, 301, 526, 151, 451])
+        np.testing.assert_array_equal([e["epoch"] for e in result["event"]], [1, 3, 4, 6, np.nan, np.nan])
+
+    def test_time_selection_assigns_epoch_from_latency(self, checked_eeg):
+        result = pop_select(checked_eeg, time=[0.1, 0.8])
+
+        np.testing.assert_array_equal([e["latency"] for e in result["event"]], [111, 156])
+        np.testing.assert_array_equal([e["epoch"] for e in result["event"]], [2, 3])
+        assert [trial["event"] for trial in result["epoch"]] == [[], [0], [1]]
 
 
 class TestEventconsistencyOperations:
@@ -39,16 +84,15 @@ class TestEventconsistencyOperations:
                 {'type': 'stim', 'latency': 20, 'epoch': 0},  # invalid
                 {'type': 'stim', 'latency': 30, 'epoch': 3},
                 {'type': 'stim', 'latency': 40, 'epoch': 4},  # invalid (> trials)
+                {'type': 'stim', 'latency': 50, 'epoch': -np.inf},
+                {'type': 'stim', 'latency': 60, 'epoch': np.inf},
             ],
             'pnts': 100,
             'trials': 3,
         }
         result = _eventconsistency(EEG)
         epochs = [e['epoch'] for e in result['event']]
-        assert 0 not in epochs
-        assert 4 not in epochs
-        assert 1 in epochs
-        assert 3 in epochs
+        assert epochs == [1, 3]
 
     def test_removes_duplicate_boundary_events(self):
         EEG = {

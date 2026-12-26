@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import _is_float_nan, eeg_checkset
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.miscfunc.misc import finite_pinv
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -510,10 +510,13 @@ def _pop_select_apply(EEG, **kwargs):
                 for ev in EEG['event']:
                     if 'epoch' not in ev or 'latency' not in ev:
                         continue
+                    latency = float(ev['latency'])
+                    if _is_float_nan(ev['epoch']):
+                        # epoch.m locates events by their one-based latency across trials.
+                        ev['epoch'] = math.floor((latency - 1) / old_pnts) + 1
                     epoch_index = int(ev['epoch']) - 1
                     locking = time0 + epoch_index * old_pnts
                     pos0 = math.floor(locking)
-                    latency = float(ev['latency'])
                     if latency < pos0 + lim1 or latency >= pos0 + lim2:
                         continue
                     ev['latency'] = latency - locking - reallim1 + 1 + pnts * epoch_index
