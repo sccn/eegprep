@@ -594,6 +594,11 @@ delete them or run once with <code class="docutils literal notranslate"><span cl
 <li><p>The <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report now gives the recording’s path relative to the
 dataset root in <code class="docutils literal notranslate"><span class="pre">Import.InputFile.Relpath</span></code>. The path uses forward slashes.
 Previously, this field always contained <code class="docutils literal notranslate"><span class="pre">.</span></code>. (#1430)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code>, <code class="docutils literal notranslate"><span class="pre">root_for_fpath</span></code> and <code class="docutils literal notranslate"><span class="pre">gen_derived_fpath</span></code> now accept
+relative recording paths without raising <code class="docutils literal notranslate"><span class="pre">IndexError</span></code> or directing output
+to <code class="docutils literal notranslate"><span class="pre">/derivatives</span></code> at the root of the file system. For relative inputs,
+<code class="docutils literal notranslate"><span class="pre">root_for_fpath</span></code> returns an absolute dataset path and <code class="docutils literal notranslate"><span class="pre">gen_derived_fpath</span></code>
+returns an absolute path with the default output directory. (#1429)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accepts one recording given by a relative path, for
 example its bare file name from inside the <code class="docutils literal notranslate"><span class="pre">eeg</span></code> folder. It stopped with
 <code class="docutils literal notranslate"><span class="pre">IndexError</span></code> before, or aimed the output at <code class="docutils literal notranslate"><span class="pre">/derivatives</span></code> when the path
