@@ -1,0 +1,3 @@
+STUDY channel scalp maps now average from the sample nearest the first
+``topotime`` or ``topofreq`` limit through the sample nearest the second.
+This includes both endpoints even when they fall outside the requested range.
