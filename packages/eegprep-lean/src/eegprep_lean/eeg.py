@@ -113,9 +113,11 @@ def _unit_factors(
 
     The record is None when every row states the same voltage unit.
     """
-    # A unit the rows share speaks for all of them, so a caller who sets it is obeyed. With
-    # neither field set, every row states no unit.
-    stated = window.units if window.unit is None and window.units is not None else (window.unit,) * len(labels)
+    # A unit the rows share speaks for all of them, so a caller who sets it is obeyed. One that
+    # states nothing (None, or the ``n/a`` of a group whose rows all say so) leaves it to
+    # ``units``. With neither, every row states no unit.
+    shared_states_none = _states_no_unit(window.unit)
+    stated = window.units if shared_states_none and window.units is not None else (window.unit,) * len(labels)
     if len(stated) != len(labels):
         raise ValueError(
             f"to_eeg found {len(stated)} entries in Window.units for {len(labels)} channels. "

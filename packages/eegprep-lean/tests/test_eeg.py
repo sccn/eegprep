@@ -413,6 +413,28 @@ class TestChannelUnits:
             with pytest.raises(ValueError, match="voltage"):
                 to_eeg(mixed(DATA, units, ("MEG", "MEG", "TRIG")), **IDS, estimate_units=True)
 
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    @pytest.mark.parametrize("shared", ["n/a", "", None])
+    def test_channel_units_correct_a_window_whose_shared_unit_states_nothing(self, shared, estimate_units) -> None:
+        """``read_window`` sets ``unit`` to ``n/a`` when every row says so, and the refusal asks for ``units``."""
+        source = window([[1e-5, 2e-5], [1e-2, 2e-2]], unit=shared, labels=("E1", "E2"))
+        corrected = dataclasses.replace(source, units=("V", "mV"))
+
+        eeg = to_eeg(corrected, **IDS, estimate_units=estimate_units)
+
+        np.testing.assert_allclose(eeg["data"], [[10.0, 20.0], [10.0, 20.0]])
+        record = eeg["etc"]["nemar"]["units"]
+        assert [(row["stated"], row["factor"], row["source"]) for row in record["channels"]] == [
+            ("V", 1e6, "stated"),
+            ("mV", 1e3, "stated"),
+        ]
+        assert "estimate" not in record
+
+    def test_a_shared_unit_that_states_a_voltage_still_speaks_for_every_row(self) -> None:
+        source = dataclasses.replace(window(DATA, unit="uV"), units=("V", "V", "V"))
+
+        np.testing.assert_array_equal(to_eeg(source, **IDS)["data"], np.asarray(DATA))
+
     def test_a_units_length_mismatch_names_to_eeg(self) -> None:
         source = dataclasses.replace(window(DATA, unit=None), units=("uV", "V"))
 
