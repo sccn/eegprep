@@ -707,14 +707,20 @@ def test_import_participant_order(filtered_bids_root, tmp_path, filters, expecte
 @pytest.mark.parametrize(
     ("table", "expected"),
     [
+        ('participant_id\tnote\nsub-03\t"a\tb"\nsub-01\tb\nsub-02\tc\n', ["03", "01", "02"]),
+        ('participant_id\tnote\nsub-03\ta\nsub-01\t"b\tc"\nsub-02\tc\n', ["03", "01", "02"]),
+        ('participant_id\tnote\tage\nsub-03\t"a\t25\nsub-01\tb\t31\nsub-02\tc\t40\n', ["03", "01", "02"]),
         ('participant_id\tnote\nsub-03\t"a\nsub-01\tb\nsub-02\tc\n', ["03", "01", "02"]),
         ('participant_id\tnote\nsub-03\t"a\nsub-02\tb\nsub-01\t"c\n', ["03", "02", "01"]),
         ('"participant_id"\n"sub-03"\n"sub-02"\n"sub-01"\n', ["03", "02", "01"]),
     ],
 )
-def test_import_participant_order_with_quotes(filtered_bids_root, tmp_path, table, expected):
+@pytest.mark.parametrize("filters", [{}, {"subjects": [1]}])
+def test_import_participant_order_with_quotes(filtered_bids_root, tmp_path, table, expected, filters):
     (filtered_bids_root / "participants.tsv").write_text(table, encoding="utf-8")
-    study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out")
+    study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out", **filters)
+    if filters:
+        expected = expected[:1]
     assert _imported_subjects(alleeg) == expected
     assert _imported_subjects(study["datasetinfo"]) == expected
 

@@ -116,7 +116,8 @@ even when you filter by run or task. If you supply ``subjects``, the order of
 your indices or labels takes precedence. For example, ``subjects=[2, 1]``
 imports the second participant before the first. Files for each participant
 keep their original order. Files for participants missing from the table
-come last.
+come last. In ``participants.tsv``, enclose notes that contain tabs in double
+quotes.
 
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.

@@ -18,7 +18,7 @@ from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc._study_utils import ensure_study
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
-from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_text
 
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
 _FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
@@ -440,26 +440,35 @@ def _participant_indices(text: str) -> list[int]:
     return indices
 
 
+def _participant_row(line: str) -> list[str]:
+    # Respect quoted tabs, but never let an unmatched quote consume the next participant.
+    try:
+        return next(csv.reader([line], delimiter="\t", strict=True))
+    except csv.Error:
+        return line.split("\t")
+
+
 def _indexed_participants(source: Path) -> list[str]:
     table = source / "participants.tsv"
     if table.is_file():
-        from pandas.errors import EmptyDataError, ParserError
-
-        try:
-            # Like EEG-BIDS loadtxt, never let a quote in a note join participant rows.
-            rows = read_bids_table(table, quoting=csv.QUOTE_NONE)
-        except EmptyDataError as exc:
+        rows = (_participant_row(line) for line in read_bids_text(table).splitlines() if line.strip())
+        header = next(rows, None)
+        if not header:
             raise ValueError(
                 f"pop_importbids: {table} is empty. Add a participant_id header and one row per participant."
-            ) from exc
-        except ParserError as exc:
-            raise ValueError(
-                f"pop_importbids: Cannot read {table}. Match the number of tab-separated fields in each row to the header."
-            ) from exc
-        rows.columns = rows.columns.str.strip('"')
-        if "participant_id" in rows.columns:
-            labels = [_participant_label(str(value).strip('"')) for value in rows["participant_id"]]
-            labels = [label for label in labels if label]
+            )
+        if "participant_id" in header:
+            column = header.index("participant_id")
+            labels = []
+            for row in rows:
+                if len(row) != len(header):
+                    raise ValueError(
+                        f"pop_importbids: Cannot read {table}. Match the number of tab-separated fields "
+                        "in each row to the header."
+                    )
+                label = _participant_label(row[column].strip('"'))
+                if label:
+                    labels.append(label)
             if labels:
                 return labels
     return sorted(path.name[4:] for path in source.iterdir() if path.is_dir() and path.name.startswith("sub-"))

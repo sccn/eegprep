@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 from io import StringIO
 import json
 from pathlib import Path
@@ -35,24 +34,17 @@ def read_bids_text(path: str | Path) -> str:
     return decode_bids_text(file_path.read_bytes(), suffix=suffix)
 
 
-def read_bids_table(
-    path: str | Path, *, text_columns: tuple[str, ...] = (), quoting: int = csv.QUOTE_MINIMAL
-) -> pd.DataFrame:
+def read_bids_table(path: str | Path, *, text_columns: tuple[str, ...] = ()) -> pd.DataFrame:
     """Return a BIDS TSV as a table.
 
     The file is decoded with :func:`decode_bids_text`. Columns in
     ``text_columns`` preserve strings such as ``01`` and ``n/a`` as written.
     Absent columns are ignored. In other columns, ``n/a`` is missing data.
-    Set ``quoting=csv.QUOTE_NONE`` to treat quotes as ordinary text.
     """
     import pandas as pd
 
     return pd.read_csv(
-        StringIO(read_bids_text(path)),
-        sep="\t",
-        na_values="n/a",
-        converters=dict.fromkeys(text_columns, str),
-        quoting=quoting,
+        StringIO(read_bids_text(path)), sep="\t", na_values="n/a", converters=dict.fromkeys(text_columns, str)
     )
 
 
