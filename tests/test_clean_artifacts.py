@@ -88,6 +88,34 @@ class TestCleanArtifactsHpSnapshot(DebuggableTestCase):
         self.assertNotIn('clean_sample_mask', HP['etc'])
 
 
+def test_removed_channels_indexes_only_this_channel_cleaning_step():
+    """EEGLAB 7620314bc, clean_rawdata 3a1e36a. Positions count from one."""
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg["data"][4] = 3  # F4 is removed before the HP snapshot.
+
+    def check(recording, hp_count, removed_positions, cumulative_positions):
+        cleaned, hp, _, removed = clean_artifacts(recording, BurstCriterion="off", WindowCriterion="off")
+        assert hp["nbchan"] == hp_count
+        assert removed.shape == (hp_count,)
+        assert removed.dtype == bool
+        np.testing.assert_array_equal(np.flatnonzero(removed) + 1, removed_positions)
+        hp_labels = np.array([channel["labels"] for channel in hp["chanlocs"]])
+        assert hp_labels[~removed].tolist() == [channel["labels"] for channel in cleaned["chanlocs"]]
+
+        keep = cleaned["etc"]["clean_channel_mask"]
+        assert keep.shape == (32,)
+        assert keep.dtype == bool
+        np.testing.assert_array_equal(np.flatnonzero(~keep) + 1, cumulative_positions)
+        assert cleaned["nbchan"] == keep.sum()
+        return cleaned
+
+    first = check(eeg, 31, [2, 14], [2, 5, 15])
+    check(first, 29, [], [2, 5, 15])
+    labels = [channel["labels"] for channel in first["chanlocs"]]
+    first["data"][labels.index("FC6")] = np.random.default_rng(1).normal(0, 50, first["pnts"])
+    check(first, 29, [8], [2, 5, 10, 15])
+
+
 def _low_rate_eeg():
     return {
         "data": np.ones((1, 256), dtype=np.float64),
