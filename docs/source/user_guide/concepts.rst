@@ -99,6 +99,10 @@ Practical rules:
   ``epoch[k]["eventurevent"]`` follow the same rule: zero-based in memory,
   one-based on disk. An event whose ``urevent`` is missing, ``None``, or
   empty is saved without one.
+* In data with multiple trials, ``eeg_checkset(EEG, "eventconsistency")``
+  keeps events whose ``epoch`` is NaN. It sorts them by latency after events
+  with numbered epochs and leaves them out of every trial's event list.
+  It removes events with an epoch below 1 or above ``EEG["trials"]``.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
