@@ -169,6 +169,7 @@ and `window.units` has the stated unit of each.
   On a channel of another type it keeps its values.
 - A channel with no unit (null, blank or `n/a`) keeps its values too, unless its type is EEG or it has no type.
   Those are refused with a `ValueError` that names them, because their amplitude would be unknown.
+  A window you build yourself with neither `unit` nor `units` states none on every channel.
 
 `estimate_units=True` estimates a unit for the refused ones instead:
 

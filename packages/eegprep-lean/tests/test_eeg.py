@@ -449,6 +449,26 @@ class TestEstimatedUnits:
         assert record["estimate"]["spread_uv"] == pytest.approx(25.0, rel=0.05)
         assert record["estimate"]["channels_used"] == 3
 
+    def test_a_window_that_carries_no_units_at_all_states_none_on_every_row(self) -> None:
+        source = window(noise(20e-6, 20e-6, 20e-6), unit=None)
+        assert source.units is None
+
+        eeg = to_eeg(source, **IDS, estimate_units=True)
+
+        np.testing.assert_array_equal(eeg["data"], source.data * 1e6)
+        record = eeg["etc"]["nemar"]["units"]
+        assert record["channels"][0] == {"label": "E1", "stated": None, "factor": 1e6, "source": "estimated"}
+        assert (record["estimate"]["unit"], record["estimate"]["channels_used"]) == ("V", 3)
+
+    def test_a_window_that_carries_no_units_at_all_is_refused_by_default(self) -> None:
+        with pytest.raises(ValueError, match="no unit.*E1, E2, E3.*estimate_units"):
+            to_eeg(window(noise(20.0, 20.0, 20.0), unit=None), **IDS)
+
+    @pytest.mark.parametrize("estimate_units", [False, True])
+    def test_stored_counts_are_never_given_a_unit(self, estimate_units: bool) -> None:
+        with pytest.raises(ValueError, match="stored counts"):
+            to_eeg(window(noise(20.0, 20.0, 20.0), unit=None, physical=False), **IDS, estimate_units=estimate_units)
+
     def test_samples_that_are_not_finite_are_left_out(self) -> None:
         data = noise(20.0, 20.0)
         data[0, :5000] = np.nan

@@ -113,10 +113,9 @@ def _unit_factors(
 
     The record is None when every row states the same voltage unit.
     """
-    if window.unit is None and window.units is None:
-        raise ValueError("to_eeg found no units: Window.unit and Window.units are both None. Set one of them.")
-    # A unit the rows share speaks for all of them, so a caller who sets it is obeyed.
-    stated = (window.unit,) * len(labels) if window.unit is not None else window.units
+    # A unit the rows share speaks for all of them, so a caller who sets it is obeyed. With
+    # neither field set, every row states no unit.
+    stated = window.units if window.unit is None and window.units is not None else (window.unit,) * len(labels)
     if len(stated) != len(labels):
         raise ValueError(
             f"to_eeg found {len(stated)} entries in Window.units for {len(labels)} channels. "
@@ -140,7 +139,7 @@ def _unit_factors(
         if not estimate_units:
             raise ValueError(
                 f"to_eeg found no unit on EEG or untyped channels: {names}. "
-                "Pass estimate_units=True to estimate one from their amplitude."
+                "State it in Window.units, or pass estimate_units=True to estimate one from their amplitude."
             )
         record["estimate"] = _estimate_unit(window.data, unknown, names)
         for row in unknown:
@@ -253,7 +252,8 @@ def to_eeg(window: Window, *, dataset_id: str, store: str, index_digest: str, es
     SHA-256 of the index it was read against (``index_digest``, from
     :func:`~eegprep_lean.index_sha256`) and this reader's version.
 
-    A channel can also state no unit: None, blank or ``n/a``. One of a type other than EEG
+    A channel can also state no unit: None, blank or ``n/a``, or a window with neither ``unit``
+    nor ``units`` set. One of a type other than EEG
     keeps its values. For one typed EEG, or untyped, ``to_eeg`` raises ``ValueError`` naming
     the channel, unless ``estimate_units`` is set. Then those channels share one estimate:
     the unit among V, mV and uV that puts the median of their robust spreads (1.4826 times
