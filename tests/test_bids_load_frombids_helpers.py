@@ -211,6 +211,17 @@ def _save_epoched_bids_recording(root: Path) -> tuple[Path, Path]:
     return _save_bids_recording(root, epoched, EDF_SRATE)
 
 
+@pytest.mark.parametrize(("first", "second"), [("n/a", "n/a"), ("S1", "S2")])
+def test_pop_load_frombids_prefers_trial_type_over_type(tmp_path: Path, first: str, second: str) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(f"onset\tduration\ttrial_type\ttype\n0\t0\tX\t{first}\n1.5\t0\tY\t{second}\n")
+
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    for rows in (imported["event"], imported["urevent"]):
+        assert [event["type"] for event in rows] == ["X", "Y"]
+
+
 def test_pop_load_frombids_keeps_missing_epochs(tmp_path: Path) -> None:
     recording, events = _save_epoched_bids_recording(tmp_path)
     events.write_text("onset\tduration\ttrial_type\tepoch\n0\t0\tX\tn/a\n1.5\t0\tX\tn/a\n")

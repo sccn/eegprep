@@ -470,7 +470,7 @@ def pop_load_frombids(
 
                 # set of column names that we've already carried over into the
                 # event data structure
-                used_columns = list(event_timing_columns)
+                used_columns = set(event_timing_columns)
 
                 if eventtype:
                     # restrict to the specified event type only
@@ -484,7 +484,8 @@ def pop_load_frombids(
                         ev_types = events[candidate_column].to_numpy()
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
-                        used_columns.append(candidate_column)
+                        # bids_importeventfile.m:85 writes the selected type after copying extra columns.
+                        used_columns.update((candidate_column, 'type'))
                         break
                     except KeyError:
                         # not found
@@ -502,8 +503,7 @@ def pop_load_frombids(
 
                 ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
 
-                # this does not in
-                extra_columns = sorted(set(events.columns) - set(used_columns))
+                extra_columns = sorted(set(events.columns) - used_columns)
                 ev_extra = {col: events[col].to_numpy() for col in extra_columns}
 
                 # filter out any events that are already in the EEG data structure itself

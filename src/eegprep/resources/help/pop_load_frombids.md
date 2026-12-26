@@ -25,6 +25,9 @@ only when it has the recording's full `desc-` label, hash included, or no
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+The selected event column supplies the event type even if `events.tsv`
+also has a column named `type`.
+
 Extra columns in `events.tsv` filled entirely with `n/a` appear as `NaN`
 on every imported event in `EEG["event"]` and `EEG["urevent"]`. In an
 epoched recording, an `n/a` in the `epoch` column leaves the event
