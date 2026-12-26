@@ -39,6 +39,12 @@ EEGPrep's BIDS loader supports EEGLAB ``.set``/``.fdt``, BrainVision
 ``.vhdr``, EDF, and BDF EEG files. Sidecars can replace or merge metadata,
 events, and channel information into the returned EEG dictionary.
 
+When the ``type`` column in ``channels.tsv`` contains ``n/a``, the loader
+tries to infer the type from the channel label. For example, it assigns
+``EEG`` to ``Cz`` and ``EOG`` to ``EOG1``. A label such as ``X2`` gives no
+clue about the type, so the loader keeps ``n/a``. A blank type stays blank
+when the label gives no type.
+
 BrainVision headers, including multiplexed and vectorized binary data, are
 read with ``pop_loadbv``. Each channel uses the text in the ``reference`` column
 of ``channels.tsv`` unless the column is absent or the cell is blank or ``n/a``,

@@ -13,7 +13,9 @@ import pytest
 import scipy.io
 
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
+from tests.fixtures import create_test_eeg
 
 EDF_SRATE = 100
 EDF_SECONDS = 10
@@ -193,7 +195,6 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
 
 def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
-    from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
     edf_path = _write_edf_bids_dataset(tmp_path)
     eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
@@ -1115,6 +1116,58 @@ def _event_token(value: object) -> str:
     return str(value).strip()
 
 
+def _write_channel_types_bids(root: Path, labels: list[str]) -> Path:
+    recording = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    eeg = create_test_eeg(n_channels=len(labels))
+    for channel, label in zip(eeg["chanlocs"], labels, strict=True):
+        channel["labels"] = label
+    pop_saveset(eeg, str(recording))
+    (root / "dataset_description.json").write_text(json.dumps({"Name": "types", "BIDSVersion": "1.8.0"}))
+    (root / "participants.tsv").write_text("participant_id\nsub-01\n")
+    recording.with_suffix(".json").write_text(
+        json.dumps(
+            {"TaskName": "rest", "SamplingFrequency": eeg["srate"], "EEGReference": "Cz", "PowerLineFrequency": 50}
+        )
+    )
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(
+        "name\ttype\tunits\n" + "".join(f"{label}\t{'EEG' if label == 'X1' else 'n/a'}\tuV\n" for label in labels)
+    )
+    return recording
+
+
+def test_channel_type_na(tmp_path: Path) -> None:
+    labels = ["X1", "X2", "Cz", "EOG1"]
+    recording = _write_channel_types_bids(tmp_path, labels)
+    eeg = pop_load_frombids(str(recording), infer_locations=False, bidsevent=False)
+
+    assert [ch["labels"] for ch in eeg["chanlocs"]] == labels
+    assert [ch["type"] for ch in eeg["chanlocs"]] == ["EEG", "n/a", "EEG", "EOG"]
+
+
+def test_channel_type_na_matches_matlab(eeglab_matlab_engine, tmp_path: Path) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "pop_importbids", "EEG-BIDS")
+    root = tmp_path / "bids"
+    recording = _write_channel_types_bids(root, ["X1", "X2"])
+    eeg = pop_load_frombids(str(recording), infer_locations=False, bidsevent=False)
+
+    output = tmp_path / "out"
+    output.mkdir()
+    mat_path = tmp_path / "channels.mat"
+    bids, out, mat = (path.as_posix().replace("'", "''") for path in (root, output, mat_path))
+    eeglab_matlab_engine.eval(
+        f"[~, ALLEEG] = pop_importbids('{bids}', 'outputdir', '{out}', 'bidsevent', 'off', 'bidschanloc', 'on'); "
+        "assert(numel(ALLEEG) == 1); "
+        "labels = {ALLEEG(1).chanlocs.labels}; types = {ALLEEG(1).chanlocs.type}; "
+        f"save('{mat}', 'labels', 'types', '-v7'); "
+        "clear ALLEEG labels types;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(mat_path, squeeze_me=True, chars_as_strings=True)
+    assert [ch["labels"] for ch in eeg["chanlocs"]] == _saved_strings(saved["labels"]) == ["X1", "X2"]
+    assert [ch["type"] for ch in eeg["chanlocs"]] == _saved_strings(saved["types"]) == ["EEG", "n/a"]
+
+
 def test_openneuro_edf_import_matches_matlab_pop_importbids(eeglab_matlab_engine, tmp_path: Path) -> None:
     """Compare one OpenNeuro EDF import with MATLAB pop_importbids.
 
@@ -1224,7 +1277,6 @@ def _empty_coordinate(value: object) -> bool:
 def test_missing_electrode_coordinates_round_trip_as_empty_arrays(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
     from eegprep.functions.popfunc.pop_loadset import pop_loadset
-    from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
     eeg_dir.mkdir(parents=True)
