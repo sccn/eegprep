@@ -1,0 +1,5 @@
+``std_readdata`` and ``std_readersp`` now return linear ERSP power by default.
+``std_erspplot`` applies the baseline after grouping trials and preserves
+signed z-scores. Shared baselines use each subject's available cells
+across both design factors, such as condition and session. Recompute
+older ERSP caches with ``std_precomp`` before reading or preclustering them.

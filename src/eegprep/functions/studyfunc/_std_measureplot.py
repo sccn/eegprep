@@ -27,8 +27,10 @@ from eegprep.functions.studyfunc._study_utils import (
     range_mask,
     within_bounds,
 )
-from eegprep.functions.studyfunc.std_readdata import std_readdata
+from eegprep.functions.studyfunc.std_precomp import _power_to_db
+from eegprep.functions.studyfunc.std_readdata import _channel_groups, std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
+from eegprep.functions.timefreqfunc.newtimefbaseln import _newtimefbaseln_list
 
 
 LINE_MEASURES = {"erp", "spec"}
@@ -135,6 +137,12 @@ def std_measureplot(
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
 
+    if datatype == "ersp":
+        caches = _channel_groups(study, channel_names) if channel_names else [cluster_list(study)[0]]
+        settings = [cache["measureinfo"]["ersp"] for cache in caches]
+        for item in grouped:
+            _convert_ersp_cells(item, x_axis, settings, common=is_on(parameters.get("subbaseline", "off")))
+
     stats_config = _statistics_config(study, statistic_options, design=design)
     statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
     topography = _topography_requested(parameters, datatype)
@@ -189,6 +197,58 @@ def std_measureplot(
         return_stats=return_stats,
         return_com=return_com,
     )
+
+
+def _ersp_plot_values(
+    powers: list[np.ndarray], times: np.ndarray, params: dict[str, Any], *, common: bool = False
+) -> list[np.ndarray]:
+    # newtimefbaseln expects time on the penultimate axis, with cases kept separate.
+    baseline = params.get("baseline", 0)
+    trialbase = str(params.get("trialbase", "off")).lower()
+    basenorm = str(params.get("basenorm", "off")).lower()
+    corrected, _, _ = _newtimefbaseln_list(
+        powers,
+        times,
+        baseline=baseline,
+        trialbase=trialbase,
+        basenorm=basenorm,
+        powbase=None,
+        singletrials="off",
+        commonbase="on" if common else "off",
+    )
+    # std_erspplot.m zscorescale: a disabled baseline still permits trial normalization.
+    limits = np.asarray(baseline, dtype=float).ravel()
+    disabled = limits.size and np.isnan(limits[0])
+    if basenorm == "on" and (trialbase != "off" or not disabled):
+        return corrected
+    return [_power_to_db(values) for values in corrected]
+
+
+def ersp_preview(power: np.ndarray, times: np.ndarray, params: dict[str, Any]) -> np.ndarray:
+    """Scale a channel or component preview with time on the last axis."""
+    return _ersp_plot_values([power[..., None]], times, params)[0][..., 0]
+
+
+def _convert_ersp_cells(
+    grouped: GroupedMeasure, times: np.ndarray, settings: list[dict[str, Any]], *, common: bool
+) -> None:
+    if common:
+        # Either design factor can vary within a subject, including session.
+        by_case: dict[str, list[np.ndarray]] = {}
+        for row, labels in zip(grouped.cells, grouped.cases, strict=True):
+            for cell, cases in zip(row, labels, strict=True):
+                for index, label in enumerate(cases):
+                    by_case.setdefault(label, []).append(cell[..., index : index + 1])
+        batches = list(by_case.values())
+    else:
+        batches = [[cell] for row in grouped.cells for cell in row if cell.size]
+
+    for batch in batches:
+        for channel, params in enumerate(settings):
+            powers = [cell if cell.ndim == 3 else cell[:, :, channel, :] for cell in batch]
+            plotted = _ersp_plot_values(powers, times, params, common=common)
+            for power, values in zip(powers, plotted, strict=True):
+                power[...] = values
 
 
 def _plot_options(

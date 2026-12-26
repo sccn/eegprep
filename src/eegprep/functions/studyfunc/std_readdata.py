@@ -24,6 +24,7 @@ from eegprep.functions.studyfunc._study_utils import (
     pac_request,
     range_mask,
     stored_dataset_positions,
+    valid_ersp_units,
 )
 
 
@@ -43,6 +44,11 @@ def std_readdata(
     **kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
     """Read precomputed STUDY measures from EEGPrep's in-memory cache.
+
+    ERSP values are linear power by default. Trial normalization returns
+    power ratios or z-scores. Use ``std_erspplot(..., noplot="on")`` for
+    the plotted values. Recompute older ERSP caches
+    with ``std_precomp`` before reading them.
 
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
@@ -117,7 +123,7 @@ def std_readspec(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]] | None = No
 
 
 def std_readersp(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]] | None = None, **kwargs: Any):
-    """Read cached STUDY ERSP measures."""
+    """Read ERSP power or trial-normalized values before the cell baseline."""
     return std_readdata(STUDY, ALLEEG, datatype="ersp", **kwargs)
 
 
@@ -352,6 +358,8 @@ def _data_array(group: dict[str, Any], measure: str) -> np.ndarray:
     field = MEASURE_DATA_FIELDS[measure]
     if field not in group:
         raise ValueError(f"{measure.upper()} measures have not been precomputed")
+    if measure == "ersp" and not valid_ersp_units(group):
+        raise ValueError("Unknown ERSP units. Run std_precomp with ersp='on' to recompute the cache.")
     return np.asarray(group[field], dtype=float)
 
 

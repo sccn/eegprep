@@ -211,3 +211,25 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
         for actual_row, expected_row in zip(cells, expected):
             for actual, expected_values in zip(actual_row, expected_row):
                 np.testing.assert_array_equal(actual, expected_values)
+
+
+@pytest.mark.parametrize("common", ["off", "on"])
+def test_ersp_baseline_follows_trial_selection_per_subject_and_channel(common):
+    study, alleeg = _trial_factor_study()
+    params = {"cycles": 0, "nfreqs": 4, "timesout": 5, "baseline": [250, 500]}
+    study, alleeg = std_precomp(study, alleeg, [1, 2], ersp="on", savetrials="on", erspparams=params)
+    study, alleeg = std_precomp(study, alleeg, [1, 2], spec="on")
+    _, cells, times, *_ = std_erspplot(study, alleeg, channels=[1, 2], subbaseline=common, noplot="on")
+    trials = np.stack([group["erspdatatrials"] for group in study["changrp"]])
+    for cache, channel_trials in zip(study["changrp"], trials, strict=True):
+        np.testing.assert_allclose(channel_trials.mean(axis=-1), cache["erspdata"], atol=1e-12)
+    selected = (times >= 250) & (times <= 500)
+    for group in range(2):
+        values = trials[:, 2 * group : 2 * group + 2]
+        power = np.stack([values[..., index::2].mean(axis=-1) for index in range(2)])
+        base = power[..., selected].mean(axis=-1, keepdims=True)
+        if common == "on":
+            base = base.mean(axis=0, keepdims=True)
+        expected = 10 * np.log10(power / base)
+        for condition in range(2):
+            np.testing.assert_allclose(cells[condition][group], expected[condition].transpose(2, 3, 0, 1), atol=1e-12)

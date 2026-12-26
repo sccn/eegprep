@@ -8,6 +8,7 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import component_maps, python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence
+from eegprep.functions.studyfunc.std_readdata import _data_array
 from eegprep.functions.studyfunc._study_utils import (
     axis_position,
     component_measure_axis,
@@ -160,7 +161,7 @@ def _measure_matrix(
                 f"Precomputed component measure '{measure}' is missing; "
                 f"run pop_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
             )
-        cached_data = np.asarray(parent[data_field], dtype=float)
+        cached_data = _data_array(parent, measure)
         if cached_data.ndim < 3:
             raise ValueError(f"Component measure '{measure}' requires dataset x component data")
         dataset_positions = stored_dataset_positions(
