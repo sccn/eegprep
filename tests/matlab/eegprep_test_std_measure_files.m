@@ -81,7 +81,13 @@ else
             assert(isequal(size(x),size(y)) && isequal(isnan(x),isnan(y)),key);
             err = max(abs(x(:)-y(:)),[],'omitnan');
             fprintf('%s %s abs=%g relative=%g\n',version{1},key,err,err/max(abs(x(:))));
-            assert(err <= 1e-4*max(1,max(abs(x(:)))),key);
+            if endsWith(key,{'_axis','_freqs'})
+                assert(isequal(x,y),key);
+            elseif ismember(key,{'grid','x','y'})
+                assert(err <= 1e-12,key);
+            else
+                assert(err <= 1e-5*max(abs(x(:))),key);
+            end
         end
     end
 end

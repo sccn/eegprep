@@ -3106,11 +3106,18 @@ def test_measure_files_exchange(version):
                 _, [trials], _, _ = std_readdata(study, datasets, datatype=name, singletrials="on", **target)
                 expected = reference[key + "_trials"]
                 actual = trials[0] if kind == "chan" else np.concatenate(trials[0], axis=-1)
+                error = np.max(np.abs(actual - expected))
+                print(version, key + "_trials", error, error / np.max(np.abs(expected)))
                 np.testing.assert_allclose(
                     actual, expected, rtol=0, atol=np.spacing(np.float32(np.max(np.abs(expected))))
                 )
-    _, [grids], _, _ = std_readtopo(study, datasets, clusters=1, components=[3], grid=True)
+    _, images, *_ = std_erspplot(study, datasets, channels=["FPz"], noplot="on")
+    db = reference["chanersp_db"].squeeze()
+    np.testing.assert_allclose(np.squeeze(images[0]), db, rtol=0, atol=1e-6 * np.max(np.abs(db)))
+    _, [grids], grid_x, grid_y = std_readtopo(study, datasets, clusters=1, components=[3], grid=True)
     np.testing.assert_array_equal(grids[0, 0], reference["grid"])
+    np.testing.assert_array_equal(grid_x, reference["x"].ravel())
+    np.testing.assert_array_equal(grid_y, reference["y"].ravel())
     paths = {p: p.stat().st_mtime_ns for p in source.iterdir()}
     calls = set()
     previous = sys.getprofile()
@@ -3150,7 +3157,8 @@ def test_measure_files_default_target():
         _, default, *_ = plotter(study, datasets, noplot="on")
         np.testing.assert_array_equal(np.squeeze(explicit[0])[..., 0], np.squeeze(default[0])[..., 0])
     spec = pop_chanplot_dialog_spec(study, datasets)
-    assert controls_by_tag(spec)["plot_chan_erp"].enabled
+    controls = controls_by_tag(spec)
+    assert all(controls["plot_chan_" + name].enabled for name in ("erp", "spectra", "erpimage", "ersp", "itc"))
 
 
 @pytest.mark.skipif(not (_EXCHANGE / "reference.mat").exists(), reason="Run eegprep_test_std_measure_files write first")
@@ -3251,3 +3259,108 @@ def test_measure_files_task_and_log_spectra(tmp_path):
     np.testing.assert_array_equal(payload["chan1"], payload["average_spec"][0])
     _, [values], _, _ = std_readdata(study, datasets, channels=["F3"], datatype="spec")
     np.testing.assert_allclose(values, cached["changrp"][0]["specdata"], atol=1e-12)
+
+
+def test_measure_files_change_trial_count(tmp_path):
+    eeg = _saved_sample(tmp_path)
+    study, datasets = pop_study(None, [eeg], name="trials")
+    study, _ = std_precomp(study, datasets, ["FPz"], erp="on")
+    reduced = pop_select(eeg, trial=list(range(1, 41)))
+    reduced.update(filename=eeg["filename"], filepath=eeg["filepath"])
+    updated, _ = std_precomp(study, [reduced], ["FPz"], erp="on")
+    assert loadmat(tmp_path / "S01.daterp")["chan1"].shape == (384, 40)
+    np.testing.assert_allclose(updated["changrp"][0]["erpdata"][0], eeg["data"][0, :, :40].astype(float).mean(axis=-1))
+
+
+@pytest.mark.parametrize("v6", [0, 1])
+def test_measure_files_disabled_baseline(tmp_path, v6):
+    eeg = _saved_sample(tmp_path)
+    study, datasets = pop_study(None, [eeg], name="baseline")
+    study = std_makedesign(study, datasets, defaultdesign="forceoff")
+    options = dict(ersp="on", erspparams={**_SMALL_GRID, "baseline": np.nan})
+    previous = EEG_OPTIONS["option_saveversion6"]
+    try:
+        EEG_OPTIONS["option_saveversion6"] = v6
+        cached, _ = std_precomp(study, datasets, ["FPz"], **options)
+        path = tmp_path / "S01.dattimef"
+        stamp = path.stat().st_mtime_ns
+        _, images, *_ = std_erspplot(study, datasets, channels=["FPz"], noplot="on")
+        _, expected, *_ = std_erspplot(cached, datasets, channels=["FPz"], noplot="on")
+        np.testing.assert_array_equal(images, expected)
+        std_precomp(study, datasets, ["FPz"], **options)
+        assert path.stat().st_mtime_ns == stamp
+    finally:
+        EEG_OPTIONS["option_saveversion6"] = previous
+
+
+@pytest.mark.parametrize("v6", [0, 1])
+def test_measure_files_component_removal(tmp_path, v6):
+    eeg = _saved_sample(tmp_path)
+    eeg["reject"]["gcompreject"] = [True] + [False] * (len(eeg["icaweights"]) - 1)
+    study, datasets = pop_study(None, [eeg], name="removal")
+    previous = EEG_OPTIONS["option_saveversion6"]
+    try:
+        EEG_OPTIONS["option_saveversion6"] = v6
+        plain, _ = std_precomp(study, datasets, ["FPz"], erp="on")
+        clean, _ = std_precomp(plain, datasets, ["FPz"], erp="on", rmicacomps="on")
+        assert not np.allclose(clean["changrp"][0]["erpdata"], plain["changrp"][0]["erpdata"])
+        path = tmp_path / "S01.daterp"
+        stamp = path.stat().st_mtime_ns
+        restored, _ = std_precomp(study, datasets, ["FPz"], erp="on", rmicacomps="on")
+        np.testing.assert_array_equal(restored["changrp"][0]["erpdata"], clean["changrp"][0]["erpdata"])
+        assert path.stat().st_mtime_ns == stamp
+    finally:
+        EEG_OPTIONS["option_saveversion6"] = previous
+
+
+def test_measure_files_interpolated_montage(tmp_path):
+    _, datasets = _removal_study(interpolate=True)
+    for i, eeg in enumerate(datasets):
+        eeg.update(filepath=str(tmp_path), filename=f"run{i}.set")
+        pop_saveset(eeg, str(tmp_path / eeg["filename"]))
+    study, datasets = pop_study(None, datasets, name="interpolated")
+    cached, _ = std_precomp(study, datasets, ["FPz"], erp="on", interp="on")
+    path = tmp_path / "S02.daterp"
+    stamp = path.stat().st_mtime_ns
+    _, [values], _, _ = std_readdata(study, datasets, channels=["FPz"])
+    np.testing.assert_array_equal(values, cached["changrp"][0]["erpdata"])
+    std_precomp(study, datasets, ["FPz"], erp="on", interp="on")
+    assert path.stat().st_mtime_ns == stamp
+
+
+def test_measure_files_partial_channel_read(tmp_path):
+    eeg = _saved_sample(tmp_path)
+    study, datasets = pop_study(None, [eeg], name="subset")
+    cached, _ = std_precomp(study, datasets, ["FPz", "F3"], erp="on")
+    partial, [f3], _, _ = std_readdata(study, datasets, channels=["f3"])
+    np.testing.assert_array_equal(f3, cached["changrp"][1]["erpdata"])
+    _, [fpz], _, _ = std_readdata(partial, datasets, channels=[1])
+    np.testing.assert_array_equal(fpz, cached["changrp"][0]["erpdata"])
+    _, values, _, _ = std_readdata(partial, datasets, channels="channels")
+    assert len(values) == 2
+    for row, group in zip(values, cached["changrp"], strict=True):
+        np.testing.assert_array_equal(row, group["erpdata"])
+
+
+def test_measure_files_reject_invalid_trial_selection(tmp_path):
+    eeg = _saved_sample(tmp_path)
+    study, datasets = pop_study(None, [eeg], name="selection")
+    std_precomp(study, datasets, ["FPz"], erpim="on")
+    path = tmp_path / "S01.daterpim"
+    payload = {k: v for k, v in loadmat(path).items() if not k.startswith("_")}
+    payload["datatrials"][0, 0][0, 0] = 0
+    std_savedat(path, payload)
+    with pytest.raises(ValueError, match="Invalid trial selection"):
+        std_readdata(study, datasets, channels=["FPz"], datatype="erpim")
+
+
+def test_measure_files_reject_unknown_deferred_step(tmp_path):
+    eeg = _saved_sample(tmp_path)
+    study, datasets = pop_study(None, [eeg], name="deferred")
+    std_precomp(study, datasets, ["FPz"], erpim="on")
+    path = tmp_path / "S01.daterpim"
+    payload = {k: v for k, v in loadmat(path).items() if not k.startswith("_")}
+    payload["chan1"] = "squeeze(eeg_getdatact({'eeglab_data_epochs_ica.set'},'channel',1,'unknown',42));"
+    std_savedat(path, payload)
+    with pytest.raises(ValueError, match="Unsupported deferred"):
+        std_readdata(study, datasets, channels=["FPz"], datatype="erpim")

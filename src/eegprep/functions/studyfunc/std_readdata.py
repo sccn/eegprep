@@ -42,6 +42,8 @@ def std_readdata(
     freqrange: Any = None,
     subject: Any = None,
     infotype: str | None = None,
+    singletrials: str | bool = "off",
+    plot_db: bool = False,
     **kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
     """Read STUDY measures from memory or the files beside the datasets.
@@ -54,8 +56,7 @@ def std_readdata(
     study = ensure_study(STUDY)
     _ = design
     measure = _datatype(infotype or datatype)
-    single = is_on(kwargs.pop("singletrials", "off"))
-    plot_db = kwargs.pop("plot_db", False)
+    single = is_on(singletrials)
     field = MEASURE_DATA_FIELDS[measure]
     targets = None
     if channels is not None:
@@ -67,7 +68,13 @@ def std_readdata(
                 targets = list(channels)
             elif study.get("changrp"):
                 targets = [group["name"] for group in _channel_groups(study, channels)]
-        missing = not cached or targets and not set(targets).issubset(group["name"] for group in cached)
+        if targets:
+            names = {group["name"].lower() for group in cached}
+            missing = any(label.lower() not in names for label in targets)
+        else:
+            missing = not cached or any(
+                group.get("measureinfo", {}).get("file_rows", {}).get(measure, 0) > len(cached) for group in cached
+            )
     else:
         missing = field not in (study.get("cluster") or [{}])[0]
     records = None
@@ -155,11 +162,14 @@ def std_readtopo(
     *,
     clusters: Any = None,
     components: Any = None,
+    grid: bool = False,
     **_kwargs: Any,
-) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray]:
-    """Read cached STUDY component scalp topographies."""
+) -> (
+    tuple[dict[str, Any], list[np.ndarray], np.ndarray]
+    | tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]
+):
+    """Read electrode maps or, with grid=True, saved grids and both coordinate axes."""
     study = ensure_study(STUDY)
-    grid = _kwargs.pop("grid", False)
     field = "topogrid" if grid else "topo"
     if field not in (study.get("cluster") or [{}])[0]:
         restore_measure(study, ALLEEG, "scalp", True)

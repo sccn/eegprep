@@ -217,7 +217,9 @@ def std_precomp(
         if (
             not force
             and all(path is None or path.is_file() for path, _ in paths)
-            and _memory_hit(study, components, selected, measures, options, dataset_ids, is_on(savetrials))
+            and _memory_hit(
+                study, components, selected, measures, _signature(options, datasets), dataset_ids, is_on(savetrials)
+            )
         ):
             continue
         records = {}
@@ -366,6 +368,8 @@ def _effective_options(measure, parameters, eeg):
         }
         and not is_empty_value(value)
     }
+    if isinstance(params.get("interp"), dict):
+        params["interp"] = [params["interp"]]
     if measure == "spec":
         params["specmode"] = _specmode(params)
         if str(params.get("logtrials", "notset")).lower() == "notset":
@@ -395,8 +399,9 @@ def _effective_options(measure, parameters, eeg):
     return json_safe(params)
 
 
-def _signature(options):
-    return json.dumps(options, sort_keys=True, default=str)
+def _signature(options, datasets):
+    layout = [(eeg["trials"], eeg["pnts"], eeg["srate"], eeg.get("xmin", 0)) for eeg in datasets]
+    return json.dumps(json_safe([layout, options]), sort_keys=True)
 
 
 def _compatible(record, desired, eeg, measure, selection):
@@ -406,10 +411,14 @@ def _compatible(record, desired, eeg, measure, selection):
     if len(trials) and not np.array_equal(trials, np.arange(1, int(eeg["trials"]) + 1)):
         return False
     actual = _effective_options(measure, record.params, eeg)
+    if measure == "timef":
+        if not np.array_equal(actual.pop("baseline"), desired["baseline"], equal_nan=True):
+            return False
+        return actual == {key: value for key, value in desired.items() if key != "baseline"}
     return actual == desired
 
 
-def _memory_hit(study, components, selected, measures, options, ids, savetrials):
+def _memory_hit(study, components, selected, measures, signature, ids, savetrials):
     if components:
         groups = [_first_cluster(study["cluster"])]
         sets, comps = _pairs(selected)
@@ -424,7 +433,7 @@ def _memory_hit(study, components, selected, measures, options, ids, savetrials)
         for name in measures:
             if ("topo" if name == "scalp" else name + "data") not in group:
                 return False
-            if group["measureinfo"].get("options", {}).get(name) != _signature(options):
+            if group["measureinfo"].get("options", {}).get(name) != signature:
                 return False
             if savetrials and _TRIAL_FIELDS.get(name) and name + "datatrials" not in group:
                 return False
@@ -594,6 +603,7 @@ def _reduce(record, key, measure, index, eeg, savetrials):
 def _store_records(study, datasets, records, measures, components, design, savetrials, options):
     ids = dataset_identities(study)
     selected = [list(record.values) for record in records]
+    signature = _signature(options, datasets)
     groups: list[dict[str, Any]]
     axis = _unique_preserving_order([key for keys in selected for key in keys])
     if components:
@@ -628,7 +638,9 @@ def _store_records(study, datasets, records, measures, components, design, savet
         )
         info[info["kind"]] = keys
         for measure in measures:
-            info.setdefault("options", {})[measure] = _signature(options)
+            info.setdefault("options", {})[measure] = signature
+            if not components:
+                info.setdefault("file_rows", {})[measure] = len(records[0].labels)
             for field in _TRIAL_FIELDS.get(measure, ()):
                 group.pop(field, None)
             for name, values in records[0].axes.items():
@@ -680,6 +692,9 @@ def _store_records(study, datasets, records, measures, components, design, savet
             if "pacdata" in group or not group.keys().isdisjoint(STUDY_DATA_FIELDS)
         }
         merged.update({group["name"]: group for group in groups})
+        # Loading one named channel first must not change subsequent 1-based selections.
+        if records[0].labels:
+            merged = {**{name: {"name": name, "channels": [name]} for name in records[0].labels}, **merged}
         study["changrp"] = list(merged.values())
 
 

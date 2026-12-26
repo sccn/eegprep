@@ -59,6 +59,7 @@ class Measure:
     axes: dict[str, np.ndarray]
     params: dict[str, Any]
     trialinfo: list[dict[str, Any]]
+    labels: tuple[str, ...] = ()
 
 
 _TYPES = {
@@ -166,7 +167,7 @@ def _blocks(meta, infos, datasets, measure):
         rows = [rows]
     # index is a STUDY row number, not an offset in datafiles.
     runs = [list(group) for _, group in groupby(rows, key=lambda row: row["index"])]
-    if len(runs) != len(files) or len(set(files)) != len(files):
+    if len(runs) != len(files) or len(set(files)) != len(files) or len({run[0]["index"] for run in runs}) != len(runs):
         raise ValueError("Ambiguous datafiles and trialinfo blocks")
     if isinstance(trials, np.ndarray):
         trials = list(trials.ravel(order="F"))
@@ -215,7 +216,12 @@ def _blocks(meta, infos, datasets, measure):
 
 def _deferred(command, key, eeg, meta, params, position, selection):
     # Only the data selector is meaningful. File paths and MATLAB expressions are never evaluated.
-    match = re.fullmatch(r"squeeze\(eeg_getdatact\(\{.*?\},\s*'(channel|component)',\s*(\d+),.*\)\);", command)
+    match = re.fullmatch(
+        r"squeeze\(eeg_getdatact\(\{[^{}]*\},\s*'(channel|component)',\s*([1-9]\d*),\s*"
+        r"(?:'rmcomps',\s*\{[\d\s,:;\[\]]*\},\s*)?"
+        r"'trialindices',\s*\{[\d\s,:;\[\]]*\}(?:,\s*'interp',\s*chanlocsforinterp)?\)\);",
+        command,
+    )
     if not match:
         raise ValueError("Unsupported deferred ERP image")
     kind, number = match[1], int(match[2])
@@ -232,7 +238,7 @@ def _deferred(command, key, eeg, meta, params, position, selection):
         values = eeg_getdatact(
             eeg,
             channel=[number],
-            rmcomps=removed[position] if removed else None,
+            rmcomps=np.atleast_1d(removed[position]) if removed else None,
             interp=None if is_empty_value(locs) else locs,
         )
     else:
@@ -246,7 +252,11 @@ def read_measures(path, infos, datasets, measure, components, requested=None):
     if meta["datatype"] not in _TYPES[measure]:
         raise ValueError(f"Invalid measure datatype in {path}")
     mapping = _variables(path, meta, channel_labels(datasets[0]), components)
+    labels = () if components else tuple(mapping)
     if requested is not None:
+        if not components:
+            lookup = {name.lower(): name for name in mapping}
+            requested = [lookup.get(name.lower(), name) for name in requested]
         missing = set(requested) - mapping.keys()
         if missing:
             raise ValueError(f"Missing {measure} rows {missing} in {path}")
@@ -254,6 +264,8 @@ def read_measures(path, infos, datasets, measure, components, requested=None):
     if not mapping:
         raise ValueError(f"No measure rows in {path}")
     if measure == "topo":
+        if any(key > np.shape(datasets[0]["icawinv"])[1] for key in mapping):
+            raise ValueError(f"Invalid component numbers in {path}")
         if Path(meta["datafile"].replace("\\", "/")).name != infos[0]["filename"]:
             raise ValueError(f"Wrong topography dataset in {path}")
         variables = [f"comp{k}_{part}" for k in mapping for part in ("grid", "x", "y")]
@@ -277,8 +289,8 @@ def read_measures(path, infos, datasets, measure, components, requested=None):
             if any(key > len(eeg["icaweights"]) for key in mapping):
                 raise ValueError(f"Invalid component numbers in {path}")
         elif is_empty_value(params.get("interp")) and is_empty_value(meta.get("chanlocsforinterp")):
-            labels = [label.lower() for label in channel_labels(eeg)]
-            if any(labels.count(key.lower()) != 1 for key in mapping):
+            montage = [label.lower() for label in channel_labels(eeg)]
+            if any(montage.count(key.lower()) != 1 for key in mapping):
                 raise ValueError(f"Measure labels do not match the dataset montage in {path}")
         if measure in ("erp", "erpim") and not np.allclose(axes["times"], eeg_times_ms(eeg)):
             raise ValueError(f"Time axis differs in {path}")
@@ -289,6 +301,8 @@ def read_measures(path, infos, datasets, measure, components, requested=None):
                 value = _deferred(value, key, eeg, meta, params, i, selection)
             else:
                 shape = (*(len(axis) for axis in axes.values()), total)
+                if total == 1 and value.shape == shape[:-1]:
+                    value = value[..., None]
                 if value.shape != shape:
                     raise ValueError(f"Invalid dimensions for {variable} in {path}")
                 value = value[..., section]
@@ -299,11 +313,11 @@ def read_measures(path, infos, datasets, measure, components, requested=None):
             values[key] = value
         local = dict(params)
         if "rmcomps" in params:
-            local["rmcomps"] = params["rmcomps"][i]
+            local["rmcomps"] = np.asarray(params["rmcomps"][i]).ravel().tolist()
         if measure == "erpim" and not is_empty_value(meta.get("events")):
             local["events"] = np.asarray(meta["events"]).ravel()[section]
         local["trialindices"] = selection + 1
-        result.append(Measure(values, axes, local, json_safe(rows)))
+        result.append(Measure(values, axes, local, json_safe(rows), labels))
     return result
 
 
@@ -351,6 +365,9 @@ def save_measures(path, infos, records, measure, components):
     if measure == "erpim":
         payload["events"] = np.concatenate([np.asarray(record.params.get("events", [])).ravel() for record in records])
         params.pop("events", None)
+    if "baseline" in params:
+        # A scalar NaN disables baseline correction. STUDY metadata maps it to [].
+        params["baseline"] = np.atleast_2d(params["baseline"])
     payload["parameters"] = _study_for_mat([item for pair in params.items() for item in pair])
     for number, key in enumerate(keys, 1):
         value = np.concatenate([record.values[key] for record in records], axis=-1)
@@ -372,4 +389,4 @@ def measure_files_present(study, measure, components):
     bids = study.get("etc", {}).get("eegprep", {}).get("measure_bids")
     extension = "timef" if measure in ("ersp", "itc") else measure
     paths = measure_paths(study, extension, components, bids=bids)
-    return bool(paths) and all(path and path.is_file() for path, _ in paths)
+    return any(path and path.is_file() for path, _ in paths)
