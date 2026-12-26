@@ -1,0 +1,3 @@
+When BIDS electrode positions had no stated unit, ``pop_load_frombids``
+could drop positions in millimetres or load positions in centimetres at
+one tenth of their size. It now uses the same 0.2 m limit in all three units.

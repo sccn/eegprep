@@ -1398,6 +1398,22 @@ def test_pop_load_frombids_leaves_unknown_frame_unlocated(tmp_path: Path, system
     ]
 
 
+@pytest.mark.parametrize(("unit", "scale"), [("m", 0.001), ("cm", 0.1), ("mm", 1)])
+def test_pop_load_frombids_guesses_the_same_head_in_m_cm_and_mm(tmp_path: Path, unit: str, scale: float) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    x, y, z = 32 * scale, 77 * scale, 19 * scale
+    (edf_path.parent / "sub-01_task-x_electrodes.tsv").write_text(
+        f"name\tx\ty\tz\nC0\t{-x}\t{y}\t{z}\nC1\t{x}\t{y}\t{z}\n"
+    )
+
+    eeg, report = pop_load_frombids(str(edf_path), infer_locations=False, return_report=True, verbose=False)
+
+    xyz = [[loc[field] for field in ("X", "Y", "Z")] for loc in eeg["chanlocs"]]
+    np.testing.assert_allclose(xyz, [[77, 32, 19], [77, -32, 19]])
+    assert report["OriginalCoordUnits"] == unit
+    assert report["CoordUnitsWereGuessed"]
+
+
 def test_bids_edf_reader_counts_annotations_from_the_first_record(tmp_path: Path) -> None:
     """EDF+ onsets count from the header start time, and sample 1 is at the first record's time stamp."""
     from eegprep.plugins.EEG_BIDS.edf_bdf import read_edf_bdf
