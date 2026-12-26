@@ -155,6 +155,37 @@ Passing `ch_types` still overrides this, and a value MNE does not accept raises 
 a caller that reads windows itself reads the attributes once per store with
 `read_electrode_attributes` and sets them with `dataclasses.replace(window, electrodes=...)`.
 
+## Channel units
+
+`to_eeg` gives `data` in microvolts, and converts each channel by the unit that channel states.
+A recording can hold EEG in V beside a mastoid channel in uV and a trigger in `Boolean`:
+`window.unit` is then None, because no one unit describes every row,
+and `window.units` has the stated unit of each.
+
+- A channel in V, mV or uV (also spelled with U+00B5 or U+03BC) is scaled to microvolts.
+- A channel in any other unit (`Boolean`, `DegC`, `%`, `bpm`) keeps its values.
+- A channel with no unit (null, blank or `n/a`) keeps its values too, unless its type is EEG or it has no type.
+  Those are refused with a `ValueError` that names them, because their amplitude would be unknown.
+
+`estimate_units=True` estimates a unit for the refused ones instead:
+
+```python
+eeg = to_eeg(window, dataset_id=dataset_id, store=store_path, index_digest=digest, estimate_units=True)
+eeg["etc"]["nemar"]["units"]["estimate"]  # {"unit": "V", "spread_uv": 126.5, "channels_used": 32}
+```
+
+They share one estimate, made from the size of the signal.
+Each channel's spread is 1.4826 times the median absolute deviation, and flat channels are left out.
+The unit chosen is the one of V, mV and uV that puts the median of those spreads nearest 20 microvolts on a log scale.
+An answer outside 0.6 to 600 microvolts is refused, and so is a set of channels that are all flat.
+The estimate cannot tell EEG from another signal that a dataset types as EEG, so read the record before trusting such a channel.
+
+`etc["nemar"]["units"]["channels"]` lists, for each channel, its `label`, the unit `stated`,
+the `factor` applied (None when the values were kept) and the `source` of that factor (`stated`, `estimated` or `none`).
+The `units` record is there only when the channels state different units or an estimate ran.
+A window in which no channel is a voltage is refused.
+`to_mne_raw` still needs every channel to share one voltage unit.
+
 ## In a runtime that owns the network
 
 In a plain Pyodide, reads go through `pyodide.http.pyfetch`.
@@ -213,7 +244,8 @@ so reading only the array leads to the conclusion that units are unknowable.
 They are not.
 The channel group lists every channel with its own `label` and `unit`, and `read_window`
 reads them, so a window says what it is measured in and what its channels are called.
-It reports a unit only when every channel in the window agrees on one,
+`window.units` has each channel's own.
+`window.unit` is set only when every channel in the window agrees on one,
 because the store contract says to read the unit from the channel rather than from the
 modality,
 and magnetoencephalography is a Tesla-based unit rather than a voltage.
