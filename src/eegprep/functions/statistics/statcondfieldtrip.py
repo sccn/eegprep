@@ -14,11 +14,11 @@ from scipy import sparse
 from scipy import stats as scipy_stats
 
 from eegprep.functions.statistics._shared import condition_grid, paired_flag
-from eegprep.functions.statistics.fdr import fdr
 from eegprep.functions.statistics.statcond import StatcondResult, statcond
 
 
 MAX_EXACT_PERMUTATIONS = 100_000
+_FIELDTRIP_EXACT_SUM_LIMIT = 1000
 
 
 @dataclass(frozen=True)
@@ -97,7 +97,7 @@ def statcondfieldtrip(
             ``"homogeneous"`` are accepted.
         mcorrect: Multiple-comparison correction: ``"none"``,
             ``"bonferroni"``, ``"holm"``, ``"fdr"``, ``"max"``, or
-            ``"cluster"``.
+            ``"cluster"``. The ``"fdr"`` option uses FieldTrip's Benjamini-Yekutieli correction.
             EEGLAB/FieldTrip spellings ``"bonferoni"`` and ``"holms"`` are
             accepted. Max correction requires Monte Carlo inference.
         alpha: Family significance threshold used to form ``mask``.
@@ -518,10 +518,26 @@ def _cluster_candidates(
     return tuple(clusters)
 
 
+def _fieldtrip_fdr_mask(pvalues: np.ndarray, alpha: float) -> np.ndarray:
+    # FieldTrip private/fdr.m counts undefined tests and approximates the harmonic sum from 1000 tests on.
+    count = pvalues.size
+    if count < _FIELDTRIP_EXACT_SUM_LIMIT:
+        correction = np.sum(1.0 / np.arange(1, count + 1))
+    else:
+        correction = np.log(count) + np.euler_gamma
+    ordered = np.sort(pvalues[np.isfinite(pvalues)])
+    accepted = ordered <= np.arange(1, ordered.size + 1) / count * alpha / correction
+    if not np.any(accepted):
+        return np.zeros(pvalues.shape, dtype=bool)
+    return pvalues <= ordered[accepted][-1]
+
+
 def _corrected_mask(pvalues: np.ndarray, alpha: float, correction: str) -> np.ndarray:
     values = np.asarray(pvalues, dtype=float)
     if correction == "none":
         return values <= alpha
+    if correction == "fdr":
+        return _fieldtrip_fdr_mask(values, alpha)
 
     flat = values.reshape(-1)
     finite = np.isfinite(flat)
@@ -532,8 +548,6 @@ def _corrected_mask(pvalues: np.ndarray, alpha: float, correction: str) -> np.nd
     if correction == "bonferroni":
         mask[finite] = selected <= alpha / selected.size
         return mask.reshape(values.shape)
-    if correction == "fdr":
-        return fdr(values, alpha).mask
 
     order = np.argsort(selected)
     ordered = selected[order]
