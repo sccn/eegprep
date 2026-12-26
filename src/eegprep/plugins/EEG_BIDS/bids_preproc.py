@@ -8,6 +8,7 @@ import json
 from copy import deepcopy
 import contextlib
 import multiprocessing
+from pathlib import Path
 import time
 from time import time as now
 import logging
@@ -60,9 +61,17 @@ all_stages = [
 def _checked_outputdir(outputdir: str, root: str) -> str:
     # An absolute path keeps gen_derived_fpath from treating './eegprep' as a bare name.
     destination = os.path.abspath(resolve_outputdir(outputdir, root))
-    if os.path.isdir(destination) and os.path.samefile(destination, root):
+    if not os.path.isdir(destination):
+        return destination
+    dataset = Path(root)
+    derivatives = Path(destination) / 'derivatives'
+    # A symlink can place the input under a different study from its physical location.
+    parent_dataset = derivatives.is_dir() and any(
+        folder.samefile(derivatives) for folder in {dataset, *dataset.parents, *dataset.resolve().parents}
+    )
+    if dataset.samefile(destination) or parent_dataset:
         raise ValueError(
-            f"bids_preproc: OutputDir resolves to the input dataset root ({destination}). "
+            f"bids_preproc: OutputDir resolves to the input or a parent dataset root ({destination}). "
             "Pass OutputDir='eegprep' or another separate folder."
         )
     return destination
@@ -289,7 +298,8 @@ def bids_preproc(
         a trailing separator goes under '{root}/derivatives/'. Paths starting with
         'derivatives/' start at the dataset root. Other relative paths, including
         '.' and '..', start in the current working directory. Absolute paths are
-        used as given. The destination must differ from the dataset root.
+        used as given. The destination cannot be the input dataset root or
+        a folder whose 'derivatives/' directory is or contains the input dataset.
 
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
@@ -1298,6 +1308,7 @@ def bids_preproc(
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 
     elif os.path.isdir(root):
+        root = os.path.abspath(root)
         OutputDir = _checked_outputdir(OutputDir, root)
         all_files = bids_list_eeg_files(root, subjects=Subjects, sessions=Sessions, runs=Runs, tasks=Tasks)
         n_jobs = 1 if is_debug() else num_jobs_from_reservation(ReservePerJob)
