@@ -880,6 +880,8 @@ def bids_preproc(
                         EEG = select_channels(EEG, report)
                         StagesToGo.remove('ChannelSelection')
                         save_stage(EEG, 2, 'chansel')
+                    else:
+                        report["ChannelSelection"] = {"Applied": False}
 
                     if SamplingRate:
                         EEG = pop_resample(EEG, SamplingRate)
@@ -951,7 +953,7 @@ def bids_preproc(
                             "Distance": Distance,
                         }
 
-                        _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
+                        _record_steps(EEG, report, ('Import', 'ChannelSelection', 'Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)
