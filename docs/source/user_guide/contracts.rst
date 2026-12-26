@@ -41,7 +41,9 @@ to ``+X`` when the coordinates allow it.
 Use ``eeg_getdatact`` to extract channels, ICA activations, component-removed
 data, or component backprojections without mutating the dataset. Its selector
 arguments are 1-based at the public API boundary, while stored
-``icachansind`` values remain 0-based. The default result is always
+``icachansind`` values remain 0-based. With ``interp``, ``channel`` selects
+positions in the supplied location list instead of the dataset.
+The default result is always
 ``(signals, samples, trials)``; ``reshape="2d"`` concatenates trials in
 column-major order for EEGLAB-compatible numerical workflows. A missing
 ``icaact``, an empty ``icaact``, and ``icaact`` set to ``None`` all compute
