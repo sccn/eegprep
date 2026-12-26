@@ -779,6 +779,37 @@ def test_import_dialog_recordings_history_replays_the_same_datasets(tmp_path):
     assert _study_view(*_replay_assignment(command)) == expected
 
 
+@pytest.mark.parametrize(
+    ("value", "expected_task", "expected_subjects"),
+    [
+        (["rest"], "rest", ["01"]),
+        (["rest", "nback"], "rest, nback", ["01", "03"]),
+    ],
+)
+def test_import_tasks_and_bidstask_give_the_same_study(tmp_path, value, expected_task, expected_subjects):
+    root = _three_task_bids(tmp_path)
+    tasks_study, tasks_alleeg = pop_importbids(root, outputdir=tmp_path / "out_tasks", tasks=value)
+    bidstask_study, bidstask_alleeg = pop_importbids(root, outputdir=tmp_path / "out_bidstask", bidstask=value)
+    assert _imported_subjects(tasks_alleeg) == expected_subjects
+    assert tasks_study["task"] == expected_task
+    assert _imported_subjects(bidstask_alleeg) == expected_subjects
+    assert bidstask_study["task"] == expected_task
+
+
+def _three_task_bids(tmp_path: Path) -> Path:
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Tasks", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\nsub-01\nsub-02\nsub-03\n", encoding="utf-8")
+    for subject, task in [("01", "rest"), ("02", "oddball"), ("03", "nback")]:
+        folder = root / f"sub-{subject}" / "eeg"
+        folder.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["subject"] = subject
+        pop_saveset(eeg, folder / f"sub-{subject}_task-{task}_eeg.set")
+    return root
+
+
 def _tag_recording(subject_dir: Path, recording: str) -> None:
     for path in sorted(subject_dir.rglob("*"), reverse=True):
         if not path.is_file() or "_recording-" in path.name:

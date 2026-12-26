@@ -120,6 +120,10 @@ a subdirectory. EEGPrep applies the same filter at the dataset root, so
 type column, BIDS event import starts unchecked and the menu shows ``n/a``.
 A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
 pass ``return_study``. Running that command again rebuilds the same study.
+``bidstask`` accepts one task name or a list of task names. The study task is
+that name, or those names joined by a comma and a space. ``tasks`` is another
+name for ``bidstask`` that selects the same files and sets the same study task,
+and ``bidstask`` is used when both are given.
 
 This export is useful for learning EEGPrep's BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.
@@ -176,7 +180,9 @@ Common loading options:
    * - Option
      - Use
    * - ``bidsmetadata=True``
-     - Apply metadata from BIDS sidecars to the EEG dictionary.
+     - Apply metadata from BIDS sidecars to the EEG dictionary. An
+       ``_eeg.json`` file applies when it has the recording's full ``desc-``
+       label, hash included, or no ``desc-`` label.
    * - ``bidschanloc=True``
      - Apply BIDS channel metadata and coordinates when available.
    * - ``bidsevent="replace"``
@@ -273,6 +279,10 @@ Important processing options:
    * - ``ReturnData``
      - Return final EEG dictionaries instead of only writing derivatives. This
        can use substantial memory for large studies.
+   * - ``MinimizeDiskUsage``
+     - When ``WithICLabel=True``, the default (``True``) omits the separate ICA
+       file (``desc-picard``). Set ``MinimizeDiskUsage=False`` to keep it.
+       On a rerun, EEGPrep repeats ICA for each recording missing that file.
    * - ``NumJobs`` / ``ReservePerJob``
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
@@ -288,6 +298,15 @@ or session is still copied unchanged when MEG, EMG, iEEG or NIRS data lies below
 it, because those recordings can use it. The file of the processed EEG recording
 then takes precedence for that recording. Any shared copy left by an older
 version stays in place, so remove it by hand or use a fresh derivatives folder.
+
+Both folder calls and single recording calls write a derived
+``dataset_description.json`` to ``OutputDir``. A folder call replaces any
+existing ``dataset_description.json``, while a single recording call keeps an
+existing file unchanged so ``IsEpoched`` and ``GeneratedBy`` reflect the call
+that wrote it. A single recording call skips this file when ``OutputDir``
+contains the recording but not the dataset root. This includes a subject
+folder reached through a symbolic link. If the output folder is read only,
+EEGPrep logs the permission error and can still load saved results.
 
 With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
 hash. A new label for a later stage reuses the saved files of the earlier

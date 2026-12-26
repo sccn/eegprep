@@ -408,6 +408,9 @@ def _history_command(options):
         return "EEG = pop_clean_rawdata(EEG);"
     parts = []
     for key, value in options.items():
+        # clean_artifacts.m line 267 runs Riemannian ASR for any word other than 'Euclidian'.
+        if key == "Distance" and str(value).strip().lower() in ("euclidean", "euclidian"):
+            value = "Euclidian"
         parts.extend([_clean_rawdata_history_value(key), _clean_rawdata_history_value(value)])
     return f"EEG = pop_clean_rawdata(EEG, {', '.join(parts)});"
 
