@@ -111,8 +111,10 @@ value for this check. An empty entry in a numeric variable does not.
 
 For example, if one dataset has ``load="high"`` on every trial and another
 has blank ``load`` labels, selecting ``high`` keeps only the labelled trials.
-An empty array in this text field also counts as a blank label. If the second
-dataset lacks the ``load`` field entirely, the only observed level is
+``std_maketrialinfo`` stores each blank label (including an empty array in
+this text field) as ``"load": ""`` in both ``STUDY["datasetinfo"][i]["trialinfo"]``
+and ``ALLEEG[i]["trialinfo"]``. If the second dataset lacks the ``load`` field
+entirely, its trial rows omit the key. The only observed level is then
 ``high``, so the design omits ``load``.
 
 EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3

@@ -1,2 +1,4 @@
 ``std_makedesign`` now omits dataset and trial variables that are constant
 across the STUDY. You can still select a single level of a varying variable.
+``std_maketrialinfo`` stores blank text labels as empty strings in both STUDY
+and EEG trial information, so you can distinguish them from absent fields.
