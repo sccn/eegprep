@@ -17,6 +17,7 @@ from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_list
 from eegprep.functions.studyfunc._study_measure_cells import (
     GroupedMeasure,
+    _subject_values,
     group_channel_measures,
     group_component_measures,
 )
@@ -140,12 +141,7 @@ def std_measureplot(
 
     stats_config = _statistics_config(study, statistic_options, design=design)
     topography = _topography_requested(parameters, datatype)
-    averaged_tf = (
-        datatype in {"ersp", "itc"}
-        and not topography
-        and not is_on(plotsubjects)
-        and not is_on(stats_config.get("singletrials"))
-    )
+    averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
     statistics = []
     warned = False
     for item in grouped:
@@ -154,7 +150,10 @@ def std_measureplot(
         )
         if averaged_tf and compare and max(cell.shape[-1] for row in item.cells for cell in row) == 1:
             if not warned:
-                logger.warning("No statistics possible for single subject STUDY")
+                if len(_subject_values(subject)) == 1:
+                    logger.warning("No statistics for single subject/component")
+                else:
+                    logger.warning("No statistics possible for single subject STUDY")
                 warned = True
             result = std_stat(item.cells, stats_config, condstats="off", groupstats="off", return_result=True)
         else:

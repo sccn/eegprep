@@ -1059,9 +1059,10 @@ def _tf_study(*, single_subject=True):
 
 @pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
 @pytest.mark.parametrize("maskdata", ["on", "off"])
-def test_single_subject_tf_keeps_cells_and_axes_without_statistics(plot, maskdata, caplog):
+@pytest.mark.parametrize("display", [{}, {"plotsubjects": "on"}, {"mode": "apart"}])
+def test_single_subject_tf_keeps_cells_and_axes_without_statistics(plot, maskdata, display, caplog):
     study, alleeg = _tf_study()
-    options = dict(channels=[1], maskdata=maskdata, threshold=0.05, return_stats=True, noplot="on")
+    options = dict(channels=[1], maskdata=maskdata, threshold=0.05, return_stats=True, noplot="on", **display)
     expected = plot(study, alleeg, condstats="off", **options)
     caplog.clear()
     _, cells, times, freqs, pgroup, pcond, pinter, _, command = plot(
@@ -1075,6 +1076,21 @@ def test_single_subject_tf_keeps_cells_and_axes_without_statistics(plot, maskdat
     np.testing.assert_array_equal(cells, expected[1])
     np.testing.assert_array_equal(times, expected[2])
     np.testing.assert_array_equal(freqs, expected[3])
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize("subject", ["C01", ["C01"]])
+@pytest.mark.parametrize("single_subject", [True, False])
+def test_single_subject_tf_warns_for_selected_subject(plot, subject, single_subject, caplog):
+    study, alleeg = _tf_study(single_subject=single_subject)
+    options = dict(channels=[1], subject=subject, return_stats=True, noplot="on")
+    caplog.clear()
+    expected = plot(study, alleeg, condstats="off", **options)
+    assert not caplog.messages
+    result = plot(study, alleeg, condstats="on", **options)
+    assert caplog.messages == ["No statistics for single subject/component"]
+    assert result[4:7] == ([], [], [])
+    np.testing.assert_equal(result[1:4], expected[1:4])
 
 
 def test_single_subject_tf_respects_stored_statistics_and_explicit_override(caplog):
@@ -1118,9 +1134,10 @@ def test_single_subject_tf_per_group_preserves_full_design_statistics(plot, capl
 @pytest.mark.gui
 @pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
 @pytest.mark.parametrize("maskdata", ["on", "off"])
-def test_single_subject_tf_draws_both_unmasked_images(plot, maskdata):
+@pytest.mark.parametrize("plotsubjects", ["off", "on"])
+def test_single_subject_tf_draws_both_unmasked_images(plot, maskdata, plotsubjects):
     study, alleeg = _tf_study()
-    options = dict(channels=[1], maskdata=maskdata, threshold=0.05)
+    options = dict(channels=[1], maskdata=maskdata, threshold=0.05, plotsubjects=plotsubjects)
     reference = plot(study, alleeg, condstats="off", **options)[-1]
     try:
         figure = plot(study, alleeg, condstats="on", **options)[-1]
