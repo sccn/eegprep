@@ -73,7 +73,8 @@ def root_for_fpath(fn: str) -> str:
             pathparts = pathparts[:-1]
     # check if we have a 'derivatives' folder still further upstream
     if 'derivatives' in pathparts:
-        bids_root = normpath[: normpath.rfind('derivatives') - 1]
+        last = len(pathparts) - 1 - pathparts[::-1].index('derivatives')
+        bids_root = os.sep.join(pathparts[:last])
     else:
         bids_root = os.sep.join(pathparts)
     return bids_root
