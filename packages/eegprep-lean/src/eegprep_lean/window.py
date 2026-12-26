@@ -100,6 +100,14 @@ class Window:
     EEG dictionary's ``chanlocs`` from it.
     """
 
+    units: tuple[str, ...] | None = None
+    """The unit each row's channel states, as the group spells it, or None.
+
+    ``""`` is a channel that states none. None is a window not read from a group, or one
+    of stored counts. :func:`~eegprep_lean.to_eeg` converts by these when the rows do not
+    share one :attr:`unit`.
+    """
+
     @property
     def was_resampled(self) -> bool:
         return bool(self.original_rate) and self.original_rate != self.rate
@@ -233,4 +241,5 @@ async def read_window(
         # and carrying the unit alongside them would invite exactly that conflation.
         unit=metadata.unit(wanted) if physical else None,
         original_rate=metadata.original_rate,
+        units=metadata.units(wanted) if physical else None,
     )
