@@ -433,6 +433,6 @@ rebuild. To repeat everything, set ``SkipIfPresent=False``.
 If one of these later ``.set`` files or its ``.fdt`` file cannot be read, for
 example because of its access rights, ``bids_preproc`` removes none of the later
 files and stops that recording with an error in its report. An unreadable
-``.fdt`` file whose ``.set`` file is missing is also kept, but the other later
+``.fdt`` file is also kept when no ``.set`` file uses it, but the other later
 files are removed. The recording then stops only if a stage you requested would
 replace that ``.fdt`` file.

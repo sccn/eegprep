@@ -1485,13 +1485,16 @@ def _read_denied(path):
 
 
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
-def test_protected_final_files_are_kept_when_cleaning_runs_again(tmp_path):
+@pytest.mark.parametrize("halve_set", [False, True])
+def test_protected_final_files_are_kept_when_cleaning_runs_again(tmp_path, halve_set):
     root = _create_60s_bids_dataset(tmp_path)
     common = dict(NumJobs=1, BurstCriterion="off", WindowCriterion="off")
     bids_preproc(str(root), **common)
     (final_set,) = (root / "derivatives").rglob("*desc-final*.set")
     (clean_set,) = (root / "derivatives").rglob("*desc-cleaned*.set")
     samples = final_set.with_suffix(".fdt")
+    if halve_set:
+        final_set.write_bytes(final_set.read_bytes()[: final_set.stat().st_size // 2])
     before = final_set.read_bytes(), samples.read_bytes()
     clean_set.unlink()
     with _read_denied(samples):
@@ -1621,7 +1624,16 @@ def test_rerun_rebuilds_epochs_saved_as_desc_final(tmp_path, reuse):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("missing", [("desc-final",), ("desc-picard", "desc-iclabel", "desc-epoch", "desc-final")])
+@pytest.mark.parametrize(
+    "missing",
+    [
+        ("desc-final",),
+        ("desc-epoch",),
+        ("desc-picard",),
+        ("desc-cleaned",),
+        ("desc-picard", "desc-iclabel", "desc-epoch", "desc-final"),
+    ],
+)
 def test_unused_fdt_without_read_access_does_not_block_a_stage(tmp_path, missing):
     pytest.importorskip("picard")
     pytest.importorskip("onnxruntime")
@@ -1643,11 +1655,11 @@ def test_unused_fdt_without_read_access_does_not_block_a_stage(tmp_path, missing
     (first,) = bids_preproc(str(root), **options)
     stages = {
         stage: next((root / "derivatives").rglob(f"*{stage}*.set"))
-        for stage in ("desc-picard", "desc-iclabel", "desc-epoch", "desc-final")
+        for stage in ("desc-cleaned", "desc-picard", "desc-iclabel", "desc-epoch", "desc-final")
     }
     for stage in missing:
         stages[stage].unlink()
-    unused = [stages[stage].with_suffix(".fdt") for stage in {"desc-epoch", *missing}]
+    unused = [path.with_suffix(".fdt") for path in stages.values()]
 
     with contextlib.ExitStack() as denied:
         for path in unused:
