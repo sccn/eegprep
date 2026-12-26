@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
 from typing import Any
+import warnings
 
 from matplotlib.collections import LineCollection
 import matplotlib.pyplot as plt
@@ -28,7 +30,7 @@ from eegprep.functions.studyfunc._study_utils import (
     within_bounds,
 )
 from eegprep.functions.studyfunc.std_readdata import std_readdata
-from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
+from eegprep.functions.studyfunc.std_stat import StudyStatistics, _mixed_pairing, std_stat
 
 
 LINE_MEASURES = {"erp", "spec"}
@@ -62,6 +64,7 @@ STATISTIC_OPTIONS = {
     "method",
     "mcorrect",
     "naccu",
+    "sphericity",
 }
 
 
@@ -136,7 +139,29 @@ def std_measureplot(
         y_axis = _axis_subset(y_axis, freqrange)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
-    statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
+    enabled = is_on(stats_config.get("condstats")) or is_on(stats_config.get("groupstats"))
+    mixed = (
+        enabled
+        and not is_on(stats_config.get("singletrials"))
+        and _mixed_pairing(stats_config["paired"])
+        and str(stats_config.get("mode", "eeglab")).lower() == "eeglab"
+    )
+    statistics = []
+    warned = False
+    for item in grouped:
+        overrides = {}
+        if mixed and len(item.conditions) > 1 and len(item.groups) > 1 and item.subjects is not None:
+            ids = [cell for row in item.subjects for cell in row]
+            if all(len(cell) <= 1 for cell in ids):
+                overrides = {"condstats": "off", "groupstats": "off"}
+            else:
+                overrides["subjects"] = item.subjects
+                if channels is None and not warned and any(len(set(cell)) < len(cell) for cell in ids):
+                    warnings.warn(
+                        "Multiple components per subject: treating components as independent cases.", stacklevel=2
+                    )
+                    warned = True
+        statistics.append(std_stat(item.cells, stats_config, return_result=True, **overrides))
     topography = _topography_requested(parameters, datatype)
     if topography and channels is None:
         raise ValueError("topotime/topofreq scalp maps require channel measures")
@@ -317,7 +342,7 @@ def _apply_group_ranges(
                     array = array[:, x_mask, ...]
                 selected_row.append(array)
         cells.append(selected_row)
-    return GroupedMeasure(cells, grouped.conditions, grouped.groups, grouped.cases)
+    return replace(grouped, cells=cells)
 
 
 def _plot_grouped_measures(
