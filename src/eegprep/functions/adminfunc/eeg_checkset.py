@@ -254,7 +254,7 @@ def _event_type_is_text(value) -> bool:
 
 
 def _event_type_is_number(value) -> bool:
-    return _real_number(value) is not None
+    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, (bool, np.bool_))
 
 
 def _matlab_num2str(value) -> str:

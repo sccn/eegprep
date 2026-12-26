@@ -210,6 +210,12 @@ and an ``EEGCoordinateSystemDescription`` of ``EEGLAB`` is read as ALS whatever 
 ``Other``, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
 with ``infer_locations=None``, locations are then inferred from the channel labels when no channel has one.
 
+When the selected event type column in ``events.tsv`` contains numeric codes,
+``pop_load_frombids`` keeps the codes as numbers. For example, ``1``, ``n/a``,
+and ``2`` in the ``value`` column become ``1``, ``NaN``, and ``2`` in both
+``EEG["event"]`` and ``EEG["urevent"]``. The event with the missing code
+keeps its original latency and duration.
+
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.

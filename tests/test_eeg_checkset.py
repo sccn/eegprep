@@ -101,6 +101,19 @@ class TestEegChecksetTypeConversion(DebuggableTestCase):
         result = eeg_checkset(eeg)
         self.assertEqual([event['type'] for event in result['event']], [65.0, 2])
 
+        for checks in ((), ('eventconsistency',)):
+            for missing in (math.nan, np.float32(np.nan)):
+                with self.subTest(checks=checks, dtype=type(missing)):
+                    eeg = create_minimal_eeg()
+                    eeg['event'] = [
+                        {'type': code, 'latency': sample}
+                        for code, sample in zip((1, missing, np.int64(2)), (11, 41, 81))
+                    ]
+                    result = eeg_checkset(eeg, *checks)
+                    first, middle, last = (event['type'] for event in result['event'])
+                    self.assertEqual((first, last), (1, 2))
+                    self.assertTrue(np.isnan(middle))
+
     def test_num2str_precision(self):
         cases = (
             (math.pi, '3.1416'),

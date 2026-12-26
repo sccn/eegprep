@@ -153,6 +153,23 @@ def test_pop_load_frombids_duration_is_duration_times_srate(tmp_path: Path) -> N
     )
 
 
+def test_pop_load_frombids_keeps_numeric_types_with_missing_value(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\tvalue\n0.1\t0\t1\n0.4\t0\tn/a\n0.8\t0\t2\n"
+    )
+
+    eeg = pop_load_frombids(str(edf_path), verbose=False)
+
+    for table in ("event", "urevent"):
+        events = eeg[table]
+        assert [event["latency"] for event in events] == [11, 41, 81]
+        assert [event["duration"] for event in events] == [0, 0, 0]
+        first, missing, last = (event["type"] for event in events)
+        assert (first, last) == (1, 2)
+        assert isinstance(missing, (float, np.floating)) and np.isnan(missing)
+
+
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
