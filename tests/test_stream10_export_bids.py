@@ -367,6 +367,96 @@ def test_pop_writeeeg_warns_for_bdf_and_rejects_an_impossible_length(tmp_path, m
         pop_writeeeg(one, tmp_path / "nope.edf")
 
 
+@pytest.mark.parametrize("parent_subject", ["02", "01"])
+def test_import_derivative_folder(tmp_path, parent_subject):
+    study = tmp_path / "study"
+    prev = study / "derivatives" / "prev"
+    output = tmp_path / "output"
+    for root, subject, marker, event in [
+        (study, parent_subject, 222, "parent_event"),
+        (prev, "01", 111, "local_event"),
+    ]:
+        folder = root / f"sub-{subject}" / "eeg"
+        folder.mkdir(parents=True)
+        prefix = f"sub-{subject}_task-rest"
+        eeg = _eeg()
+        eeg["subject"] = subject
+        eeg["data"][0, 0] = marker
+        pop_saveset(eeg, folder / f"{prefix}_eeg.set")
+        if parent_subject == "01":
+            (folder / f"{prefix}_events.tsv").write_text(f"onset\tduration\tvalue\n0\t0\t{event}\n", encoding="utf-8")
+    (study / "dataset_description.json").write_text('{"Name": "study", "BIDSVersion": "1.9.0"}', encoding="utf-8")
+
+    _, datasets = pop_importbids(prev, outputdir=output)
+    assert len(datasets) == 1
+    assert datasets[0]["filename"] == "sub-01_task-rest_eeg.set"
+    assert datasets[0]["data"][0, 0] == 111
+    saved = list(output.rglob("*.set"))
+    assert [path.name for path in saved] == ["sub-01_task-rest_eeg.set"]
+    assert pop_loadset(saved[0])["data"][0, 0] == 111
+    if parent_subject == "01":
+        assert [event["type"] for event in datasets[0]["event"]] == ["local_event"]
+    else:
+        with pytest.raises(ValueError, match="no supported EEG files"):
+            pop_importbids(prev, subjects=["02"], outputdir=tmp_path / "unmatched")
+
+
+def test_import_derivative_folder_requires_one_pipeline(tmp_path):
+    study = tmp_path / "study"
+    derivatives = study / "derivatives"
+    pipelines = [(derivatives / "prev", 111, "local_event"), (derivatives / "other", 333, "other_event")]
+    for pipeline, marker, event in pipelines:
+        folder = pipeline / "sub-01" / "eeg"
+        folder.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"][0, 0] = marker
+        pop_saveset(eeg, folder / "sub-01_task-rest_eeg.set")
+        (folder / "sub-01_task-rest_events.tsv").write_text(
+            f"onset\tduration\tvalue\n0\t0\t{event}\n", encoding="utf-8"
+        )
+    (study / "dataset_description.json").write_text('{"Name": "study", "BIDSVersion": "1.9.0"}', encoding="utf-8")
+
+    output = tmp_path / "output"
+    for source in (derivatives, derivatives / "prev" / "sub-01"):
+        with pytest.raises(ValueError, match="Select one pipeline"):
+            pop_importbids(source, outputdir=output)
+        assert not output.exists()
+
+    for pipeline, marker, event in pipelines:
+        _, datasets = pop_importbids(pipeline, outputdir=output / pipeline.name)
+        assert len(datasets) == 1
+        assert datasets[0]["data"][0, 0] == marker
+        assert [item["type"] for item in datasets[0]["event"]] == [event]
+
+
+@pytest.mark.parametrize("folder", ["", "prev"])
+def test_import_derivative_folder_ignores_nested_pipeline(tmp_path, folder):
+    study = tmp_path / "study"
+    selected = study / "derivatives" / folder
+    output = tmp_path / "output"
+    for root, marker, event in [(selected, 100, "direct"), (selected / "zpipe", 111, "pipe")]:
+        eeg_dir = root / "sub-01" / "eeg"
+        eeg_dir.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"][0, 0] = marker
+        pop_saveset(eeg, eeg_dir / "sub-01_task-rest_eeg.set")
+        (eeg_dir / "sub-01_task-rest_events.tsv").write_text(
+            f"onset\tduration\tvalue\n0\t0\t{event}\n", encoding="utf-8"
+        )
+    (study / "dataset_description.json").write_text('{"Name": "study", "BIDSVersion": "1.9.0"}', encoding="utf-8")
+    (selected / "task-rest_eeg.json").write_text('{"TaskName": "shared"}', encoding="utf-8")
+
+    _, datasets = pop_importbids(selected, outputdir=output)
+
+    assert len(datasets) == 1
+    assert datasets[0]["etc"]["BIDS"]["TaskName"] == "shared"
+    saved = list(output.rglob("*.set"))
+    assert [path.name for path in saved] == ["sub-01_task-rest_eeg.set"]
+    for eeg in (datasets[0], pop_loadset(saved[0])):
+        assert eeg["data"][0, 0] == 100
+        assert [item["type"] for item in eeg["event"]] == ["direct"]
+
+
 def test_bids_import_prefers_the_value_column(tmp_path):
     eeg = _eeg(events=[{"type": "stimulus", "latency": 1.0, "duration": 0.0}, {"type": "response", "latency": 50.0}])
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="oddball"))

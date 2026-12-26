@@ -112,6 +112,17 @@ missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.
+
+When you pass a folder such as ``study/derivatives/prev`` to
+``pop_importbids``, it reads recordings and sidecars from that folder even
+if it has no ``dataset_description.json``. It imports only the ``sub-*`` folders
+directly inside the selected folder. It uses shared sidecars there and
+ignores recordings and sidecars in nested pipelines. If the selected
+folder contains only pipelines, the import stops before writing any files.
+Select a pipeline folder that contains its own ``sub-*`` folders.
+If no recordings match your filters, the import stops without searching
+the parent study.
+
 The event type menu lists columns from visible event tables, with ``value``
 first. Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning
