@@ -2009,12 +2009,30 @@ def test_pooled_erp_parent_and_child_polarity():
         result, cells, _, figure = std_erpplot(study, alleeg, clusters=2, noplot="on")
         assert figure is None
         np.testing.assert_allclose(cells[0], pooled[:, [13, 0]] * [1, -1])
+        selected = std_erpplot(study, alleeg, clusters=2, components=[1], noplot="on")[1]
+        np.testing.assert_allclose(selected[0], pooled[:, [13]])
+        reordered = std_erpplot(study, alleeg, clusters=2, components=[2, 1], noplot="on")[1]
+        np.testing.assert_allclose(reordered[0], pooled[:, [0, 13]] * [-1, 1])
         np.testing.assert_array_equal(result["cluster"][0]["erpdata"], raw)
         assert result["cluster"][1]["sets"] == sets
         assert "topo" not in result["cluster"][0]
     study["cluster"][1] = {"name": "Child", "sets": [[1, 1], [2, np.nan]], "comps": [14, 1]}
     selected = std_erpplot(study, alleeg, clusters=2, components=[2], noplot="on")[1]
     np.testing.assert_allclose(selected[0], -raw[0, [0]].T)
+
+
+@pytest.mark.parametrize(
+    ("dataset", "component", "missing"),
+    [(1, 20, "component 20"), (1, 16, "component 16"), (3, 14, "dataset 3")],
+)
+def test_pooled_erp_rejects_missing_child_members(dataset, component, missing):
+    study, alleeg = _pooled_erp_study()
+    study["cluster"].append({"name": "Child", "sets": [[1, 2, dataset]], "comps": [14, 14, component]})
+    study["datasetinfo"][0]["comps"] = list(range(1, 16))
+    study["datasetinfo"][1]["comps"] = list(range(1, 17))
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", recompute="on")
+    with pytest.raises(ValueError, match=f"Component measure cache is missing {missing}"):
+        std_erpplot(study, alleeg, clusters=2, noplot="on")
 
 
 def test_pooled_erp_reordered_and_retained():

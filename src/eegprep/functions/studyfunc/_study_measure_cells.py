@@ -110,10 +110,15 @@ def group_component_measures(
         selection = _cluster_member_positions(components, len(comps))
         if datatype == "erp":
             columns = [
-                [(int(dataset), comp) for dataset in column if np.isfinite(dataset) and (dataset, comp) in present]
+                [(int(dataset), comp) for dataset in column if not np.isnan(dataset)]
                 for column, comp in zip(sets.T, comps, strict=True)
             ]
             pairs = [pair for column in columns for pair in column]
+            for dataset, comp in pairs:
+                if not 1 <= dataset <= len(dataset_axis):
+                    raise ValueError(f"Component measure cache is missing dataset {dataset}")
+                if (dataset, comp) not in present:
+                    raise ValueError(f"Component measure cache is missing component {comp} for dataset {dataset}")
             selected = [pair for index in selection for pair in columns[index]]
         else:
             selected = [(int(sets[0, index]), comps[index]) for index in selection]
@@ -121,6 +126,10 @@ def group_component_measures(
     erp_rows = []
     if datatype == "erp":
         metadata = _erp_members(study, alleeg, cache, aligned, pairs)
+        if cluster_index != 1:
+            # A shared ICA can span several child columns. Keep the requested case order.
+            cases = {metadata[pair].case for pair in selected}
+            selected.extend(pair for pair, member in metadata.items() if member.case in cases)
         selected = list(dict.fromkeys(selected))
         erp_rows = [metadata[pair] for pair in selected]
     rows = []

@@ -164,8 +164,11 @@ With ICA maps and channel locations in ``ALLEEG``, the full cluster determines
 the sign of each ERP before component selection, even with ``scalp="off"``.
 Without that geometry the original signs are kept. Parent selections use
 component numbers and child selections use member positions, both starting
-at 1. The arrays returned by ``std_readdata`` keep their original signs and
-dataset rows.
+at 1. Selecting a child member includes all recordings in that cluster
+that share its subject, ICA and component within the design cell. If a
+listed dataset or component is missing from the stored ERPs, check the
+cluster membership and rerun ``std_precomp`` for those components.
+The arrays returned by ``std_readdata`` keep their original signs and dataset rows.
 
 Channel measures are stored in ``STUDY.changrp``. Component measures are stored
 on the parent ``STUDY.cluster[0]`` entry so preclustering can read the same
