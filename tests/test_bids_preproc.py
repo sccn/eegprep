@@ -1215,6 +1215,56 @@ def test_protected_final_files_are_kept_when_cleaning_runs_again(tmp_path):
     assert samples.name in json.loads(report_path.read_text(encoding="utf-8"))["Errors"][-1]["Message"]
 
 
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_protected_samples_shared_by_cleaned_and_final_file_are_kept(tmp_path):
+    root = _create_60s_bids_dataset(tmp_path)
+    options = dict(NumJobs=1, ReturnData=True, BurstCriterion="off", WindowCriterion="off", FinalDesc="desc-final")
+    (first,) = bids_preproc(str(root), **options)
+    (final_set,) = (root / "derivatives").rglob("*desc-final*.set")
+    samples, marked = _remove_set_and_flip_fdt(final_set)
+    with _read_denied(samples):
+        if os.name != "nt" and os.access(samples, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+        assert result is None
+    assert samples.read_bytes() == marked
+    assert not final_set.exists()
+
+    (retry,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    np.testing.assert_array_equal(retry["data"], first["data"])
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_epochs_are_not_saved_when_the_final_file_is_protected(tmp_path):
+    root = _create_60s_bids_dataset(tmp_path)
+    options = dict(
+        NumJobs=1,
+        ReturnData=True,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+    )
+    (first,) = bids_preproc(str(root), **options)
+    (clean_set, epoch_set, final_set) = (
+        next((root / "derivatives").rglob(f"*{desc}*.set")) for desc in ("desc-cleaned", "desc-epoch", "desc-final")
+    )
+    pop_saveset(pop_select(pop_loadset(str(clean_set)), time=[0, 30]), str(clean_set))
+    epoch_set.unlink()
+    with _read_denied(final_set.with_suffix(".fdt")):
+        if os.name != "nt" and os.access(final_set.with_suffix(".fdt"), os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+        assert result is None
+    assert not epoch_set.exists()
+
+    (retry,) = bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    assert retry["trials"] < first["trials"]
+    assert retry["trials"] == pop_loadset(str(epoch_set))["trials"]
+
+
 @pytest.mark.parametrize("reuse", [False, True])
 def test_rerun_rebuilds_epochs_saved_as_desc_final(tmp_path, reuse):
     root = _create_60s_bids_dataset(tmp_path)
