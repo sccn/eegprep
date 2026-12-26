@@ -1,0 +1,2 @@
+When several channels supply the reference, ``pop_reref`` now preserves
+EEGLAB's trailing space in each channel's reference text.

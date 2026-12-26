@@ -193,6 +193,11 @@ array indices. An average reference with every channel excluded leaves the
 dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 ``EEG.ref`` as average and removes ICA without changing the samples.
 
+When two or more channels supply the reference, ``pop_reref`` stores a space
+after each label in the channel's ``ref`` field, including the last label.
+For example, FPz and EOG1 give ``'FPz EOG1 '``. A single reference channel
+gives just its label, such as ``'EOG1'``.
+
 .. autosummary::
    :toctree: generated/
 
