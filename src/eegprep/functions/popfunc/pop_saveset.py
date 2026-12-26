@@ -579,6 +579,8 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     chanlocs = eeglab_dict['chanlocs']
     if isinstance(chanlocs, np.ndarray) and chanlocs.dtype.names:
         if chanlocs.size and 'urchan' in chanlocs.dtype.names:
+            chanlocs = chanlocs.copy()
+            eeglab_dict['chanlocs'] = chanlocs
             for record in chanlocs.ravel():
                 record['urchan'] = record['urchan'] + 1
     elif len(chanlocs) > 0 and isinstance(chanlocs[0], dict) and 'urchan' in chanlocs[0]:
@@ -619,7 +621,12 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     # Serialize chanlocs through the single canonical chanloc converter so the
     # primary channel struct uses the same schema as chaninfo.removedchans.
     if 'chanlocs' in EEG and len(EEG['chanlocs']) > 0:
-        eeglab_dict['chanlocs'] = _chanlocs_to_struct_array(eeglab_dict['chanlocs'])
+        chanlocs = _chanlocs_to_struct_array(eeglab_dict['chanlocs'])
+        # Mixed empty and populated indices use an object field inside a struct,
+        # which the final _matlab_double pass leaves untouched.
+        if chanlocs.dtype.names and 'urchan' in chanlocs.dtype.names and chanlocs['urchan'].dtype == object:
+            chanlocs['urchan'] = _matlab_double(chanlocs['urchan'])
+        eeglab_dict['chanlocs'] = chanlocs
 
     # Normalize event latencies to float before saving so MATLAB loads them
     # as double.  Without this, integer stimulus latencies become int64 and
