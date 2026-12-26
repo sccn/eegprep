@@ -107,8 +107,13 @@ the design omits ``condition``. If the STUDY contains both ``pre`` and ``post``,
 ``variable1="condition", values1=["pre"]`` keeps ``condition`` with just
 the selected level. This selection also works if some datasets have ``pre``
 and the rest have no condition label. A blank text label counts as a distinct
-value for this check. An empty numeric entry does not. The same rule applies
-to trial variables.
+value for this check. An empty entry in a numeric variable does not.
+
+For example, if one dataset has ``load="high"`` on every trial and another
+has blank ``load`` labels, selecting ``high`` keeps only the labelled trials.
+An empty array in this text field also counts as a blank label. If the second
+dataset lacks the ``load`` field entirely, the only observed level is
+``high``, so the design omits ``load``.
 
 EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3
 if the study exceeds the v6 size limit. To write JSON, pass

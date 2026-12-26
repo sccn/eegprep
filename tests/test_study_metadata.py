@@ -8,6 +8,7 @@ from scipy.io.matlab._mio5 import MatFile5Writer, VarWriter5
 from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
@@ -21,7 +22,9 @@ from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
+from eegprep.functions.studyfunc.std_gettrialsind import std_gettrialsind
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
@@ -331,6 +334,36 @@ def test_std_makedesign_partial_trial_labels(second_trial):
     result = std_makedesign(study, alleeg, 1, variable1="type", values1=["square"], variable2="score", values2=[1])
 
     assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == [("type", ["square"])]
+
+
+@pytest.mark.parametrize(
+    "second_fields, expected",
+    [
+        ({}, []),
+        ({"load": ""}, [("load", ["high"])]),
+        ({"load": []}, [("load", ["high"])]),
+        ({"load": "high"}, []),
+    ],
+)
+def test_std_makedesign_distinguishes_blank_and_absent_event_fields(second_fields, expected):
+    datasets = []
+    for name, fields in [("one", {"load": "high"}), ("two", second_fields)]:
+        eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+        eeg.update(setname=name, filename=f"{name}.set", subject="S01", condition="pre")
+        for event in eeg["event"]:
+            event.update(fields)
+            event["rt"] = 320 if name == "one" else "" if event["epoch"] % 2 else []
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets)
+    study, trials = std_maketrialinfo(study, alleeg)
+
+    result = std_makedesign(study, alleeg, 1, variable1="load", values1=["high"], variable2="none")
+
+    assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == expected
+    if expected:
+        assert std_gettrialsind(trials[1], "load", "high") == []
+    assert std_gettrialsind(trials[1], "rt", 320) == []
+    assert std_gettrialsind(trials[1], "rt", "300<380") == []
 
 
 def test_std_makedesign_delfiles_off_preserves_cached_measures():

@@ -19,9 +19,18 @@ def std_maketrialinfo(
 ) -> tuple[dict[str, Any], list[list[dict[str, Any]]]]:
     """Populate STUDY and EEG trial information from each time-locking event."""
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
+    # A blank alone cannot identify a text field. Numeric measurements can also be blank.
+    event_lists = [_event_rows(eeg.get("event")) for eeg in datasets]
+    text_fields = {
+        key
+        for events in event_lists
+        for event in events
+        for key, value in event.items()
+        if isinstance(value, str) and value
+    }
     alltrialinfo: list[list[dict[str, Any]]] = []
     for index, eeg in enumerate(datasets):
-        rows = _trialinfo_from_events(eeg)
+        rows = _trialinfo_from_events(eeg, event_lists[index], text_fields)
         if not rows:
             rows = trialinfo_from_eeg(eeg)
         alltrialinfo.append(rows)
@@ -32,11 +41,12 @@ def std_maketrialinfo(
     return study, alltrialinfo
 
 
-def _trialinfo_from_events(eeg: dict[str, Any]) -> list[dict[str, Any]]:
+def _trialinfo_from_events(
+    eeg: dict[str, Any], events: list[dict[str, Any]], text_fields: set[str]
+) -> list[dict[str, Any]]:
     trials = int(eeg.get("trials", 1) or 1)
     if trials <= 1:
         return []
-    events = _event_rows(eeg.get("event"))
     by_epoch: dict[int, list[dict[str, Any]]] = {}
     for event in events:
         epoch = _event_epoch(event)
@@ -48,13 +58,15 @@ def _trialinfo_from_events(eeg: dict[str, Any]) -> list[dict[str, Any]]:
     rows = []
     for epoch in range(1, trials + 1):
         event = min(by_epoch[epoch], key=lambda item: _time_lock_distance(item, epoch, eeg))
-        rows.append(
-            {
-                key: deepcopy(value)
-                for key, value in event.items()
-                if key not in EVENT_TRIALINFO_EXCLUDE and not _empty_value(value) and not isinstance(value, dict)
-            }
-        )
+        row = {}
+        for key, value in event.items():
+            if key in EVENT_TRIALINFO_EXCLUDE or isinstance(value, dict):
+                continue
+            if not _empty_value(value):
+                row[key] = deepcopy(value)
+            elif key in text_fields:
+                row[key] = ""
+        rows.append(row)
     return rows if any(rows) else []
 
 
