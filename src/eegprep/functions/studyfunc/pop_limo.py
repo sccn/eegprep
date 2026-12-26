@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import component_activations
 from eegprep.functions.studyfunc._limo_io import save_limo_result
@@ -115,7 +116,7 @@ def pop_limo(
         "measure": "daterp",
         "model_files": paths,
         "dataset_indices": dataset_indices,
-        "chanloc": deepcopy(datasets[dataset_indices[0] - 1].get("chanlocs") or []),
+        "chanloc": deepcopy(chanlocs_as_list(datasets[dataset_indices[0] - 1].get("chanlocs"))),
         "unsupported": [
             "MATLAB .mat interchange",
             "bootstrap",
