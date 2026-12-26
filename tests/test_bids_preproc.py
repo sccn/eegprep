@@ -888,32 +888,33 @@ def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
     assert len(recordings(availableRAM_GB=1.0)) == 6
 
 
-def test_skips_shared_eeg_coordsystem_files(bids_recording):
+@pytest.mark.parametrize(
+    "other_folder, kept_shared",
+    [
+        (None, set()),
+        ("sub-02/emg", {"coordsystem.json"}),
+        ("sub-01/meg", {"coordsystem.json", "sub-01/sub-01_coordsystem.json"}),
+    ],
+)
+def test_skips_shared_eeg_coordsystem_files(bids_recording, other_folder, kept_shared):
     ds, _ = bids_recording
-    eeg_coords = json.dumps({"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"})
-    for rel in (
-        "coordsystem.json",
-        "sub-01/sub-01_coordsystem.json",
-        "sub-01/eeg/sub-01_coordsystem.json",
-        "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json",
-    ):
-        (ds / rel).write_text(eeg_coords, encoding="utf-8")
-    emg_coords = json.dumps({"EMGCoordinateSystem": "Other", "EMGCoordinateUnits": "mm"})
-    meg_eeg_coords = json.dumps({"MEGCoordinateSystem": "CTF", "EEGCoordinateSystem": "CTF"})
-    kept = {
-        "sub-01/meg/sub-01_coordsystem.json": meg_eeg_coords,
-        "sub-01/sub-01_acq-meg_coordsystem.json": meg_eeg_coords,  # no EEG recording has this acquisition
-        "sub-02/sub-02_coordsystem.json": meg_eeg_coords,  # no EEG recording for this subject
-        "sub-01/emg/sub-01_coordsystem.json": emg_coords,
-        "space-hand_coordsystem.json": emg_coords,
-        "sub-01/sub-01_space-hand_coordsystem.json": emg_coords,
+    eeg_coords = json.dumps({"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m", "MEGCoordinateUnits": "m"})
+    texts = {
+        "coordsystem.json": eeg_coords,
+        "sub-01/sub-01_coordsystem.json": eeg_coords,
+        "sub-01/eeg/sub-01_coordsystem.json": eeg_coords,
+        "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": eeg_coords,
+        "space-hand_coordsystem.json": json.dumps({"EMGCoordinateSystem": "Other", "EMGCoordinateUnits": "mm"}),
         "sub-01/sub-01_space-damaged_coordsystem.json": "{",
     }
-    for rel, text in kept.items():
-        (ds / rel).parent.mkdir(exist_ok=True)
+    kept = {"space-hand_coordsystem.json", "sub-01/sub-01_space-damaged_coordsystem.json", *kept_shared}
+    if other_folder:
+        other_file = f"{other_folder}/{other_folder[:6]}_coordsystem.json"
+        texts[other_file] = eeg_coords
+        kept.add(other_file)
+    for rel, text in texts.items():
+        (ds / rel).parent.mkdir(parents=True, exist_ok=True)
         (ds / rel).write_text(text, encoding="utf-8")
-    inherited = "sub-01/sub-01_space-CTF_coordsystem.json"
-    (ds / inherited).write_text(meg_eeg_coords, encoding="utf-8")
 
     bids_preproc(
         str(ds),
@@ -933,13 +934,12 @@ def test_skips_shared_eeg_coordsystem_files(bids_recording):
 
     derivatives = ds / "derivatives" / "eegprep"
     found = {p.relative_to(derivatives).as_posix() for p in derivatives.rglob("*coordsystem.json")}
-    assert found == {"sub-01/eeg/sub-01_task-rest_coordsystem.json", inherited, *kept}
-    assert json.loads((derivatives / inherited).read_text(encoding="utf-8")) == {"MEGCoordinateSystem": "CTF"}
+    assert found == {"sub-01/eeg/sub-01_task-rest_coordsystem.json", *kept}
     eeg_out = json.loads((derivatives / "sub-01/eeg/sub-01_task-rest_coordsystem.json").read_text(encoding="utf-8"))
     assert eeg_out["EEGCoordinateSystem"] == "EEGLAB"
     assert eeg_out["EEGCoordinateUnits"] == "mm"
-    for rel, text in kept.items():
-        assert (derivatives / rel).read_text(encoding="utf-8") == text
+    for rel in kept:
+        assert (derivatives / rel).read_text(encoding="utf-8") == texts[rel]
 
 
 class TestCoordsToMm(unittest.TestCase):

@@ -19,7 +19,6 @@ from eegprep.extras import import_optional_dependency
 
 if TYPE_CHECKING:
     from bids import BIDSLayout
-    from bids.layout.models import BIDSFile
 
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
@@ -44,13 +43,8 @@ _CACHED_STEPS_KEY = 'bids_preproc_steps'
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
 
-# coordinate systems that a coordsystem.json file can name for modalities other than EEG
-_OTHER_COORDINATE_SYSTEMS = (
-    'MEGCoordinateSystem',
-    'EMGCoordinateSystem',
-    'iEEGCoordinateSystem',
-    'NIRSCoordinateSystem',
-)
+# folders of the other modalities whose recordings can use a shared coordsystem.json file
+_COORDSYSTEM_FOLDERS = {'meg', 'emg', 'ieeg', 'nirs'}
 
 # list of all possible processing stages, in the order in which they apply
 all_stages = [
@@ -77,36 +71,25 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
-def _inherits_coordsystem(recording: BIDSFile, coordsystem: BIDSFile) -> bool:
-    """Return whether a recording inherits a shared coordsystem.json file."""
-    folder = os.path.dirname(coordsystem.path)
-    if os.path.commonpath([folder, recording.path]) != folder:
-        return False
-    # an EEG recording has no space entity in its name
-    names = {k: v for k, v in coordsystem.entities.items() if k not in ('space', 'suffix', 'extension')}
-    return all(recording.entities.get(k) == v for k, v in names.items())
+def _is_eeg_coordsystem(fpath: str, root: str, paths: List[str]) -> bool:
+    """Return whether a coordsystem.json file only gives coordinates of EEG recordings.
 
-
-def _coordsystem_fields_to_copy(coordsystem: BIDSFile, root: str, recordings: List[BIDSFile]) -> Optional[dict]:
-    """Return the fields of a coordsystem.json file that belong in the derivatives.
-
-    None copies the file unchanged and an empty dict leaves it out. Files in an
-    eeg folder are left out. A file shared by a dataset, subject or session
-    loses its EEG fields if one of the EEG recordings inherits it, and is left
-    out unless it names the coordinate system of another modality.
+    A modality folder decides by its name, because PyBIDS knows no datatype for
+    some of them (emg). A file shared by a dataset, subject or session decides
+    by its fields, unless one of the dataset's files (paths) below it belongs to
+    another modality that can use them. An unreadable shared file does not count.
     """
-    folders = os.path.relpath(coordsystem.path, root).split(os.sep)[:-1]
+    folders = os.path.relpath(fpath, root).split(os.sep)[:-1]
     if folders and not folders[-1].startswith(('sub-', 'ses-')):
-        # PyBIDS knows no datatype for some modality folders (emg)
-        return {} if folders[-1] == 'eeg' else None
+        return folders[-1] == 'eeg'
+    level = os.path.join(os.path.dirname(fpath), '')
+    if any(p.startswith(level) and _COORDSYSTEM_FOLDERS.intersection(p[len(level) :].split(os.sep)) for p in paths):
+        return False
     try:
-        fields = read_bids_json(coordsystem.path)
+        fields = read_bids_json(fpath)
     except (OSError, ValueError):
-        return None
-    other_fields = {k: v for k, v in fields.items() if not k.startswith('EEGCoordinate')}
-    if other_fields == fields or not any(_inherits_coordsystem(r, coordsystem) for r in recordings):
-        return None
-    return other_fields if any(k in other_fields for k in _OTHER_COORDINATE_SYSTEMS) else {}
+        return False
+    return any(field.startswith('EEGCoordinate') for field in fields)
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -115,7 +98,7 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
 
     layout: BIDSLayout = layout_for_fpath(root)
     files = layout.get()
-    recordings = [f for f in files if f.entities.get('suffix') == 'eeg' and f.path.endswith(eeg_extensions)]
+    paths = [f.path for f in files]
     # 1. none of the excluded files
     exclude = set(exclude)
     files = [f for f in files if f.path not in exclude]
@@ -131,13 +114,12 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     # 4. no events, electrodes or channels files (since we'll rewrite those)
     no_suffixes = {'channels', 'events', 'electrodes'}
     files = [f for f in files if f.entities.get('suffix') not in no_suffixes]
-    # 5. no EEG coordinates from coordsystem files that apply to EEG recordings (each recording gets its own)
-    coordsystem_fields = {
-        f.path: _coordsystem_fields_to_copy(f, layout.root, recordings)
+    # 5. no coordsystem files that only apply to EEG recordings, at any level (each recording gets its own)
+    files = [
+        f
         for f in files
-        if f.entities.get('suffix') == 'coordsystem'
-    }
-    files = [f for f in files if coordsystem_fields.get(f.path) != {}]
+        if f.entities.get('suffix') != 'coordsystem' or not _is_eeg_coordsystem(f.path, layout.root, paths)
+    ]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
         relpath = os.path.relpath(srcpath, root)
@@ -147,12 +129,7 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
         os.makedirs(os.path.dirname(dstpath), exist_ok=True)
         try:
             if not os.path.exists(dstpath):
-                fields = coordsystem_fields.get(srcpath)
-                if fields:
-                    with open(dstpath, 'w', newline='\n') as fp:
-                        json.dump(fields, fp, indent=4)
-                else:
-                    copyfile(srcpath, dstpath)
+                copyfile(srcpath, dstpath)
                 logger.info(f"Copied {srcpath} to {dstpath}")
         except OSError as e:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
