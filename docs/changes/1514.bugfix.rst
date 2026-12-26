@@ -2,3 +2,5 @@
 ``.fdt`` file of the ICA, ICLabel, epoch or final stage. It reports the denied
 access for that recording and leaves the file as it was. When cleaning, ICA or
 ICLabel runs again, unreadable files of later stages are no longer removed.
+New epochs are not saved next to a final file that cannot be read, so the next
+run computes both again.

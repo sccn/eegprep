@@ -1010,6 +1010,9 @@ def bids_preproc(
                                 f"cached derivative data {fpath_cln}. Recomputing."
                             )
                     if needs_recalc:
+                        if SkipIfPresent:
+                            # with FinalDesc='desc-final', this .fdt can hold the final samples
+                            _check_read_access(fpath_cln, EEG)
                         EEG, *_ = clean_artifacts(
                             EEG,
                             ChannelCriterion=ChannelCriterion,
@@ -1227,6 +1230,9 @@ def bids_preproc(
                         save_epoch = not repair_final or not os.path.exists(fpath_epoch)
                         if SkipIfPresent and save_epoch:
                             _check_read_access(fpath_epoch, EEG)
+                            if need_final:
+                                # a retry would otherwise reuse the old final file next to the new epochs
+                                _check_read_access(fpath_final, EEG)
                         try:
                             with eeg_checkset_strict_mode(False):
                                 EEG, *_ = pop_epoch(EEG, types=EpochEvents, lim=EpochLimits)
