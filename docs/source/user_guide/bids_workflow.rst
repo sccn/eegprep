@@ -210,6 +210,25 @@ and an ``EEGCoordinateSystemDescription`` of ``EEGLAB`` is read as ALS whatever 
 ``Other``, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
 with ``infer_locations=None``, locations are then inferred from the channel labels when no channel has one.
 
+``pop_load_frombids`` converts each event ``onset`` in seconds to a latency
+of ``onset × sampling rate + 1``. An onset between samples keeps its fractional
+latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
+If the events file provides a ``sample`` column, the loader uses it instead.
+When timing comes from ``onset``, the loader skips rows with a missing onset
+and keeps the recording's events if no usable onset remains.
+
+Events before the first sample or after the end of the recording (latencies
+outside ``0.5`` to ``pnts * trials + 1``) are removed with a warning when an
+events file is applied, while ``EEG["urevent"]`` keeps every row. With
+``bidsevent="merge"`` or ``bidsevent="append"``, this consistency check also
+covers the recording's own events.
+
+With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
+a table event unless an existing event has the same type and a latency
+within 0.5 sample. This absorbs rounded ``onset`` values in seconds without
+rounding the stored latencies, though millisecond onsets above 1000 Hz can
+exceed 0.5 sample and still be doubled.
+
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.

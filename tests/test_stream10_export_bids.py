@@ -368,7 +368,11 @@ def test_pop_writeeeg_warns_for_bdf_and_rejects_an_impossible_length(tmp_path, m
 
 
 def test_bids_import_prefers_the_value_column(tmp_path):
-    eeg = _eeg(events=[{"type": "stimulus", "latency": 1.0, "duration": 0.0}, {"type": "response", "latency": 50.0}])
+    eeg = _eeg(
+        pnts=100,
+        data=np.zeros((2, 100)),
+        events=[{"type": "stimulus", "latency": 1.0, "duration": 0.0}, {"type": "response", "latency": 50.0}],
+    )
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="oddball"))
     events_path = next(root.rglob("*_events.tsv"))
     events_path.write_text(
