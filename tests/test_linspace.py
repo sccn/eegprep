@@ -13,7 +13,6 @@ from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.popfunc.plot_utils import eeg_times_ms
 from eegprep.functions.sigprocfunc.cbar import cbar
 from eegprep.functions.sigprocfunc.envtopo import envtopo
-from eegprep.functions.statistics.fdr import fdr
 from eegprep.functions.timefreqfunc._pac_support import _pac_cont_windows
 from eegprep.functions.timefreqfunc.dftfilt import dftfilt
 from eegprep.functions.timefreqfunc.dftfilt2 import dftfilt2
@@ -183,13 +182,6 @@ def test_hist2_constant_data_keeps_a_positive_bin_width():
         assert left < right
     finally:
         plt.close("all")
-
-
-def test_fdr_threshold_grid_matches_matlab_linspace():
-    probability = float.fromhex("0x1.28a21bad72473p-4")
-    result = fdr([probability])
-    threshold = float(np.asarray(result.threshold, dtype=float).reshape(-1)[0])
-    assert threshold.hex() == "0x1.2c1250b421389p-4"
 
 
 def test_dftfilt_phase_matches_matlab_linspace():

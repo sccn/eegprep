@@ -48,6 +48,29 @@ def test_fdr_matches_bh_and_by_thresholds():
     npt.assert_array_equal(by.mask, [True, True, False, False])
 
 
+@pytest.mark.parametrize(
+    ("pvals", "expected", "atol"),
+    [
+        ([0.024995, 0.20], [0.04999, 0.20], 1e-12),
+        ([0.6, 0.9], [0.9, 0.9], 1e-12),
+        ([1e-9, 0.5], [2e-9, 0.5], 1e-15),
+        ([0, 0.5], [0, 0.5], 1e-12),
+        ([0.04, 0.01, 0.03, 0.02], [0.04] * 4, 1e-12),
+    ],
+)
+def test_fdr_returns_exact_adjusted_pvalues(pvals, expected, atol):
+    npt.assert_allclose(fdr(pvals).threshold, expected, rtol=0, atol=atol)
+
+
+def test_fdr_adjusted_pvalues_match_direct_masks():
+    pvals = ((np.arange(1, 211) * 0.6180339887 % 1) ** 3).reshape((7, 10, 3), order="F")
+    adjusted = fdr(pvals).threshold
+
+    assert np.shape(adjusted) == pvals.shape
+    for q in (0.001, 0.01, 0.05, 0.1, 0.2):
+        npt.assert_array_equal(adjusted <= q, fdr(pvals, q).mask)
+
+
 @eeglab_test(
     "unittesting_sigprocfunc/fdr/sigprocfunc_fdr_wrapperTest.m",
     "test_test_fdr",
