@@ -128,16 +128,16 @@ def _unit_factors(
 
     The record is None when every row states the same voltage unit.
     """
+    if window.units is not None and len(window.units) != len(labels):
+        raise ValueError(
+            f"to_eeg found {len(window.units)} entries in Window.units for {len(labels)} channels. "
+            "Set Window.units to one unit per channel, or leave units unset."
+        )
     # A unit the rows share speaks for all of them, so a caller who sets it is obeyed. One that
     # states nothing (None, or the ``n/a`` of a group whose rows all say so) leaves it to
     # ``units``. With neither, every row states no unit.
     shared_states_none = _states_no_unit(window.unit)
     stated = window.units if shared_states_none and window.units is not None else (window.unit,) * len(labels)
-    if len(stated) != len(labels):
-        raise ValueError(
-            f"to_eeg found {len(stated)} entries in Window.units for {len(labels)} channels. "
-            "Set Window.units to one unit per channel, or leave units unset."
-        )
     factors = [_MICROVOLTS_PER.get(unit) for unit in stated]
     sources = ["none" if factor is None else "stated" for factor in factors]
     record = {}

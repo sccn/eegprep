@@ -57,8 +57,9 @@ class Window:
     data: np.ndarray
     """Channels by samples.
 
-    In the unit named by :attr:`unit` unless ``physical=False`` was asked for, in which
-    case these are the stored integer counts.
+    In the unit named by :attr:`unit`, or row by row in :attr:`units` when the channels do
+    not share one, unless ``physical=False`` was asked for, in which case these are the
+    stored integer counts.
     """
 
     channels: tuple[int, ...]
@@ -104,8 +105,10 @@ class Window:
     """The unit each row's channel states, as the group spells it, or None.
 
     ``""`` is a channel that states none. None is a window not read from a group, or one
-    of stored counts. :func:`~eegprep_lean.to_eeg` converts by these when the rows do not
-    share one :attr:`unit`.
+    of stored counts. :func:`~eegprep_lean.to_eeg` converts by these only when :attr:`unit`
+    states nothing (None, blank or ``n/a``). A ``unit`` that states something wins over them,
+    so to correct such a window clear it as well:
+    ``dataclasses.replace(window, unit=None, units=...)``.
     """
 
     @property

@@ -170,7 +170,11 @@ and `window.units` has the stated unit of each.
 - A channel with no unit (null, blank or `n/a`) keeps its values too, unless its type is EEG or it has no type.
   Those are refused with a `ValueError` that names them, because their amplitude would be unknown.
   A window you build yourself with neither `unit` nor `units` states none on every channel.
-  To correct such a window, set `units` to one unit per channel with `dataclasses.replace`.
+
+To correct the units of a window, set `units` to one unit per channel
+with `dataclasses.replace(window, unit=None, units=...)`.
+A `unit` that states something, such as `uV`, speaks for every channel and wins over `units`,
+so it must be cleared for `units` to apply.
 
 `estimate_units=True` estimates a unit for the refused ones instead:
 

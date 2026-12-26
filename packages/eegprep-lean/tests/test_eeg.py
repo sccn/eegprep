@@ -453,8 +453,9 @@ class TestChannelUnits:
 
         np.testing.assert_array_equal(to_eeg(source, **IDS)["data"], np.asarray(DATA))
 
-    def test_a_units_length_mismatch_names_to_eeg(self) -> None:
-        source = dataclasses.replace(window(DATA, unit=None), units=("uV", "V"))
+    @pytest.mark.parametrize("shared", [None, "n/a", "uV"])
+    def test_a_units_length_mismatch_names_to_eeg(self, shared: str | None) -> None:
+        source = dataclasses.replace(window(DATA, unit=shared), units=("uV", "V"))
 
         with pytest.raises(ValueError, match=r"to_eeg found 2 entries in Window.units for 3 channels"):
             to_eeg(source, **IDS)
