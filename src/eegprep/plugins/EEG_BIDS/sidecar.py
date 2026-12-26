@@ -34,17 +34,22 @@ def read_bids_text(path: str | Path) -> str:
     return decode_bids_text(file_path.read_bytes(), suffix=suffix)
 
 
-def read_bids_table(path: str | Path, *, text_columns: tuple[str, ...] = ()) -> pd.DataFrame:
+def read_bids_table(path: str | Path, *, text_columns: tuple[str, ...] = (), na_filter: bool = True) -> pd.DataFrame:
     """Return a BIDS TSV as a table.
 
     The file is decoded with :func:`decode_bids_text`. Columns in
-    ``text_columns`` preserve strings such as ``01`` and ``n/a`` as written.
-    Absent columns are ignored. In other columns, ``n/a`` is missing data.
+    ``text_columns`` preserve leading zeros. Absent columns are ignored.
+    Set ``na_filter=False`` to keep literal ``n/a`` and empty cells as text
+    throughout the table.
     """
     import pandas as pd
 
     return pd.read_csv(
-        StringIO(read_bids_text(path)), sep="\t", na_values="n/a", converters=dict.fromkeys(text_columns, str)
+        StringIO(read_bids_text(path)),
+        sep="\t",
+        na_values="n/a",
+        na_filter=na_filter,
+        converters=dict.fromkeys(text_columns, str),
     )
 
 

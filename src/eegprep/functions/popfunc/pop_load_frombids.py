@@ -220,7 +220,7 @@ def pop_load_frombids(
             if verbose:
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
             report['ChanlocsFrom'] = os.path.relpath(fo.path, root)
-            chans = read_bids_table(fo.path, text_columns=('name', 'reference'))
+            chans = read_bids_table(fo.path, text_columns=('name', 'type', 'reference'), na_filter=False)
 
             # this is used to override the type (e.g. 'EEG', 'EOG', 'ECG', etc.) and the ref (if present)
             notfound = []
@@ -243,7 +243,6 @@ def pop_load_frombids(
 
                 if has_ref:
                     ref = ch['reference']
-                    # A missing reference can be NaN or the literal text 'n/a'.
                     if isinstance(ref, str) and ref.strip() not in ('', 'n/a'):
                         EEG['chanlocs'][idx]['ref'] = ref.strip()
             if notfound:
