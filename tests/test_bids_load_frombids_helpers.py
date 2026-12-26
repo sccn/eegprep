@@ -206,6 +206,18 @@ def _write_set_bids_dataset(tmp_path: Path, embedded: list[tuple[int | str, floa
     return set_path
 
 
+def test_pop_load_frombids_merge_latency_just_below_whole_sample(tmp_path: Path) -> None:
+    latency = 0.29 * EDF_SRATE + 1
+    set_path = _write_set_bids_dataset(tmp_path, [("rt", latency), ("rt", 81)])
+    (set_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\tsample\tvalue\n0.29\t0\t29\trt\n0.8\t0\t80\trt\n"
+    )
+
+    merged = pop_load_frombids(str(set_path), bidsevent="merge", verbose=False)
+
+    assert [(event["type"], event["latency"]) for event in merged["event"]] == [("rt", latency), ("rt", 81)]
+
+
 def test_pop_load_frombids_merge_fractional_sample(tmp_path: Path) -> None:
     set_path = _write_set_bids_dataset(tmp_path, [("rt", 11.7), ("rt", 81)])
     (set_path.parent / "sub-01_task-x_events.tsv").write_text(

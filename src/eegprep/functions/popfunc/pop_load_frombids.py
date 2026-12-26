@@ -524,7 +524,8 @@ def pop_load_frombids(
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
-                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
+                            # Converting seconds to samples can put an embedded event just below a whole sample.
+                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats - 1e-3))
                             # Truncating the BIDS sample can move it earlier by less than one sample.
                             # eeg_checkset turns mixed event types into this same text.
                             keep = [
