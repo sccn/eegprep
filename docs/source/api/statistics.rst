@@ -55,6 +55,10 @@ to off. Unpaired ``variance`` defaults to Welch's inhomogenous formula,
 matching EEGLAB ``statcond`` ``finputcheck``. ``ttest2_cell`` itself still
 defaults to equal variance.
 
+Conditions must match along every axis except the case axis, even when
+you supply ``stats`` and ``surrog``. Unpaired groups may have different
+numbers of cases.
+
 For one-way resampling tests, ``cluster="on"`` groups consecutive points
 whose absolute statistic exceeds a fixed cutoff. Observed and surrogate
 data use the same cutoff. For k conditions, the critical F value uses

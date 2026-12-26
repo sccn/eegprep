@@ -297,6 +297,22 @@ def test_statcond_cluster_welch_with_generated_permutations():
     npt.assert_allclose(result.pvalue, [1, 0.01, 0.01, 0.01, 1, 1], rtol=0, atol=1e-12)
 
 
+@pytest.mark.parametrize("paired", [True, False])
+@pytest.mark.parametrize("cluster", ["on", "off"])
+def test_statcond_supplied_surrogates_reject_mismatched_features(paired, cluster):
+    with pytest.raises(ValueError, match=r"statcond.*\(4,\).*\(5,\)"):
+        statcond(
+            [np.zeros((4, 17)), np.zeros((5, 17))],
+            paired=paired,
+            method="perm",
+            cluster=cluster,
+            alpha=0.05,
+            naccu=99,
+            surrog=np.zeros((4, 99)),
+            stats=np.array([10, 10, 10, 0]),
+        )
+
+
 def test_statcond_supplied_surrogates_return_alpha_ci_and_mask():
     surrogate = np.array([[1.0, 2.0, 3.0, 4.0], [4.0, 5.0, 6.0, 7.0]])
     observed = np.array([3.5, 7.5])

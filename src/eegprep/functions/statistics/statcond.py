@@ -17,6 +17,7 @@ from eegprep.functions.statistics._shared import (
     TwoWayEffects,
     condition_grid,
     effect_map,
+    flatten_grid,
     normalize_method,
     paired_flag,
     rng_from_seed,
@@ -103,8 +104,8 @@ def statcond(
     ``mode``, ``verbose``, ``returnresamplingarray``, and ``structoutput``.
 
     Args:
-        data: One- or two-dimensional sequence of condition arrays. The case
-            dimension is the last axis by default.
+        data: One- or two-dimensional sequence of condition arrays with matching
+            feature shapes. The case dimension is the last axis by default.
         paired: ``"auto"``, ``"on"``/``True``, or ``"off"``/``False``.
         method: ``"param"``, ``"perm"``, or ``"bootstrap"``. ``mode`` is the
             legacy alias and wins when it is non-empty.
@@ -196,11 +197,18 @@ def statcond(
         )
         return SurrogateDistribution(distribution.samples, matlab_primary=cells)
 
+    feature_shape = grid[0][0].shape[:-1]
     statistic_kind = None
     pvalue_tail = tail
     if surrog is not None:
         if stats is None:
             raise ValueError("stats must be supplied when surrog is supplied")
+        for condition in flatten_grid(grid):
+            if condition.shape[:-1] != feature_shape:
+                raise ValueError(
+                    f"statcond received feature shapes {feature_shape} and {condition.shape[:-1]}. "
+                    "Match all condition dimensions except the case axis."
+                )
         observed_stat = _align_supplied_statistic(stats, surrog)
         observed_df = None
         surrogate_stat = surrog
@@ -244,7 +252,6 @@ def statcond(
         ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
         mask = effect_map(pvalue, lambda value: value < alpha)
 
-    feature_shape = grid[0][0].shape[:-1]
     n_conditions = sum(len(row) for row in grid)
     return _package_result(
         observed_stat,
