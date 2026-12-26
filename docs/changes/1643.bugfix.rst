@@ -1,0 +1,5 @@
+``std_erspplot`` and ``std_itcplot`` now set nonsignificant pixels to zero
+with ``maskdata="on"`` and a finite threshold for one factor. In designs
+with multiple conditions and groups, masks and white outlines now use
+the main effect by default. Set ``effect="marginal"`` for comparisons
+within each group or condition.

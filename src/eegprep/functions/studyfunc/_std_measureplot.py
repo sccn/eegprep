@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
+import logging
 from typing import Any
 
 from matplotlib.collections import LineCollection
@@ -27,10 +29,12 @@ from eegprep.functions.studyfunc._study_utils import (
     range_mask,
     within_bounds,
 )
+from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
 
+logger = logging.getLogger(__name__)
 LINE_MEASURES = {"erp", "spec"}
 PARAMETER_SECTIONS = {"erp": "erpparams", "spec": "specparams", "ersp": "erspparams", "itc": "erspparams"}
 PARAMETER_OPTIONS = {
@@ -136,6 +140,10 @@ def std_measureplot(
         y_axis = _axis_subset(y_axis, freqrange)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
+    maskdata = is_on(parameters.get("maskdata", "off"))
+    effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
+    if effect not in {"main", "marginal"}:
+        raise ValueError("effect must be 'main' or 'marginal'")
     statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
     topography = _topography_requested(parameters, datatype)
     if topography and channels is None:
@@ -151,6 +159,8 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
+            maskdata=maskdata,
+            effect=effect,
             channel_names=channel_names,
             topotime=parameters.get("topotime"),
             topofreq=parameters.get("topofreq"),
@@ -502,22 +512,48 @@ def _plot_grouped_images(
     title: str,
     caxis: Any,
     plotsubjects: bool,
+    maskdata: bool = False,
+    effect: str = "marginal",
     **_options: Any,
 ) -> Any:
+    limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
+    if maskdata and statistics.pcond and statistics.pgroup:
+        logger.warning("Cannot use 'maskdata' option with both condition stat. and group stat. on")
+    elif maskdata and statistics.alpha is not None and (statistics.condmask or statistics.groupmask):
+        # std_plottf masks every subject before averaging channels or subjects.
+        cells = []
+        peak = 0.0
+        for condition_index, row in enumerate(grouped.cells):
+            masked_row = []
+            for group_index, cell in enumerate(row):
+                (mask,) = _image_masks(statistics, condition_index, group_index, effect)
+                masked = np.where(mask[..., None] != 0, cell, 0.0)
+                masked_row.append(masked)
+                if not limits.size:
+                    peak = max(peak, np.max(np.abs(masked), where=np.isfinite(masked), initial=0.0))
+            cells.append(masked_row)
+        grouped = replace(grouped, cells=cells)
+        if not limits.size:
+            peak = peak or 1.0
+            limits = np.array([-peak, peak])
+
     panels = _image_panels(grouped, datatype, plotsubjects=plotsubjects)
     columns = int(np.ceil(np.sqrt(len(panels))))
     rows = int(np.ceil(len(panels) / columns))
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.8 * rows))
-    limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     for axis, panel in zip(axes.flat, panels):
         condition_index, group_index, label, image = panel
         kwargs = {"vmin": limits[0], "vmax": limits[1]} if limits.size == 2 else {}
         mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
-        mask = _image_mask(statistics, condition_index, group_index)
-        if mask is not None and mask.shape == image.shape and np.any(mask):
-            drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
-            outline = _mask_outline(mesh.get_coordinates(), drawn)
-            axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
+        masks = [] if maskdata else _image_masks(statistics, condition_index, group_index, effect)
+        if masks:
+            mask = np.logical_or.reduce(masks)
+            while mask.ndim > 2:
+                mask = np.any(mask, axis=-1)
+            if mask.shape == image.shape and np.any(mask):
+                drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
+                outline = _mask_outline(mesh.get_coordinates(), drawn)
+                axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
         axis.set_title(label)
         axis.set_xlabel("Time (ms)")
         axis.set_ylabel("Frequency (Hz)")
@@ -563,18 +599,14 @@ def _mean_image(values: np.ndarray, datatype: str) -> np.ndarray:
     return np.nanmean(array, axis=-1)
 
 
-def _image_mask(statistics: StudyStatistics, condition_index: int, group_index: int) -> np.ndarray | None:
+def _image_masks(statistics: StudyStatistics, condition_index: int, group_index: int, effect: str) -> list[np.ndarray]:
+    main = effect == "main" and len(statistics.intermask) == 3
     masks = []
-    if group_index < len(statistics.condmask):
-        masks.append(statistics.condmask[group_index])
-    if condition_index < len(statistics.groupmask):
-        masks.append(statistics.groupmask[condition_index])
-    if not masks:
-        return None
-    mask = np.logical_or.reduce([np.asarray(value, dtype=bool) for value in masks])
-    while mask.ndim > 2:
-        mask = np.any(mask, axis=-1)
-    return mask
+    if statistics.condmask:
+        masks.append(statistics.intermask[0] if main else statistics.condmask[group_index])
+    if statistics.groupmask:
+        masks.append(statistics.intermask[1] if main else statistics.groupmask[condition_index])
+    return masks
 
 
 def _plot_multiple_targets(
