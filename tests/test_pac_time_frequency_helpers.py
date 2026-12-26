@@ -101,7 +101,7 @@ def test_std_pac_dataset_preserves_phase_and_full_axes(pac_epochs, tmp_path):
     expected = direct.pac[:, 0, :].astype(np.complex64).astype(np.complex128)
     options = dict(channels1=[1], channels2=[2], **_DATASET_OPTIONS)
     path = tmp_path / "pac.mat"
-    values, times, freqs, params = std_pac(pac_epochs, outputfile=str(path), **options)
+    values, times, freqs, params = std_pac(pac_epochs, plot="on", outputfile=str(path), **options)
     np.testing.assert_array_equal(values, expected, strict=True)
     np.testing.assert_array_equal(loadmat(path)["pacdata"], expected)
     np.testing.assert_array_equal(times, direct.times)
@@ -126,7 +126,8 @@ def test_std_pac_dataset_preserves_phase_and_full_axes(pac_epochs, tmp_path):
     np.testing.assert_array_equal(t, times[4:8])
     np.testing.assert_array_equal(f, freqs[1:3])
     np.testing.assert_equal(params, expected_params)
-    single = std_pac(pac_epochs, timerange=[0, 1], freqrange=[24, 26], **options)[0]
+    single, _, _, params = std_pac(pac_epochs, timerange=[0, 1], freqrange=[24, 26], newfig="on", **options)
+    assert params["newfig"] == "on"
     np.testing.assert_array_equal(single, expected[1:2, 4:5])
 
 

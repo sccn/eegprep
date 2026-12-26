@@ -92,10 +92,10 @@ def std_pac(
     interp = options.pop("interp", interp)
     rmcomps = options.pop("rmcomps", rmcomps)
     freqscale = str(options.pop("freqscale", freqscale) or "log")
-    if is_on(plot):
-        options.setdefault("newfig", "on")
 
     if _looks_like_study(EEG_or_STUDY):
+        if is_on(plot):
+            options.setdefault("newfig", "on")
         return _std_pac_study(
             EEG_or_STUDY,
             ALLEEG,
