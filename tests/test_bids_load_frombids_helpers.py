@@ -12,8 +12,10 @@ import pyedflib
 import pytest
 import scipy.io
 
-from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
+from eegprep import pop_epoch, pop_load_frombids, pop_loadset, pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
+from tests.fixtures import SAMPLE_DATASET_PATH
 
 EDF_SRATE = 100
 EDF_SECONDS = 10
@@ -98,10 +100,10 @@ def test_raw_edf_loader_returns_one_based_event_latencies(tmp_path: Path) -> Non
     from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 
     edf_path = _write_edf_bids_dataset(tmp_path)
-    eeg, srate, times_sec, _report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
+    eeg, srate, _report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
 
     assert srate == EDF_SRATE
-    assert len(times_sec) == EDF_SRATE * EDF_SECONDS
+    assert eeg["pnts"] == EDF_SRATE * EDF_SECONDS
     assert [event["type"] for event in eeg["event"]] == ["A", "B", "C"]
     assert [int(event["latency"]) for event in eeg["event"]] == [1, 101, 1000]
 
@@ -151,6 +153,416 @@ def test_pop_load_frombids_duration_is_duration_times_srate(tmp_path: Path) -> N
         expected,
         equal_nan=True,
     )
+    np.testing.assert_allclose([event["latency"] for event in imported["event"]], [1, 2.5, 101, 201], rtol=0, atol=1e-9)
+
+
+def _save_bids_recording(root: Path, eeg: dict, srate: int) -> tuple[Path, Path]:
+    eeg["srate"] = srate
+    eeg["xmax"] = (eeg["pnts"] - 1) / srate
+    eeg["times"] = np.linspace(0, eeg["xmax"] * 1000, eeg["pnts"])
+
+    eeg["urevent"] = []
+    eeg_dir = root / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (root / "dataset_description.json").write_text(json.dumps({"Name": "onsets", "BIDSVersion": "1.8.0"}))
+    recording = eeg_dir / "sub-01_task-rest_eeg.set"
+    events = eeg_dir / "sub-01_task-rest_events.tsv"
+    pop_saveset(eeg, str(recording))
+    return recording, events
+
+
+@pytest.fixture(params=[128, 300, 1000, 5000])
+def bids_onset_recording(request, tmp_path: Path):
+    srate = request.param
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+
+    # The whole sample error at 300 and 5000 Hz depends on keeping all 30,504 samples.
+    rng = np.random.default_rng(srate)
+    whole = rng.choice(np.arange(1, eeg["pnts"] + 1), 400, replace=False)
+    fractional = rng.uniform(1, eeg["pnts"], 100)
+    saved = np.sort(np.concatenate([whole, fractional]))
+    eeg["event"] = np.array([{"type": "x", "latency": lat, "duration": 0.0} for lat in saved], dtype=object)
+
+    recording, events = _save_bids_recording(tmp_path, eeg, srate)
+    _write_events_tsv(eeg, str(events))
+
+    imported, report = pop_load_frombids(str(recording), verbose=False, return_report=True)
+    assert report["NumEventsFromBids"] == len(saved)
+    return recording, events, srate, saved, imported
+
+
+def test_pop_load_frombids_round_trips_onsets(bids_onset_recording) -> None:
+    _, events, srate, saved, imported = bids_onset_recording
+    loaded = [event["latency"] for event in imported["event"]]
+    onsets = np.array([float(row.split("\t")[0]) for row in events.read_text().splitlines()[1:]])
+    np.testing.assert_allclose(loaded, saved, rtol=0, atol=1e-9)
+    np.testing.assert_array_equal(loaded, onsets * srate + 1)
+
+
+def test_pop_load_frombids_onsets_match_matlab(bids_onset_recording, eeglab_matlab_engine, tmp_path: Path) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    recording, events, _, _, imported = bids_onset_recording
+    output = tmp_path / "latencies.mat"
+    file, tsv, mat = (path.as_posix().replace("'", "''") for path in (recording, events, output))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); "
+        f"EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type'); "
+        "latencies = double([EEG.event.latency]); "
+        "epoched = pop_epoch(EEG, {'x'}, [0 0.01], 'epochinfo', 'yes'); "
+        "data = epoched.data; "
+        f"save('{mat}', 'latencies', 'data', '-v7'); "
+        "clear EEG latencies epoched data;",
+        nargout=0,
+    )
+    reference = scipy.io.loadmat(output)
+    loaded = [event["latency"] for event in imported["event"]]
+    np.testing.assert_array_equal(loaded, reference["latencies"].ravel())
+    epochs, _ = pop_epoch(imported, ["x"], [0, 0.01])
+    np.testing.assert_array_equal(epochs["data"], reference["data"])
+
+
+def test_pop_load_frombids_removes_events_outside_the_recording(tmp_path: Path) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n-0.5\t0\tX\n1\t0\tX\n10\t0\tX\n12\t0\tX\n"
+    )
+    eeg, report = pop_load_frombids(str(recording), verbose=False, return_report=True)
+    assert [e["latency"] for e in eeg["event"]] == [101, 1001]
+    assert len(eeg["urevent"]) == 4
+    assert [int(e["urevent"]) for e in eeg["event"]] == [1, 2]
+    assert report["NumEventsFromBids"] == 4
+    assert report["NumEventsFromEEGFile"] == 0
+    assert sum("Removed 2 of 4 events" in w for w in report["Warnings"]) == 1
+
+    recording.with_name("sub-01_task-x_events.tsv").write_text("onset\tduration\ttrial_type\n-1\t0\tX\n12\t0\tY\n")
+    empty_eeg, empty_report = pop_load_frombids(str(recording), verbose=False, return_report=True)
+    assert len(empty_eeg["event"]) == 0
+    assert [(e["type"], e["latency"]) for e in empty_eeg["urevent"]] == [("X", -99), ("Y", 1201)]
+    assert empty_report["NumEventsFromBids"] == 2
+    assert empty_report["NumEventsFromEEGFile"] == 0
+    assert sum("Removed 2 of 2 events" in w for w in empty_report["Warnings"]) == 1
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "onset\tduration\ttrial_type\n1.0\t0\tB\n",
+        "onset\tduration\ttrial_type\n-0.5\t0\tA\n1.0\t0\tB\n12.0\t0\tC\n",
+    ],
+    ids=["subset", "all_matching"],
+)
+def test_pop_load_frombids_merge_removes_out_of_range_file_events_when_no_row_is_added(
+    tmp_path: Path, rows: str
+) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["data"] = eeg["data"][:, :1000]
+    eeg["pnts"] = 1000
+    embedded = [("A", -49.0), ("B", 101.0), ("C", 1201.0)]
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, EDF_SRATE)
+    events.write_text(rows)
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report["NumEventsFromBids"] == 0
+    assert report["NumEventsFromEEGFile"] == 3
+    assert [(e["type"], e["latency"], int(e["urevent"])) for e in merged["event"]] == [("B", 101.0, 1)]
+    assert [(e["type"], e["latency"]) for e in merged["urevent"]] == embedded
+    assert sum("Removed 2 of 3 events" in w for w in report["Warnings"]) == 1
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "onset\tduration\ttrial_type\n-0.5\t0\tX\n1\t0\tX\n12\t0\tX\n",
+        "onset\tduration\ttrial_type\n-0.006\t0\tX\n-0.005\t0\tX\n10\t0\tX\n10.01\t0\tX\n",
+        "onset\tduration\ttrial_type\n0\t0\tboundary\n1\t0\tA\n1\t2\tboundary\n1\t3\tboundary\n",
+    ],
+    ids=["outside", "bounds", "boundaries"],
+)
+def test_events_outside_the_recording_match_matlab(eeglab_matlab_engine, tmp_path: Path, rows: str) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["data"] = eeg["data"][:, :1000]
+    eeg["pnts"] = 1000
+    eeg["event"] = np.array([], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, EDF_SRATE)
+    events.write_text(rows)
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    output = tmp_path / "events.mat"
+    file, tsv, mat = (path.as_posix().replace("'", "''") for path in (recording, events, output))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); "
+        f"EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type'); "
+        "latencies = double([EEG.event.latency]); "
+        "durations = double([EEG.event.duration]); "
+        "types = {EEG.event.type}; "
+        "urevents = double([EEG.event.urevent]); "
+        f"save('{mat}', 'latencies', 'durations', 'types', 'urevents', '-v7'); "
+        "clear EEG latencies durations types urevents;",
+        nargout=0,
+    )
+    reference = scipy.io.loadmat(output)
+    np.testing.assert_allclose(
+        [event["latency"] for event in imported["event"]],
+        reference["latencies"].ravel(),
+        rtol=0,
+        atol=1e-9,
+    )
+    np.testing.assert_allclose(
+        [event["duration"] for event in imported["event"]],
+        reference["durations"].ravel(),
+        rtol=0,
+        atol=1e-9,
+    )
+    assert [str(event["type"]) for event in imported["event"]] == [
+        str(np.asarray(item).item()) for item in reference["types"].ravel()
+    ]
+    np.testing.assert_array_equal(
+        [int(event["urevent"]) for event in imported["event"]],
+        reference["urevents"].ravel().astype(int) - 1,
+    )
+
+
+_EPOCHED_BIDS_TABLES = (
+    (
+        "onsets",
+        "onset\tduration\ttrial_type\n0\t0\tX\n1.5\t0\tX\n2.25\t0\tX\n",
+        [1, 151, 226],
+        [1, 2, 3],
+    ),
+    (
+        "boundaries",
+        "onset\tduration\ttrial_type\n0.99\t0\tX\n1\t0\tX\n1.985\t0\tX\n2.99\t0\tX\n3.5\t0\tX\n",
+        [100, 101, 199.5, 300],
+        [1, 2, 2, 3],
+    ),
+    (
+        "rounded_onsets",
+        "onset\tduration\ttrial_type\n0.994\t0\tX\n0.996\t0\tX\n1.996\t0\tX\n2.996\t0\tX\n",
+        [100.4, 100.6, 200.6],
+        [1, 2, 3],
+    ),
+    (
+        "epoch_column",
+        "onset\tduration\ttrial_type\tepoch\n0\t0\tX\t3\n1.5\t0\tX\t1\n",
+        [151, 1],
+        [1, 3],
+    ),
+    (
+        "sample_column",
+        "onset\tduration\tsample\ttrial_type\n0\t0\t150\tX\n2.25\t0\t225\tX\n",
+        [151, 226],
+        [2, 3],
+    ),
+)
+
+
+def _save_epoched_bids_recording(root: Path) -> tuple[Path, Path]:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["srate"] = EDF_SRATE
+    eeg["xmax"] = (eeg["pnts"] - 1) / EDF_SRATE
+    eeg["times"] = np.linspace(0, eeg["xmax"] * 1000, eeg["pnts"])
+    eeg["event"] = np.array(
+        [{"type": "A", "latency": lat, "duration": 0.0} for lat in (101, 501, 901)],
+        dtype=object,
+    )
+    epoched, _ = pop_epoch(eeg, ["A"], [0, 1])
+    return _save_bids_recording(root, epoched, EDF_SRATE)
+
+
+@pytest.mark.parametrize(
+    ("case", "rows", "expected_latencies", "expected_epochs"),
+    _EPOCHED_BIDS_TABLES,
+    ids=[name for name, *_ in _EPOCHED_BIDS_TABLES],
+)
+def test_pop_load_frombids_sets_event_epoch_for_epoched_recording(
+    tmp_path: Path,
+    case: str,
+    rows: str,
+    expected_latencies: list[float],
+    expected_epochs: list[int],
+) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(rows)
+
+    imported, report = pop_load_frombids(str(recording), verbose=False, return_report=True)
+
+    if case == "boundaries":
+        assert any("Removed 1 of 5 events" in w and "invalid trial number" in w for w in report["Warnings"])
+    assert imported["trials"] == 3
+    assert imported["pnts"] == 100
+    np.testing.assert_allclose(
+        [event["latency"] for event in imported["event"]],
+        expected_latencies,
+        rtol=0,
+        atol=1e-9,
+    )
+    assert all(isinstance(event["epoch"], (int, np.integer)) for event in imported["event"])
+    assert [int(event["epoch"]) for event in imported["event"]] == expected_epochs
+    for k in range(imported["trials"]):
+        expected_indices = [i for i, epoch_num in enumerate(expected_epochs) if epoch_num == k + 1]
+        assert [int(idx) for idx in imported["epoch"][k]["event"]] == expected_indices
+
+
+@pytest.mark.parametrize("mode", ["merge", "append"])
+def test_pop_load_frombids_merge_and_append_set_event_epoch(tmp_path: Path, mode: str) -> None:
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(_EPOCHED_BIDS_TABLES[0][1])
+
+    imported = pop_load_frombids(str(recording), bidsevent=mode, verbose=False)
+
+    assert len(imported["event"]) == 6
+    np.testing.assert_allclose(
+        [event["latency"] for event in imported["event"]],
+        [1, 1, 101, 151, 201, 226],
+        rtol=0,
+        atol=1e-9,
+    )
+    assert [int(event["epoch"]) for event in imported["event"]] == [1, 1, 2, 2, 3, 3]
+    assert [[int(idx) for idx in trial["event"]] for trial in imported["epoch"]] == [
+        [0, 1],
+        [2, 3],
+        [4, 5],
+    ]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [rows for _, rows, *_ in _EPOCHED_BIDS_TABLES[:4]],
+    ids=[name for name, *_ in _EPOCHED_BIDS_TABLES[:4]],
+)
+def test_pop_load_frombids_epoched_events_match_matlab(
+    eeglab_matlab_engine,
+    tmp_path: Path,
+    rows: str,
+) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    recording, events = _save_epoched_bids_recording(tmp_path)
+    events.write_text(rows)
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    output = tmp_path / "epoched_events.mat"
+    file, tsv, mat = (path.as_posix().replace("'", "''") for path in (recording, events, output))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); "
+        f"EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type'); "
+        "latencies = double([EEG.event.latency]); "
+        "epochs = double([EEG.event.epoch]); "
+        f"save('{mat}', 'latencies', 'epochs', '-v7'); "
+        "clear EEG latencies epochs;",
+        nargout=0,
+    )
+    reference = scipy.io.loadmat(output)
+    np.testing.assert_array_equal(
+        [event["latency"] for event in imported["event"]],
+        reference["latencies"].ravel(),
+    )
+    np.testing.assert_array_equal(
+        [int(event["epoch"]) for event in imported["event"]],
+        reference["epochs"].ravel().astype(int),
+    )
+
+
+def test_pop_load_frombids_skips_missing_onset_before_epoching(tmp_path: Path) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tlabel\n0.015\t0.1\tX\tfirst\nn/a\t0.3\tX\tmissing\n1\t0.2\tX\tlast\n"
+    )
+    eeg, report = pop_load_frombids(str(recording), verbose=False, return_report=True)
+    epochs, _ = pop_epoch(eeg, ["X"], [0, 0.03])
+    assert epochs["trials"] == 2
+    assert report["NumEventsFromBids"] == 2
+    assert [(e["type"], e["latency"], e["duration"], e["label"]) for e in eeg["event"]] == [
+        ("X", 2.5, 10, "first"),
+        ("X", 101, 20, "last"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "onset\tduration\ttrial_type\n",
+        "onset\tduration\ttrial_type\nn/a\t0.1\tX\nn/a\t0.2\tY\n",
+    ],
+)
+def test_pop_load_frombids_keeps_embedded_events_without_usable_onsets(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, rows: str
+) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    embedded = [("A", 1), ("B", 15)]
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, 100)
+    events.write_text(rows)
+
+    with caplog.at_level("ERROR", logger="eegprep.functions.popfunc.pop_load_frombids"):
+        loaded = pop_load_frombids(str(recording), bidsevent="replace", verbose=False)
+
+    assert [(e["type"], e["latency"]) for e in loaded["event"]] == embedded
+    assert "no usable onset" in caplog.text
+
+
+def test_pop_load_frombids_merge_matches_rounded_onsets_at_512_hz(tmp_path: Path) -> None:
+    srate = 512
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    rng = np.random.default_rng(srate)
+    latencies = np.sort(rng.choice(np.arange(10, eeg["pnts"] + 1), 200, replace=False))
+    kinds = ("A", "B", "C", "D")
+    embedded = [(kinds[i % len(kinds)], int(lat)) for i, lat in enumerate(latencies)]
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, srate)
+
+    lines = ["onset\tduration\ttrial_type"] + [f"{(lat - 1) / srate:.6f}\t0\t{kind}" for kind, lat in embedded]
+    events.write_text("\n".join(lines) + "\n")
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report["NumEventsFromBids"] == 0
+    assert [(e["type"], int(e["latency"])) for e in merged["event"]] == embedded
+
+    events.write_text("\n".join([*lines, "0.001953\t0\tA"]) + "\n")
+    merged_extra, report_extra = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report_extra["NumEventsFromBids"] == 1
+    assert len(merged_extra["event"]) == len(embedded) + 1
+    assert (merged_extra["event"][0]["type"], merged_extra["event"][0]["latency"]) == ("A", 0.001953 * srate + 1)
+
+
+def test_pop_load_frombids_merge_matches_fractional_sample_values(tmp_path: Path) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    embedded = [("square", 129.00875), ("rt", 267.548)]
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, 128)
+    lines = [
+        "onset\tduration\tsample\tvalue",
+        "1.000068359\t0\t128.0087\tsquare",
+        "2.08240625\t0\t266.5481\trt",
+    ]
+    events.write_text("\n".join(lines) + "\n")
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report["EventTimingSource"] == "sample"
+    assert report["NumEventsFromBids"] == 0
+    assert [(e["type"], e["latency"]) for e in merged["event"]] == embedded
+
+    events.write_text("\n".join([*lines, "3.0\t0\t384.7\trt"]) + "\n")
+    merged_extra, report_extra = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert report_extra["NumEventsFromBids"] == 1
+    assert [(e["type"], e["latency"]) for e in merged_extra["event"]] == [*embedded, ("rt", 385)]
+
+
+@pytest.mark.parametrize("with_later_event", [False, True])
+def test_pop_load_frombids_merge_matches_set_events_with_roundoff(tmp_path: Path, with_later_event: bool) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    embedded = [("A", 1), ("B", 15)]
+    rows = "onset\tduration\ttrial_type\n0\t0\tA\n0.05\t0\tD\n0.14\t0\tB\n"
+    if with_later_event:
+        embedded.append(("C", 101))
+        rows += "1\t0\tC\n"
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, 100)
+    events.write_text(rows)
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+    assert [(e["type"], e["latency"]) for e in merged["event"]] == [("A", 1), ("D", 6), *embedded[1:]]
+    assert report["NumEventsFromBids"] == 1
 
 
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
@@ -572,13 +984,13 @@ def test_bids_edf_reader_joins_edf_d_records_across_gaps_as_eeglab(tmp_path: Pat
     from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 
     edf_path = _write_edf_bids_dataset(tmp_path)
-    continuous, _srate, _times_sec, _report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
+    continuous, _srate, _report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
     payload = bytearray(edf_path.read_bytes())
     assert payload[192:197] == b"EDF+C"
     payload[192:197] = b"EDF+D"
     edf_path.write_bytes(payload)
 
-    gapless, srate, _times_sec, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
+    gapless, srate, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
 
     assert report["ImporterUsed"] == "read_edf_bdf"
     assert srate == EDF_SRATE
@@ -590,7 +1002,7 @@ def test_bids_edf_reader_joins_edf_d_records_across_gaps_as_eeglab(tmp_path: Pat
     assert payload.count(b"+5\x14\x14") == 1
     edf_path.write_bytes(payload.replace(b"+5\x14\x14", b"+7\x14\x14"))
 
-    with_gap, _srate, _times_sec, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
+    with_gap, _srate, report = load_raw_eeg_file(str(edf_path), dtype=np.float64)
 
     assert report["ImporterUsed"] == "read_edf_bdf"
     np.testing.assert_array_equal(with_gap["data"], continuous["data"])

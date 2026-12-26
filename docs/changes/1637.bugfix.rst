@@ -1,0 +1,3 @@
+``pop_load_frombids`` now assigns BIDS events to the trial of the nearest
+sample. Events on the last sample of a trial stay in that trial, including
+the last sample of the recording.

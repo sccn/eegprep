@@ -52,6 +52,7 @@ def _event_type_text(value: Any) -> Any:
 # a list of column names that we interpret to contain event timing information
 event_timing_columns = ['onset', 'duration', 'sample']
 
+_MERGE_TOLERANCE_SAMPLES = 0.5
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
 
@@ -110,13 +111,18 @@ def pop_load_frombids(
 
         * ``"replace"``/``True``: replace events from EEG file with those from
           the BIDS event file.
-        * ``"merge"``: selectively override events from EEG file with those
-          from the BIDS event file.
+        * ``"merge"``: keep file events and add BIDS events that do not
+          match an existing event by type and latency within 0.5 sample.
         * ``"append"``: append events from the BIDS event file to those from
           the EEG file. This mode can result in duplicate events; use with
           caution.
         * ``False``/``None``: do not load events from BIDS; keep those from the
           EEG file.
+
+        When BIDS events are applied, events before the first sample or after
+        the end of the recording (including file events in ``"merge"`` and
+        ``"append"`` modes) are removed with a warning while ``EEG["urevent"]``
+        keeps every row.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
         types; if not set, will be inferred heuristically.
@@ -175,7 +181,7 @@ def pop_load_frombids(
     if verbose:
         logger.info(f"Loading EEG data from {filename}...")
     basename = os.path.basename(filename)
-    EEG, Fs, times_sec, raw_report = load_raw_eeg_file(filename, dtype=dtype)
+    EEG, Fs, raw_report = load_raw_eeg_file(filename, dtype=dtype)
     if not isinstance(EEG.get("etc"), dict):
         EEG["etc"] = {}
     report.update(raw_report)
@@ -429,7 +435,8 @@ def pop_load_frombids(
                 if verbose:
                     logger.info(f"  applying BIDS events from {fo.filename}...")
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
-                events = read_bids_table(fo.path)
+                # Parsing onset text directly avoids rounding below a sample boundary before epoching.
+                events = read_bids_table(fo.path, dtype={'onset': str})
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
@@ -437,16 +444,16 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
+                    # bids_writeeventfile.m:197 keeps fractional samples, so match before int truncation.
+                    match_lats = ev_lats + 1
                     ev_lats = ev_lats.astype(int)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
                     try:
+                        # eeg_checkset.m eventconsistency removes events with missing latencies.
+                        events = events.dropna(subset=['onset'])
                         onsets = events['onset'].to_numpy(dtype=float)
-                        if np.all(np.isnan(onsets)):
-                            raise ValueError(f"onset column in {fo.filename} is all NaN; cannot proceed.")
-                        report['EventTimingSource'] = 'onset'
-                        ev_lats = np.searchsorted(times_sec, onsets)
                     except (KeyError, ValueError):
                         raise ValueError(
                             f"Your BIDS file {fo.filename} does not contain "
@@ -457,6 +464,12 @@ def pop_load_frombids(
                             f"when using pop_load_frombids, or equivalently "
                             f"ApplyEvents=False when using  bids_preproc()."
                         )
+                    if onsets.size == 0:
+                        raise ValueError(f"onset column in {fo.filename} has no usable onset; cannot proceed.")
+                    report['EventTimingSource'] = 'onset'
+                    # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
+                    ev_lats = onsets * Fs
+                    match_lats = ev_lats + 1
                 # convert to 1-based indexes for MATLAB compat
                 ev_lats = ev_lats + 1
 
@@ -523,11 +536,12 @@ def pop_load_frombids(
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
-                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
-                            # an index past the end: no embedded event at or after this one
+                            # Converting seconds back to samples can put a duplicate on either side of its latency.
+                            starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
+                            stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
                             keep = [
-                                index == len(orig_events) or orig_events[index]['type'] != ev_type
-                                for index, ev_type in zip(indexes, ev_types)
+                                not any(event['type'] == kind for event in orig_events[start:stop])
+                                for start, stop, kind in zip(starts, stops, ev_types)
                             ]
                         else:
                             keep = np.ones_like(ev_types, dtype=bool)
@@ -548,6 +562,9 @@ def pop_load_frombids(
                             'type': ev_types,
                             'urevent': np.zeros_like(ev_lats),
                         }
+                        if EEG['trials'] > 1:
+                            # bids_importeventfile.m:66; an epoch column of the table replaces it (line 81).
+                            events_soa['epoch'] = np.floor((ev_lats - 0.5) / EEG['pnts']).astype(int) + 1
                         events_soa.update(ev_extra)
 
                         new_events = [
@@ -579,8 +596,21 @@ def pop_load_frombids(
                             f"Merged {count} events from the BIDS events file {fo.filename} "
                             f"into the EEG file {basename}."
                         )
+                    elif len(EEG['event']) and (np.size(EEG['urevent']) == 0 or 'urevent' not in EEG['event'][0]):
+                        for i, ev in enumerate(EEG['event']):
+                            ev['urevent'] = i
+                        EEG['urevent'] = copy.deepcopy(EEG['event'])
 
-                    report["NumEventsFromEEGFile"] = len(EEG['event']) - int(np.sum(keep))
+                    report["NumEventsFromEEGFile"] = len(EEG['event']) - int(count)
+                    num_events = len(EEG['event'])
+                    # bids_importeventfile.m:97; urevent keeps every row, as after makeur (line 96).
+                    EEG = eeg_checkset(EEG, 'eventconsistency')
+                    if num_removed := num_events - len(EEG['event']):
+                        warning(
+                            f"Removed {num_removed} of {num_events} events after applying {fo.filename}: "
+                            "they were outside the recording, had an invalid trial number, "
+                            "or were redundant boundaries."
+                        )
 
                 except ExceptionUnlessDebug:
                     logger.exception(
