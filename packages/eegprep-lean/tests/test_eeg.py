@@ -326,7 +326,25 @@ class TestChannelUnits:
         assert [channel["stated"] for channel in eeg["etc"]["nemar"]["units"]["channels"]] == ["uV", MICRO, GREEK]
 
     @pytest.mark.parametrize(
-        "unit", ["Boolean", "DegC", "%", "bpm", "au", "nS", "nA", "ID+M-E", "uV^2", "V/m", "[%]", "rms", "?"]
+        "unit",
+        [
+            "Boolean",
+            "DegC",
+            "%",
+            "bpm",
+            "au",
+            "nS",
+            "nA",
+            "ID+M-E",
+            "uV^2",
+            "V/m",
+            "uV/bit",
+            "V^2 Hz",
+            "vol",
+            "[%]",
+            "rms",
+            "?",
+        ],
     )
     def test_a_unit_that_is_not_a_voltage_passes_through_unscaled(self, unit: str) -> None:
         """Even on a channel typed EEG, which is how nm000185 types its temperature."""
@@ -371,6 +389,12 @@ class TestChannelUnits:
             "uV RMS",
             "Vrms",
             "mV (rms)",
+            "mV [RMS]",
+            "mV DC",
+            "V (DC)",
+            "uV peak-to-peak",
+            "microvolts AC coupled",
+            "uVpp",
             "\u00c2\u00b5V",
             "\u00ce\u00bcV",
             "\ufffdV",
@@ -588,7 +612,38 @@ class TestEstimatedUnits:
 
         assert eeg["etc"]["nemar"]["units"]["estimate"]["unit"] == "uV"
 
-    @pytest.mark.parametrize("rate", [0.3, 1.0, 1.4])
+    def test_a_partial_second_at_a_fractional_rate_is_not_measured(self) -> None:
+        """At 128.25 Hz, 128 samples are 0.998 s and 256 are 1.996 s: no second, and one."""
+        rate = 128.25
+        time = np.arange(256) / rate
+        volts = np.sin(2 * np.pi * 10 * time) * np.where(time < 1, 20e-6, 1600e-6)
+
+        def estimate(n_samples):
+            source = dataclasses.replace(mixed([volts[:n_samples]], ("n/a",)), rate=rate)
+            return to_eeg(source, **IDS, estimate_units=True)["etc"]["nemar"]["units"]["estimate"]
+
+        with pytest.raises(ValueError, match="needs one full second"):
+            estimate(128)
+        assert estimate(129)["unit"] == "V"
+        assert estimate(256) == estimate(129)
+
+    @pytest.mark.parametrize("rate", [100.5, 128.25, 249.7])
+    def test_seconds_at_a_fractional_rate_do_not_drift_from_the_clock(self, rate: float) -> None:
+        """Checked against each second picked out by its samples' times, over more than one batch of seconds."""
+        samples = noise(20.0)[0]
+        second_of = np.floor(np.arange(samples.size) / rate).astype(int)
+        samples = samples * np.where(second_of % 3 == 2, 20.0, 1.0)
+        spreads = []
+        for second in range(math.floor(samples.size / rate)):
+            values = samples[second_of == second][: math.floor(rate)]
+            spreads.append(1.4826 * np.median(np.abs(values - np.median(values))))
+
+        source = dataclasses.replace(mixed([samples], ("n/a",)), rate=rate)
+        estimate = to_eeg(source, **IDS, estimate_units=True)["etc"]["nemar"]["units"]["estimate"]
+
+        assert estimate["spread_uv"] == pytest.approx(np.median(spreads), rel=1e-9)
+
+    @pytest.mark.parametrize("rate", [0.3, 1.0, 1.4, 1.6, 1.99])
     def test_a_rate_with_one_sample_a_second_is_refused_and_not_called_flat(self, rate: float) -> None:
         source = dataclasses.replace(mixed(noise(20.0), ("n/a",)), rate=rate)
 

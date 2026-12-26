@@ -164,7 +164,7 @@ and `window.units` has the stated unit of each.
 
 - A channel in V, mV or uV (also spelled with U+00B5 or U+03BC) is scaled to microvolts.
 - A channel in any other unit (`Boolean`, `DegC`, `%`, `bpm`) keeps its values.
-- A voltage in another prefix or spelling (`nV`, `uv`, `milli volts`, `uVrms`, `[mV]`) is refused on a channel typed EEG or untyped,
+- A voltage in another prefix or spelling (`nV`, `uv`, `milli volts`, `uVrms`, `mV DC`, `[mV]`) is refused on a channel typed EEG or untyped,
   with a `ValueError` that names the channel and the unit, and `estimate_units` does not change that.
   On a channel of another type it keeps its values.
 - A channel with no unit (null, blank, `n/a`, `nan`, `none`, `unknown` or the like) keeps its values too, unless its type is EEG or it has no type.

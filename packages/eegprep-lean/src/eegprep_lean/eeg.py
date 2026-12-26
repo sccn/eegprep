@@ -44,15 +44,16 @@ _MICROVOLTS_PER = {"V": 1e6, "mV": 1e3, "uV": 1.0, "\u00b5V": 1.0, "\u03bcV": 1.
 _NO_UNIT = frozenset({"", "n/a", "na", "n.a.", "nan", "none", "null", "unknown", "-"})
 
 #: A voltage, whether or not the table above can read it: ``V`` or ``volt(s)``, alone or after
-#: one SI prefix, as a letter or as a word, and with or without an ``rms`` suffix. Case is ignored,
-#: and so is space between the parts. A question mark or any run of characters outside ascii also
+#: one SI prefix, as a letter or as a word, and with or without words that qualify it (``rms``,
+#: ``[RMS]``, ``DC``, ``peak-to-peak``). Case is ignored, and so is space between the parts. A digit
+#: or an operator makes it another unit (``uV^2``, ``V/m``). A question mark or any run of characters outside ascii also
 #: counts as the prefix: either mu, and what a micro sign decoded with the wrong encoding becomes.
 #: It serves only to refuse a unit. Nothing is converted by it.
 _VOLTAGE_LIKE = re.compile(
     "(?:[qryzafpnumcdhkgte]|[?]|[^\\x00-\\x7f]+"
     "|quecto|ronto|yocto|zepto|atto|femto|pico|nano|micro|milli|centi|deci"
     "|deca|hecto|kilo|mega|giga|tera|peta|exa|zetta|yotta|ronna|quetta)?"
-    "\\s*(?:v|volts?)(?:[\\s(]*rms)?",
+    "\\s*(?:v|volts?)(?:rms|pp|dc|ac)?(?:[\\s()\\[\\]{},_-]+[a-z]+)*",
     re.IGNORECASE,
 )
 
@@ -101,21 +102,31 @@ def _segment_medians(segments: np.ndarray, counts: np.ndarray) -> np.ndarray:
     return (segments[rows, (counts - 1) // 2] + segments[rows, counts // 2]) / 2
 
 
-def _robust_spread(row: np.ndarray, second: int) -> float | None:
-    """The typical spread of a channel within one second (``second`` samples), or None without one to measure.
+def _full_seconds(n_samples: int, rate: float) -> int:
+    # The tolerance is for a whole number of seconds that divides to just under it.
+    return math.floor(n_samples / rate + 1e-9)
+
+
+def _robust_spread(row: np.ndarray, rate: float) -> float | None:
+    """The typical spread of a channel within one second, or None without one to measure.
 
     Each full second's spread is 1.4826 times the median absolute deviation of its finite
     samples from their own median, and the channel's is the median of those, over the seconds
     with at least half their samples finite. A spread over the whole channel would measure slow
     drift, which can be large enough to look like the next unit.
+
+    A second starts at its first sample by the clock and has ``floor(rate)`` samples, so a
+    rate that is not whole neither counts a partial second nor drifts away from the clock.
     """
-    n_seconds = row.size // second
+    n_seconds = _full_seconds(row.size, rate)
+    second = math.floor(rate)
     spreads = []
     # A few seconds at a time, so the working copy stays small whatever the recording's length:
     # max_bytes in load_recording counts what to_eeg holds.
     for first in range(0, n_seconds, _SECONDS_AT_ONCE):
         last = min(first + _SECONDS_AT_ONCE, n_seconds)
-        segments = row[first * second : last * second].reshape(-1, second).astype(np.float64)
+        starts = np.ceil(np.arange(first, last) * rate - 1e-6).astype(np.intp)
+        segments = row[starts[:, None] + np.arange(second)].astype(np.float64)
         finite = np.isfinite(segments)
         counts = np.count_nonzero(finite, axis=1)
         segments[~finite] = np.nan
@@ -128,16 +139,15 @@ def _robust_spread(row: np.ndarray, second: int) -> float | None:
 
 def _estimate_unit(window: Window, labels: tuple[str, ...], rows: list[int]) -> dict:
     """The one unit of ``rows``, from how large their signal is: ``unit``, ``spread_uv``, ``channels_used``."""
-    second = round(window.rate)
-    if second < 2:
+    if window.rate < 2:
         raise ValueError(f"to_eeg cannot estimate a unit at {window.rate:g} Hz: it needs at least two samples a second")
     n_samples = window.data.shape[1]
-    if n_samples < second:
+    if _full_seconds(n_samples, window.rate) < 1:
         raise ValueError(
-            f"to_eeg cannot estimate a unit: it needs one full second of samples, {second} at "
+            f"to_eeg cannot estimate a unit: it needs one full second of samples, {math.ceil(window.rate)} at "
             f"{window.rate:g} Hz, and the window has {n_samples}"
         )
-    measured = [(labels[row], _robust_spread(window.data[row], second)) for row in rows]
+    measured = [(labels[row], _robust_spread(window.data[row], window.rate)) for row in rows]
     spreads = [spread for _, spread in measured if spread]
     if not spreads:
         unmeasured = ", ".join(label for label, spread in measured if spread is None)
