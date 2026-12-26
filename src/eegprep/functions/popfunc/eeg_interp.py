@@ -432,7 +432,7 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
         return EEG, bad_idx
 
-    # Case 3: Current channels are proper subset of new chanlocs
+    # Case 3: Reorder existing channels and interpolate any additions
     elif current_set.issubset(new_set):
         old_to_new_idx = {}
         for i, label in enumerate(current_labels):
@@ -482,6 +482,15 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         # Bad indices are all positions that don't have existing data
         existing_new_indices = set(old_to_new_idx.values())
         bad_idx = [i for i in range(len(new_chanlocs)) if i not in existing_new_indices]
+
+        # EEGLAB remaps one-based DIPFIT indices only for a complete reorder.
+        dipfit = EEG.get('dipfit')
+        if not bad_idx and len(current_labels) == len(new_labels) and isinstance(dipfit, dict):
+            selection = dipfit.get('chansel')
+            chansel = np.asarray(selection)
+            if chansel.size and np.issubdtype(chansel.dtype, np.number):
+                remapped = np.array([old_to_new_idx[c - 1] + 1 for c in chansel.flat]).reshape(chansel.shape)
+                dipfit['chansel'] = remapped if isinstance(selection, np.ndarray) else remapped.tolist()
 
         return EEG, bad_idx
 

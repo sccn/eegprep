@@ -32,6 +32,12 @@ while the dataset holds ICA weights. After the weights are removed, for
 example when re-referencing drops a channel of a partial decomposition, the
 old indices may remain and are ignored, as in EEGLAB.
 
+DIPFIT counts channels from one in ``EEG["dipfit"]["chansel"]``, while
+``icachansind`` counts from zero. When ``eeg_interp`` reorders a complete
+list of uniquely labeled channels, it updates the numeric DIPFIT indices
+to keep the same electrodes in the same selection order. When it restores
+missing channels, it leaves the DIPFIT indices unchanged.
+
 Channel locations can be normalized independently with
 ``eeg_checkchanlocs``. It fills the standard location fields, converts
 compatible coordinate systems, moves fiducials and ``IGNORE`` entries to
