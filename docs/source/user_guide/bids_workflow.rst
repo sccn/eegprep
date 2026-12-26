@@ -287,6 +287,15 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+Both folder calls and single recording calls write a derived
+``dataset_description.json`` to ``OutputDir``. A folder call replaces any
+existing ``dataset_description.json``, while a single recording call keeps an
+existing file unchanged so ``IsEpoched`` and ``GeneratedBy`` reflect the call
+that wrote it. A single recording call skips this file when ``OutputDir``
+contains the recording but not the dataset root. This includes a subject
+folder reached through a symbolic link. If the output folder is read only,
+EEGPrep logs the permission error and can still load saved results.
+
 With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
 hash. A new label for a later stage reuses the saved files of the earlier
 stages, and the renamed stage is written under its new label. With ICLabel, the
@@ -436,3 +445,8 @@ files and stops that recording with an error in its report. An unreadable
 ``.fdt`` file is also kept when no ``.set`` file uses it, but the other later
 files are removed. The recording then stops only if a stage you requested would
 replace that ``.fdt`` file.
+
+With either setting, if another program holds a write lock on a later
+MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
+the recording as failed. Close the file in the other program and run again.
+Other ``.set`` formats do not carry this lock.

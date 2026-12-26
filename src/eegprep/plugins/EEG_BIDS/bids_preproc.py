@@ -12,8 +12,10 @@ import multiprocessing
 import time
 from time import time as now
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Union, Tuple, Optional, Sequence, List, Dict, Any
 
+import h5py
 import numpy as np
 
 from eegprep.extras import import_optional_dependency
@@ -108,6 +110,71 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
             logger.error(f"Failed to copy {srcpath} to {dstpath}: {e}")
 
 
+def _derived_description(root: str, *, epoched: bool) -> dict:
+    dataset_desc_path = os.path.join(root, 'dataset_description.json')
+    if os.path.exists(dataset_desc_path):
+        logger.info(f"Updating derived dataset_description.json from {dataset_desc_path}")
+        desc = read_bids_json(dataset_desc_path)
+        if not isinstance(desc, dict):
+            raise ValueError(f"Expected {dataset_desc_path} to contain a JSON object")
+    else:
+        logger.info("Creating new derived dataset_description.json")
+        desc = {
+            # these must be present
+            "Name": os.path.basename(root),
+            "BIDSVersion": "1.1.1",
+        }
+    desc["DatasetType"] = "derivative"
+    generated_by = desc.setdefault("GeneratedBy", [])
+    if not isinstance(generated_by, list):
+        generated_by = []
+        desc["GeneratedBy"] = generated_by
+
+    repo_root = os.path.dirname(os.path.abspath(__file__))
+    commit = get_git_commit_id(repo_root)
+    generated_by.append(
+        {
+            "Name": "eegprep",
+            "Description": "The EEGPrep data pipeline",
+            "Version": commit or "",
+            "CodeURL": "https://github.com/sccn/eegprep",
+        }
+    )
+
+    orig_doi = desc.get("DatasetDOI") or ""
+
+    # determine the dataset URL: prefer existing SourceDatasets URL, then infer
+    existing_url = ""
+    source_datasets = desc.get("SourceDatasets", [])
+    if not isinstance(source_datasets, list):
+        source_datasets = []
+    for src in source_datasets:
+        if isinstance(src, dict) and src.get("URL"):
+            existing_url = src["URL"]
+            break
+    if existing_url:
+        dataset_url = existing_url
+    elif '/openneuro.ds' in orig_doi:
+        ds_name = orig_doi.split('/openneuro.', 1)[1].split('.')[0]
+        dataset_url = f"https://openneuro.org/datasets/{ds_name}"
+    else:
+        folder_name = os.path.basename(root)
+        if folder_name.startswith('ds') and folder_name[2:8].isdigit():
+            dataset_url = f"https://openneuro.org/datasets/{folder_name[:8]}"
+        else:
+            dataset_url = ""
+    source_entry = {}
+    if dataset_url:
+        source_entry["URL"] = dataset_url
+    if orig_doi:
+        source_entry["DOI"] = orig_doi
+    desc["SourceDatasets"] = [source_entry] if source_entry else []
+    # note that the actual epoched data *can* be absent if there were no matching
+    # event markers in any study file, which we can't determine at this point
+    desc['IsEpoched'] = epoched
+    return desc
+
+
 def _check_read_access(fpath: str, EEG: Optional[dict] = None) -> None:
     """Raise PermissionError if a stored .set file or its .fdt file cannot be opened.
 
@@ -120,6 +187,18 @@ def _check_read_access(fpath: str, EEG: Optional[dict] = None) -> None:
         if os.path.exists(path):
             with open(path, 'rb'):
                 pass
+
+
+def _check_not_open_for_writing(fpath: str) -> None:
+    """Raise PermissionError if another program has a MATLAB v7.3 .set file open for writing."""
+    try:
+        with h5py.File(fpath, 'r'):
+            pass
+    except BlockingIOError as e:
+        raise PermissionError(f"{fpath} is open in another program. Close it there, then run again.") from e
+    except OSError:
+        # Missing, damaged and non-HDF5 files can still be replaced.
+        pass
 
 
 def _access_denied(path: str) -> bool:
@@ -337,7 +416,8 @@ def bids_preproc(
         recording then stops only if a requested stage would replace that .fdt
         file. With ReturnData=True, a damaged final output
         triggers reprocessing. With ReturnData=False, skipped outputs are not
-        read or checked for damage.
+        read or checked for damage. Regardless of SkipIfPresent, a write lock
+        on a later MATLAB v7.3 .set file stops removal and fails the recording.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -380,6 +460,8 @@ def bids_preproc(
         is typically set to ['EEG'] but may also include other ExG modalities such as
         EOG or EMG that have the same unit and scale as EEG. If non-electrophysiological
         modalities are included, some artifact removal steps may not function correctly.
+        If no channel meets the selection criteria, bids_preproc keeps all channels,
+        logs a warning and records the reason in the report.
     SamplingRate : float
         Desired sampling rate for the preprocessed data. If not specified, will retain
         the original sampling rate.
@@ -647,7 +729,8 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
-        OutputDir = _checked_outputdir(OutputDir, root_for_fpath(fn))
+        source_root = root_for_fpath(fn)
+        OutputDir = _checked_outputdir(OutputDir, source_root)
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
 
@@ -673,6 +756,26 @@ def bids_preproc(
             # redirect report to a separate directory (e.g., 'code/reports')
             report_base = os.path.basename(fpath_report)
             fpath_report = os.path.join(OutputDir, ReportDir, report_base)
+
+        desc_path = os.path.join(OutputDir, 'dataset_description.json')
+        output_path = Path(OutputDir).resolve()
+        # A description between source_root and fn would change root_for_fpath(fn) on the next call.
+        if not os.path.exists(desc_path) and not (
+            Path(fn).parent.resolve().is_relative_to(output_path)
+            and not Path(source_root).resolve().is_relative_to(output_path)
+        ):
+            desc_text = json.dumps(_derived_description(source_root, epoched=EpochEvents is not None), indent=4)
+            try:
+                os.makedirs(OutputDir, exist_ok=True)
+                with open(desc_path, 'x', newline='\n') as f:
+                    f.write(desc_text)
+            except FileExistsError as e:
+                if e.filename != desc_path:
+                    raise
+            except OSError as e:
+                if not isinstance(e, PermissionError) and e.errno != errno.EROFS:
+                    raise
+                logger.error(f"Failed to write {desc_path}: {e}")
 
         # JSON report file
         if os.path.exists(fpath_report):
@@ -814,6 +917,9 @@ def bids_preproc(
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
                 def drop_stale(*fpaths):
+                    # Check every file before the first removal so a lock leaves all later files intact.
+                    for fpath in fpaths:
+                        _check_not_open_for_writing(fpath)
                     if SkipIfPresent:
                         # Refuse before the first removal, so a protected dataset stays complete.
                         for fpath in fpaths:
@@ -861,6 +967,16 @@ def bids_preproc(
                             "Applied": True,
                             "Retain": retain,
                         }
+                    elif OnlyModalities and not retain:
+                        types = sorted({typ for ch in EEG['chanlocs'] if (typ := get_chan_type(ch))})
+                        reason = (
+                            f"No channel selection applied: OnlyModalities={OnlyModalities!r} with "
+                            f"OnlyChannelsWithPosition={OnlyChannelsWithPosition} retains no channel, so all "
+                            f"{len(EEG['chanlocs'])} channels are kept. "
+                            f"Channel types present: {', '.join(types) or 'none'}."
+                        )
+                        logger.warning(reason)
+                        report["ChannelSelection"] = {"Applied": False, "Reason": reason}
                     else:
                         detail = 'no' if not retain else 'all'
                         logger.info(f"No channel selection applied: {detail} channels retained")
@@ -1423,66 +1539,7 @@ def bids_preproc(
 
         # rewrite the dataset_description.json file
         dataset_desc_path = os.path.join(root, 'dataset_description.json')
-        if os.path.exists(dataset_desc_path):
-            logger.info(f"Updating derived dataset_description.json from {dataset_desc_path}")
-            desc = read_bids_json(dataset_desc_path)
-            if not isinstance(desc, dict):
-                raise ValueError(f"Expected {dataset_desc_path} to contain a JSON object")
-        else:
-            logger.info("Creating new derived dataset_description.json")
-            desc = {
-                # these must be present
-                "Name": os.path.basename(root),
-                "BIDSVersion": "1.1.1",
-            }
-        desc["DatasetType"] = "derivative"
-        generated_by = desc.setdefault("GeneratedBy", [])
-        if not isinstance(generated_by, list):
-            generated_by = []
-            desc["GeneratedBy"] = generated_by
-
-        repo_root = os.path.dirname(os.path.abspath(__file__))
-        commit = get_git_commit_id(repo_root)
-        generated_by.append(
-            {
-                "Name": "eegprep",
-                "Description": "The EEGPrep data pipeline",
-                "Version": commit or "",
-                "CodeURL": "https://github.com/sccn/eegprep",
-            }
-        )
-
-        orig_doi = desc.get("DatasetDOI", "")
-
-        # determine the dataset URL: prefer existing SourceDatasets URL, then infer
-        existing_url = ""
-        source_datasets = desc.get("SourceDatasets", [])
-        if not isinstance(source_datasets, list):
-            source_datasets = []
-        for src in source_datasets:
-            if isinstance(src, dict) and src.get("URL"):
-                existing_url = src["URL"]
-                break
-        if existing_url:
-            dataset_url = existing_url
-        elif '/openneuro.ds' in orig_doi:
-            ds_name = orig_doi.split('/')[1].split('.')[1]
-            dataset_url = f"https://openneuro.org/datasets/{ds_name}"
-        else:
-            folder_name = os.path.basename(root)
-            if folder_name.startswith('ds') and folder_name[2:8].isdigit():
-                dataset_url = f"https://openneuro.org/datasets/{folder_name[:8]}"
-            else:
-                dataset_url = ""
-        source_entry = {}
-        if dataset_url:
-            source_entry["URL"] = dataset_url
-        if orig_doi:
-            source_entry["DOI"] = orig_doi
-        desc["SourceDatasets"] = [source_entry] if source_entry else []
-        # note that the actual epoched data *can* be absent if there were no matching
-        # event markers in any study file, which we can't determine at this point
-        desc['IsEpoched'] = EpochEvents is not None
+        desc = _derived_description(root, epoched=EpochEvents is not None)
         fpath_dataset_desc = gen_derived_fpath(dataset_desc_path, outputdir=OutputDir, keyword='', extension='.json')
         os.makedirs(os.path.dirname(fpath_dataset_desc), exist_ok=True)
         with open(fpath_dataset_desc, 'w', newline='\n') as f:
