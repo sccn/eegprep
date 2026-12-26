@@ -2,4 +2,5 @@
 error when the folder lies under another dataset's ``derivatives/`` folder and
 has no ``dataset_description.json``. Before, they listed and processed the
 recordings of the parent dataset, and ``bids_preproc`` copied files of the
-parent into the given folder.
+parent into the given folder. ``eegprep bids import`` and
+``eegprep batch run`` report this as ``BIDS_VALIDATION_FAILED``.
