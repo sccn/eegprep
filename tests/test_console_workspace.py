@@ -876,6 +876,68 @@ def test_console_eegh_positive_index_replays_command_through_workspace():
     workspace.close()
 
 
+@pytest.mark.parametrize("action, edit", [("load", False), ("load", True), ("lookup", False)])
+def test_console_chanedit_replays_initial_file(tmp_path, action, edit):
+    path = tmp_path / "cap.locs"
+    path.write_text("1 0 0.5 FPz\n2 90 0.3 Pz\n")
+    eeg = dict(_demo_eeg(), chanlocs=[])
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            values = opened_dialog_values(spec, initial_values)
+            if spec.function_name == "chanedit_lookup":
+                return dict(values, filename=str(path), import_file=action == "load")
+            if edit:
+                values["field_labels"] = "Cz"
+            return values
+
+    expected, command = eegprep.pop_chanedit(eeg, renderer=Renderer(), return_com=True)
+    assert command.startswith(f"EEG=pop_chanedit(EEG, {{'{action}','{path}'}}")
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    try:
+        session.add_history(command)
+        assert workspace.namespace["eegh"](1) == command
+        np.testing.assert_array_equal(session.EEG["chanlocs"], expected["chanlocs"])
+        if edit:
+            assert [loc["labels"] for loc in session.EEG["chanlocs"]] == ["Cz", "Pz"]
+    finally:
+        workspace.close()
+
+
+@pytest.mark.modal_dialogs
+def test_console_chanedit_reopens_empty_prompt():
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog
+
+    _app = QApplication.instance() or QApplication([])
+    seen = []
+
+    def cancel():
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, QDialog):
+            seen.append(dialog.windowTitle())
+            dialog.reject()
+
+    session = EEGPrepSession()
+    session.store_current(dict(_demo_eeg(), chanlocs=[]), new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    timer = QTimer()
+    timer.timeout.connect(cancel)
+    timer.start(20)
+    try:
+        command = "EEG=pop_chanedit(EEG, []);"
+        session.add_history(command)
+        assert workspace.namespace["eegh"](1) == command
+        assert seen == ["Look up channel locations?", "Edit channel info -- pop_chanedit()"]
+        assert len(session.EEG["chanlocs"]) == 0
+    finally:
+        timer.stop()
+        workspace.close()
+
+
 def test_execute_history_command_rejects_text_outside_session_history():
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session, exports={})
