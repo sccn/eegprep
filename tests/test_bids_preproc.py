@@ -898,10 +898,17 @@ def test_skips_shared_eeg_coordsystem_files(bids_recording):
         "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json",
     ):
         (ds / rel).write_text(eeg_coords, encoding="utf-8")
-    meg_coords = {"MEGCoordinateSystem": "CTF", "MEGCoordinateUnits": "cm"}
-    meg_file = ds / "sub-01" / "meg" / "sub-01_coordsystem.json"
-    meg_file.parent.mkdir()
-    meg_file.write_text(json.dumps(meg_coords), encoding="utf-8")
+    emg_coords = json.dumps({"EMGCoordinateSystem": "Other", "EMGCoordinateUnits": "mm"})
+    kept = {
+        "sub-01/meg/sub-01_coordsystem.json": json.dumps({"MEGCoordinateSystem": "CTF", "EEGCoordinateSystem": "CTF"}),
+        "sub-01/emg/sub-01_coordsystem.json": emg_coords,
+        "space-hand_coordsystem.json": emg_coords,
+        "sub-01/sub-01_space-hand_coordsystem.json": emg_coords,
+        "sub-01/sub-01_space-damaged_coordsystem.json": "{",
+    }
+    for rel, text in kept.items():
+        (ds / rel).parent.mkdir(exist_ok=True)
+        (ds / rel).write_text(text, encoding="utf-8")
 
     bids_preproc(
         str(ds),
@@ -921,15 +928,12 @@ def test_skips_shared_eeg_coordsystem_files(bids_recording):
 
     derivatives = ds / "derivatives" / "eegprep"
     found = {p.relative_to(derivatives).as_posix() for p in derivatives.rglob("*coordsystem.json")}
-    assert found == {
-        "sub-01/eeg/sub-01_task-rest_coordsystem.json",
-        "sub-01/meg/sub-01_coordsystem.json",
-    }
+    assert found == {"sub-01/eeg/sub-01_task-rest_coordsystem.json", *kept}
     eeg_out = json.loads((derivatives / "sub-01/eeg/sub-01_task-rest_coordsystem.json").read_text(encoding="utf-8"))
     assert eeg_out["EEGCoordinateSystem"] == "EEGLAB"
     assert eeg_out["EEGCoordinateUnits"] == "mm"
-    meg_out = json.loads((derivatives / "sub-01/meg/sub-01_coordsystem.json").read_text(encoding="utf-8"))
-    assert meg_out == meg_coords
+    for rel, text in kept.items():
+        assert (derivatives / rel).read_text(encoding="utf-8") == text
 
 
 class TestCoordsToMm(unittest.TestCase):

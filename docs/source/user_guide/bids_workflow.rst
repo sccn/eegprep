@@ -279,8 +279,11 @@ Important processing options:
 
 Each processed recording gets its own ``*_coordsystem.json`` with ``EEGLAB``
 coordinates in ``mm``. Shared EEG coordinate system files from the input
-dataset are not copied into the derivatives. Any shared copy left by an older
-version stays in place, so remove it by hand or use a fresh derivatives folder.
+dataset are not copied into the derivatives. A file shared by a dataset, subject
+or session counts as an EEG file when it has ``EEGCoordinateSystem`` fields.
+Files that describe only another modality, such as EMG, are still copied. Any
+shared copy left by an older version stays in place, so remove it by hand or use
+a fresh derivatives folder.
 
 With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
 hash. A new label for a later stage reuses the saved files of the earlier

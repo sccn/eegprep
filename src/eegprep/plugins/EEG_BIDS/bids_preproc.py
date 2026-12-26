@@ -68,6 +68,23 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
+def _is_eeg_coordsystem(fpath: str, root: str) -> bool:
+    """Return whether a coordsystem.json file gives the coordinates of EEG recordings.
+
+    A modality folder decides by its name, because PyBIDS knows no datatype for
+    some of them (emg). A file at a shared level (dataset, subject or session)
+    decides by its fields. An unreadable shared file does not count as EEG.
+    """
+    folders = os.path.relpath(fpath, root).split(os.sep)[:-1]
+    if folders and not folders[-1].startswith(('sub-', 'ses-')):
+        return folders[-1] == 'eeg'
+    try:
+        fields = read_bids_json(fpath)
+    except (OSError, ValueError):
+        return False
+    return any(field.startswith('EEGCoordinate') for field in fields)
+
+
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
@@ -91,7 +108,9 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     files = [f for f in files if f.entities.get('suffix') not in no_suffixes]
     # 5. no coordsystem files that apply to EEG recordings, at any level (each recording gets its own)
     files = [
-        f for f in files if f.entities.get('suffix') != 'coordsystem' or f.entities.get('datatype') not in (None, 'eeg')
+        f
+        for f in files
+        if f.entities.get('suffix') != 'coordsystem' or not _is_eeg_coordsystem(f.path, layout.root)
     ]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
