@@ -120,6 +120,49 @@ def test_own_channel_locations_with_unlocated_channels_return_the_dataset_unchan
     np.testing.assert_array_equal(out["data"], original)
 
 
+@pytest.mark.parametrize(
+    "order",
+    [np.arange(32), np.arange(31, -1, -1), np.roll(np.arange(32), -2)],
+    ids=["original", "reversed", "rotated"],
+)
+def test_complete_location_list_keeps_recorded_positions_and_samples(order):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    locations = eeg["chanlocs"]
+    requested = copy.deepcopy(list(locations[order]))
+    requested[0]["X"] += 10
+    expected_data = eeg["data"][order]
+    labels = [loc["labels"] for loc in locations]
+    ica_labels = [labels[i] for i in eeg["icachansind"]]
+
+    out = eeg_interp(eeg, requested, "spherical")
+
+    assert out["nbchan"] == len(order)
+    assert out["data"].dtype == eeg["data"].dtype
+    np.testing.assert_array_equal(out["data"], expected_data)
+    for actual, original in zip(out["chanlocs"], locations[order], strict=True):
+        for field in ("labels", "X", "Y", "Z"):
+            np.testing.assert_array_equal(actual[field], original[field])
+    assert requested[0]["X"] == locations[order[0]]["X"] + 10
+    if order[0] != 0:
+        assert [out["chanlocs"][i]["labels"] for i in out["icachansind"]] == ica_labels
+        np.testing.assert_array_equal(out["icachansind"], out["chaninfo"]["icachansind"])
+
+
+def test_missing_channel_uses_supplied_positions_and_keeps_recorded_samples():
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    requested = copy.deepcopy(list(eeg["chanlocs"]))
+    requested[0]["X"] += 10
+    reduced = pop_select(eeg, nochannel=["FC6"])
+
+    out = eeg_interp(reduced, requested, "spherical")
+
+    assert out["nbchan"] == 32
+    assert out["chanlocs"][0]["labels"] == "FPz"
+    assert out["chanlocs"][0]["X"] == requested[0]["X"]
+    kept = [i for i, loc in enumerate(requested) if loc["labels"] != "FC6"]
+    np.testing.assert_array_equal(out["data"][kept], reduced["data"])
+
+
 def test_dataset_without_any_channel_location_is_refused():
     # eeg_interp.m lines 106-108: isempty([tmplocs.X]) is an error before the request is read
     eeg = pop_select(pop_loadset("sample_data/eeglab_data_epochs_ica.set"), channel=["EOG1", "EOG2"])
