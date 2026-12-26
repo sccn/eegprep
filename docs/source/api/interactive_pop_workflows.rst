@@ -72,8 +72,11 @@ default. An embedded ``samplingRate`` takes precedence over the supplied rate,
 and ``latpoint0`` is expressed in milliseconds.
 
 Edit > Channel locations and ``pop_chanedit(EEG)`` offer to import a file
-when the dataset has no channel locations. The same prompt opens for
-``pop_chanedit([])``. Choose **...** and a file, then click **Ok** to
+when the dataset has no channel locations. If a stored fiducial has a
+theta value, even zero, the editor opens directly on E1 instead.
+``pop_chanedit([])`` always offers to import a file.
+
+Choose **...** and a file, then click **Ok** to
 load the channels in file order. Clear **Import file instead and erase all
 channels** to look up coordinates by label instead.
 
@@ -88,7 +91,7 @@ and then **Read locations** in the editor.
 
 In ``eegprep-console``, replaying the history entry with ``eegh(1)`` applies
 the file before any edits. A history entry with only ``[]`` after ``EEG``
-opens the prompt again when locations are still empty.
+reopens the same dialog you would see with ``pop_chanedit(EEG)``.
 
 .. autosummary::
    :toctree: generated/

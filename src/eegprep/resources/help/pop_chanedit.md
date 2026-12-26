@@ -25,6 +25,9 @@ The number stays inside 1 through the channel count. An edit is kept on the
 channel you leave, and Ok records every edit in order.
 
 With no channel locations, the first window offers to import a file.
+If a stored fiducial has a theta value, even zero, the editor opens
+directly on E1 instead.
+
 Click **...** to choose a file, then **Ok** to load its channels in order.
 Clear **Import file instead and erase all channels** to match labels instead.
 Leave the field blank or click **Cancel** to open the editor on E1.

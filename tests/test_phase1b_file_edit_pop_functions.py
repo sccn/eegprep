@@ -1646,6 +1646,29 @@ def test_chanedit_empty_locations(tmp_path, dataset, answer):
     assert [loc["labels"] for loc in locs] == expected
 
 
+@pytest.mark.parametrize(("theta", "expect_prompt"), [([], True), (0, False)])
+def test_chanedit_empty_locations_with_fiducial(theta, expect_prompt):
+    fiducial = {"labels": "Nz", "X": 85, "theta": theta, "datachan": 0}
+    eeg = dict(_eeg(), chanlocs=[], chaninfo={"nodatchans": [fiducial]})
+    seen = []
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.append(spec.function_name)
+            values = opened_dialog_values(spec, initial_values)
+            if spec.function_name == "chanedit_lookup":
+                assert values["import_file"]
+                return None
+            assert values["field_labels"] == "E1"
+            assert controls_by_tag(spec)["chaneditscantitle"].string == "Channel number (of 2)"
+            return values
+
+    out, command = pop_chanedit(eeg, renderer=Renderer(), return_com=True)
+    assert seen == (["chanedit_lookup", "pop_chanedit"] if expect_prompt else ["pop_chanedit"])
+    assert out is eeg
+    assert command == "EEG=pop_chanedit(EEG, []);"
+
+
 def test_chanedit_edit_placeholder_with_fiducial():
     fiducial = {"labels": "Nz", "X": 85, "datachan": 0}
     eeg = dict(_eeg(), data=np.ones((1, 100)), nbchan=1, chanlocs=np.array([]), chaninfo={"nodatchans": [fiducial]})

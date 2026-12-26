@@ -60,7 +60,7 @@ def pop_chanedit(
 
     Channel indices start at 1. Pass a dataset or a list of locations to
     return the same kind of input with edits applied. Without options, empty
-    locations prompt for a file before the editor opens.
+    locations prompt for a file unless a stored fiducial has a theta value.
     """
     # The opening prompt contributes one cell (or []) before any editor commands.
     initial = None
@@ -276,9 +276,8 @@ def _run_gui(
     spec = pop_chanedit_dialog_spec(EEG, renderer=renderer)
     state = next(control.callback.params["state"] for control in spec.controls if control.callback is not None)
     locs = state["chanlocs"]
-    if empty or (
-        any(loc.get("labels") for loc in locs)
-        and all(_is_blank(loc.get("theta")) and _is_blank(loc.get("X")) for loc in locs)
+    if all(_is_blank(loc.get("theta")) for loc in locs) and (
+        empty or (any(loc.get("labels") for loc in locs) and all(_is_blank(loc.get("X")) for loc in locs))
     ):
         commands = _prompt_chanedit_action("lookup", renderer, locs, import_file=empty)
         if commands:

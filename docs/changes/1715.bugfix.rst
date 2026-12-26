@@ -1,3 +1,4 @@
 ``pop_chanedit`` now offers to import a location file before opening the
-editor for an empty list or a dataset without channel locations. History
-replays the import before later edits.
+editor for an empty list or a dataset without channel locations. A stored
+fiducial with a theta value skips the prompt. History replays the import
+before later edits.
