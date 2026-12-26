@@ -120,6 +120,10 @@ a subdirectory. EEGPrep applies the same filter at the dataset root, so
 type column, BIDS event import starts unchecked and the menu shows ``n/a``.
 A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
 pass ``return_study``. Running that command again rebuilds the same study.
+``bidstask`` accepts one task name or a list of task names. The study task is
+that name, or those names joined by a comma and a space. ``tasks`` is another
+name for ``bidstask`` that selects the same files and sets the same study task,
+and ``bidstask`` is used when both are given.
 
 This export is useful for learning EEGPrep's BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.
@@ -176,7 +180,9 @@ Common loading options:
    * - Option
      - Use
    * - ``bidsmetadata=True``
-     - Apply metadata from BIDS sidecars to the EEG dictionary.
+     - Apply metadata from BIDS sidecars to the EEG dictionary. An
+       ``_eeg.json`` file applies when it has the recording's full ``desc-``
+       label, hash included, or no ``desc-`` label.
    * - ``bidschanloc=True``
      - Apply BIDS channel metadata and coordinates when available.
    * - ``bidsevent="replace"``
@@ -293,6 +299,12 @@ For example, the report for ``desc-preproc`` can have the same name as the
 EEG sidecar for ``desc-preprocreport``. Set ``ReportDir="reports"`` to keep
 reports separate. For a shared data filename, choose distinct stage labels.
 
+With ``UseHashes=True``, ``FinalDesc`` and ``StageNames`` are not part of the
+hash. A new label for a later stage reuses the saved files of the earlier
+stages, and the renamed stage is written under its new label. With ICLabel, the
+ICA file is saved only when ``MinimizeDiskUsage=False``. Without it, the ICA can
+run again.
+
 For exploratory runs, start with one subject, ``NumJobs=1``, and
 ``ReturnData=False``. Then inspect the derivative files and reports before
 expanding to the full dataset.
@@ -401,6 +413,19 @@ Batch Job Uses Too Much Memory
 Start with ``NumJobs=1`` and ``ReturnData=False``. Add ``ReservePerJob`` only
 after a serial run shows the peak RAM needed for one dataset. Avoid enabling ICA
 or ICLabel until the cleaning-only derivative workflow is correct.
+
+Damaged Final Files
+-------------------
+
+With ``ReturnData=True``, if ``bids_preproc`` cannot read a ``desc-final`` file
+after an interrupted write, it rebuilds the file from earlier results and
+continues with the next recording. This repair keeps the existing
+``desc-epoch`` file, unless cleaning, ICA or ICLabel has to run again too: the
+``desc-epoch`` file is then rebuilt as described in the next section. The
+repair does not replace a file that it has no permission to read, or a MATLAB
+v7.3 file that another program is writing. With ``ReturnData=False``,
+``bids_preproc`` skips matching outputs without reading them, so it cannot
+detect a damaged file.
 
 Stale Derivative Results
 ------------------------

@@ -304,7 +304,9 @@ def bids_preproc(
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
         a recording, its matching later files are removed and the requested
-        stages are rebuilt.
+        stages are rebuilt. With ReturnData=True, a damaged final output
+        triggers reprocessing. With ReturnData=False, skipped outputs are not
+        read or checked for damage.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -435,6 +437,7 @@ def bids_preproc(
         list of file name parts for the preprocessing stages, in the order of cleaning,ica,iclabel;
         these can be adjusted when working with different preprocessed versions (e.g., using
         different parameters for cleaning). It is recommended that these start with 'desc-'.
+        With UseHashes=True, StageNames and FinalDesc are not part of the hash.
     FinalDesc : str or None
         Optional desc- label for the final output file. If None (default), uses the last
         stage name from StageNames. An empty string '' adds no desc- label
@@ -520,6 +523,9 @@ def bids_preproc(
         # are used to calc an options hash
         non_proc_options = {
             'root',
+            # both only set the label in front of the hash
+            'StageNames',
+            'FinalDesc',
             'Subjects',
             'Sessions',
             'Runs',
@@ -584,6 +590,9 @@ def bids_preproc(
             "StageNames, if given, must be a list of 4 strings, as in: "
             "['desc-cleaned', 'desc-picard', 'desc-iclabel', 'desc-epoch']."
         )
+    if WithPicard:
+        ICAAlgorithm = 'picard'
+        WithICA = True
     if FinalDesc is not None:
         StageNames = list(StageNames)
         if EpochEvents is not None:
@@ -594,9 +603,6 @@ def bids_preproc(
             StageNames[1] = FinalDesc
         else:
             StageNames[0] = FinalDesc
-    if WithPicard:
-        ICAAlgorithm = 'picard'
-        WithICA = True
     if WithICLabel and not WithICA:
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
@@ -725,12 +731,27 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
+        # whether only the _final.set file has to be written again
+        repair_final = False
         if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
-            logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
-            with eeg_checkset_strict_mode(False):
-                EEG = pop_loadset(needed_files[-1]) if ReturnData else None
-            with _lock:
-                _n_skipped.value += 1
+            EEG = None
+            last_file_readable = True
+            if ReturnData:
+                try:
+                    with eeg_checkset_strict_mode(False):
+                        EEG = pop_loadset(needed_files[-1])
+                except PermissionError:
+                    # the files may be intact, so do not overwrite them
+                    raise
+                except (OSError, ValueError) as e:
+                    _check_read_access(needed_files[-1])
+                    logger.error(f"Failed to load existing file {needed_files[-1]}: {e}. Recomputing.")
+                    last_file_readable = False
+                    repair_final = need_final
+            if last_file_readable:
+                logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
+                with _lock:
+                    _n_skipped.value += 1
                 return EEG
 
         try:
@@ -1129,7 +1150,10 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
-                                pop_saveset(EEG, fpath_epoch)
+                                # A final repair keeps the saved epoch file, unless an earlier
+                                # stage ran again and removed it.
+                                if not repair_final or not os.path.exists(fpath_epoch):
+                                    pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
                                 else:
