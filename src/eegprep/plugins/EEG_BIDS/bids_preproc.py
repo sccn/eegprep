@@ -1264,9 +1264,27 @@ def bids_preproc(
                     'Epoching': 'pop_epoch+pop_rmbase' if EpochBaseline is not None else 'pop_epoch',
                     'CommonAverageReference': 'pop_reref',
                 }
+                # Interpolation and epoching are never loaded from cache when this writer runs.
+                reset_filters = {'eeg_interp', 'pop_epoch', 'pop_epoch+pop_rmbase'}
                 for in_report, in_filters in filter_names.items():
-                    if (flt := filter_report.get(in_report, {'Applied': False})).pop('Applied'):
+                    flt = filter_report.get(in_report)
+                    # Cached steps may have no usable report. Keep their existing sidecar entries.
+                    applied = flt.pop('Applied', None) if isinstance(flt, dict) else None
+                    if in_report in SkippedStages or applied is False:
+                        reset_filters.add(in_filters)
+                    elif applied is True:
+                        reset_filters.discard(in_filters)
                         sw_filts[in_filters] = flt
+
+                # A disabled step can still be part of the input recording's history.
+                source_path = os.path.splitext(fn)[0] + '.json'
+                source = read_bids_json(source_path) if os.path.isfile(source_path) else {}
+                source_filters = source.get('SoftwareFilters')
+                for name in sorted(reset_filters):
+                    if isinstance(source_filters, dict) and name in source_filters:
+                        sw_filts[name] = source_filters[name]
+                    else:
+                        sw_filts.pop(name, None)
 
                 with open(fpath_eeg, 'w', newline='\n') as fp:
                     json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)

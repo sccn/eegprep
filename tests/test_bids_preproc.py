@@ -550,6 +550,75 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
 
 
+@pytest.mark.parametrize("prior", ["failed", "applied"])
+def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
+    if is_debug():
+        pytest.skip("bids_preproc propagates errors under a debugger")
+
+    root, src, common = sidecar_recording
+    common["SkipIfPresent"] = False
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+    out = root / "derivatives" / prior
+    sidecar = src.relative_to(root).with_suffix(".json")
+    previous = dict(OutputDir=str(out), CommonAverageReference=True, **common)
+    extra = {}
+    if prior == "failed":
+        assert bids_preproc(str(src), SamplingRate=-1, **previous) is None
+        assert not (out / sidecar).exists()
+    else:
+        assert bids_preproc(str(src), SamplingRate=100, EpochBaseline=(None, 0), **epoch, **previous) is not None
+        extra = {"acquisition": {"Highpass": 0.1}}
+        content = json.loads((out / sidecar).read_text())
+        content["SoftwareFilters"].update(extra)
+        (out / sidecar).write_text(json.dumps(content))
+
+    final = dict(CommonAverageReference=False, **epoch, **common)
+    fresh_out = root / "derivatives" / "fresh"
+    assert bids_preproc(str(src), OutputDir=str(fresh_out), **final) is not None
+    assert bids_preproc(str(src), OutputDir=str(out), **final) is not None
+    fresh = json.loads((fresh_out / sidecar).read_text())["SoftwareFilters"]
+    rerun = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+    assert set(fresh) == {"clean_artifacts", "pop_epoch"}
+    assert rerun == fresh | extra
+
+
+def test_rerun_sidecar_keeps_cached_filters_without_report(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    options = dict(OutputDir=str(out), WithReport=False, SamplingRate=100, **common)
+    assert bids_preproc(str(src), **options) is not None
+    first = json.loads(sidecar.read_text())["SoftwareFilters"]
+
+    assert bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **options) is not None
+    rerun = json.loads(sidecar.read_text())["SoftwareFilters"]
+    assert "pop_epoch" in rerun
+    for name in ("clean_artifacts", "pop_resample"):
+        assert rerun[name] == first[name]
+
+
+@pytest.mark.parametrize("prior_rate", [None, 80])
+def test_directory_sidecar_preserves_input_resampling(sidecar_recording, tmp_path, prior_rate):
+    root, src, common = sidecar_recording
+    source = tmp_path / "resampled"
+    out = tmp_path / "output"
+    sidecar = src.relative_to(root).with_suffix(".json")
+    options = dict(SkipIfPresent=False, CommonAverageReference=False, **common)
+    bids_preproc(str(root), OutputDir=str(source), SamplingRate=100, FinalDesc="", **options)
+    original = json.loads((source / sidecar).read_text())["SoftwareFilters"]["pop_resample"]
+    assert original == {"SamplingRate": 100}
+
+    if prior_rate is not None:
+        bids_preproc(str(source), OutputDir=str(out), SamplingRate=prior_rate, **options)
+        previous = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+        assert previous["pop_resample"] == {"SamplingRate": prior_rate}
+
+    (result,) = bids_preproc(str(source), OutputDir=str(out), **options)
+    assert result["srate"] == 100
+    filters = json.loads((out / sidecar).read_text())["SoftwareFilters"]
+    assert filters["pop_resample"] == original
+
+
 class TestWriteEventsTsv(unittest.TestCase):
     """events.tsv onsets use 1-based, possibly fractional, sample latencies."""
 
