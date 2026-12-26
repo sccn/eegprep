@@ -530,6 +530,18 @@ recording’s <code class="docutils literal notranslate"><span class="pre">*_eeg
 <code class="docutils literal notranslate"><span class="pre">PowerLineFrequency</span></code> field wrote <code class="docutils literal notranslate"><span class="pre">&quot;n/a&quot;</span></code> and hid a value set higher in the
 dataset. To update existing derivatives, run <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> again with
 <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1517)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> (and callers <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> and <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code>)
+with <code class="docutils literal notranslate"><span class="pre">option_single</span></code> enabled now rounds <code class="docutils literal notranslate"><span class="pre">EEG[&quot;data&quot;]</span></code> to single-precision
+values before ASR when <code class="docutils literal notranslate"><span class="pre">Channels</span></code> or <code class="docutils literal notranslate"><span class="pre">Channels_ignore</span></code> is supplied or when
+<code class="docutils literal notranslate"><span class="pre">clean_flatlines</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_channels</span></code>, or <code class="docutils literal notranslate"><span class="pre">clean_channels_nolocs</span></code> removes
+at least one channel, matching EEGLAB’s <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> rounding before
+<code class="docutils literal notranslate"><span class="pre">clean_asr</span></code>. With <code class="docutils literal notranslate"><span class="pre">BurstRejection</span></code> off, repaired samples move by up to
+<code class="docutils literal notranslate"><span class="pre">1.24e-5</span></code> microvolts on <code class="docutils literal notranslate"><span class="pre">eeglab_data.set</span></code> (reducing the peak difference
+from EEGLAB from <code class="docutils literal notranslate"><span class="pre">1.24e-5</span></code> to <code class="docutils literal notranslate"><span class="pre">9.31e-10</span></code> microvolts) and by up to
+<code class="docutils literal notranslate"><span class="pre">2.29e-5</span></code> microvolts on P300 <code class="docutils literal notranslate"><span class="pre">sub-001</span></code> (reducing the peak difference from
+EEGLAB from <code class="docutils literal notranslate"><span class="pre">2.29e-5</span></code> to <code class="docutils literal notranslate"><span class="pre">1.91e-6</span></code> microvolts, with zero values above
+<code class="docutils literal notranslate"><span class="pre">1e-5</span></code> microvolts). Results with <code class="docutils literal notranslate"><span class="pre">option_single=0</span></code> or when no channel is
+selected or removed are unchanged. (#1510)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_pac</span></code> no longer reuses the stored PAC of a STUDY after a dataset is
 removed, replaced, or reordered. It computes the PAC again, and
 <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> refuses a stored PAC computed from other datasets. (#1508)</p></li>

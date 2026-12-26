@@ -632,8 +632,11 @@ precision at the first of them.</p></li>
 <code class="docutils literal notranslate"><span class="pre">clean_asr</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code> and <code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> compute in double
 precision and return single precision samples when their input was single
 precision.
-<code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> runs these stages in double precision and rounds once at
-its end, because rounding between the stages would change the ASR output.</p></li>
+<code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> keeps <code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code>, <code class="docutils literal notranslate"><span class="pre">clean_asr</span></code> and
+<code class="docutils literal notranslate"><span class="pre">clean_windows</span></code> in double precision, rounds to single precision before ASR
+only when channel selection or channel removal drops or restricts channels
+(matching EEGLAB’s <code class="docutils literal notranslate"><span class="pre">pop_select</span></code> calls), and rounds the returned datasets at
+its end.</p></li>
 <li><p>The ICA functions store the product of the unmixing matrix and the data in
 single precision, which is what loading a dataset computes.</p></li>
 </ul>
