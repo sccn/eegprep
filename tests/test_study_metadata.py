@@ -303,6 +303,7 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         ("pre", {"variable1": "condition"}, []),
         ("pre", {"variable1": "type"}, []),
         ("pre", {"variable1": "condition", "values1": ["pre"]}, []),
+        ("", {"variable1": "condition", "values1": ["pre"], "variable2": "none"}, [("condition", ["pre"])]),
         ("post", {"variable1": "condition", "values1": ["pre"], "variable2": "type"}, [("condition", ["pre"])]),
     ],
 )
@@ -320,6 +321,16 @@ def test_std_makedesign_omits_only_constant_variables(second_condition, options,
     result = std_makedesign(study, alleeg, 1, **options)
 
     assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == expected
+
+
+@pytest.mark.parametrize("second_trial", [{"type": "", "score": []}, {}])
+def test_std_makedesign_partial_trial_labels(second_trial):
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    study["datasetinfo"][0]["trialinfo"] = [{"type": "square", "score": 1}, second_trial]
+
+    result = std_makedesign(study, alleeg, 1, variable1="type", values1=["square"], variable2="score", values2=[1])
+
+    assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == [("type", ["square"])]
 
 
 def test_std_makedesign_delfiles_off_preserves_cached_measures():

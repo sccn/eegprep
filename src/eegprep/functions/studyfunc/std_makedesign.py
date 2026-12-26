@@ -14,6 +14,7 @@ from eegprep.functions.studyfunc._study_utils import (
     parse_design_values,
     store_consistency,
     sync_study_datasets,
+    trialinfo_rows,
     variable_values,
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
@@ -152,7 +153,7 @@ def _design_variables(
             raise ValueError(f"Unknown STUDY design variable: {label}")
         vartype_text = _vartype(vartype)
         observed_values = variable_values(study, label)
-        if len(observed_values) <= 1:
+        if len(observed_values) <= 1 and not _has_missing_text_label(study, label, observed_values):
             continue
         parsed_values = parse_design_values(values) or observed_values
         variable = {
@@ -164,6 +165,20 @@ def _design_variables(
         }
         variables.append(variable)
     return variables
+
+
+def _has_missing_text_label(study: dict[str, Any], label: str, values: list[Any]) -> bool:
+    # std_getindvar.m counts blank text as a distinct value but ignores empty numeric entries.
+    if not values or not isinstance(values[0], str):
+        return False
+    infos = study["datasetinfo"]
+    if any(not _empty_value(info.get(label)) for info in infos):
+        return any(_empty_value(info.get(label)) for info in infos)
+    for info in infos:
+        rows = trialinfo_rows(info.get("trialinfo"))
+        if any(label in row for row in rows) and any(_empty_value(row.get(label)) for row in rows):
+            return True
+    return False
 
 
 def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str | None, Any, str], ...]:
