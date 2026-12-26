@@ -514,6 +514,9 @@ renames the cleaned file of <code class="docutils literal notranslate"><span cla
 only a new ICA file is written. The hash of cleaned files changes once, so
 cleaning runs once more for files saved earlier, and the old cleaned files can
 then be deleted. (#1537)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> no longer keeps <code class="docutils literal notranslate"><span class="pre">EpochLength</span></code> in the output BIDS sidecar
+when a rerun returns continuous or discontinuous data after an earlier epoched
+run. (#1533)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now inherits <code class="docutils literal notranslate"><span class="pre">PowerLineFrequency</span></code> from shared BIDS JSON
 files in the input dataset before falling back to <code class="docutils literal notranslate"><span class="pre">&quot;n/a&quot;</span></code> in each processed
 recording’s <code class="docutils literal notranslate"><span class="pre">*_eeg.json</span></code> sidecar. Previously, a recording without its own
