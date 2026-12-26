@@ -635,6 +635,25 @@ def test_resume_rechecks_skipped_epoching_after_shared_cleaned_file_changes(tmp_
     np.testing.assert_array_equal(resumed["data"], forced["data"])
 
 
+def test_interrupted_epoching_does_not_keep_the_earlier_skip(tmp_path, epoch_recording, monkeypatch):
+    eeg, src, options = epoch_recording
+    options.update(OutputDir=str(tmp_path / "derivatives" / "eegprep"), UseHashes=True)
+    boundary = {"type": "boundary", "latency": 256.5, "duration": 30.0}
+    pop_saveset(dict(eeg, event=[boundary], urevent=[]), str(src))
+    assert bids_preproc(str(src), SkipIfPresent=False, **options)["data"].shape == (32, 30504)
+
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    pop_saveset(eeg, str(src))
+    with monkeypatch.context() as patch:
+        patch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_epoch"), "pop_epoch", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            bids_preproc(str(src), SkipIfPresent=False, **options)
+
+    assert bids_preproc(str(src), SkipIfPresent=True, **options)["data"].shape == (32, 90, 80)
+
+
 def test_skipped_epoching_preserves_cleaned_file_with_matching_final_desc(tmp_path, epoch_recording):
     eeg, src, options = epoch_recording
     out = tmp_path / "derivatives" / "eegprep"

@@ -743,6 +743,9 @@ def bids_preproc(
                     _n_skipped.value += 1
                 return EEG
 
+        # An interrupted run must not leave the skip of an earlier run in the report.
+        report.pop("Epoching", None)
+
         try:
             # if we get here we need to process at least one stage
             EEG = None
