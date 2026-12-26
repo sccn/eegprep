@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 default_empty = np.array([])
 # Text fields that eeg_emptyset.m initializes to ''.
 TEXT_FIELDS = ("setname", "subject", "group", "condition", "comments", "history")
+# eeg_emptyset.m and pop_saveset place these fields after times. eeglabio omits times.
+FIELDS_AFTER_TIMES = ("chanlocs", "event")
 # pop_loadset.m line 66: the uigetfile2 title used when pop_loadset is called without arguments.
 FILE_CHOOSER_TITLE = "Load dataset(s) -- pop_loadset()"
 FILE_CHOOSER_FILTER = "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)"
@@ -63,6 +65,9 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 
     Raises
     ------
+    ValueError
+        If the dataset is invalid or a flat MAT v6 or v7 file contains
+        ``times`` but lacks ``chanlocs`` or ``event``.
     PermissionError
         If another program has a MATLAB v7.3 ``.set`` file open for writing.
     RuntimeError
@@ -113,6 +118,15 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
             f"pop_loadset: {file_path!r} is not a valid EEG .set dataset (required fields are missing). "
             "Re-export the dataset from its source."
         )
+
+    if not loaded_with_h5 and "EEG" not in loaded and "times" in loaded:
+        missing = [field for field in FIELDS_AFTER_TIMES if field not in loaded]
+        if missing:
+            raise ValueError(
+                f"pop_loadset: {file_path!r} is incomplete (missing fields: {', '.join(missing)}). "
+                "The file was probably cut short while it was saved or copied. "
+                "Restore an intact copy or save the dataset again."
+            )
 
     for field in TEXT_FIELDS:
         if field in EEG and _is_empty_data(EEG[field]):

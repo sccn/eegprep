@@ -23,6 +23,11 @@ dataset as a new one, and records the same history command as the menu.
 Cancel leaves ``EEG`` as it was. Without a display, for example over SSH,
 pass the file name instead: ``EEG = pop_loadset("data.set")``.
 
+If a version 6 or 7 ``.set`` file stores each field separately and includes
+``times``, ``pop_loadset`` raises ``ValueError`` if ``chanlocs`` or ``event`` is
+missing. Empty fields are valid. If the file is incomplete, restore an intact
+copy or save it again from the source.
+
 File > Import data > Using the MNE-IO interface opens ``pop_mneio`` for
 continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to
