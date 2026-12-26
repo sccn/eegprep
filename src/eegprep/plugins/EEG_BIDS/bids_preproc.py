@@ -67,7 +67,7 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     derivatives = Path(destination) / 'derivatives'
     # A symlink can place the input under a different study from its physical location.
     parent_dataset = derivatives.is_dir() and any(
-        parent.samefile(derivatives) for parent in set(dataset.parents).union(dataset.resolve().parents)
+        folder.samefile(derivatives) for folder in {dataset, *dataset.parents, *dataset.resolve().parents}
     )
     if dataset.samefile(destination) or parent_dataset:
         raise ValueError(
@@ -299,7 +299,7 @@ def bids_preproc(
         'derivatives/' start at the dataset root. Other relative paths, including
         '.' and '..', start in the current working directory. Absolute paths are
         used as given. The destination cannot be the input dataset root or
-        a folder whose 'derivatives/' directory contains the input dataset.
+        a folder whose 'derivatives/' directory is or contains the input dataset.
 
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for

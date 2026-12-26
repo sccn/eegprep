@@ -760,14 +760,17 @@ def test_output_in_working_directory_above_dataset(tmp_path, bids_recording, mon
         assert (tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_desc-final_eeg.set").is_file()
 
 
+@pytest.mark.parametrize("folder", ["derivatives/prev", "derivatives"])
 @pytest.mark.parametrize("parent_description", [False, True])
 @pytest.mark.parametrize("single_file", [False, True])
-def test_rejects_output_at_parent_dataset_root(tmp_path, bids_recording, monkeypatch, single_file, parent_description):
+def test_rejects_output_at_parent_dataset_root(
+    tmp_path, bids_recording, monkeypatch, single_file, parent_description, folder
+):
     ds, recording = bids_recording
     (recording.parent / "sub-01_task-rest_events.tsv").write_text("onset\tduration\ttrial_type\n1\t0\tA\n2\t0\tB\n")
     (recording.parent / "sub-01_task-rest_channels.tsv").write_text("name\ttype\tunits\nFPz\tEEG\tuV\n")
     study = tmp_path / "study"
-    dataset = study / "derivatives" / "prev"
+    dataset = study / folder
     shutil.copytree(ds, study)
     shutil.copytree(ds, dataset)
     if not parent_description:

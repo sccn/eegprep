@@ -264,7 +264,8 @@ Important processing options:
        Windows accepts both slash styles. Absolute paths are used as given.
        To protect raw files, EEGPrep rejects the input dataset root as a
        destination. It also rejects a folder if its ``derivatives/`` directory
-       contains the input dataset, even without a ``dataset_description.json``.
+       is or contains the input dataset, even without a
+       ``dataset_description.json``.
    * - ``Subjects`` / ``Sessions`` / ``Runs`` / ``Tasks``
      - Filter which BIDS files are processed.
    * - ``SamplingRate``
