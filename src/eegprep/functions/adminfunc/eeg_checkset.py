@@ -14,6 +14,7 @@ from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, restore_da
 from eegprep.functions.miscfunc.misc import matlab_mtimes, round_mat
 from eegprep.functions.miscfunc.pinv import pinv
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules, normalize_icachansind
+from eegprep.functions.popfunc.eeg_epochtimes import eeg_epochtimes
 
 logger = logging.getLogger(__name__)
 
@@ -901,6 +902,10 @@ def eeg_checkset(EEG, *checks):
     etc_value = EEG.get('etc')
     if etc_value is None or (isinstance(etc_value, np.ndarray) and etc_value.size == 0):
         EEG['etc'] = {}
+    if isinstance(EEG.get('etc'), dict) and 'oneepoch' in EEG['etc']:
+        if EEG.get('trials', 1) != 1 or eeg_epochtimes(EEG).size == 0:
+            EEG['etc'] = {k: v for k, v in EEG['etc'].items() if k != 'oneepoch'}
+            logger.info('eeg_checkset note: the data changed, the epoch times of the single epoch are removed')
 
     for field, expected_type in expected_types.items():
         if field not in EEG:

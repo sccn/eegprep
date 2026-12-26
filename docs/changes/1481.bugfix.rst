@@ -1,0 +1,4 @@
+``pop_rmbase`` and ``bids_preproc`` now select baseline samples relative to the
+time-locking event when a single epoch remains, using ``eeg_epochtimes`` and
+``EEG["etc"]["oneepoch"]`` written by ``pop_epoch`` and ``pop_select`` and
+cleared by ``eeg_checkset`` and ``pop_resample`` when the data changes.

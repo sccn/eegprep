@@ -16,6 +16,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import parse_text_tokens
+from eegprep.functions.popfunc.eeg_epochtimes import eeg_epochtimes
 from eegprep.functions.popfunc.eeg_findboundaries import eeg_findboundaries
 from eegprep.functions.sigprocfunc.rmbase import rmbase
 
@@ -45,11 +46,15 @@ def pop_rmbase(
 ):
     """Remove baseline means from an epoched or continuous EEG dataset.
 
-    ``timerange`` uses the units stored in ``EEG["times"]``. ``pointrange``
-    and numeric ``chanlist`` values use EEGLAB-facing 1-based indices.
-    Calling ``pop_rmbase(EEG)`` opens the GUI; pass explicit ranges or
-    ``gui=False`` for direct command-line use. An empty dataset, including a
-    zero-epoch result, is returned unchanged (``pop_rmbase.m`` lines 69-71).
+    ``timerange`` uses the units stored in ``EEG["times"]``. For a single epoch
+    with a valid ``EEG["etc"]["oneepoch"]`` record, ``timerange`` is relative to
+    the time-locking event; otherwise it is counted from the first sample (an
+    epoch saved by an older version without that record needs ``pointrange`` or
+    a new epoch extraction). ``pointrange`` and numeric ``chanlist`` values use
+    EEGLAB-facing 1-based indices. Calling ``pop_rmbase(EEG)`` opens the GUI;
+    pass explicit ranges or ``gui=False`` for direct command-line use. An empty
+    dataset, including a zero-epoch result, is returned unchanged
+    (``pop_rmbase.m`` lines 69-71).
     """
     if EEG is _UNSET or EEG is None:
         raise ValueError("pop_rmbase(): EEG dataset is required")
@@ -92,17 +97,18 @@ def pop_rmbase(
 
 def pop_rmbase_dialog_spec(EEG: dict[str, Any], *, multiple: bool = False) -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_rmbase``."""
-    trials = int(EEG.get("trials", 1) or 1)
+    trials = 1 if EEG.get("trials") is None else int(EEG["trials"])
+    etimes = eeg_epochtimes(EEG)
     labels = _channel_field_values(EEG, "labels")
     types = _channel_field_values(EEG, "type", unique=True)
     channel_enabled = not multiple
     controls: list[ControlSpec] = []
     geometry: list[tuple[float, ...]] = []
-    if trials > 1:
+    if trials > 1 or etimes.size > 0:
         controls.extend(
             [
                 ControlSpec("text", "Baseline latency range ([min max] in ms) ([ ] = whole epoch):"),
-                ControlSpec("edit", tag="timerange", value=_default_baseline_timerange(EEG)),
+                ControlSpec("edit", tag="timerange", value=_default_baseline_timerange(etimes)),
                 ControlSpec("text", "Or remove baseline points vector (ex:1:56):"),
                 ControlSpec("edit", tag="pointrange", value=""),
                 ControlSpec("text", "Note: press Cancel if you do not want to remove the baseline"),
@@ -160,14 +166,15 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None, multiple: bool
     result = inputgui(spec, renderer=renderer)
     if result is None:
         return None
-    trials = int(EEG.get("trials", 1) or 1)
+    trials = 1 if EEG.get("trials") is None else int(EEG["trials"])
+    etimes = eeg_epochtimes(EEG)
     timerange: Any = []
     pointrange: Any = []
-    if trials > 1:
+    if trials > 1 or etimes.size > 0:
         timerange_text = str(result.get("timerange", "")).strip()
         pointrange_text = str(result.get("pointrange", "")).strip()
         if _is_blank_text(timerange_text) and _is_blank_text(pointrange_text):
-            times = np.asarray(EEG["times"], dtype=float).ravel()
+            times = etimes if etimes.size > 0 else np.asarray(EEG["times"], dtype=float).ravel()
             timerange = [float(times[0]), float(times[-1])]
         else:
             timerange = _parse_numeric_vector(timerange_text)
@@ -204,18 +211,19 @@ def _apply_pop_rmbase_one(
     elif data.ndim not in {2, 3}:
         raise ValueError("pop_rmbase(): EEG data must be 2D or 3D")
 
+    is_oneepoch = trials == 1 and eeg_epochtimes(output).size > 0
     baseline_indices, history_pointrange = _baseline_indices(output, timerange, pointrange, pnts)
     channel_indices, history_chanlist = _resolve_channel_indices(output, chanlist)
-    if data.ndim == 2:
+    if data.ndim == 2 and not is_oneepoch:
         data = _remove_continuous_baseline(output, data, channel_indices, baseline_indices)
     elif baseline_indices.size == 1:
         # rmbase() reads a single index as its whole-epoch flag (rmbase.m:57).
         # pop_rmbase.m:201-204 takes the mean itself for epochs, so one
         # baseline sample is subtracted from each epoch.
-        block = data[channel_indices, :, :]
-        data[channel_indices, :, :] = block - block[:, baseline_indices, :]
+        block = data[channel_indices, ...]
+        data[channel_indices, ...] = block - block[:, baseline_indices, ...]
     else:
-        data[channel_indices, :, :] = rmbase(data[channel_indices, :, :], pnts, baseline_indices + 1)
+        data[channel_indices, ...] = rmbase(data[channel_indices, ...], pnts, baseline_indices + 1)
 
     output["data"] = mapped_output_like(source_data, data)
     output["nbchan"] = nbchan
@@ -266,7 +274,9 @@ def _baseline_indices(
     pnts: int,
 ) -> tuple[np.ndarray, list[int]]:
     if _has_values(timerange):
-        times = np.asarray(EEG.get("times"), dtype=float).ravel()
+        etimes = eeg_epochtimes(EEG)
+        is_epoch = etimes.size > 0
+        times = etimes if is_epoch else np.asarray(EEG.get("times"), dtype=float).ravel()
         if times.size == 0:
             raise ValueError('EEG["times"] is required when using timerange')
         values = _parse_numeric_vector(timerange, dtype=float)
@@ -275,8 +285,28 @@ def _baseline_indices(
         if values[0] < float(times[0]) or values[-1] > float(times[-1]):
             raise ValueError("pop_rmbase(): Bad time range")
         indices = np.where((times >= values[0]) & (times <= values[-1]))[0]
+        trials = 1 if EEG.get("trials") is None else int(EEG["trials"])
         if indices.size == 0:
+            if trials == 1 and is_epoch:
+                raise ValueError("pop_rmbase(): Bad time range")
             raise ValueError("pop_rmbase(): time range does not contain samples")
+        if trials == 1:
+            if is_epoch:
+                logger.info(
+                    "pop_rmbase(): one epoch, baseline %g to %g ms relative to the event (points %d to %d)",
+                    values[0],
+                    values[1],
+                    int(indices[0]) + 1,
+                    int(indices[-1]) + 1,
+                )
+            else:
+                logger.info(
+                    "pop_rmbase(): continuous data, baseline %g to %g ms counted from the first sample (points %d to %d)",
+                    values[0],
+                    values[1],
+                    int(indices[0]) + 1,
+                    int(indices[-1]) + 1,
+                )
         return indices.astype(int), []
     if _has_values(pointrange):
         values = _parse_numeric_vector(pointrange, dtype=float)
@@ -474,8 +504,7 @@ def _chanlocs(EEG: dict[str, Any]) -> list[dict[str, Any]]:
     return [chan if isinstance(chan, dict) else {} for chan in chanlocs_as_list(EEG.get("chanlocs"))]
 
 
-def _default_baseline_timerange(EEG: dict[str, Any]) -> str:
-    times = np.asarray(EEG.get("times", []), dtype=float).ravel()
+def _default_baseline_timerange(times: np.ndarray) -> str:
     if times.size == 0 or times[0] >= 0:
         return "[ ]"
     return f"{times[0]:g} 0"

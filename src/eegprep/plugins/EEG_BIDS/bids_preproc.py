@@ -29,6 +29,7 @@ from ...functions.miscfunc.misc import (
     num_jobs_from_reservation,
 )
 from ...functions.popfunc._file_io import json_safe
+from ...functions.popfunc.eeg_epochtimes import eeg_epochtimes
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -421,7 +422,8 @@ def bids_preproc(
         Optionally a time range in seconds relative to the event markers for baseline
         correction. If None (default), no baseline correction is applied. The special
         value None can be used to refer to the respective end of the epoch limits,
-        as in (None, 0).
+        as in (None, 0). When one epoch remains, the saved time axis starts at
+        zero as in EEGLAB, but the baseline window stays relative to the event.
 
     StageNames : Sequence[str]
         list of file name parts for the preprocessing stages, in the order of cleaning,ica,iclabel;
@@ -1111,11 +1113,14 @@ def bids_preproc(
                                     assert len(EpochBaseline) == 2, (
                                         "EpochBaseline must be a tuple of (min, max) times in seconds or None."
                                     )
+                                    times = eeg_epochtimes(EEG)
+                                    if times.size == 0:
+                                        times = np.asarray(EEG.get('times', []), dtype=float).ravel()
                                     timerange = EpochBaseline
                                     if timerange[0] is None:
-                                        timerange = (EEG['times'][0] / 1000, timerange[1])
+                                        timerange = (times[0] / 1000 if times.size else 0.0, timerange[1])
                                     if timerange[1] is None:
-                                        timerange = (timerange[0], EEG['times'][-1] / 1000)
+                                        timerange = (timerange[0], times[-1] / 1000 if times.size else 0.0)
                                     if pop_rmbase_in_ms:
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)

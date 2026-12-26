@@ -18,4 +18,7 @@ EEG, com = pop_rmbase(EEG, pointrange=range(1, 51), chanlist=[1, 2], return_com=
 
 Numeric channel and sample indices are EEGLAB-style 1-based values. Use
 `timerange` in the units stored in `EEG["times"]`, which is normally
-milliseconds for EEGLAB datasets.
+milliseconds for EEGLAB datasets. For a single epoch with a valid
+`EEG["etc"]["oneepoch"]` record, `timerange` is relative to the time-locking
+event; otherwise it is counted from the first sample, so an epoch saved by an
+older version without that record needs `pointrange` or a new epoch extraction.

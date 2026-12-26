@@ -1307,6 +1307,60 @@ def test_report_strict_json_after_epoching_error(tmp_path):
     assert report["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
 
 
+def _run_cue_baseline(root, count, baseline):
+    pytest.importorskip("bids")
+    src = root / "sub-01/eeg/sub-01_task-rest_eeg.set"
+    src.parent.mkdir(parents=True)
+    (root / "README").write_text("Baseline check")
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    eeg["event"] = [{"type": "cue", "latency": t, "duration": 0.0} for t in (257.0, 769.0)[:count]]
+    eeg["urevent"] = []
+    pop_saveset(eeg, str(src))
+    result = bids_preproc(
+        str(src),
+        ReturnData=True,
+        NumJobs=1,
+        CommonAverageReference=False,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        Highpass="off",
+        FlatlineCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        EpochEvents=["cue"],
+        EpochLimits=(-0.25, 0.5),
+        EpochBaseline=baseline,
+    )
+    report = json.loads(next(root.rglob("*desc-report*.json")).read_text())
+    return result, report
+
+
+@pytest.mark.parametrize("baseline", [(-0.2, 0), (None, 0), (None, 0.1), (0.1, 0.3), (-0.1, None), (None, None)])
+def test_single_epoch_baseline_matches_first_of_two(tmp_path, baseline):
+    two, _ = _run_cue_baseline(tmp_path / "two", 2, baseline)
+    one = tmp_path / "one"
+    result, report = _run_cue_baseline(one, 1, baseline)
+
+    assert report["Errors"] == []
+    assert report["Epoching"]["Applied"] is True
+    assert result["trials"] == 1
+    assert result["data"].shape == (32, 96)
+    assert "oneepoch" in result["etc"]
+    expected = two["data"][:, :, 0]
+    np.testing.assert_array_equal(result["data"], expected)
+    saved = pop_loadset(str(next(one.rglob("*desc-epoch*_eeg.set"))))
+    assert saved["trials"] == 1
+    assert saved["xmin"] == 0
+    assert "oneepoch" in saved["etc"]
+    np.testing.assert_array_equal(saved["data"], expected)
+
+
+def test_single_epoch_baseline_outside_epoch_is_rejected(tmp_path):
+    result, report = _run_cue_baseline(tmp_path, 1, (-0.3, 0))
+    assert result is None
+    assert "Bad time range" in report["Errors"][0]["Message"]
+
+
 @pytest.mark.parametrize("rerun", ["epoching off", "no events"])
 def test_continuous_rerun_removes_epoch_length(tmp_path, rerun):
     pytest.importorskip("bids")
