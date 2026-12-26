@@ -22,9 +22,12 @@ import scipy.io
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.plugins.EEG_BIDS.bids import metadata_for_bids_file
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv, bids_preproc
 from eegprep.plugins.EEG_BIDS.coords import coords_to_mm
+from eegprep.plugins.ICLabel.eeg_icflag import eeg_icflag
+from eegprep.plugins.ICLabel.iclabel import iclabel
 from eegprep.utils.testing import DebuggableTestCase, is_debug
 from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
 
@@ -130,6 +133,54 @@ def test_iclabel_file_of_older_cleaning_does_not_replace_ica(tmp_path):
     # Each set of options has its own report. The last one written belongs to this run.
     report = max(derivatives.rglob("*desc-report*.json"), key=lambda path: path.stat().st_mtime_ns)
     assert json.loads(report.read_text(encoding="utf-8"))["ICLabel"] == {"Applied": True}
+
+
+@pytest.mark.slow
+def test_rerun_restores_missing_ica_file_when_separate_files_requested(tmp_path):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    recording = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    recording.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(recording))
+
+    root = str(tmp_path)
+    common = dict(NumJobs=1, BurstCriterion="off", WindowCriterion="off")
+    bids_preproc(root, WithICA=True, **common)
+    derivatives = tmp_path / "derivatives"
+    cleaned = next(derivatives.rglob("*desc-cleaned*.set"))
+    picard = next(derivatives.rglob("*desc-picard*.set"))
+    final = next(derivatives.rglob("*desc-final*.set"))
+    labeled = picard.with_name(picard.name.replace("desc-picard", "desc-iclabel"))
+
+    # Prepare the cached ICLabel result without opening the component removal dialog.
+    eeg = iclabel(pop_loadset(str(picard)))
+    thresholds = np.full((7, 2), np.nan)
+    thresholds[1:3] = [0.9, 1.0]
+    eeg = eeg_icflag(eeg, thresholds)
+    pop_saveset(pop_subcomp(eeg, [], gui=False), str(labeled))
+
+    ica_files = (picard, picard.with_suffix(".fdt"))
+    cleaned_mtime = cleaned.stat().st_mtime_ns
+    for path in ica_files:
+        path.unlink()
+    rerun = dict(WithICA=True, WithICLabel=True, ReturnData=True, **common)
+    (result,) = bids_preproc(root, MinimizeDiskUsage=False, **rerun)
+
+    assert picard.exists()
+    assert picard.with_suffix(".fdt").exists()
+    assert pop_loadset(str(picard))["icaweights"].shape == (30, 30)
+    np.testing.assert_array_equal(result["data"], pop_loadset(str(final))["data"])
+    assert result["icaweights"].shape[0] == 29
+    assert cleaned.stat().st_mtime_ns == cleaned_mtime
+
+    for path in ica_files:
+        path.unlink()
+    mtimes = {path: path.stat().st_mtime_ns for path in (cleaned, labeled, final)}
+    bids_preproc(root, MinimizeDiskUsage=True, **rerun)
+
+    assert not any(path.exists() for path in ica_files)
+    for path, mtime in mtimes.items():
+        assert path.stat().st_mtime_ns == mtime
 
 
 def test_iclabel_stage_removes_flagged_components_without_dialog(tmp_path, monkeypatch):
@@ -778,6 +829,35 @@ def bids_recording(tmp_path):
     return ds, recording
 
 
+def test_final_desc_with_picard_alias_labels_ica_file(bids_recording):
+    pytest.importorskip("picard")
+    ds, recording = bids_recording
+
+    def stage_files(outputdir, **ica_options):
+        bids_preproc(
+            str(recording),
+            OutputDir=outputdir,
+            FinalDesc="desc-x",
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            CommonAverageReference=False,
+            **ica_options,
+        )
+        output = ds / outputdir / "sub-01" / "eeg"
+        return output, sorted(p.name for p in output.glob("*.set"))
+
+    _, explicit = stage_files("derivatives/explicit", WithICA=True, ICAAlgorithm="picard")
+    output, alias = stage_files("derivatives/alias", WithPicard=True)
+
+    assert alias == explicit == ["sub-01_task-rest_desc-cleaned_eeg.set", "sub-01_task-rest_desc-x_eeg.set"]
+    assert pop_loadset(str(output / "sub-01_task-rest_desc-x_eeg.set"))["icaweights"].size > 0
+
+
 @pytest.mark.parametrize(
     "second_opts",
     [
@@ -867,6 +947,39 @@ def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, 
 
     assert str(ds) in str(exc.value)
     assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
+
+
+def test_use_hashes_ignores_stage_labels(bids_recording):
+    ds, recording = bids_recording
+    output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
+
+    def recordings(**options):
+        bids_preproc(
+            str(recording),
+            UseHashes=True,
+            NumJobs=1,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            CommonAverageReference=False,
+            EpochEvents=["square"],
+            EpochLimits=(-0.2, 0.5),
+            **options,
+        )
+        return sorted(p.name for p in output.glob("*.set"))
+
+    first = recordings()
+    (cleaned,) = [n for n in first if "desc-cleaned" in n]
+    written = (output / cleaned).stat().st_mtime_ns
+    recordings(FinalDesc="desc-preproc")
+    recordings(StageNames=["desc-cleaned", "desc-picard", "desc-iclabel", "desc-ep"])
+    names = recordings(FinalDesc="")
+    assert [n for n in names if "desc-cleaned" in n] == [cleaned]
+    assert (output / cleaned).stat().st_mtime_ns == written
+    assert len(names) == 5
 
 
 @pytest.mark.parametrize(("outputdir", "reportdir"), [("eegprep", None), ("derivatives/eegprep", "reports")])
@@ -1600,18 +1713,17 @@ def test_final_file_open_in_another_process_is_kept_without_returned_data(tmp_pa
 @pytest.mark.slow
 @pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
-def test_locked_final_file_does_not_start_a_new_ica(tmp_path):
+def test_locked_final_file_is_kept_when_ica_must_run_again(tmp_path):
     pytest.importorskip("picard")
     pytest.importorskip("onnxruntime")
     options = dict(UseHashes=True, WithICLabel=True, ICAAlgorithm="picard", BurstCriterion="off", WindowCriterion="off")
     root, final = _dataset_with_final_file(tmp_path, MinimizeDiskUsage=True, **options)
     pop_saveset(pop_loadset(str(final)), str(final), version="7.3")
-    options.update(NumJobs=1, MinimizeDiskUsage=False)
-    bids_preproc(str(root), **options)
     before = {path: path.stat().st_ino for path in final.parent.iterdir() if path.suffix in (".set", ".fdt")}
 
+    # Asking for the separate ICA file, which is missing, starts a new ICA.
     with dataset_open_in_another_process(final):
-        bids_preproc(str(root), **options)
+        bids_preproc(str(root), NumJobs=1, MinimizeDiskUsage=False, **options)
 
     after = {path: path.stat().st_ino for path in final.parent.iterdir() if path.suffix in (".set", ".fdt")}
     assert after == before

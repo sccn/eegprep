@@ -19,7 +19,9 @@ files. BrainVision headers, including vectorized binary data, are read with
 `channels.tsv` unless the column is absent or the cell is blank or `n/a`,
 in which case it keeps the reference from the file. The dataset reference
 stays `common`. A BIDS `EEGReference` value is stored in
-`EEG["etc"]["BIDS"]`. `bidsevent` can be `"replace"`,
+`EEG["etc"]["BIDS"]`. An `_eeg.json` sidecar applies to `EEG["etc"]["BIDS"]`
+only when it has the recording's full `desc-` label, hash included, or no
+`desc-` label. `bidsevent` can be `"replace"`,
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 

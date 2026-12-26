@@ -241,6 +241,14 @@ def test_only_latency_sorting_warns_about_several_events(caplog) -> None:
     assert "multiple event latencies" not in caplog.text
 
 
+def test_empty_text_sortingtype_uses_all_event_types() -> None:
+    eeg = create_erpimage_epochs()
+    expected = pop_erpimage(eeg, 1, 1, sortingeventfield="rt", smooth=1, noshow=True)
+    result = pop_erpimage(eeg, 1, 1, sortingtype="", sortingeventfield="rt", smooth=1, noshow=True)
+    np.testing.assert_array_equal(result.sortidx, expected.sortidx)
+    np.testing.assert_array_equal(result.outvar, expected.outvar)
+
+
 def test_events_may_carry_the_sorting_field_on_some_events_only() -> None:
     eeg = create_erpimage_epochs()
     for event in eeg["event"]:

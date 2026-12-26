@@ -1,0 +1,3 @@
+``pop_importbids`` now sets the study task from ``tasks`` the same way as from
+``bidstask``, instead of leaving ``study["task"]`` empty when only ``tasks`` is
+passed.
