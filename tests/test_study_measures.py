@@ -1695,7 +1695,7 @@ def test_std_precomp_continuous_spectrum_of_epochs(spectrum_epochs, method, off_
     np.testing.assert_allclose(off[1], original_freqs, rtol=1e-15)
     assert off[2][off[1] == 10].item() == pytest.approx(off_db, abs=2e-7)
 
-    # The join at k * 384 - 0.5 excludes the fifth window except in the last epoch.
+    # The join at k * 384 + 0.5 excludes the fifth window except in the last epoch.
     windows = [eeg["data"][:, start : start + 128, i] for i in range(18) for start in (0, 64, 128, 192)]
     windows.append(eeg["data"][:, 256:, -1])
     control = dict(eeg, data=np.stack(windows, axis=2), pnts=128, trials=73, event=[], epoch=[], urevent=[])
@@ -1707,6 +1707,20 @@ def test_std_precomp_continuous_spectrum_of_epochs(spectrum_epochs, method, off_
     assert on[2][on[1] == 10].item() == pytest.approx(on_db, abs=2e-7)
     for actual, reference in zip(on, expected):
         np.testing.assert_array_equal(actual, reference)
+
+
+def test_std_precomp_continuous_spectrum_join_after_sample_385():
+    eeg = pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), channel=[0, 1, 2, 3])
+    data = eeg["data"][:, :770]
+    eeg.update(data=data.reshape(4, 385, 2, order="F"), pnts=385, trials=2, xmax=3, event=[], urevent=[], epoch=[])
+
+    # EEGLAB keeps samples 257 through 384 and rejects 385 through 512 across the join at 385.5.
+    starts = (0, 64, 128, 192, 256, 448, 512, 576, 640)
+    windows = np.stack([data[:, start : start + 128] for start in starts], axis=2)
+    control = dict(eeg, data=windows, pnts=128, trials=len(starts), xmax=127 / 128)
+    actual, _, _ = _fpz_spectrum(eeg, "fft", continuous="on")
+    expected, _, _ = _fpz_spectrum(control, "fft")
+    np.testing.assert_array_equal(actual, expected)
 
 
 def test_std_precomp_continuous_spectrum_condition_labels(spectrum_epochs):

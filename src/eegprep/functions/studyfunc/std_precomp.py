@@ -874,8 +874,8 @@ def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
         latencies = [events[index]["latency"] for index in boundary_event_indices(events)]
     else:
         # std_spec discards epoched events. eeg_epoch2continuous places each
-        # join just before the final sample of the preceding epoch (one based).
-        latencies = [index * points - 0.5 for index in range(1, trials)]
+        # join halfway between the last sample of one epoch and the first of the next.
+        latencies = [index * points + 0.5 for index in range(1, trials)]
     continuous = eeg_emptyset()
     continuous.update(
         data=data.reshape(channels, points * trials, order="F"),
