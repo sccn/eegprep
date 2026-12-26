@@ -25,6 +25,8 @@ from eegprep import (
     pop_statparams,
     pop_study,
     std_erpplot,
+    std_erspplot,
+    std_itcplot,
     std_precomp,
     std_stat,
 )
@@ -1042,6 +1044,105 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
                     }
                 )
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
+
+
+_SINGLE_SUBJECT_MESSAGE = "No statistics possible for single subject STUDY"
+
+
+def _tf_study(*, single_subject=True):
+    study, alleeg = _factorial_study()
+    if single_subject:
+        study, alleeg = pop_study(None, [eeg for eeg in alleeg if eeg["subject"] == "C01"])
+    params = {"cycles": 0, "padratio": 4, "freqs": [8, 28], "nfreqs": 6, "freqscale": "linear", "timesout": 10}
+    return std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=params)
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize("maskdata", ["on", "off"])
+def test_single_subject_tf_keeps_cells_and_axes_without_statistics(plot, maskdata, caplog):
+    study, alleeg = _tf_study()
+    options = dict(channels=[1], maskdata=maskdata, threshold=0.05, return_stats=True, noplot="on")
+    expected = plot(study, alleeg, condstats="off", **options)
+    caplog.clear()
+    _, cells, times, freqs, pgroup, pcond, pinter, _, command = plot(
+        study, alleeg, condstats="on", return_com=True, **options
+    )
+    assert caplog.messages == [_SINGLE_SUBJECT_MESSAGE]
+    assert caplog.records[0].levelname == "WARNING"
+    assert "condstats='on'" in command
+    assert (pgroup, pcond, pinter) == ([], [], [])
+    assert len(cells) == 2
+    np.testing.assert_array_equal(cells, expected[1])
+    np.testing.assert_array_equal(times, expected[2])
+    np.testing.assert_array_equal(freqs, expected[3])
+
+
+def test_single_subject_tf_respects_stored_statistics_and_explicit_override(caplog):
+    study, alleeg = _tf_study()
+    study = pop_statparams(study, condstats="on", threshold=0.05)
+    options = dict(channels=[1], return_stats=True, noplot="on")
+    caplog.clear()
+    result = std_erspplot(study, alleeg, **options)
+    assert caplog.messages == [_SINGLE_SUBJECT_MESSAGE]
+    assert result[4:7] == ([], [], [])
+    caplog.clear()
+    quiet = std_erspplot(result[0], alleeg, condstats="off", **options)
+    assert not caplog.messages
+    assert quiet[0]["etc"]["statistics"]["condstats"] == "on"
+    assert quiet[4:7] == ([], [], [])
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+def test_single_subject_tf_per_group_preserves_full_design_statistics(plot, caplog):
+    study, alleeg = _tf_study(single_subject=False)
+    options = dict(channels=[1], groupstats="on", return_stats=True, noplot="on")
+    original = plot(study, alleeg, condstats="on", **options)
+    for condstats in ("off", "on"):
+        caplog.clear()
+        result = plot(study, alleeg, subject=["C01", "P01"], condstats=condstats, **options)
+        assert caplog.messages == [_SINGLE_SUBJECT_MESSAGE]
+        assert result[4:7] == ([], [], [])
+        study = result[0]
+    caplog.clear()
+    full = plot(study, alleeg, condstats="on", **options)
+    assert [len(effect) for effect in full[4:7]] == [2, 2, 3]
+    for actual, expected in zip(full[4:7], original[4:7]):
+        np.testing.assert_array_equal(actual, expected)
+    first = full[3][0]
+    narrow = plot(study, alleeg, condstats="on", freqrange=[first, first], **options)
+    assert len(narrow[3]) == 1
+    assert [len(effect) for effect in narrow[4:7]] == [2, 2, 3]
+    assert not caplog.messages
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize("maskdata", ["on", "off"])
+def test_single_subject_tf_draws_both_unmasked_images(plot, maskdata):
+    study, alleeg = _tf_study()
+    options = dict(channels=[1], maskdata=maskdata, threshold=0.05)
+    reference = plot(study, alleeg, condstats="off", **options)[-1]
+    try:
+        figure = plot(study, alleeg, condstats="on", **options)[-1]
+        try:
+            figure.canvas.draw()
+            reference.canvas.draw()
+            stats = figure.eegprep_plot_metadata["statistics"]
+            assert (stats.pgroup, stats.pcond, stats.pinter) == ([], [], [])
+            assert (stats.groupmask, stats.condmask, stats.intermask) == ([], [], [])
+            panels = [ax for ax in figure.axes if ax.get_label() != "<colorbar>"]
+            expected = [ax for ax in reference.axes if ax.get_label() != "<colorbar>"]
+            assert len(panels) == len(expected) == 2
+            for axis, baseline in zip(panels, expected):
+                assert axis.get_title() == baseline.get_title()
+                (mesh,) = axis.collections
+                assert not axis.lines
+                assert not np.ma.is_masked(mesh.get_array())
+                np.testing.assert_array_equal(mesh.get_array(), baseline.collections[0].get_array())
+        finally:
+            plt.close(figure)
+    finally:
+        plt.close(reference)
 
 
 def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():

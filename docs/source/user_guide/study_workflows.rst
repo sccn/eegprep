@@ -399,6 +399,13 @@ Benjamini-Hochberg correction.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
+still draw the average images. If you request a condition or group comparison,
+they warn once with ``No statistics possible for single subject STUDY``.
+The images have no significance masks. With ``return_stats=True``, ``pgroup``,
+``pcond`` and ``pinter`` are empty lists. The saved statistics settings stay
+in effect for later plots.
+
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group

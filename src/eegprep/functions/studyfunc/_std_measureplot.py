@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
 from typing import Any
 
 from matplotlib.collections import LineCollection
@@ -30,6 +31,8 @@ from eegprep.functions.studyfunc._study_utils import (
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
+
+logger = logging.getLogger(__name__)
 
 LINE_MEASURES = {"erp", "spec"}
 PARAMETER_SECTIONS = {"erp": "erpparams", "spec": "specparams", "ersp": "erspparams", "itc": "erspparams"}
@@ -136,8 +139,27 @@ def std_measureplot(
         y_axis = _axis_subset(y_axis, freqrange)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
-    statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
     topography = _topography_requested(parameters, datatype)
+    averaged_tf = (
+        datatype in {"ersp", "itc"}
+        and not topography
+        and not is_on(plotsubjects)
+        and not is_on(stats_config.get("singletrials"))
+    )
+    statistics = []
+    warned = False
+    for item in grouped:
+        compare = (len(item.conditions) > 1 and is_on(stats_config.get("condstats"))) or (
+            len(item.groups) > 1 and is_on(stats_config.get("groupstats"))
+        )
+        if averaged_tf and compare and max(cell.shape[-1] for row in item.cells for cell in row) == 1:
+            if not warned:
+                logger.warning("No statistics possible for single subject STUDY")
+                warned = True
+            result = std_stat(item.cells, stats_config, condstats="off", groupstats="off", return_result=True)
+        else:
+            result = std_stat(item.cells, stats_config, return_result=True)
+        statistics.append(result)
     if topography and channels is None:
         raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
