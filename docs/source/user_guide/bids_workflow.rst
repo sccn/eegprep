@@ -214,6 +214,11 @@ BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
 
+If ``events.tsv`` contains at least one ``sample`` value, each event keeps a
+``sample`` field. The loader adds one to each value so that samples count
+from 1, like ``latency``. An ``n/a`` row has an empty ``sample`` field. If the
+column is absent or contains only ``n/a``, events have no ``sample`` field.
+
 Preprocess a BIDS Dataset
 =========================
 

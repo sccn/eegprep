@@ -1,0 +1,3 @@
+``pop_load_frombids`` now keeps each ``sample`` value from ``events.tsv`` plus one
+in events and urevents, leaving the field empty for ``n/a`` rows.
+It omits the field when no sample values are present.
