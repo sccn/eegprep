@@ -399,6 +399,14 @@ Benjamini-Hochberg correction.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+For channel scalp maps, set ``topotime`` for ERPs, ``topofreq`` for spectra,
+or both for ERSP and ITC. Each condition and group returns an array of
+shape ``(1, channels, subjects)``. The functions average the selected samples
+for each subject before computing statistics. Each set of p-values or
+significance masks has shape ``(1, channels)``. The returned time and
+frequency axes still cover the full ranges selected by ``timerange`` and
+``freqrange``. Omit the scalp map ranges to get the individual samples.
+
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
