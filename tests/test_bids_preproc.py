@@ -626,6 +626,38 @@ def test_recleaning_recomputes_ica_and_removes_unused_iclabel(tmp_path):
     assert not iclabel.with_suffix(".fdt").exists()
 
 
+def test_report_lists_iclabel_loaded_from_cache(bids_recording):
+    pytest.importorskip("onnxruntime")
+    ds, recording = bids_recording
+    out = ds / "derivatives" / "eegprep"
+    opts = dict(
+        OutputDir=str(out),
+        NumJobs=1,
+        UseHashes=True,
+        WithICLabel=True,
+        MinimizeDiskUsage=False,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    bids_preproc(str(recording), **opts)
+    (computed,) = out.rglob("*_desc-report*_eeg.json")
+    (stage,) = out.rglob("*_desc-iclabel*_eeg.set")
+    written = stage.stat().st_mtime_ns
+
+    bids_preproc(str(recording), EpochEvents=["square"], EpochLimits=[-0.1, 0.4], **opts)
+    (cached,) = set(out.rglob("*_desc-report*_eeg.json")) - {computed}
+
+    assert stage.stat().st_mtime_ns == written
+    report = json.loads(cached.read_text(encoding="utf-8"))
+    assert report["Errors"] == []
+    assert report["ICLabel"] == json.loads(computed.read_text(encoding="utf-8"))["ICLabel"] == {"Applied": True}
+
+
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
 def test_failed_removal_is_a_cleaning_error_and_is_retried(tmp_path):
     pytest.importorskip("bids")

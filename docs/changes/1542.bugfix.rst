@@ -1,0 +1,2 @@
+The ``bids_preproc`` report now has its ICLabel section when the ICLabel file
+is loaded from a saved file, not only when it is computed.
