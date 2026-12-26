@@ -49,10 +49,12 @@ participant's `ses-*` folders, sorted by name and numbered from 1.
 `sub-XX/ses-YY/eeg`. Files without a session folder stay in `sub-XX/eeg`.
 
 For example, with `ses-post` and `ses-pre`, importing only `ses-pre` gives
-session 2. EEGLAB numbers the filtered list and gives session 1. If the
-session folder or run label is absent, EEGPrep keeps the corresponding
-field unchanged. EEGLAB sets it to 1. Leaving an empty field empty avoids
-adding a label on export.
+session 2. EEGLAB numbers the filtered list and gives session 1.
+
+Like EEGLAB, EEGPrep assigns session 1 when there is no session folder
+and run 1 when there is no run label. These defaults replace any values
+stored in the file. Export omits the session label if every subject has
+one session. The same rule applies independently to runs.
 
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D

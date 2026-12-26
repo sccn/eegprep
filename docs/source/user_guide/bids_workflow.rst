@@ -134,9 +134,17 @@ layout, either ``sub-XX/ses-YY/eeg`` or ``sub-XX/eeg``.
 
 With ``ses-post`` and ``ses-pre``, selecting only ``sessions=["pre"]`` still
 gives session 2. EEGLAB numbers sessions after filtering, so it gives
-session 1. When a session folder or run label is missing, EEGLAB assigns 1.
-EEGPrep keeps the existing field value so an empty field stays empty and
-export adds no extra label.
+session 1.
+
+Like EEGLAB, EEGPrep assigns session 1 when there is no session folder
+and run 1 when there is no run label. These defaults replace any values
+stored in the file.
+
+``pop_exportbids`` writes the ``ses-`` folder and label only if at least one
+subject has multiple sessions. It writes the ``run-`` label only if at
+least one subject has multiple runs. Each rule applies to the whole study.
+For example, if every subject has only ``ses-02`` and ``run-03``, the export
+omits both labels.
 
 This export is useful for learning EEGPrep's BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.

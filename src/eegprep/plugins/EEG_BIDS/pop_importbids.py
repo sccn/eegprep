@@ -552,9 +552,11 @@ def _set_session_and_run(eeg: dict[str, Any], path: Path) -> None:
         # pop_importbids.m:736 uses iFold. Count all sessions so filtering keeps the same positions.
         sessions = sorted(item.name for item in folder.parent.glob("ses-*") if item.is_dir())
         eeg["session"] = sessions.index(folder.name) + 1
+    else:
+        eeg["session"] = 1
+    # pop_importbids.m:534 starts each file at run 1, even if the dataset stores a run.
     run = re.search(r"_run-(\d+)", path.name)
-    if run:
-        eeg["run"] = int(run.group(1))
+    eeg["run"] = int(run.group(1)) if run else 1
 
 
 def _save_derivatives(eegs: list[dict[str, Any]], source: Path, output_dir: Any) -> list[dict[str, Any]]:
