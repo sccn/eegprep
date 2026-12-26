@@ -49,9 +49,6 @@ def _event_type_text(value: Any) -> Any:
     return value
 
 
-# a list of column names that we interpret to contain event timing information
-event_timing_columns = ['onset', 'duration', 'sample']
-
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
 
@@ -431,10 +428,12 @@ def pop_load_frombids(
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
                 events = read_bids_table(fo.path)
 
+                sample_columns = [col for col in events.columns if col.lower() == 'sample']
+                # Keep the exact lookup for ambiguous headers and the original name for eventtype.
+                sample_column = sample_columns[0] if len(sample_columns) == 1 else 'sample'
+
                 try:
-                    # opportunistically look for the 'sample' column, which may be present in some files
-                    # seen in the wild
-                    ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
+                    ev_lats = np.asarray(events[sample_column].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
                     ev_lats = ev_lats.astype(int)
@@ -470,7 +469,7 @@ def pop_load_frombids(
 
                 # set of column names that we've already carried over into the
                 # event data structure
-                used_columns = list(event_timing_columns)
+                used_columns = ['onset', 'duration', sample_column]
 
                 if eventtype:
                     # restrict to the specified event type only
@@ -502,7 +501,6 @@ def pop_load_frombids(
 
                 ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
 
-                # this does not in
                 extra_columns = sorted(set(events.columns) - set(used_columns))
                 ev_extra = {col: events[col].to_numpy() for col in extra_columns}
 
@@ -512,6 +510,13 @@ def pop_load_frombids(
                             del ev_extra[col]
                     except Exception:
                         pass
+
+                if report['EventTimingSource'] == 'sample':
+                    # bids_importeventfile.m:70-78 keeps one-based samples and leaves missing values empty.
+                    ev_extra['sample'] = [
+                        _blank_numeric(numeric_null) if np.isnan(value) else value + 1
+                        for value in events[sample_column].to_numpy(dtype=float)
+                    ]
 
                 # filter out any events that are already in the EEG data structure itself
                 # noinspection PyBroadException

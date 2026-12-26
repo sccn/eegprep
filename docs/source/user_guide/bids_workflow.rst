@@ -214,6 +214,12 @@ BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
 
+In ``events.tsv``, ``pop_load_frombids`` recognizes the ``sample`` column
+regardless of case. For example, ``Sample`` values of 3 and 9 give
+``latency`` and ``sample`` values of 4 and 10 in both ``event`` and ``urevent``.
+To use the same column for event types, pass its original name, such as
+``eventtype="Sample"``. The types remain 3 and 9.
+
 Preprocess a BIDS Dataset
 =========================
 

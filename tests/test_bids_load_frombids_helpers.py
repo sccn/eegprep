@@ -167,6 +167,61 @@ def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> Non
     ]
 
 
+SAMPLE_HEADERS = ("sample", "Sample", "SAMPLE", "SaMpLe")
+
+
+def _write_sample_field_dataset(root: Path, header: str = "sample") -> tuple[Path, Path]:
+    edf_path = _write_edf_bids_dataset(root)
+    events_path = edf_path.with_name("sub-01_task-x_events.tsv")
+    events_path.write_text(f"onset\tduration\ttrial_type\t{header}\tlabel\n0.015\t0.015\tD\t3\ta\n0.065\t0\tE\t9\tb\n")
+    return edf_path, events_path
+
+
+@pytest.mark.parametrize("header", SAMPLE_HEADERS)
+def test_pop_load_frombids_sample_header(tmp_path: Path, header: str) -> None:
+    edf_path, _ = _write_sample_field_dataset(tmp_path, header)
+    imported, report = pop_load_frombids(str(edf_path), eventtype="trial_type", return_report=True, verbose=False)
+
+    assert report["EventTimingSource"] == "sample"
+    for field in ("event", "urevent"):
+        assert len(imported[field]) == 2
+        by_type = {event["type"]: event for event in imported[field]}
+        for code, sample, label, duration in [("D", 4, "a", 1.5), ("E", 10, "b", 0)]:
+            event = by_type[code]
+            assert {key for key in event if key.lower() == "sample"} == {"sample"}
+            assert event["latency"] == event["sample"] == sample
+            assert (event["label"], event["duration"]) == (label, duration)
+
+
+def test_pop_load_frombids_sample_as_eventtype(tmp_path: Path) -> None:
+    edf_path, _ = _write_sample_field_dataset(tmp_path, "Sample")
+    imported = pop_load_frombids(str(edf_path), eventtype="Sample", verbose=False)
+
+    for field in ("event", "urevent"):
+        assert [event["type"] for event in imported[field]] == [3, 9]
+
+
+@pytest.mark.parametrize("header", SAMPLE_HEADERS)
+def test_sample_field_matches_matlab_bids_importeventfile(eeglab_matlab_engine, tmp_path: Path, header: str) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    edf_path, events_path = _write_sample_field_dataset(tmp_path, header)
+    imported = pop_load_frombids(str(edf_path), eventtype="trial_type", verbose=False)
+    mat_path = tmp_path / "samples.mat"
+    events = events_path.as_posix().replace("'", "''")
+    mat = mat_path.as_posix().replace("'", "''")
+    eeglab_matlab_engine.eval(
+        "EEG = eeg_emptyset; EEG.srate = 100; EEG.data = zeros(1,1000); EEG = eeg_checkset(EEG); "
+        f"EEG = bids_importeventfile(EEG, '{events}', 'eventtype', 'trial_type'); "
+        f"save('{mat}', '-struct', 'EEG', 'event', 'urevent', '-v7');",
+        nargout=0,
+    )
+
+    saved = scipy.io.loadmat(mat_path, squeeze_me=True, struct_as_record=False)
+    for field in ("event", "urevent"):
+        expected = {ev.type: (ev.latency, ev.sample) for ev in saved[field]}
+        assert {ev["type"]: (ev["latency"], ev["sample"]) for ev in imported[field]} == expected
+
+
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
