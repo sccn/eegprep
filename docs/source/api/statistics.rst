@@ -64,6 +64,10 @@ t or F degrees of freedom of the test. EEGLAB's ``statcond.m`` lines 470 and
 ``rng('default')`` Twister. The Python ``samples`` stream is the ``rng``
 argument. ``structoutput="on"`` puts the EEGLAB struct in the single MATLAB
 output; the Python return value remains a ``StatcondResult``.
+With ``alpha`` set, parametric tests return a significance ``mask`` where
+``pval < alpha``, and resampling or supplied surrogates also give a confidence
+interval (``ci``). For two factors, the ``mask`` cells follow the order of
+the ``pval`` cells.
 
 FieldTrip-style inference
 -------------------------
