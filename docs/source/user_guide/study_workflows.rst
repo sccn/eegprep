@@ -235,6 +235,12 @@ sample count, sampling rate and time limits as the first. Conditions and
 runs do not split this check. Component ERSP and ITC require at least two
 epochs in every dataset.
 
+Selecting or reloading a single epoch can reset its start to 0 s. For
+channel ERSP and ITC, EEGPrep uses the following epochs' time limits if
+the sample count, sampling rate and duration match. The dataset itself
+keeps its stored limits. Verify that this first dataset is an epoch from
+the same time window, since a continuous segment can have the same length.
+
 For example, to combine one epoch from condition c1 with 12 from c2,
 put c1 first and group both conditions in one design cell. Use
 ``std_erspplot`` or ``std_itcplot`` with ``noplot="on"`` to read the cell.

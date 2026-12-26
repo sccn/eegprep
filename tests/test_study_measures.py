@@ -1550,15 +1550,19 @@ def test_std_precomp_ersp_rejects_a_zero_padratio():
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}
 
 
-def _singleton_study(split=True):
+def _singleton_study(split=True, folder=None):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     datasets = []
     epochs = ([1], range(2, 14)) if split else (range(1, 14),)
     for k, trials in enumerate(epochs, start=1):
         part = pop_select(eeg, trial=list(trials))
-        # pop_select treats a single epoch as continuous and resets its time origin.
-        part.update(xmin=eeg["xmin"], xmax=eeg["xmax"], times=eeg["times"])
         part.update(subject="S01", session=1, run=k, condition=f"c{k}", filename=f"c{k}.set")
+        if folder is None:
+            part.update(xmin=eeg["xmin"], xmax=eeg["xmax"], times=eeg["times"])
+        else:
+            path = str(folder / part["filename"])
+            pop_saveset(part, path)
+            part = pop_loadset(path)
         datasets.append(part)
     study, alleeg = pop_study(None, datasets, name="Singleton")
     levels = [["c1", "c2"]] if split else ["c1"]
@@ -1568,24 +1572,42 @@ def _singleton_study(split=True):
 
 @pytest.mark.parametrize("measures", [("ersp",), ("itc",), ("ersp", "itc")])
 @pytest.mark.parametrize("savetrials", ["off", "on"])
-def test_std_precomp_leading_singleton_matches_unsplit(measures, savetrials):
+def test_std_precomp_leading_singleton_matches_unsplit(tmp_path, measures, savetrials):
     options = dict.fromkeys(measures, "on")
-    study, datasets = _singleton_study()
+    study, datasets = _singleton_study(folder=tmp_path)
+    assert [eeg["xmin"] for eeg in datasets] == [0, -1]
     datasets[0]["session"] = study["datasetinfo"][0]["session"] = []
     study["datasetinfo"][1]["session"] = np.array([[1.0]])
     split = std_precomp(study, datasets, [1], savetrials=savetrials, erspparams=_SINGLETON_GRID, **options)
     whole = std_precomp(*_singleton_study(False), [1], savetrials=savetrials, erspparams=_SINGLETON_GRID, **options)
+    assert [eeg["xmin"] for eeg in split[1]] == [0, -1]
     for measure in measures:
         assert split[0]["changrp"][0]["measureinfo"]["ntrials"][measure] == [1, 12]
         plotter = std_erspplot if measure == "ersp" else std_itcplot
-        actual = plotter(*split, channels=["FPz"], noplot="on")[1]
-        expected = plotter(*whole, channels=["FPz"], noplot="on")[1]
+        _, actual, times, freqs, _ = plotter(*split, channels=["FPz"], noplot="on")
+        _, expected, ref_times, ref_freqs, _ = plotter(*whole, channels=["FPz"], noplot="on")
+        np.testing.assert_array_equal(times, ref_times)
+        np.testing.assert_array_equal(freqs, ref_freqs)
         assert len(actual) == 1 and actual[0].shape == (8, 20, 1)
         np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
 
 
 @pytest.mark.parametrize(
-    "case", ["reverse", "lone", "both", "subject", "session", "pnts", "srate", "xmin", "xmax", "components"]
+    "case",
+    [
+        "reverse",
+        "lone",
+        "both",
+        "subject",
+        "session",
+        "pnts",
+        "srate",
+        "xmin",
+        "xmax",
+        "duration",
+        "later",
+        "components",
+    ],
 )
 def test_std_precomp_rejects_invalid_singleton_groups(case):
     study, datasets = _singleton_study()
@@ -1602,12 +1624,24 @@ def test_std_precomp_rejects_invalid_singleton_groups(case):
         datasets[0] = pop_select(datasets[0], point=[1, 100])
     elif case in ("srate", "xmin", "xmax"):
         datasets[0][case] += 1
+    elif case in ("duration", "later"):
+        datasets[0].update(xmin=0, xmax=datasets[0]["xmax"] + 1)
+        if case == "duration":
+            datasets[1]["xmax"] += 1
+        else:
+            datasets.append({**datasets[1], "filename": "c3.set", "xmin": -2, "xmax": datasets[1]["xmax"] - 1})
     spec = pop_precomp_dialog_spec(study, datasets, target)
-    with pytest.raises(ValueError, match="Some datasets have only one trial, cannot compute ERSP/ITC"):
+    dialog_message = "Some datasets have only one trial, cannot compute ERSP/ITC"
+    bad_limits = case in ("xmin", "xmax", "duration", "later")
+    if bad_limits:
+        dialog_message += ".*epoch limits"
+    with pytest.raises(ValueError, match=dialog_message):
         spec.validate(_precomp_values(spec, itc_on=True))
     message = "ERSP can only be computed"
-    if case in ("reverse", "pnts", "srate", "xmin", "xmax"):
+    if case in ("reverse", "pnts", "srate"):
         message = "Trying to concatenate continuous and epoched datasets"
+    elif bad_limits:
+        message = "epoch limits"
     with pytest.raises(ValueError, match=message):
         std_precomp(study, datasets, target, ersp="on", erspparams=_SINGLETON_GRID)
 
@@ -1623,8 +1657,8 @@ def test_std_precomp_singleton_checks_every_group_before_cache_reuse():
     assert study["changrp"] == prior
 
 
-def test_pop_precomp_leading_singleton():
-    study, datasets = _singleton_study()
+def test_pop_precomp_leading_singleton(tmp_path):
+    study, datasets = _singleton_study(folder=tmp_path)
     spec = pop_precomp_dialog_spec(study, datasets)
     values = _precomp_values(spec, ersp_on=True, itc_on=True, ersp_params="'cycles', 0, 'nfreqs', 8, 'ntimesout', 20")
     spec.validate(values)

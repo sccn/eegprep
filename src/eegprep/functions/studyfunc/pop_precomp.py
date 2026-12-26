@@ -459,7 +459,7 @@ def _validate_precomp(
         try:
             _validate_ersp_trials(study, datasets, is_components=is_components)
         except ValueError as error:
-            raise ValueError("Some datasets have only one trial, cannot compute ERSP/ITC") from error
+            raise ValueError(f"Some datasets have only one trial, cannot compute ERSP/ITC. {error}") from error
 
 
 def _options_from_gui(result: dict[str, Any]) -> dict[str, Any]:

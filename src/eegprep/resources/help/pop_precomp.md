@@ -91,6 +91,12 @@ conditions do not affect this check. For example, 1 then 12 epochs works,
 but 12 then 1 stops. Group both conditions in one design cell to use all
 13 epochs. Test still uses only the first dataset.
 
+Selecting or loading a single epoch can reset its start to 0 s. If the
+sample count, sampling rate and duration match, EEGPrep uses the following
+epochs' time limits for channel ERSP and ITC only. The stored dataset is
+unchanged. Check that the first dataset really is one epoch from the same
+time window. A continuous segment of the same length can look identical.
+
 When a design selects individual trials, ERSP uses the baseline of each
 dataset. Splitting a recording can then change the result.
 
@@ -108,6 +114,9 @@ It counts a component shared by several selected clusters only once.
   and the smoothing width in trials with `erpimparams`. Both default to 10.
 - EEGLAB warns about single-trial datasets when the measure box is clicked.
   EEGPrep checks on Ok, with the other checks above.
+- EEGLAB uses the first dataset's time limits even after a reset. For
+  epochs that started at −1 s, its reported latencies are then 1 s too
+  late. EEGPrep keeps the original timing from the following epochs.
 - EEGLAB says that ERSP plus ITC requires disk space. EEGPrep writes no measure
   file, so it shows no such notice.
 - When a continuous dataset leaves a single 1 s epoch, EEGLAB computes its
