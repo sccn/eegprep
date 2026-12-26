@@ -30,6 +30,10 @@ by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSyst
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
 
+On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
+derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers
+sidecars with the same `desc` before falling back to shared sidecars.
+
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.
 
