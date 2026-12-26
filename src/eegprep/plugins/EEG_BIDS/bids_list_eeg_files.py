@@ -28,6 +28,8 @@ def bids_list_eeg_files(
     runs: Sequence[str | int] | str | int | np.ndarray = (),
     tasks: Sequence[str | int] | str | int | np.ndarray = (),
     recordings: Sequence[str | int] | str | int | np.ndarray = (),
+    *,
+    ignore_missing_entities: bool = True,
 ) -> List[str]:
     """Return a list of all EEG raw-data files in a BIDS dataset.
 
@@ -50,6 +52,9 @@ def bids_list_eeg_files(
     recordings : Sequence[str | int] | str | int | np.ndarray, optional
         Recording labels or zero-based indices. A NumPy array selects the same
         files as a list. If empty, all recordings are included.
+    ignore_missing_entities : bool, optional
+        By default, ignore a filter if none of the remaining EEG files has
+        that entity. Set to False to select no files in that case.
 
     Returns
     -------
@@ -79,8 +84,11 @@ def bids_list_eeg_files(
                         "'run-', or 'task-' prefixes. Use the raw identifiers instead."
                     )
             data_values = [f.entities.get(key, None) for f in eeg_files]
+            if not ignore_missing_entities and all(v is None for v in data_values):
+                # Like pop_importbids.m, exclude files that lack the requested entity.
+                eeg_files = []
+                continue
             if all(v is None for v in data_values):
-                # key is missing from entire dataset: ignore the filter
                 logger.info(f"Dataset at {root} does not contain any files with the key '{key}'; ignoring the filter.")
             elif all(isinstance(v, int) for v in data_values):
                 # all items are integers; make sure our queries are also integers if they're not already
