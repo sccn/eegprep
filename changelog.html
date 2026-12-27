@@ -512,6 +512,10 @@ it cannot read, such as <code class="docutils literal notranslate"><span class="
 <code class="docutils literal notranslate"><span class="pre">estimate_units=True</span></code> estimates V, mV or uV for EEG channels that state no
 unit, from the spread of their signal within one second, and
 <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> records the factor applied to each channel. (#1714)</p></li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> window now uses MATLAB’s <code class="docutils literal notranslate"><span class="pre">num2str</span></code> precision for the default
+baseline range. For epochs starting at −1200.1953125 ms, the window shows
+<code class="docutils literal notranslate"><span class="pre">-1200.1953</span> <span class="pre">0</span></code> instead of <code class="docutils literal notranslate"><span class="pre">-1200.2</span> <span class="pre">0</span></code>, so pressing OK removes the baseline
+without a “Bad time range” error. (#1692)</p></li>
 <li><p>STUDY channel scalp maps now share one color scale and one color bar across
 conditions and groups. The maps use the exact limits you specify or the
 range of channel values before interpolation. (#1679)</p></li>
