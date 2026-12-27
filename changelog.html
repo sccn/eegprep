@@ -678,6 +678,12 @@ still affect the hash because they can change the cleaned data. (#1474)</p></li>
 shifting events by one sample when importing BIDS onsets in seconds.
 It skips missing onsets, keeps the recording’s events when no usable onset
 remains, and matches duplicate events within 0.5 sample in merge mode. (#1471)</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now uses the same file names for
+equivalent NumPy and Python options, such as <code class="docutils literal notranslate"><span class="pre">SamplingRate=np.int64(100)</span></code>
+and <code class="docutils literal notranslate"><span class="pre">SamplingRate=100</span></code>. NumPy arrays match tuples, except for
+<code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code> and <code class="docutils literal notranslate"><span class="pre">EpochEvents</span></code>, where they match lists. If you used
+NumPy options before, the next run recomputes those results once under the new
+names. <code class="docutils literal notranslate"><span class="pre">100</span></code> and <code class="docutils literal notranslate"><span class="pre">100.0</span></code> still give different names. (#1464)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accepts NumPy arrays of names for <code class="docutils literal notranslate"><span class="pre">EpochEvents</span></code> and
 <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code>. Previously, these arrays could cause an epoching error
 or stop preprocessing with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. (#1463)</p></li>
