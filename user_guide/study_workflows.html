@@ -772,6 +772,13 @@ requested times are one sample apart or less. The plot draws one column
 for them and the stored measure keeps both. On epochs too short
 for the 3 Hz window, every row but the last holds the lowest FFT frequency,
 as in EEGLAB.</p>
+<p>By default, channel ERSP and ITC images show the root mean square across
+subjects with the sign of the arithmetic mean (zero when the mean is zero).
+For the arithmetic mean, pass <code class="docutils literal notranslate"><span class="pre">averagemode=&quot;ave&quot;</span></code> to the plot function or
+save it with <code class="docutils literal notranslate"><span class="pre">study</span> <span class="pre">=</span> <span class="pre">pop_erspparams(study,</span> <span class="pre">averagemode=&quot;ave&quot;)</span></code>. When an
+image combines channels, it applies the same rule to channels within each
+subject first. Component clusters always use the arithmetic mean. The
+setting leaves returned data and statistics unchanged.</p>
 <p>The default 3 Hz wavelet spans about 1.11 s, more than the 1 s that selects
 it. On epochs between these two lengths <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> and the <strong>Test</strong>
 button stop with an error that names both lengths. EEGLAB stops there too.

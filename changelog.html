@@ -536,6 +536,13 @@ of zero, so fewer results may pass correction when draws are scarce. (#1654)</p>
 the decibels of individual trials. If your STUDY has spectrum trials saved
 with an earlier version, rerun <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> with <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> and
 <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> before plotting these designs. (#1647)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> now use <code class="docutils literal notranslate"><span class="pre">averagemode</span></code> to combine channels
+within each subject and then subjects within each image. The default is
+signed root mean square. Use <code class="docutils literal notranslate"><span class="pre">averagemode=&quot;ave&quot;</span></code> for the arithmetic mean.
+On three sets of 20 trials from <code class="docutils literal notranslate"><span class="pre">eeglab_data_epochs_ica.set</span></code>, the largest
+differences from EEGLAB 7620314bc across both modes and one or two
+channels fell from 7.18 to 1.06e-6 dB for ERSP and from 0.0520 to
+8.99e-8 for ITC. (#1644)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now warns and records the reason in the report when
 <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code> is set and no channel meets the selection criteria.
 It still keeps all channels in this case. (#1629)</p></li>
