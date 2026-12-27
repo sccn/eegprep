@@ -695,6 +695,15 @@ installs (<code class="docutils literal notranslate"><span class="pre">uv</span>
 <span class="n">EEG</span><span class="p">,</span> <span class="n">remove_com</span> <span class="o">=</span> <span class="n">pop_subcomp</span><span class="p">(</span><span class="n">EEG</span><span class="p">,</span> <span class="p">[],</span> <span class="n">return_com</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">pop_subcomp(EEG,</span> <span class="pre">[])</span></code> leaves the dataset unchanged if <code class="docutils literal notranslate"><span class="pre">gcompreject</span></code> is
+missing or empty. If every flag is false, it rebuilds the data from all
+components, appends “ pruned with ICA” to the set name and clears all
+rejection marks. With full rank ICA, only rounding changes the data
+(about 0.000061 µV at most on the cleaned sample <code class="docutils literal notranslate"><span class="pre">eeglab_data.set</span></code>).
+With fewer components than channels, reconstruction removes any signal the
+components cannot represent, just as it does when a component is flagged.
+Explicitly listing every component with <code class="docutils literal notranslate"><span class="pre">keepcomp=1</span></code> leaves the dataset
+unchanged in EEGPrep and raises an error in EEGLAB.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_iclabel</span></code> stores class probabilities in
 <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;ic_classification&quot;][&quot;ICLabel&quot;][&quot;classifications&quot;]</span></code>. The class
 order is Brain, Muscle, Eye, Heart, Line Noise, Channel Noise, and Other.</p>

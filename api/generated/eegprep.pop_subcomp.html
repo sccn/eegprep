@@ -672,8 +672,9 @@
 <dd><p>Remove ICA components from data.</p>
 <p>Component indices are 1-based to match EEGLAB. Passing <code class="docutils literal notranslate"><span class="pre">components=None</span></code>
 or <code class="docutils literal notranslate"><span class="pre">components=[]</span></code> removes components already flagged in
-<code class="docutils literal notranslate"><span class="pre">EEG[&quot;reject&quot;][&quot;gcompreject&quot;]</span></code>. <code class="docutils literal notranslate"><span class="pre">keepcomp=1</span></code> keeps the supplied
-components and removes all others.</p>
+<code class="docutils literal notranslate"><span class="pre">EEG[&quot;reject&quot;][&quot;gcompreject&quot;]</span></code>. A nonempty vector of false flags
+rebuilds the data from all components. <code class="docutils literal notranslate"><span class="pre">keepcomp=1</span></code> keeps the
+supplied components and removes all others.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
