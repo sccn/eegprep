@@ -27,6 +27,7 @@ from eegprep.functions.studyfunc._study_utils import (
     range_mask,
     within_bounds,
 )
+from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
@@ -119,6 +120,13 @@ def std_measureplot(
         raise ValueError("plotconditions and plotgroups must be 'apart' or 'together'")
 
     channels, clusters = _default_target(STUDY, datatype, channels, clusters, components)
+    # std_plottf.m averages components with a plain mean before calling tftopo.
+    averagemode = "ave"
+    if channels is not None and datatype not in LINE_MEASURES:
+        averagemode = str(parameters.get("averagemode") or ERSP_DEFAULTS["averagemode"]).lower()
+        if averagemode not in {"rms", "ave"}:
+            raise ValueError("averagemode must be 'rms' or 'ave'")
+
     study, grouped, x_axis, y_axis, target_titles = _read_grouped(
         STUDY,
         ALLEEG,
@@ -156,6 +164,7 @@ def std_measureplot(
             topofreq=parameters.get("topofreq"),
             plotconditions=plotconditions,
             plotgroups=plotgroups,
+            averagemode=averagemode,
             plotsubjects=is_on(plotsubjects),
             plotstderr=is_on(plotstderr),
             caxis=caxis if caxis is not None else _measure_limits(parameters, datatype),
@@ -502,9 +511,10 @@ def _plot_grouped_images(
     title: str,
     caxis: Any,
     plotsubjects: bool,
+    averagemode: str,
     **_options: Any,
 ) -> Any:
-    panels = _image_panels(grouped, datatype, plotsubjects=plotsubjects)
+    panels = _image_panels(grouped, plotsubjects=plotsubjects, averagemode=averagemode)
     columns = int(np.ceil(np.sqrt(len(panels))))
     rows = int(np.ceil(len(panels) / columns))
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.8 * rows))
@@ -531,7 +541,7 @@ def _plot_grouped_images(
 
 
 def _image_panels(
-    grouped: GroupedMeasure, datatype: str, *, plotsubjects: bool
+    grouped: GroupedMeasure, *, plotsubjects: bool, averagemode: str
 ) -> list[tuple[int, int, str, np.ndarray]]:
     panels = []
     for condition_index, condition in enumerate(grouped.conditions):
@@ -539,28 +549,35 @@ def _image_panels(
             cell = grouped.cells[condition_index][group_index]
             if plotsubjects and cell.shape[-1]:
                 for case_index, case in enumerate(grouped.cases[condition_index][group_index]):
-                    panels.append(
-                        (condition_index, group_index, f"{condition} / {group} — {case}", _case_image(cell, case_index))
-                    )
+                    image = _case_image(cell, case_index, averagemode)
+                    panels.append((condition_index, group_index, f"{condition} / {group} — {case}", image))
             else:
-                panels.append((condition_index, group_index, f"{condition} / {group}", _mean_image(cell, datatype)))
+                panels.append((condition_index, group_index, f"{condition} / {group}", _mean_image(cell, averagemode)))
     return panels
 
 
-def _case_image(values: np.ndarray, case_index: int) -> np.ndarray:
+def _average(array: np.ndarray, axis: int, averagemode: str) -> np.ndarray:
+    # tftopo.m avedata preserves the sign of the mean, including zero for exact cancellation.
+    mean = np.nanmean(array, axis=axis)
+    if averagemode == "ave":
+        return mean
+    return np.sign(mean) * np.sqrt(np.nanmean(array**2, axis=axis))
+
+
+def _case_image(values: np.ndarray, case_index: int, averagemode: str) -> np.ndarray:
     array = np.asarray(values, dtype=float)[..., case_index]
-    return np.nanmean(array, axis=-1) if array.ndim == 3 else array
+    return _average(array, -1, averagemode) if array.ndim == 3 else array
 
 
-def _mean_image(values: np.ndarray, datatype: str) -> np.ndarray:
+def _mean_image(values: np.ndarray, averagemode: str) -> np.ndarray:
     array = np.asarray(values, dtype=float)
     if array.ndim == 4:
-        array = np.sqrt(np.nanmean(array**2, axis=2)) if datatype == "ersp" else np.nanmean(array, axis=2)
+        array = _average(array, 2, averagemode)
     if array.ndim != 3:
         raise ValueError("grouped time-frequency cells must be frequency x time x cases")
     if array.shape[-1] == 0:
         return np.full(array.shape[:2], np.nan)
-    return np.nanmean(array, axis=-1)
+    return _average(array, -1, averagemode)
 
 
 def _image_mask(statistics: StudyStatistics, condition_index: int, group_index: int) -> np.ndarray | None:
@@ -584,6 +601,8 @@ def _plot_multiple_targets(
     y_axis: np.ndarray,
     statistics: list[StudyStatistics],
     titles: list[str],
+    *,
+    averagemode: str,
     **options: Any,
 ) -> Any:
     columns = int(np.ceil(np.sqrt(len(targets))))
@@ -600,7 +619,7 @@ def _plot_multiple_targets(
                         array = np.nanmean(array, axis=1)
                     cell_means.append(np.nanmean(array, axis=-1))
                 else:
-                    cell_means.append(_mean_image(array, datatype))
+                    cell_means.append(_mean_image(array, averagemode))
         mean = np.nanmean(np.stack(cell_means), axis=0)
         if datatype in LINE_MEASURES:
             axis.plot(x_axis, mean)

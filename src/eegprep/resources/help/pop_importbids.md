@@ -41,6 +41,9 @@ task is that name, or those names joined by a comma and a space. `tasks` is
 another name for `bidstask` that selects the same files and sets the same
 study task, and `bidstask` is used when both are given.
 
+If a filter matches no file, the import stops with an error before writing
+anything, even when no file has the requested entity.
+
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D
 file with gaps are joined as in EEGLAB, without marking the gaps, and channels

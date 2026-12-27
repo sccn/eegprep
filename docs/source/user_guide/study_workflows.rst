@@ -264,6 +264,14 @@ for them and the stored measure keeps both. On epochs too short
 for the 3 Hz window, every row but the last holds the lowest FFT frequency,
 as in EEGLAB.
 
+By default, channel ERSP and ITC images show the root mean square across
+subjects with the sign of the arithmetic mean (zero when the mean is zero).
+For the arithmetic mean, pass ``averagemode="ave"`` to the plot function or
+save it with ``study = pop_erspparams(study, averagemode="ave")``. When an
+image combines channels, it applies the same rule to channels within each
+subject first. Component clusters always use the arithmetic mean. The
+setting leaves returned data and statistics unchanged.
+
 The default 3 Hz wavelet spans about 1.11 s, more than the 1 s that selects
 it. On epochs between these two lengths ``std_precomp`` and the **Test**
 button stop with an error that names both lengths. EEGLAB stops there too.
@@ -416,20 +424,32 @@ Pass ``return_stats=True`` to ``std_erpplot``, ``std_specplot``,
 is NaN and numeric significance masks when a finite ``threshold`` is set,
 matching EEGLAB's output contract. A sequence of thresholds produces EEGLAB's
 graded masks. ``mcorrect="fdr"`` applies
-Benjamini-Hochberg correction.
+Benjamini-Hochberg correction. Use ``mcorrect="bonferoni"`` for Bonferroni
+or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
+of tests (N) in each map. Without a threshold, Bonferroni can return
+adjusted p-values above 1.
+
+For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
+count is below ``floor(2 * N / alpha)``, using the smallest threshold.
+For example, 71 channels at one time point and a threshold of 0.05 need
+at least 2,840 permutations.
+
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
-cells. ``erpdatatrials`` stores baseline-corrected amplitudes;
-``specdatatrials`` stores linear power (spectral density for ``'psd'``, squared
-FFT magnitude for ``'fft'``); ``erspdatatrials`` stores
-linear, baseline-corrected power; and ``itcdatatrials`` stores phase in radians.
-For the cells of a trial-level design, spectrum and ERSP power are averaged
-before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
-uses circular phase averaging. These EEGPrep-owned cache fields remain
+cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
+each trial's power to decibels before averaging. With ``logtrials="off"``
+(the default for ``'psd'``), EEGPrep averages power before converting it to
+decibels. In both cases, ``specdatatrials`` stores linear power (spectral
+density for ``'psd'``, squared FFT magnitude for ``'fft'``).
+
+``erpdatatrials`` stores baseline-corrected amplitudes. EEGPrep averages the
+linear, baseline-corrected power in ``erspdatatrials`` before converting it
+to decibels. ITC uses circular averaging of the phases in ``itcdatatrials``,
+stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
@@ -485,6 +505,12 @@ STUDY unchanged.
 Use ``std_substudy`` or
 ``std_rmdat`` when a workflow needs to remove datasets; EEGPrep remaps STUDY
 references and invalidates cached measure arrays after membership changes.
+When datasets are deleted from memory through the menu, ``pop_delset``, or
+direct ``ALLEEG`` edits, each ``STUDY['datasetinfo']`` row stays with its own
+dataset on the next STUDY check or edit. Removing datasets directly from
+``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
+to its row, for example unsaved datasets with the same ``setname``, or a
+dataset saved under another path since the STUDY was last checked.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
