@@ -608,8 +608,10 @@
 <dd><p>Compute EEGLAB-style condition, group, and interaction statistics.</p>
 <p><code class="docutils literal notranslate"><span class="pre">data</span></code> is a rectangular <code class="docutils literal notranslate"><span class="pre">condition</span> <span class="pre">x</span> <span class="pre">group</span></code> grid. Each numeric cell
 stores observations on its last axis. Parametric, permutation, and
-bootstrap methods are delegated to <a class="reference internal" href="eegprep.statcond.html#eegprep.statcond" title="eegprep.statcond"><code class="xref py py-func docutils literal notranslate"><span class="pre">eegprep.statcond()</span></code></a>; FDR correction
-is applied across every sample in each returned effect.</p>
+bootstrap methods are delegated to <a class="reference internal" href="eegprep.statcond.html#eegprep.statcond" title="eegprep.statcond"><code class="xref py py-func docutils literal notranslate"><span class="pre">eegprep.statcond()</span></code></a>. Each map is
+corrected separately with <code class="docutils literal notranslate"><span class="pre">mcorrect=&quot;fdr&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;bonferoni&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;holms&quot;</span></code>.
+Bonferroni and Holm count undefined tests and warn when too few
+permutations or bootstrap samples are requested for the smallest threshold.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
