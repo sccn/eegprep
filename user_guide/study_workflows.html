@@ -892,13 +892,15 @@ downstream reporting code can inspect exactly what the plot highlighted.</p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> when a design factor varies between trials within one
 dataset. The measure plots select trials from <code class="docutils literal notranslate"><span class="pre">datasetinfo[*][&quot;trialinfo&quot;]</span></code>
 and aggregate them within each subject before forming condition and group
-cells. <code class="docutils literal notranslate"><span class="pre">erpdatatrials</span></code> stores baseline-corrected amplitudes;
-<code class="docutils literal notranslate"><span class="pre">specdatatrials</span></code> stores linear power (spectral density for <code class="docutils literal notranslate"><span class="pre">'psd'</span></code>, squared
-FFT magnitude for <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>); <code class="docutils literal notranslate"><span class="pre">erspdatatrials</span></code> stores
-linear, baseline-corrected power; and <code class="docutils literal notranslate"><span class="pre">itcdatatrials</span></code> stores phase in radians.
-For the cells of a trial-level design, spectrum and ERSP power are averaged
-before conversion to decibels, also when <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> is <code class="docutils literal notranslate"><span class="pre">'on'</span></code>, while ITC
-uses circular phase averaging. These EEGPrep-owned cache fields remain
+cells. As for <code class="docutils literal notranslate"><span class="pre">specdata</span></code>, <code class="docutils literal notranslate"><span class="pre">logtrials=&quot;on&quot;</span></code> (the default for <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>) converts
+each trial’s power to decibels before averaging. With <code class="docutils literal notranslate"><span class="pre">logtrials=&quot;off&quot;</span></code>
+(the default for <code class="docutils literal notranslate"><span class="pre">'psd'</span></code>), EEGPrep averages power before converting it to
+decibels. In both cases, <code class="docutils literal notranslate"><span class="pre">specdatatrials</span></code> stores linear power (spectral
+density for <code class="docutils literal notranslate"><span class="pre">'psd'</span></code>, squared FFT magnitude for <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">erpdatatrials</span></code> stores baseline-corrected amplitudes. EEGPrep averages the
+linear, baseline-corrected power in <code class="docutils literal notranslate"><span class="pre">erspdatatrials</span></code> before converting it
+to decibels. ITC uses circular averaging of the phases in <code class="docutils literal notranslate"><span class="pre">itcdatatrials</span></code>,
+stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code>
 with <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> instead of silently grouping dataset averages.</p>

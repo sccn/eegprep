@@ -528,6 +528,11 @@ now count the observation and include near ties, as does <code class="docutils l
 surrogate tests. Undefined statistics give NaN for the affected tests.
 With <code class="docutils literal notranslate"><span class="pre">n</span></code> draws, the smallest one sided p value is <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">(n</span> <span class="pre">+</span> <span class="pre">1)</span></code> instead
 of zero, so fewer results may pass correction when draws are scarce. (#1654)</p></li>
+<li><p>For designs that group trials within a dataset, <code class="docutils literal notranslate"><span class="pre">std_specplot</span></code> now honors
+<code class="docutils literal notranslate"><span class="pre">logtrials</span></code> for channels and components. By default, FFT spectra average
+the decibels of individual trials. If your STUDY has spectrum trials saved
+with an earlier version, rerun <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> with <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> before plotting these designs. (#1647)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now warns and records the reason in the report when
 <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code> is set and no channel meets the selection criteria.
 It still keeps all channels in this case. (#1629)</p></li>
