@@ -827,6 +827,14 @@ scripts that launch multiple processes.</p></td>
 </tbody>
 </table>
 </div>
+<p>Both folder calls and single recording calls write a derived
+<code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> to <code class="docutils literal notranslate"><span class="pre">OutputDir</span></code>. A folder call replaces any
+existing <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>, while a single recording call keeps an
+existing file unchanged so <code class="docutils literal notranslate"><span class="pre">IsEpoched</span></code> and <code class="docutils literal notranslate"><span class="pre">GeneratedBy</span></code> reflect the call
+that wrote it. A single recording call skips this file when <code class="docutils literal notranslate"><span class="pre">OutputDir</span></code>
+contains the recording but not the dataset root. This includes a subject
+folder reached through a symbolic link. If the output folder is read only,
+EEGPrep logs the permission error and can still load saved results.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, <code class="docutils literal notranslate"><span class="pre">FinalDesc</span></code> and <code class="docutils literal notranslate"><span class="pre">StageNames</span></code> are not part of the
 hash. A new label for a later stage reuses the saved files of the earlier
 stages, and the renamed stage is written under its new label. With ICLabel, the
