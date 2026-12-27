@@ -559,6 +559,8 @@ preserving epochs on segmented recordings, and dropping the synthetic <code clas
 several references are equally common: the first in sorted order, as EEGLAB
 does. Empty references are shown as <code class="docutils literal notranslate"><span class="pre">unknown</span></code> only after this choice, so they
 no longer add to the count of a reference named <code class="docutils literal notranslate"><span class="pre">unknown</span></code>. (#1549)</p></li>
+<li><p>On macOS and Linux, <code class="docutils literal notranslate"><span class="pre">pop_savestudy</span></code> now preserves the permission bits of an
+existing <code class="docutils literal notranslate"><span class="pre">.study</span></code> file. (#1548)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code>, STUDY channel scalp maps and <code class="docutils literal notranslate"><span class="pre">pop_limo</span></code> now accept datasets
 loaded with <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> instead of raising <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. (#1547)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_pac</span></code> no longer reuses the stored PAC of a STUDY channel after a change
