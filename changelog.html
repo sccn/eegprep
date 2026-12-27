@@ -505,6 +505,13 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">eegprep_lean.to_eeg</span></code> converts each channel by the unit that channel states,
+so a NEMAR recording with a trigger, a temperature or a second voltage unit
+beside its EEG no longer raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. An EEG channel in a voltage
+it cannot read, such as <code class="docutils literal notranslate"><span class="pre">nV</span></code> or <code class="docutils literal notranslate"><span class="pre">uVrms</span></code>, is refused by name.
+<code class="docutils literal notranslate"><span class="pre">estimate_units=True</span></code> estimates V, mV or uV for EEG channels that state no
+unit, from the spread of their signal within one second, and
+<code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> records the factor applied to each channel. (#1714)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">mcorrect=&quot;fdr&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">statcondfieldtrip</span></code> now uses FieldTrip’s
 Benjamini-Yekutieli correction and counts undefined tests. Fewer tests
 may be marked significant. The reported p values are unchanged. (#1657)</p></li>
