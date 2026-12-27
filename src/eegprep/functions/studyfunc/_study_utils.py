@@ -601,7 +601,7 @@ def _trialinfo_from_events(eeg: dict[str, Any], events: list[dict[str, Any]], tr
     if len(first) != trials:
         name = eeg.get("setname") or eeg.get("filename") or "Unnamed dataset"
         warnings.warn(
-            f"{name}: not the same number of time locking events as trials, trial info ignored",
+            f"{name}: at least one epoch lacks a matching event, trial info ignored",
             stacklevel=2,
         )
         return []

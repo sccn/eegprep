@@ -116,7 +116,7 @@ def test_duplicate_events_cannot_label_a_missing_epoch(recwarn):
     assert "trialinfo" not in study["datasetinfo"][0]
     assert len(recwarn) == 1
     assert "s01_target" in str(recwarn[0].message)
-    assert "trial info ignored" in str(recwarn[0].message)
+    assert "at least one epoch lacks a matching event, trial info ignored" in str(recwarn[0].message)
 
 
 def test_independent_variable_selection_and_trialinfo_queries_are_1_based():
