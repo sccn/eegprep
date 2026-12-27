@@ -1064,13 +1064,13 @@ requested channels again, and the other channels keep their own PAC.
 with different options, while each channel can still be read on its own. A PAC
 stored before this check is computed once more. EEGLAB reuses its PAC file
 whatever the options and prints a message.</p>
-<p>Empirical p-value conventions are explicit. <code class="docutils literal notranslate"><span class="pre">pac</span></code> applies the common
-<code class="docutils literal notranslate"><span class="pre">(exceedances</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">/</span> <span class="pre">(permutations</span> <span class="pre">+</span> <span class="pre">1)</span></code> finite-sample convention,
-<code class="docutils literal notranslate"><span class="pre">bootstat</span></code> exposes exact permutation proportions for bootstrap helper tests,
-and statistics helpers such as <code class="docutils literal notranslate"><span class="pre">stat_surrogate_pvals</span></code> follow EEGLAB’s
-surrogate-tail convention with FDR correction available through the statistics
-module. These definitions are intentionally not collapsed when they answer
-different inferential questions.</p>
+<p>For surrogate tests, <code class="docutils literal notranslate"><span class="pre">pac_cont</span></code> and <code class="docutils literal notranslate"><span class="pre">stat_surrogate_pvals</span></code> count the observed
+statistic as one draw. Each tail has probability <code class="docutils literal notranslate"><span class="pre">(count</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">/</span> <span class="pre">(n</span> <span class="pre">+</span> <span class="pre">1)</span></code>,
+where <code class="docutils literal notranslate"><span class="pre">n</span></code> is the number of surrogates and <code class="docutils literal notranslate"><span class="pre">count</span></code> includes near ties.
+This rule also applies to pointwise permutation and bootstrap tests in
+<code class="docutils literal notranslate"><span class="pre">statcond</span></code> and <code class="docutils literal notranslate"><span class="pre">std_stat</span></code>. The smallest two sided p value is
+<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">/</span> <span class="pre">(n</span> <span class="pre">+</span> <span class="pre">1)</span></code>, so use enough draws to reach the corrected threshold when
+testing many hypotheses. <code class="docutils literal notranslate"><span class="pre">bootstat</span></code> keeps exact proportions.</p>
 <p>EEGPrep provides a standalone LIMO-compatible path from design preparation to
 core hierarchical statistics. <code class="docutils literal notranslate"><span class="pre">std_limodesign</span></code> builds categorical and
 continuous matrices from <code class="docutils literal notranslate"><span class="pre">pop_listfactors</span></code> output and trial metadata,

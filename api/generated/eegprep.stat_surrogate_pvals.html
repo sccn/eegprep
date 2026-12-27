@@ -553,6 +553,9 @@
 <dt class="sig sig-object py" id="eegprep.stat_surrogate_pvals">
 <span class="sig-name descname"><span class="pre">stat_surrogate_pvals</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">distribution</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">observed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tail</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'both'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.stat_surrogate_pvals" title="Link to this definition">#</a></dt>
 <dd><p>Compute empirical p-values against a surrogate distribution.</p>
+<p>The observed statistic counts as one draw (Phipson and Smyth, 2010,
+<a class="reference external" href="https://doi.org/10.2202/1544-6115.1585">https://doi.org/10.2202/1544-6115.1585</a>). Near ties count in both tails.
+A NaN statistic gives NaN. NaN surrogates count only in the denominator.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

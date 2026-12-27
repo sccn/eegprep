@@ -508,6 +508,11 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <li><p>With <code class="docutils literal notranslate"><span class="pre">mcorrect=&quot;fdr&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">statcondfieldtrip</span></code> now uses FieldTrip’s
 Benjamini-Yekutieli correction and counts undefined tests. Fewer tests
 may be marked significant. The reported p values are unchanged. (#1657)</p></li>
+<li><p>Pointwise permutation and bootstrap tests in <code class="docutils literal notranslate"><span class="pre">statcond</span></code> and <code class="docutils literal notranslate"><span class="pre">std_stat</span></code>
+now count the observation and include near ties, as does <code class="docutils literal notranslate"><span class="pre">pac_cont</span></code> for
+surrogate tests. Undefined statistics give NaN for the affected tests.
+With <code class="docutils literal notranslate"><span class="pre">n</span></code> draws, the smallest one sided p value is <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">(n</span> <span class="pre">+</span> <span class="pre">1)</span></code> instead
+of zero, so fewer results may pass correction when draws are scarce. (#1654)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now warns and records the reason in the report when
 <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code> is set and no channel meets the selection criteria.
 It still keeps all channels in this case. (#1629)</p></li>
