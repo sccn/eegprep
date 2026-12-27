@@ -102,6 +102,9 @@ Practical rules:
   ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
   original channels, an existing ``urchan`` field stays in the file even
   when every index is empty.
+* If events remain after checking and none has a ``urevent`` field,
+  ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
+  An empty event list leaves the original records unchanged.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
