@@ -77,9 +77,13 @@ def pop_importbids(
         list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
-        files = bids_list_eeg_files(str(source), **list_filters)
+        files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
     else:
         files = [str(source)]
+    if not files and list_filters:
+        raise ValueError(
+            f"pop_importbids: no EEG file in {source} matches the {', '.join(sorted(list_filters))} filter."
+        )
     if not files:
         raise ValueError(
             f"pop_importbids: no supported EEG files found in {source}. "
