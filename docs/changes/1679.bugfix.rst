@@ -1,0 +1,3 @@
+STUDY channel scalp maps now share one color scale and one color bar across
+conditions and groups. The maps use the exact limits you specify or the
+range of channel values before interpolation.

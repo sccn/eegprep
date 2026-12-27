@@ -1,0 +1,2 @@
+``eeg_getepochevent`` now selects all event types for ``type=""``, as EEGLAB does.
+``pop_erpimage(..., sortingtype="")`` now sorts using all event types without raising an error.

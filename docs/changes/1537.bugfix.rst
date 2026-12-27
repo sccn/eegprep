@@ -1,0 +1,5 @@
+With ``UseHashes=True``, changing ``ICAAlgorithm`` or ``AmicaArgs`` no longer
+renames the cleaned file of ``bids_preproc``, so cleaning is not run again and
+only a new ICA file is written. The hash of cleaned files changes once, so
+cleaning runs once more for files saved earlier, and the old cleaned files can
+then be deleted.
