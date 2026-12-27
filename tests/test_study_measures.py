@@ -2072,9 +2072,12 @@ def test_component_precompute_allcomps_keeps_every_dataset_component(full, short
         "erspparams": {"cycles": [3, 0.5], "nfreqs": 4, "timesout": 20},
         "erpimparams": _ERPIM_PARAMS,
     }
-    reference, alleeg = pop_study(None, [first], name="One subject")
-    reference, _ = std_precomp(reference, alleeg, "components", **options)
     datasets = [first, second] if full == 0 else [second, first]
+    alone = []
+    for dataset in datasets:
+        reference, alleeg = pop_study(None, [dataset], name="One subject")
+        reference, _ = std_precomp(reference, alleeg, "components", **options)
+        alone.append(reference["cluster"][0])
     study, alleeg = pop_study(None, datasets, name="Unequal component counts")
     study, _ = std_precomp(study, alleeg, "components", **options)
     cluster = study["cluster"][0]
@@ -2085,9 +2088,8 @@ def test_component_precompute_allcomps_keeps_every_dataset_component(full, short
     assert cluster["measureinfo"]["components"] == list(range(1, 33))
     for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo"):
         values = np.asarray(cluster[field])
-        alone = np.asarray(reference["cluster"][0][field])
-        np.testing.assert_array_equal(values[full], alone[0])
-        np.testing.assert_array_equal(values[short, :31], alone[0, :31])
+        np.testing.assert_array_equal(values[full], np.asarray(alone[full][field])[0])
+        np.testing.assert_array_equal(values[short, :31], np.asarray(alone[short][field])[0])
         assert np.isnan(values[short, 31]).all()
 
 
