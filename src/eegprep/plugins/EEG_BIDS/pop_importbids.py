@@ -77,9 +77,13 @@ def pop_importbids(
         list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
-        files = bids_list_eeg_files(str(source), **list_filters)
+        files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
     else:
         files = [str(source)]
+    if not files and list_filters:
+        raise ValueError(
+            f"pop_importbids: no EEG file in {source} matches the {', '.join(sorted(list_filters))} filter."
+        )
     if not files:
         raise ValueError(
             f"pop_importbids: no supported EEG files found in {source}. "
@@ -92,7 +96,7 @@ def pop_importbids(
         eegs = _save_derivatives(eegs, source, output_dir)
     command = _history_command(source, dialog_options, return_study=return_study or source.is_dir())
     if source.is_dir() or return_study:
-        task_name = str(dialog_options.get("bidstask") or _folded(kwargs, "bidstask") or "")
+        task_name = _study_task_name(list_filters.get("tasks"))
         study = ensure_study({"name": study_name, "task": task_name})
         study, datasets = std_checkset(study, eegs)
         for dataset in datasets:
@@ -413,6 +417,12 @@ def _list_filters(kwargs: dict[str, Any], dialog: dict[str, Any]) -> dict[str, A
     if tasks:
         filters["tasks"] = tasks
     return filters
+
+
+def _study_task_name(value: Any) -> str:
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(item) for item in value)
+    return str(value or "")
 
 
 def _participant_indices(text: str) -> list[int]:
