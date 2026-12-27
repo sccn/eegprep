@@ -752,6 +752,10 @@ exceed 0.5 sample and still be doubled.</p>
 <p>BIDS event <code class="docutils literal notranslate"><span class="pre">duration</span></code> is in seconds. <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> stores each
 event’s <code class="docutils literal notranslate"><span class="pre">duration</span></code> as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.</p>
+<p>On a dataset whose <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> sets <code class="docutils literal notranslate"><span class="pre">DatasetType</span></code> to
+<code class="docutils literal notranslate"><span class="pre">&quot;derivative&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> stores derivative entities such as
+<code class="docutils literal notranslate"><span class="pre">desc</span></code> in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;BIDS&quot;]</span></code> and prefers sidecars with the same <code class="docutils literal notranslate"><span class="pre">desc</span></code>
+before falling back to shared sidecars.</p>
 </section>
 <section id="preprocess-a-bids-dataset">
 <h2>Preprocess a BIDS Dataset<a class="headerlink" href="#preprocess-a-bids-dataset" title="Link to this heading">#</a></h2>

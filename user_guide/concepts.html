@@ -658,7 +658,10 @@ MATLAB <code class="docutils literal notranslate"><span class="pre">.set</span><
 <li><p><code class="docutils literal notranslate"><span class="pre">chanlocs[i][&quot;urchan&quot;]</span></code>, <code class="docutils literal notranslate"><span class="pre">event[i][&quot;urevent&quot;]</span></code>, <code class="docutils literal notranslate"><span class="pre">epoch[k][&quot;event&quot;]</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">epoch[k][&quot;eventurevent&quot;]</span></code> follow the same rule: zero-based in memory,
 one-based on disk. An event whose <code class="docutils literal notranslate"><span class="pre">urevent</span></code> is missing, <code class="docutils literal notranslate"><span class="pre">None</span></code>, or
-empty is saved without one.</p></li>
+empty is saved without one. The same rule applies to a channel whose
+<code class="docutils literal notranslate"><span class="pre">urchan</span></code> is missing, <code class="docutils literal notranslate"><span class="pre">None</span></code>, or empty. If <code class="docutils literal notranslate"><span class="pre">urchanlocs</span></code> contains the
+original channels, an existing <code class="docutils literal notranslate"><span class="pre">urchan</span></code> field stays in the file even
+when every index is empty.</p></li>
 <li><p>Single-trial datasets have no <code class="docutils literal notranslate"><span class="pre">epoch</span></code> structure: <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> empties
 it and removes <code class="docutils literal notranslate"><span class="pre">event[i][&quot;epoch&quot;]</span></code>, as EEGLAB does.</p></li>
 <li><p>Deleting a dataset empties its <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> slot (an empty <code class="docutils literal notranslate"><span class="pre">{}</span></code> entry) instead

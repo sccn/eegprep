@@ -526,6 +526,8 @@ It still keeps all channels in this case. (#1629)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">batch</span> <span class="pre">run</span></code> now reports a YAML syntax error in the pipeline file as
 <code class="docutils literal notranslate"><span class="pre">CONFIG_SCHEMA_ERROR</span></code> with the path of that file instead of
 <code class="docutils literal notranslate"><span class="pre">UNEXPECTED_ERROR</span></code>. (#1626)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> now saves recordings imported through MNE even when channels
+have no <code class="docutils literal notranslate"><span class="pre">urchan</span></code> index. This also fixes BIDS export of continuous <code class="docutils literal notranslate"><span class="pre">.mff</span></code> recordings. (#1617)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps later stage files and reports the recording as
 failed if another program holds a write lock on a MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file
 that would otherwise be removed. (#1612)</p></li>
@@ -555,6 +557,11 @@ preserving epochs on segmented recordings, and dropping the synthetic <code clas
 <code class="docutils literal notranslate"><span class="pre">stm+</span></code>, <code class="docutils literal notranslate"><span class="pre">resp</span></code>, and <code class="docutils literal notranslate"><span class="pre">fbk+</span></code> channels. Passing <code class="docutils literal notranslate"><span class="pre">blockrange</span></code> now crops
 <code class="docutils literal notranslate"><span class="pre">.mff</span></code> imports as continuous time windows, including when
 <code class="docutils literal notranslate"><span class="pre">dataformat=&quot;egi-mff&quot;</span></code> is set. (#1574)</p></li>
+<li><p>On a BIDS dataset whose <code class="docutils literal notranslate"><span class="pre">DatasetType</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;derivative&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> and <code class="docutils literal notranslate"><span class="pre">layout_for_fpath</span></code> again parse derivative entities
+such as <code class="docutils literal notranslate"><span class="pre">desc</span></code> into <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;BIDS&quot;]</span></code> while keeping entity patterns
+anchored below the dataset root, and <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> prefers sidecars
+with the same <code class="docutils literal notranslate"><span class="pre">desc</span></code> before falling back to shared sidecars. (#1570)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now copies the <code class="docutils literal notranslate"><span class="pre">channels</span></code>, <code class="docutils literal notranslate"><span class="pre">events</span></code> and <code class="docutils literal notranslate"><span class="pre">electrodes</span></code>
 files of other modalities, such as <code class="docutils literal notranslate"><span class="pre">ieeg</span></code>, <code class="docutils literal notranslate"><span class="pre">meg</span></code> or <code class="docutils literal notranslate"><span class="pre">beh</span></code>, unchanged into
 the derivatives. (#1562)</p></li>
