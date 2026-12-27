@@ -505,6 +505,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps later stage files and reports the recording as
+failed if another program holds a write lock on a MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file
+that would otherwise be removed. (#1612)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now writes a derived <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> to
 <code class="docutils literal notranslate"><span class="pre">OutputDir</span></code> when called on a single recording, matching the folder call. It
 leaves an existing <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> unchanged and writes none when

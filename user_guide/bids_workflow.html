@@ -960,6 +960,10 @@ requested. For example, if you delete the <code class="docutils literal notransl
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>.</p>
+<p>With either setting, if another program holds a write lock on a later
+MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> keeps all later files and reports
+the recording as failed. Close the file in the other program and run again.
+Other <code class="docutils literal notranslate"><span class="pre">.set</span></code> formats do not carry this lock.</p>
 </section>
 </section>
 </section>
