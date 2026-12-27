@@ -342,11 +342,11 @@ def _reorder_channels(eeg: dict, labels: list[str]) -> dict:
 def test_std_pac_matches_channels_by_label_when_montage_order_differs(reverse_datasets):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     first = _reorder_channels(
-        pop_select(eeg, trial=list(range(1, 21)), point=[100, 164]),
+        pop_select(eeg, trial=list(range(1, 21))),
         ["Fz", "Cz", "Pz", "Oz"],
     )
     second = _reorder_channels(
-        pop_select(eeg, trial=list(range(21, 41)), point=[100, 164]),
+        pop_select(eeg, trial=list(range(21, 41))),
         ["Pz", "Fz", "Cz", "Oz"],
     )
     first.update(setname="Set 1", subject="S01")
