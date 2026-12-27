@@ -505,6 +505,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">batch</span> <span class="pre">run</span></code> now reports a YAML syntax error in the pipeline file as
+<code class="docutils literal notranslate"><span class="pre">CONFIG_SCHEMA_ERROR</span></code> with the path of that file instead of
+<code class="docutils literal notranslate"><span class="pre">UNEXPECTED_ERROR</span></code>. (#1626)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps later stage files and reports the recording as
 failed if another program holds a write lock on a MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file
 that would otherwise be removed. (#1612)</p></li>
