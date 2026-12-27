@@ -569,6 +569,10 @@ with different options. (#1546)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">clean</span></code> and pipeline <code class="docutils literal notranslate"><span class="pre">clean</span></code> steps now write <code class="docutils literal notranslate"><span class="pre">'Distance',</span>
 <span class="pre">'Euclidian'</span></code> in the dataset history, the spelling EEGLAB reads, so replaying
 that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR. (#1544)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> now matches runs by number when some recordings in the
+dataset have no run, so <code class="docutils literal notranslate"><span class="pre">2</span></code>, <code class="docutils literal notranslate"><span class="pre">'2'</span></code> and <code class="docutils literal notranslate"><span class="pre">'02'</span></code> select the same files. A
+run label that is not a number now raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> in that case too
+instead of returning an empty list. (#1543)</p></li>
 <li><p>On continuous data without events, or when the first event type is not text,
 <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of one sample and subtracts that sample
 from each selected channel, matching EEGLAB. Previously it failed with an
