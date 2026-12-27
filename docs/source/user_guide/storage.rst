@@ -182,7 +182,9 @@ when the file omits it), ``relativebegintime``, ``mffkeys`` as
 ``[cel#: 1, ...]``, ``mffkeysbackup``, ``status``, and ``urevent``. A clock
 latency is the exact microsecond difference between the event ``beginTime``
 and ``info.xml`` ``recordTime``, times ``srate``. EEGLAB's ``mff_decodetime``
-path differs; see the migration notes. For BrainVision ``.eeg`` data, select the accompanying
+path differs; see the migration notes. The BIDS export wizard reads ``.mff``
+folders as ``pop_mffimport`` does, so segmented recordings are exported as
+epochs. For BrainVision ``.eeg`` data, select the accompanying
 ``.vhdr`` or ``.ahdr`` header with ``pop_loadbv``. For Neuroscan ``.eeg``
 files, use ``pop_loadeeg``. Its default includes accepted and rejected
 sweeps. The ``accept`` field identifies rejected (0) and accepted (1) sweeps.

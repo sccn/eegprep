@@ -45,6 +45,9 @@ from the last imported file name, including the prefix (for example,
 it stores `task-mixed`. Replaying the recorded command uses the last
 file's task instead.
 
+If a filter matches no file, the import stops with an error before writing
+anything, even when no file has the requested entity.
+
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D
 file with gaps are joined as in EEGLAB, without marking the gaps, and channels

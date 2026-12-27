@@ -12,6 +12,7 @@ from scipy import signal, stats
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.value_parsing import is_on, parse_numeric_sequence
 from eegprep.functions.statistics.fdr import fdr
+from eegprep.functions.statistics.stat_surrogate_pvals import stat_surrogate_pvals
 from eegprep.functions.timefreqfunc.timefreq import timefreq
 
 
@@ -448,16 +449,7 @@ def _surrogate_pvalue(surrogates: np.ndarray, observed: float, statlim: str) -> 
 
 
 def _empirical_pvalue(distribution: np.ndarray, observed: float) -> float:
-    # PAC uses the bias-corrected (count + 1) / (N + 1) one-sided convention about
-    # |observed|, which never returns exactly 0. This intentionally differs from the
-    # ERSP/ITC surrogate p-values (bootstat.exact_p_values) and the statcond tail
-    # folding (statistics.stat_surrogate_pvals); they are distinct statistical
-    # conventions, not duplicates, so PAC keeps its own definition.
-    values = np.asarray(distribution, dtype=float)
-    values = values[np.isfinite(values)]
-    if values.size == 0:
-        return np.nan
-    return float((np.count_nonzero(values >= abs(observed)) + 1) / (values.size + 1))
+    return float(stat_surrogate_pvals(distribution, abs(observed), "one"))
 
 
 def _filter_or_call(callback: Any, values: np.ndarray, srate: float, freq_range: np.ndarray) -> np.ndarray:
