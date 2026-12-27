@@ -639,6 +639,10 @@ for conventional two-sided inference. This fulfills the EEGLAB wrapper’s
 documented two-tailed output contract directly; FieldTrip’s internal
 <code class="docutils literal notranslate"><span class="pre">correcttail='alpha'</span></code> representation instead pairs a one-tail probability
 with a halved alpha threshold.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">mcorrect=&quot;fdr&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">statcondfieldtrip</span></code> uses FieldTrip’s Benjamini-Yekutieli
+correction. It is stricter than the default Benjamini-Hochberg correction in
+<code class="docutils literal notranslate"><span class="pre">eegprep.fdr</span></code>. Undefined tests count toward the number of comparisons but
+are never marked significant.</p>
 <p>Paired one-way and two-way ANOVA are rejected because the maintained EEGLAB
 test disables those FieldTrip paths. Use <code class="docutils literal notranslate"><span class="pre">statcond</span></code> for the supported paired
 and two-way ANOVA designs without FieldTrip correction.</p>
