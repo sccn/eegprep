@@ -1,0 +1,4 @@
+In a pipeline ``clean`` step, ``burst_rejection: 'off'`` now repairs bursts
+with ASR just like ``false``. Previously, quoting ``'off'`` caused the step
+to reject those samples. Pipeline validation now rejects ``1``, ``0``, ``''``
+and other strings except ``'on'`` and ``'off'`` (case insensitive).

@@ -1,0 +1,12 @@
+``clean_artifacts`` (and callers ``pop_clean_rawdata`` and ``bids_preproc``)
+with ``option_single`` enabled now rounds ``EEG["data"]`` to single-precision
+values before ASR when ``Channels`` or ``Channels_ignore`` is supplied or when
+``clean_flatlines``, ``clean_channels``, or ``clean_channels_nolocs`` removes
+at least one channel, matching EEGLAB's ``pop_select`` rounding before
+``clean_asr``. With ``BurstRejection`` off, repaired samples move by up to
+``1.24e-5`` microvolts on ``eeglab_data.set`` (reducing the peak difference
+from EEGLAB from ``1.24e-5`` to ``9.31e-10`` microvolts) and by up to
+``2.29e-5`` microvolts on P300 ``sub-001`` (reducing the peak difference from
+EEGLAB from ``2.29e-5`` to ``1.91e-6`` microvolts, with zero values above
+``1e-5`` microvolts). Results with ``option_single=0`` or when no channel is
+selected or removed are unchanged.

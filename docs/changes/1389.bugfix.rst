@@ -1,0 +1,2 @@
+With ``WithICLabel=True``, ``bids_preproc`` now removes flagged components without
+opening the ``pop_subcomp`` dialog, so batch runs no longer wait for an answer.

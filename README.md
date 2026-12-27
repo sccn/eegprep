@@ -322,7 +322,9 @@ engine = matlab.engine.start_matlab()
 engine.eval("disp('hello world');", nargout=0)
 ```
 
-The MATLAB comparison entry point is `tests/matlab/main_compare.m`.
+The comparison with EEGLAB in MATLAB runs through the test suite with
+`--eeglab-backend=matlab`. The command is in the
+[development guide](https://sccn.github.io/eegprep/development.html#explicit-matlab-support-paths).
 
 ## Citing EEGPrep
 

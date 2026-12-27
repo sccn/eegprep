@@ -162,14 +162,41 @@ EEGLAB sidecar measure files.
 
 Channel precomputation matches channels by label across datasets in the merged
 montage order from ``eeg_mergelocs``. Repeated channel labels raise an error.
-A missing requested channel also raises an error unless interpolation is on. A study precomputed with
-an earlier version of EEGPrep whose datasets do not share the same channel order
-must be recomputed with ``recompute='on'``, because ``recompute='off'`` keeps
-the cached values.
+A missing requested channel also raises an error unless interpolation is on.
 
 If you change the component selection with ``allcomps='on'`` or by editing
 ``STUDY['datasetinfo'][n]['comps']``, ``std_precomp`` recomputes the requested
 measures and removes all stored measures from the previous selection.
+With ``allcomps='on'``, each dataset contributes all of its components.
+If component counts differ, the component axis spans the largest count,
+with ``NaN`` where a dataset lacks a component.
+For example, two datasets with 32 and 31 components contribute 63 pairs.
+The component axis has 32 positions, and only the second dataset has
+``NaN`` in place of component 32.
+
+``std_precomp`` reuses measures only for the same datasets in the same order.
+If you add, remove, replace, rename or reorder datasets, the next call for
+channels or components recomputes the requested measures and discards the
+other stored measures for that target. Changing a subject, condition, group,
+session or run in ``STUDY.datasetinfo`` has the same effect. A STUDY from an
+earlier version without dataset identities needs this update once.
+
+EEGPrep checks the set name, file name, folder and dataset metadata. If you
+change data in memory without changing these values, use ``recompute='on'``
+for each measure you need.
+
+The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
+``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
+row by subject, condition, group, session and run. Removing, renaming or
+reordering datasets returns the stored rows of the current datasets in
+``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` logs
+a warning, removes child clusters while keeping stored parent component
+measures, and removes subjects that are no longer in the STUDY from design
+cases. Replacing a file under the same subject and metadata returns the old
+stored rows until ``std_precomp`` runs again. Adding an uncached dataset,
+changing ``subject`` or other metadata to an uncached combination, or reading
+measures without dataset identities raises an error that asks you to run
+``std_precomp`` again.
 
 For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
@@ -437,6 +464,12 @@ STUDY unchanged.
 Use ``std_substudy`` or
 ``std_rmdat`` when a workflow needs to remove datasets; EEGPrep remaps STUDY
 references and invalidates cached measure arrays after membership changes.
+When datasets are deleted from memory through the menu, ``pop_delset``, or
+direct ``ALLEEG`` edits, each ``STUDY['datasetinfo']`` row stays with its own
+dataset on the next STUDY check or edit. Removing datasets directly from
+``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
+to its row, for example unsaved datasets with the same ``setname``, or a
+dataset saved under another path since the STUDY was last checked.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
@@ -555,13 +588,29 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
-Empirical p-value conventions are explicit. ``pac`` applies the common
-``(exceedances + 1) / (permutations + 1)`` finite-sample convention,
-``bootstat`` exposes exact permutation proportions for bootstrap helper tests,
-and statistics helpers such as ``stat_surrogate_pvals`` follow EEGLAB's
-surrogate-tail convention with FDR correction available through the statistics
-module. These definitions are intentionally not collapsed when they answer
-different inferential questions.
+A second ``std_pac`` call reuses the stored PAC of a channel only when it was
+computed from the same datasets in the same order. After you remove, replace,
+or reorder datasets, it computes the PAC again and drops the old PAC of the
+other channels. ``std_readpac`` and ``std_pacplot`` raise an error for a stored
+PAC from other datasets until you run ``std_pac`` again. A dataset changed in
+memory under the same set name, file, subject, and design values looks the
+same, so use ``recompute='on'`` in that case.
+
+The stored PAC is also reused only for the same options, phase channels, and
+time and frequency ranges. A change of any of them computes the PAC of the
+requested channels again, and the other channels keep their own PAC.
+``std_readpac`` and ``std_pacplot`` refuse to read together channels computed
+with different options, while each channel can still be read on its own. A PAC
+stored before this check is computed once more. EEGLAB reuses its PAC file
+whatever the options and prints a message.
+
+For surrogate tests, ``pac_cont`` and ``stat_surrogate_pvals`` count the observed
+statistic as one draw. Each tail has probability ``(count + 1) / (n + 1)``,
+where ``n`` is the number of surrogates and ``count`` includes near ties.
+This rule also applies to pointwise permutation and bootstrap tests in
+``statcond`` and ``std_stat``. The smallest two sided p value is
+``2 / (n + 1)``, so use enough draws to reach the corrected threshold when
+testing many hypotheses. ``bootstat`` keeps exact proportions.
 
 EEGPrep provides a standalone LIMO-compatible path from design preparation to
 core hierarchical statistics. ``std_limodesign`` builds categorical and

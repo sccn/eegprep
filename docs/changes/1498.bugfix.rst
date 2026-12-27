@@ -1,0 +1,3 @@
+On macOS and Linux, ``pop_saveset`` now preserves the permission bits of
+existing ``.set`` and ``.fdt`` files. A new ``.fdt`` inherits the permissions
+of the existing ``.set``.

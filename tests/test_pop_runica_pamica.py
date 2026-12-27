@@ -17,9 +17,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
-import pamica
 import pytest
-import torch
 from scipy.optimize import linear_sum_assignment
 from threadpoolctl import threadpool_info
 
@@ -36,6 +34,14 @@ from eegprep.functions.popfunc.pop_runica import pop_runica
 from eegprep.functions.sigprocfunc.runamica import is_amica_available
 from tests.fixtures import create_test_eeg
 from tests.test_ds003061_stage_parity import amari_distance
+
+try:
+    import pamica
+    import torch
+except ModuleNotFoundError as error:
+    if error.name not in {"pamica", "torch"}:
+        raise
+    pytest.skip("needs the pamica extra: uv sync --group dev --extra pamica", allow_module_level=True)
 
 SAMPLE = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set"
 RESULT_KEYS = {

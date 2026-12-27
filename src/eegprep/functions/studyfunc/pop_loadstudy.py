@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import scipy.io
+from scipy.io.matlab import MatReadError
 
 from eegprep.functions.adminfunc.storage import storedisk_enabled
 from eegprep.functions.popfunc._matlab_fields import convert_matlab
@@ -110,14 +111,24 @@ def _study_path(filename: str | Path, filepath: str | Path | None) -> Path:
     return path
 
 
+def _read_error(path: Path) -> str:
+    return (
+        f"pop_loadstudy: '{path}' is not a valid STUDY file (EEGPrep JSON or EEGLAB MAT file). "
+        "Save the STUDY again from its source or restore an intact copy."
+    )
+
+
 def _read_study(path: Path) -> dict[str, Any]:
     header = path.read_bytes()[:128]
     if header.startswith(b"MATLAB 7.3"):
         return _study_from_mat73(path)
     if header.startswith(_MATLAB_HEADER):
         return _study_from_mat(path)
-    with path.open(encoding="utf-8") as stream:
-        payload = json.load(stream)
+    try:
+        with path.open(encoding="utf-8") as stream:
+            payload = json.load(stream)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(_read_error(path)) from exc
     if not isinstance(payload, dict):
         raise ValueError("STUDY file must contain a JSON object")
     return payload
@@ -128,7 +139,11 @@ def _study_from_mat73(path: Path) -> dict[str, Any]:
 
     from eegprep.functions.popfunc.pop_loadset_h5 import _read_value
 
-    with h5py.File(path, "r") as handle:
+    try:
+        handle = h5py.File(path, "r")
+    except OSError as exc:
+        raise ValueError(_read_error(path)) from exc
+    with handle:
         if "STUDY" not in handle:
             raise ValueError(f"{path} does not contain a STUDY variable")
         group = handle["STUDY"]
@@ -141,13 +156,17 @@ def _study_from_mat73(path: Path) -> dict[str, Any]:
 
 
 def _study_from_mat(path: Path) -> dict[str, Any]:
-    loaded = scipy.io.loadmat(
-        path,
-        struct_as_record=False,
-        squeeze_me=False,
-        appendmat=False,
-        uint16_codec="latin-1",
-    )
+    try:
+        loaded = scipy.io.loadmat(
+            path,
+            struct_as_record=False,
+            squeeze_me=False,
+            appendmat=False,
+            uint16_codec="latin-1",
+        )
+    # MAT header cut short: MatReadError, IndexError or TypeError. Body cut short: OSError or ValueError.
+    except (OSError, MatReadError, ValueError, IndexError, TypeError) as exc:
+        raise ValueError(_read_error(path)) from exc
     if "STUDY" not in loaded:
         raise ValueError(f"{path} does not contain a STUDY variable")
     study = convert_matlab(loaded["STUDY"], "STUDY")

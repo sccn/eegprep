@@ -63,6 +63,8 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 
     Raises
     ------
+    PermissionError
+        If another program has a MATLAB v7.3 ``.set`` file open for writing.
     RuntimeError
         If no file name is given and the file chooser cannot open, because
         PySide6 is not installed or no display is available.
@@ -85,6 +87,10 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
     if loaded_with_h5:
         try:
             EEG = _read_set_h5(file_path)
+        except BlockingIOError as exc:
+            raise PermissionError(
+                f"pop_loadset: {file_path!r} is open in another program. Close it there, then load the file again."
+            ) from exc
         except OSError as exc:
             raise ValueError(read_error) from exc
     else:
@@ -96,7 +102,8 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
                 appendmat=False,
                 mat_dtype=True,
             )
-        except (OSError, MatReadError, ValueError) as exc:
+        # Short 128-byte MAT header: IndexError or TypeError. v7.3 without an HDF5 superblock: NotImplementedError.
+        except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError) as exc:
             raise ValueError(read_error) from exc
         EEG = dataset_from_mat(loaded)
     if isinstance(EEG, dict) and "comments" in EEG:

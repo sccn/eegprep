@@ -1,0 +1,7 @@
+With ``UseHashes=True``, changing ``ReportDir``, ``WithReport``,
+``SaveIntermediateStages`` or ``IntermediateDir`` no longer changes the hash in
+``bids_preproc`` file names or repeats cleaning for completed recordings.
+Set ``SkipIfPresent=False`` to write new reports or stage files for those recordings.
+This update changes all hashes once. After ``bids_preproc`` recomputes the files,
+you can delete the copies with the old hashes. ``MaxMem`` and ``availableRAM_GB``
+still affect the hash because they can change the cleaned data.

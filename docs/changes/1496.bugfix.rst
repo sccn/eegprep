@@ -1,0 +1,3 @@
+``pop_load_frombids`` now loads events from a BIDS table that has a ``sample``
+column and no ``duration`` column, with zero durations, instead of keeping the
+events embedded in the data file.

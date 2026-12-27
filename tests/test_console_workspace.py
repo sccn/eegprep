@@ -62,6 +62,10 @@ from eegprep.functions.popfunc import pop_erpimage as pop_erpimage_module
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
+from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
+from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from tests.fixtures import SAMPLE_DATASET_PATH, create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
 
@@ -727,6 +731,87 @@ def test_console_pop_delset_of_trailing_dataset_trims_without_duplicating():
     assert [eeg["setname"] for eeg in session.ALLEEG] == ["first", "second"]
     assert session.CURRENTSET == [2]
     assert session.EEG["setname"] == "second"
+
+
+def test_menu_and_console_dataset_deletion_keep_study_rows_with_surviving_datasets():
+    menu_sets = [
+        {**_demo_eeg(f"Set {i}"), "subject": f"S{i}", "condition": f"c{i}", "filename": f"S{i}.set", "filepath": ""}
+        for i in (1, 2, 3)
+    ]
+    menu_study, menu_alleeg = pop_study(None, menu_sets, name="MenuDelete")
+    menu_session = EEGPrepSession()
+    menu_workspace = EEGPrepConsoleWorkspace(menu_session)
+    try:
+        menu_session.set_study(menu_study, menu_alleeg)
+        menu_session.delete_indices([1, 3])
+
+        assert menu_workspace.namespace["STUDY"] is menu_session.STUDY
+        assert menu_session.STUDY["subject"] == ["S2"]
+        assert menu_session.STUDY["condition"] == ["c2"]
+        assert std_checkconsist(menu_session.STUDY, "uniform", "condition") == 1
+        assert std_findgroupvars(menu_session.STUDY) == ["condition"]
+        checked_menu, menu_datasets = std_checkset(
+            menu_workspace.namespace["STUDY"], menu_workspace.namespace["ALLEEG"]
+        )
+        assert [
+            (row["index"], row["filename"], row["subject"], row["condition"]) for row in checked_menu["datasetinfo"]
+        ] == [(1, "S2.set", "S2", "c2")]
+        assert checked_menu["subject"] == ["S2"]
+        assert [eeg["subject"] for eeg in menu_datasets] == ["S2"]
+    finally:
+        menu_workspace.close()
+
+    unnamed_sets = [
+        {**_demo_eeg("same"), "subject": f"S{i}", "condition": f"c{i}", "filename": "", "filepath": ""}
+        for i in (1, 2, 3)
+    ]
+    console_study, console_alleeg = pop_study(None, unnamed_sets, name="ConsoleDelete")
+    console_session = EEGPrepSession()
+    console_workspace = EEGPrepConsoleWorkspace(console_session)
+    try:
+        console_session.set_study(console_study, console_alleeg)
+        _run_console(console_workspace, "pop_delset(ALLEEG, [1, 3])")
+
+        assert console_workspace.namespace["STUDY"] is console_session.STUDY
+        assert console_session.STUDY["subject"] == ["S2"]
+        assert console_session.STUDY["condition"] == ["c2"]
+        assert std_checkconsist(console_session.STUDY, "uniform", "condition") == 1
+        assert std_findgroupvars(console_session.STUDY) == ["condition"]
+        checked_console, console_datasets = std_checkset(
+            console_workspace.namespace["STUDY"], console_workspace.namespace["ALLEEG"]
+        )
+        assert [
+            (row["index"], row["setname"], row["subject"], row["condition"]) for row in checked_console["datasetinfo"]
+        ] == [(1, "same", "S2", "c2")]
+        assert checked_console["subject"] == ["S2"]
+        assert [eeg["subject"] for eeg in console_datasets] == ["S2"]
+    finally:
+        console_workspace.close()
+
+
+def test_refilled_deleted_slot_keeps_its_own_subject_in_pop_study():
+    sets = [
+        {**_demo_eeg(f"Set {i}"), "subject": f"S{i}", "condition": f"c{i}", "filename": f"S{i}.set", "filepath": ""}
+        for i in (1, 2, 3)
+    ]
+    study, alleeg = pop_study(None, sets, name="Initial")
+    session = EEGPrepSession()
+    session.set_study(study, alleeg)
+
+    session.delete_indices([1])
+    s4 = {**_demo_eeg("Set 4"), "subject": "S4", "condition": "c4", "filename": "S4.set", "filepath": ""}
+    stored_index = session.store_current(s4, new=True)
+    assert stored_index == 1
+
+    edited_study, edited_alleeg = pop_study(session.STUDY, session.ALLEEG, name="E")
+
+    assert [eeg["subject"] for eeg in edited_alleeg] == ["S4", "S2", "S3"]
+    assert [(row["index"], row["subject"], row["condition"]) for row in edited_study["datasetinfo"]] == [
+        (1, "S4", "c4"),
+        (2, "S2", "c2"),
+        (3, "S3", "c3"),
+    ]
+    assert edited_study["subject"] == ["S2", "S3", "S4"]
 
 
 def test_console_currentset_on_deleted_slot_selects_a_remaining_dataset():

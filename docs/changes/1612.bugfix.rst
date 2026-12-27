@@ -1,0 +1,3 @@
+``bids_preproc`` now keeps later stage files and reports the recording as
+failed if another program holds a write lock on a MATLAB v7.3 ``.set`` file
+that would otherwise be removed.

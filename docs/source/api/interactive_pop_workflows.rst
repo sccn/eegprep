@@ -272,6 +272,9 @@ Plotting and Review
 and then any ``erpimage`` option),
 sorts the trials by event values with ``eeg_getepochevent``,
 and returns the ``erpimage`` result described under :ref:`erpimage_api`.
+Within each epoch, ``eeg_getepochevent`` checks types in the order you list them,
+keeps recording order within each type, and uses the first matching latency
+or the last matching value of another field.
 Unlike ``erpimage``, it draws the ERP trace, a colorbar and a scalp map by default.
 Its ``lastcom=`` keyword reopens the dialog with an earlier history command,
 as the ``Plot`` menu does.

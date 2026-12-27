@@ -21,7 +21,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
 from eegprep.plugins.clean_rawdata.clean_flatlines import clean_flatlines
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
-from tests.fixtures import SAMPLE_DATASET_PATH
+from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
 
 
 @pytest.mark.parametrize(
@@ -42,11 +42,27 @@ def test_pop_loadset_preserves_hdf5_field_decode_errors(tmp_path, invalid_shape,
         pop_loadset(path)
 
 
-@pytest.mark.parametrize('payload', [b'', b'truncated MAT', b'\x89HDF\r\n\x1a\n' + b'\x00' * 64])
+def _read_prefix(path, count):
+    with path.open('rb') as file:
+        return file.read(count)
+
+
+@pytest.mark.parametrize(
+    'payload',
+    [
+        b'',
+        b'truncated MAT',
+        b'\x89HDF\r\n\x1a\n' + b'\x00' * 64,
+        b'/annex/objects/SHA256E-s4788508--' + b'0f3a9c1d' * 8 + b'.set\n',
+        _read_prefix(SAMPLE_DATASET_PATH, 127),
+        _read_prefix(SAMPLE_DATASET_PATH.with_name('eeglab_data_hdf5.set'), 400),
+    ],
+    ids=['empty', 'short-mat', 'broken-hdf5', 'annex-pointer', 'partial-mat-header', 'missing-hdf5-superblock'],
+)
 def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, payload):
     path = tmp_path / 'broken.set'
     path.write_bytes(payload)
-    with pytest.raises(ValueError, match=r'pop_loadset.*valid.*\.set.*Re-export'):
+    with pytest.raises(ValueError, match=r'pop_loadset.*broken\.set.*valid.*\.set.*Re-export'):
         pop_loadset(path)
 
 
@@ -713,6 +729,18 @@ def test_pop_loadset_hdf5_fallback_does_not_subtract_icachansind_twice():
 
     assert np.issubdtype(eeg["icachansind"].dtype, np.integer)
     assert eeg["icachansind"][0] == 0
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='file locks were only checked on macOS and Linux')
+def test_pop_loadset_does_not_call_a_file_in_use_damaged(tmp_path):
+    path = tmp_path / 'in_use.set'
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(path), version='7.3')
+
+    with dataset_open_in_another_process(path):
+        with pytest.raises(PermissionError, match='open in another program'):
+            pop_loadset(str(path))
+
+    assert pop_loadset(str(path))['nbchan'] == 32
 
 
 def test_pop_loadset_corrupt_v7_set_surfaces_real_error_not_h5py(tmp_path):
