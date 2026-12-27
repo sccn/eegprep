@@ -13,6 +13,7 @@ from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, restore_dataset_container, struct_records
 from eegprep.functions.miscfunc.misc import matlab_mtimes, round_mat
 from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._event_utils import event_field_names
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules, normalize_icachansind
 
 logger = logging.getLogger(__name__)
@@ -474,6 +475,22 @@ def _normalize_optional_fields(EEG):
         EEG[field] = value
 
 
+def _match_event_descriptions(EEG):
+    """Keep one description per event field (eeg_checkset.m lines 896-910)."""
+    fields = event_field_names(EEG['event'], include_urevent=True)
+    descriptions = EEG['eventdescription']
+    if isinstance(descriptions, dict):
+        descriptions = [descriptions.get(field, '') for field in fields]
+    elif isinstance(descriptions, np.ndarray) and descriptions.dtype.kind in 'OU':
+        if descriptions.size == len(fields):
+            return
+        descriptions = descriptions.ravel(order='F').tolist()
+    else:
+        descriptions = []
+    descriptions = descriptions[: len(fields)] + [''] * (len(fields) - len(descriptions))
+    EEG['eventdescription'] = apply_field_rules('eventdescription', descriptions)
+
+
 def _refresh_icaact(EEG) -> None:
     """Recompute stored activations from the current data array."""
     if (
@@ -728,6 +745,8 @@ def eeg_checkset(EEG, *checks):
         records = struct_records(event)
         if records is not None:
             EEG['event'] = np.asarray([dict(item) for item in records], dtype=object)
+
+    _match_event_descriptions(EEG)
 
     # Build epoch structure from events (for epoched data)
     # This matches MATLAB's eeg_checkset behavior (lines 611-670 in eeg_checkset.m)

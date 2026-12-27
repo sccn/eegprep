@@ -330,6 +330,7 @@ def test_ascii_import_store_and_round_trip_emit_no_field_warnings(caplog, tmp_pa
 
 def test_populated_sequences_and_spectra_are_checked_by_content(caplog):
     eeg = create_minimal_eeg()
+    eeg['event'] = [{'type': 'a', 'latency': 1}]
     eeg['urevent'] = [{'type': 'a', 'latency': 1}]
     eeg['eventdescription'] = ['type', 'latency']
     eeg['specdata'] = np.zeros((32, 10))
@@ -353,8 +354,9 @@ def test_recheck_and_reload_populated_optional_fields(tmp_path):
         run=np.int32(2),
         icachansind=[0.0, 31.0],
         urchanlocs=[{"labels": "Cz"}],
+        event=[{"type": "stim", "latency": 3.0, "urevent": 0}],
         urevent=[{"type": "stim", "latency": 3.0}],
-        eventdescription=[["first", "next "], "latency"],
+        eventdescription=[["first", "next "], "latency", "urevent"],
         epochdescription=["trial"],
         specdata=spectrum,
         specicaact=[[1.0, 2.0]],
@@ -401,6 +403,7 @@ def test_checkset_rejects_invalid_channel_indices(value):
 
 def test_text_arrays_of_descriptions_reload_as_separate_entries(tmp_path):
     eeg = create_minimal_eeg()
+    eeg["event"] = [{"type": "a", "latency": 1}]
     eeg["eventdescription"] = np.array(["type", "latency"])
     eeg["epochdescription"] = np.array(["trial"])
     eeg_checkset(eeg)
@@ -630,6 +633,62 @@ def test_sample_needing_pop_functions_load_header_only_copy_without_mutating_inp
     assert out_info['pnts'] == out_full['pnts']
     assert out_info['trials'] == out_full['trials']
     assert len(out_info['event']) == len(out_full['event'])
+
+
+@pytest.mark.parametrize('checks', [(), ('eventconsistency',)])
+@pytest.mark.parametrize(
+    'events,descriptions,expected',
+    [
+        ([], ['stimulus', 'time', 'trial', 'extra'], []),
+        (
+            [{'type': 'a', 'latency': 10, 'epoch': 1}],
+            ['stimulus', 'time', 'trial', 'extra'],
+            ['stimulus', 'time', 'trial'],
+        ),
+        ([{'type': 'a', 'latency': 10, 'epoch': 1}], ['x'], ['x', '', '']),
+        ([{'type': 'a', 'latency': 10, 'epoch': 1}], {'latency': 't'}, ['', 't', '']),
+    ],
+)
+def test_checkset_matches_eventdescription_to_event_fields(checks, events, descriptions, expected):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=2,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100, 2), np.float32),
+        event=[dict(event) for event in events],
+        eventdescription=dict(descriptions) if isinstance(descriptions, dict) else list(descriptions),
+    )
+
+    checked = eeg_checkset(eeg, *checks)
+
+    assert isinstance(checked['eventdescription'], np.ndarray)
+    assert checked['eventdescription'].tolist() == expected
+
+
+@pytest.mark.parametrize('checks', [(), ('eventconsistency',)])
+def test_checkset_matches_eventdescription_before_dropping_single_trial_epoch(checks):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=1,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100), np.float32),
+        event=[{'type': 'a', 'latency': 10, 'epoch': 1}],
+        eventdescription=['stimulus', 'time', 'trial', 'extra'],
+    )
+
+    first = eeg_checkset(eeg, *checks)
+    assert first['eventdescription'].tolist() == ['stimulus', 'time', 'trial']
+
+    second = eeg_checkset(first, *checks)
+    assert second['eventdescription'].tolist() == ['stimulus', 'time']
 
 
 if __name__ == '__main__':
