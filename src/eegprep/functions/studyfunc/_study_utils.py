@@ -84,6 +84,31 @@ def all_channels_requested(channels: Any) -> bool:
     return is_matlab_empty(channels) or (isinstance(channels, str) and channels == "channels")
 
 
+def channel_row_lookups(dataset_labels: list[list[str]]) -> list[dict[str, int]]:
+    """Return per-dataset lowercase-label-to-row maps, rejecting duplicate labels."""
+    lookups: list[dict[str, int]] = []
+    duplicates: dict[str, tuple[str, list[str]]] = {}
+    for dataset_num, ds_labels in enumerate(dataset_labels, start=1):
+        lookup: dict[str, int] = {}
+        seen_duplicates: set[str] = set()
+        for row, label in enumerate(ds_labels):
+            key = label.lower()
+            if key not in lookup:
+                lookup[key] = row
+            elif key not in seen_duplicates:
+                seen_duplicates.add(key)
+                _, sets = duplicates.setdefault(key, (ds_labels[lookup[key]], []))
+                sets.append(str(dataset_num))
+        lookups.append(lookup)
+    if duplicates:
+        duplicate_items = [
+            f"{label} ({'dataset' if len(sets) == 1 else 'datasets'} {', '.join(sets)})"
+            for label, sets in duplicates.values()
+        ]
+        raise ValueError(f"Duplicate channel label(s) in STUDY datasets: {', '.join(duplicate_items)}.")
+    return lookups
+
+
 def channel_groups_holding(study: dict[str, Any], field: str) -> list[dict[str, Any]]:
     """Return groups with this measure in their stored order."""
     return [group for group in study.get("changrp") or [] if isinstance(group, dict) and field in group]

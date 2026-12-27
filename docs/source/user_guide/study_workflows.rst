@@ -624,6 +624,14 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
+by label. Numeric channel selections start at 1 in the merged montage from
+``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a
+dataset repeats a channel label, ``std_pac`` raises an error naming the
+channel and datasets. Run ``std_interp`` first or choose channels shared by
+all datasets. EEGLAB ``std_pac`` warns when a channel label is missing, while
+EEGPrep stops before writing to the STUDY.
+
 A second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,
 or reorder datasets, it computes the PAC again and drops the old PAC of the
@@ -637,8 +645,10 @@ time and frequency ranges. A change of any of them computes the PAC of the
 requested channels again, and the other channels keep their own PAC.
 ``std_readpac`` and ``std_pacplot`` refuse to read together channels computed
 with different options, while each channel can still be read on its own. A PAC
-stored before this check is computed once more. EEGLAB reuses its PAC file
-whatever the options and prints a message.
+stored before this check is computed once more. Run ``std_pac`` again on a
+STUDY saved earlier with PAC from differing montages, because ``std_readpac``
+returns the old rows until ``std_pac`` updates them. EEGLAB reuses its PAC
+file whatever the options and prints a message.
 
 For surrogate tests, ``pac_cont`` and ``stat_surrogate_pvals`` count the observed
 statistic as one draw. Each tail has probability ``(count + 1) / (n + 1)``,
