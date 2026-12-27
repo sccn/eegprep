@@ -80,7 +80,7 @@ def statcondfieldtrip(
     The standalone backend supports paired and unpaired two-condition t-tests
     plus unpaired one-way ANOVA. Condition arrays may have any number of
     feature axes; cases occupy ``axis`` and result arrays preserve the feature
-    shape.
+    shape. Each call prints one line with the design, pairing, and statistic (T or F).
 
     Args:
         data: Sequence of condition arrays.
@@ -161,9 +161,15 @@ def statcondfieldtrip(
     if exact and method_name != "montecarlo":
         raise ValueError("naccu='all' requires method='montecarlo'")
 
+    # statcondfieldtrip.m:168-176
+    pairing = "paired" if paired_value else "unpaired"
+    statistic = "T" if n_conditions == 2 else "F"
+    print(f"1 x {n_conditions}, {pairing} data, computing {statistic} values")
+
     result = statcond(
         grid[0],
         paired=paired_value,
+        verbose="off",
         method="param" if exact or method_name == "analytic" else "perm",
         naccu=1 if exact else count,
         variance=variance_name,
@@ -265,7 +271,7 @@ def _exact_surrogate_statistics(
         )
     statistics = []
     for sample in _exact_condition_permutations(conditions, paired=paired):
-        sample_result = statcond(sample, paired=paired, method="param", variance=variance)
+        sample_result = statcond(sample, paired=paired, method="param", variance=variance, verbose="off")
         if not isinstance(sample_result, StatcondResult):  # pragma: no cover - fixed by call arguments
             raise RuntimeError("statcond returned resampling arrays instead of statistics")
         statistics.append(np.asarray(sample_result.stat, dtype=float))

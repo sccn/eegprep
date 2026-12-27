@@ -1,0 +1,1 @@
+``statcondfieldtrip`` now prints the design, pairing, and statistic (T or F) once per call, even when enumerating all permutations.
