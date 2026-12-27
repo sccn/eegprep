@@ -151,6 +151,13 @@ identifiers such as ``"01"`` and ``"rest"``, not prefixed values such as
 ``"sub-01"`` or ``"task-rest"``. A NumPy array of labels or indices selects
 the same files as a list.
 
+By default, ``bids_list_eeg_files`` ignores a filter if none of the remaining
+EEG files has that entity. For example, ``runs=["1"]`` returns both files
+in a dataset with two recordings and no run labels. Set
+``ignore_missing_entities=False`` to return an empty list in that case.
+``pop_importbids`` uses this setting and raises an error before writing any
+files if the filters match no recording.
+
 Load One BIDS EEG File
 ======================
 

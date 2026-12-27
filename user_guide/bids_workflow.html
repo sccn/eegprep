@@ -675,6 +675,12 @@ replacement for a curated experimental BIDS dataset with full study metadata.</p
 identifiers such as <code class="docutils literal notranslate"><span class="pre">&quot;01&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;rest&quot;</span></code>, not prefixed values such as
 <code class="docutils literal notranslate"><span class="pre">&quot;sub-01&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;task-rest&quot;</span></code>. A NumPy array of labels or indices selects
 the same files as a list.</p>
+<p>By default, <code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> ignores a filter if none of the remaining
+EEG files has that entity. For example, <code class="docutils literal notranslate"><span class="pre">runs=[&quot;1&quot;]</span></code> returns both files
+in a dataset with two recordings and no run labels. Set
+<code class="docutils literal notranslate"><span class="pre">ignore_missing_entities=False</span></code> to return an empty list in that case.
+<code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> uses this setting and raises an error before writing any
+files if the filters match no recording.</p>
 </section>
 <section id="load-one-bids-eeg-file">
 <h2>Load One BIDS EEG File<a class="headerlink" href="#load-one-bids-eeg-file" title="Link to this heading">#</a></h2>

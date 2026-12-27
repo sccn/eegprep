@@ -512,6 +512,11 @@ it cannot read, such as <code class="docutils literal notranslate"><span class="
 <code class="docutils literal notranslate"><span class="pre">estimate_units=True</span></code> estimates V, mV or uV for EEG channels that state no
 unit, from the spread of their signal within one second, and
 <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> records the factor applied to each channel. (#1714)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now stops with an error, as EEGLAB does, when no remaining
+EEG file has the requested run, session, recording or task label. Previously,
+it ignored the filter and imported every remaining recording.
+<code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> still ignores missing entities by default. Set
+<code class="docutils literal notranslate"><span class="pre">ignore_missing_entities=False</span></code> to return an empty list instead. (#1665)</p></li>
 <li><p>When BIDS electrode positions had no stated unit, <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code>
 could drop positions in millimetres or load positions in centimetres at
 one tenth of their size. It now uses the same 0.2 m limit in all three units. (#1659)</p></li>
