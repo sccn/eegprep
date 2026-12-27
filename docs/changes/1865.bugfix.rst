@@ -1,0 +1,4 @@
+``pop_loadset`` and ``pop_saveset`` now preserve original channel numbers
+for removed and non-data channels. Saving a reloaded dataset also keeps
+a single removed channel. Previously saved incorrect numbers cannot be
+identified reliably and remain unchanged on disk.

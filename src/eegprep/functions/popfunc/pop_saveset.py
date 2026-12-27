@@ -23,6 +23,7 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
@@ -459,6 +460,15 @@ def _chanlocs_to_struct_array(chanlocs_list):
     return arr
 
 
+def _one_based_urchan(chan):
+    index = chan.get('urchan')
+    if index is None:
+        return chan
+    if np.size(index) == 0:
+        return {**chan, 'urchan': np.array([])}
+    return {**chan, 'urchan': float(index) + 1}
+
+
 def _serialize_chaninfo(chaninfo):
     """Prepare chaninfo dict so savemat produces MATLAB struct arrays.
 
@@ -474,18 +484,9 @@ def _serialize_chaninfo(chaninfo):
     out = {}
     for k, v in chaninfo.items():
         if k in ('removedchans', 'nodatchans'):
-            if isinstance(v, np.ndarray):
-                nonempty = v.size > 0
-            else:
-                nonempty = isinstance(v, list) and len(v) > 0
-            if nonempty:
-                first = v[0] if isinstance(v, list) else v.flat[0]
-                if isinstance(first, dict):
-                    out[k] = _chanlocs_to_struct_array(v)
-                else:
-                    out[k] = v
-            else:
-                out[k] = np.array([])
+            # Rereferencing can leave an empty row from a MATLAB 1-by-0 nodatchans array.
+            records = [_one_based_urchan(chan) for chan in chanlocs_as_list(v) if isinstance(chan, dict)]
+            out[k] = _chanlocs_to_struct_array(records)
         else:
             out[k] = v
     return out
