@@ -512,6 +512,9 @@ it cannot read, such as <code class="docutils literal notranslate"><span class="
 <code class="docutils literal notranslate"><span class="pre">estimate_units=True</span></code> estimates V, mV or uV for EEG channels that state no
 unit, from the spread of their signal within one second, and
 <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> records the factor applied to each channel. (#1714)</p></li>
+<li><p>STUDY channel scalp maps now share one color scale and one color bar across
+conditions and groups. The maps use the exact limits you specify or the
+range of channel values before interpolation. (#1679)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now stops with an error, as EEGLAB does, when no remaining
 EEG file has the requested run, session, recording or task label. Previously,
 it ignored the filter and imported every remaining recording.

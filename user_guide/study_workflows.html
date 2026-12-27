@@ -811,6 +811,20 @@ dialog and leaves the dialog open so you can inspect several channels or
 measures one after another. <strong>Ok</strong> closes the window and records one
 <code class="docutils literal notranslate"><span class="pre">pop_chanplot</span></code> history line for each plot you opened, while <strong>Cancel</strong> records
 no history and leaves open figures on screen.</p>
+<section id="channel-scalp-maps">
+<h3>Channel scalp maps<a class="headerlink" href="#channel-scalp-maps" title="Link to this heading">#</a></h3>
+<p>All channel scalp maps in a STUDY figure share one color bar with five
+evenly spaced ticks. On a symmetric scale, the middle tick marks zero.
+The same color represents the same value across conditions and groups.
+By default, the scale runs from the lowest to the highest channel value
+across all maps, before interpolation.</p>
+<p>For example, pass <code class="docutils literal notranslate"><span class="pre">topotime=[100,</span> <span class="pre">200]</span></code> to <code class="docutils literal notranslate"><span class="pre">std_erpplot</span></code> with the channels
+you want to compare. To use the same scale across figures, set
+<code class="docutils literal notranslate"><span class="pre">caxis=[-7,</span> <span class="pre">14]</span></code> in each call. This overrides the measure limits
+(<code class="docutils literal notranslate"><span class="pre">ylim</span></code> for ERPs and spectra, <code class="docutils literal notranslate"><span class="pre">ersplim</span></code> for ERSP, or <code class="docutils literal notranslate"><span class="pre">itclim</span></code> for ITC).
+To hide the bar while keeping the shared scale, pass
+<code class="docutils literal notranslate"><span class="pre">topoplotopt={&quot;colorbar&quot;:</span> <span class="pre">&quot;off&quot;}</span></code>.</p>
+</section>
 <section id="erp-images">
 <h3>ERP images<a class="headerlink" href="#erp-images" title="Link to this heading">#</a></h3>
 <p>For epoched data, compute one image per dataset from the console. The ERP
@@ -1209,6 +1223,7 @@ buttons plot the selected clusters or components.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gui-plus-console-flow">GUI Plus Console Flow</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#implemented-workflows">Implemented Workflows</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#channel-scalp-maps">Channel scalp maps</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#erp-images">ERP images</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#tutorial-scale-workflows">Tutorial-scale workflows</a></li>
 </ul>
