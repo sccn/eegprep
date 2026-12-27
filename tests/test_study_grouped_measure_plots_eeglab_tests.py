@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 from scipy.fft import fft
 from scipy.signal import detrend
-from scipy.stats import ttest_rel
+from scipy.stats import f, ttest_rel
 
 from eegprep import (
     pop_statparams,
@@ -1068,6 +1068,69 @@ def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
         threshold=[pvalue / 2, min(pvalue * 2, 1.0)],
     )
     np.testing.assert_array_equal(masks[0], [0.0, 1.0])
+
+
+@pytest.mark.parametrize(
+    ("target", "correction", "adjusted", "mask"),
+    [
+        ([0.2, 0.022, 0.02, 0.012, 0.001], "bonferoni", [1, 0.11, 0.1, 0.06, 0.005], [0, 0, 0, 0, 1]),
+        ([0.2, 0.022, 0.02, 0.012, 0.001], "holms", [0.2, 0.06, 0.06, 0.048, 0.005], [0, 0, 0, 1, 1]),
+        ([0.03, np.nan, 0.01], "bonferoni", [0.09, np.nan, 0.03], [0, 0, 1]),
+        ([0.03, np.nan, 0.01], "holms", [0.06, np.nan, 0.03], [0, 0, 1]),
+        ([0.8, 0.6], "bonferoni", [1.6, 1.2], [0, 0]),
+        ([0.8, 0.6], "holms", [1, 1], [0, 0]),
+    ],
+)
+def test_std_stat_corrected_values_and_masks(target, correction, adjusted, mask):
+    residual = np.arange(12, dtype=float)
+    residual = (residual - residual.mean()) / residual.std(ddof=1)
+    # A squared paired t statistic follows F(1, 11) for 12 pairs.
+    offsets = np.sqrt(f.isf(target, 1, 11) / 12)
+    second = residual + offsets[:, None]
+    second[np.isnan(target)] = 0
+    data = [np.zeros_like(second), second]
+    options = dict(condstats="on", paired=["on", "off"], method="param", mcorrect=correction)
+
+    pcond, _, _ = std_stat(data, **options)
+    np.testing.assert_allclose(pcond[0], adjusted, rtol=1e-10)
+    masks, _, _ = std_stat(data, alpha=0.05, **options)
+    np.testing.assert_array_equal(masks[0], mask)
+
+
+@pytest.mark.parametrize(
+    ("method", "correction", "naccu", "alpha", "warns"),
+    [
+        ("perm", "bonferoni", 199, 0.05, True),
+        ("perm", "holms", 199, 0.05, True),
+        ("bootstrap", "holms", 100, 0.05, True),
+        ("perm", "bonferoni", 200, 0.05, False),
+        ("perm", "holms", 200, 0.05, False),
+        ("perm", "bonferoni", [], 0.05, False),
+        ("perm", "fdr", 100, 0.05, False),
+        ("parametric", "bonferoni", 100, 0.05, False),
+        ("perm", "bonferoni", 100, np.nan, False),
+        ("permutation", "holms", 199, [0.1, 0.05], True),
+    ],
+)
+def test_std_stat_warns_for_too_few_permutations(epochs, caplog, method, correction, naccu, alpha, warns):
+    data = epochs["data"][:5, 0, :20]
+    std_stat(
+        [data[:, :10], data[:, 10:]],
+        condstats="on",
+        method=method,
+        mcorrect=correction,
+        naccu=naccu,
+        alpha=alpha,
+    )
+    assert ("too few permutations" in caplog.text) == warns
+    if warns:
+        assert "at least 200 permutations" in caplog.text
+
+
+def test_std_stat_rejects_unknown_correction(epochs):
+    data = epochs["data"][:5, 0, :20]
+    with pytest.raises(ValueError, match="none.*fdr.*bonferoni.*holms"):
+        std_stat([data[:, :10], data[:, 10:]], condstats="on", mcorrect="unknown")
 
 
 @pytest.mark.gui

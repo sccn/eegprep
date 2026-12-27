@@ -37,6 +37,7 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     dataset_identities,
     ensure_study,
+    measures_match_datasets,
     trialinfo_from_eeg,
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
@@ -57,7 +58,7 @@ _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
-    "spec": ("specdatatrials", "spectrialinfo"),
+    "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
     "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
     "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
     "erpim": (),
@@ -440,15 +441,17 @@ def _precompute_channels(
         if "spec" in computed:
             spec_cached = _keep_cached(prior, "specdata", force) and (not savetrials or "specdatatrials" in prior)
             if spec_cached:
-                _carry(entry, prior, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
+                _carry(entry, prior, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
             else:
                 specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 counts["spec"] = [len(trials[0]) for trials in spectrials]
-                entry["measureinfo"]["logtrials"] = _logtrials(specparams)
+                logtrials = _spec_logtrials(specparams)
+                entry["measureinfo"]["logtrials"] = logtrials == "on"
                 if savetrials:
                     entry["specdatatrials"] = spectrials
                     entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
+                    entry["speclogtrials"] = logtrials
         ersp_cached = (
             _keep_cached(prior, "erspdata", force) and (not savetrials or "erspdatatrials" in prior)
             if "ersp" in computed
@@ -594,7 +597,7 @@ def _precompute_components(
             and (not savetrials or "specdatatrials" in cached)
         )
         if spec_cached:
-            _carry(cluster, cached, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
+            _carry(cluster, cached, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
         else:
             specdata, specfreqs, spectrials = _component_spec(
                 datasets, activations, selected, selection_mask, specparams
@@ -603,6 +606,7 @@ def _precompute_components(
             if savetrials:
                 cluster["specdatatrials"] = spectrials
                 cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
+                cluster["speclogtrials"] = _spec_logtrials(specparams)
     ersp_cached = (
         same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
         if "ersp" in computed
@@ -932,11 +936,11 @@ def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[
     return kept.real**2 + kept.imag**2, np.arange(1, count // 2) * srate / count
 
 
-def _logtrials(params: dict[str, Any]) -> bool:
+def _spec_logtrials(params: dict[str, Any]) -> str:
     logtrials = params.get("logtrials", "notset")
     if isinstance(logtrials, str) and logtrials.lower() == "notset":
         logtrials = _specmode(params) == "fft"
-    return is_on(logtrials)
+    return "on" if is_on(logtrials) else "off"
 
 
 def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
@@ -945,7 +949,7 @@ def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 308),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
-    if _logtrials(params):
+    if _spec_logtrials(params) == "on":
         return np.nanmean(_power_to_db(power), axis=-1)
     return _power_to_db(np.nanmean(power, axis=-1))
 
@@ -1223,13 +1227,8 @@ def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict
     )
 
 
-def _same_datasets(entry: dict[str, Any], dataset_ids: list[str]) -> bool:
-    info = entry.get("measureinfo")
-    return isinstance(info, dict) and info.get("dataset_ids") == dataset_ids
-
-
 def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str, Any]:
-    if _same_datasets(entry, dataset_ids):
+    if measures_match_datasets(entry, dataset_ids):
         return entry
     # A partial update must not label an old, unrequested measure with the new dataset IDs.
     kept = {key: value for key, value in entry.items() if key not in STUDY_DATA_FIELDS}

@@ -1,4 +1,5 @@
 import copy
+import logging
 import sys
 
 import h5py
@@ -7,6 +8,7 @@ import pytest
 import scipy.io
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.main_window import build_main_window
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
@@ -64,6 +66,35 @@ def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, paylo
     path.write_bytes(payload)
     with pytest.raises(ValueError, match=r'pop_loadset.*broken\.set.*valid.*\.set.*Re-export'):
         pop_loadset(path)
+
+
+@pytest.mark.parametrize("option,count", [((), 1), (("verbose", "on"), 1), (("verbose", "off"), 0)])
+def test_pop_loadset_names_the_file_unless_verbose_is_off(caplog, option, count):
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        eeg = pop_loadset("filename", "eeglab_data.set", "filepath", str(SAMPLE_DATASET_PATH.parent), *option)
+
+    assert caplog.messages.count(f"pop_loadset(): loading file {SAMPLE_DATASET_PATH} ...") == count
+    reference = pop_loadset(SAMPLE_DATASET_PATH)
+    assert len(eeg["event"]) == 154
+    labels = [channel["labels"] for channel in eeg["chanlocs"]]
+    assert len(labels) == 32
+    assert labels == [channel["labels"] for channel in reference["chanlocs"]]
+    assert np.array_equal(eeg["data"], reference["data"])
+
+
+def test_reloading_in_set_file_data_does_not_name_the_file(tmp_path, caplog):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    onefile = tmp_path / "ica_onefile.set"
+    pop_saveset(eeg, onefile, savemode="onefile")
+    info = pop_loadset(onefile, loadmode="info")
+    assert info["data"] == "in set file"
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        data = eeg_getdatact(info)
+
+    assert not any("loading file" in message for message in caplog.messages)
+    assert data.shape == eeg["data"].shape
 
 
 def test_pop_loadset_marks_loaded_dataset_justloaded():
