@@ -294,6 +294,8 @@ def _load_sidecar_data(EEG, file_path: Path, *, use_memmap: bool) -> None:
             "Restore the .fdt beside the .set file with the name recorded in the dataset."
         )
     EEG["datfile"] = sidecar.name
+    # eeg_getdatact.m line 225: printed even when pop_loadset has 'verbose', 'off'.
+    logger.info("Reading float file '%s'...", sidecar)
     EEG["data"] = memmap_fdt(sidecar, EEG) if use_memmap else read_fdt(sidecar, EEG)
 
 

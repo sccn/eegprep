@@ -14,8 +14,11 @@ channel_10 = pop_loadset("sample.set", loadmode=10)
 
 By default, `pop_loadset` logs `pop_loadset(): loading file <path> ...` at INFO
 level before reading the file. Pass `verbose="off"` to hide this message.
-In a script, use `import logging` and `logging.basicConfig(level=logging.INFO)`
-before importing EEGPrep to see it.
+When `pop_loadset` reads samples from a `.fdt` or `.dat` file, it also logs
+`Reading float file '<path>'...` at INFO level, and `verbose="off"` in
+`pop_loadset` does not hide that line. In a script, use `import logging` and
+`logging.basicConfig(level=logging.INFO)` before importing EEGPrep to see these
+messages.
 
 Called without a file name, `pop_loadset` opens the file chooser and returns
 `None` (or `(None, "")` with `return_com=True`) if it is cancelled. Without a

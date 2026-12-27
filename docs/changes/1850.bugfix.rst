@@ -1,0 +1,3 @@
+``pop_loadset`` and ``eeg_getdatact`` now log ``Reading float file '<path>'...``
+at INFO level when reading samples from a ``.fdt`` or ``.dat`` file. Pass
+``verbose="off"`` to ``eeg_getdatact`` to hide this message.

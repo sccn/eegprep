@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
 
 import numpy as np
 
@@ -10,6 +11,7 @@ from eegprep import eeg_checkchanlocs, eeg_getdatact
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from tests.eeglab_tests import eeglab_test
+from tests.fixtures import SAMPLE_DATASET_PATH
 
 
 @eeglab_test(
@@ -393,3 +395,21 @@ def test_eeg_getdatact_reads_external_component_activity(tmp_path):
     eeg["filename"] = "external.set"
 
     np.testing.assert_array_equal(eeg_getdatact(eeg, component=[2]), activity[[1]])
+
+
+def test_eeg_getdatact_names_the_float_file_unless_verbose_is_off(caplog):
+    expected_message = f"Reading float file '{SAMPLE_DATASET_PATH.with_suffix('.fdt')}'..."
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        info = pop_loadset(SAMPLE_DATASET_PATH, loadmode="info")
+    assert expected_message not in caplog.messages
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        data = eeg_getdatact(info)
+    assert caplog.messages == [expected_message]
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        silent = eeg_getdatact(info, verbose="off")
+    assert caplog.messages == []
+    np.testing.assert_array_equal(silent, data)
