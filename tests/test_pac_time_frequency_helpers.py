@@ -118,6 +118,44 @@ def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
     plt.close(figure)
 
 
+@pytest.mark.parametrize("phase_channels", [["EOG1"], ["FPz", "EOG1", "F3"]])
+def test_std_readpac_resolves_phase_channel_labels(phase_channels):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)))
+    eeg.update(subject="S1", filename="S1.set")
+    study, alleeg = std_pac(
+        {"datasetinfo": []},
+        [eeg],
+        channels1=["FPz"],
+        channels2=phase_channels,
+        freqs=[20, 40],
+        freqphase=10,
+        nfreqs=4,
+        timesout=list(range(-200, 1001, 50)),
+    )
+
+    def read(datasets, selection):
+        return std_readpac(study, datasets, channels1=["FPz"], channels2=selection, forceread="on")[1:]
+
+    if len(phase_channels) > 1:
+        expected = read(alleeg, [3, 1])
+        actual = read(alleeg, ["F3", "FPz"])
+        for labels, numbers in zip(actual, expected, strict=True):
+            assert np.array_equal(labels, numbers)
+        return
+
+    assert np.array_equal(study["changrp"][0]["pacchannels2"], [2])
+    expected = read(alleeg, [2])
+    for datasets, selection in ((alleeg, ["EOG1"]), (alleeg, "eog1"), (eeg, ["EOG1"]), ([{}, eeg], ("EOG1",))):
+        for labels, numbers in zip(read(datasets, selection), expected, strict=True):
+            assert np.array_equal(labels, numbers)
+    with pytest.raises(ValueError, match="Unknown channel label"):
+        read(alleeg, ["NO_SUCH"])
+    with pytest.raises(ValueError, match="not cached"):
+        read(alleeg, ["F3"])
+    with pytest.raises(ValueError, match="ALLEEG"):
+        read(None, ["EOG1"])
+
+
 def test_std_readpac_reads_and_slices_eegprep_owned_channel_cache():
     study, alleeg = _study_pair()
     raw = np.arange(2 * 4 * 5, dtype=float).reshape(2, 4, 5)

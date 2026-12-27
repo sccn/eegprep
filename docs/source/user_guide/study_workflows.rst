@@ -586,7 +586,8 @@ continuous sliding-window PAC. At the STUDY level, ``std_pac`` computes
 EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 ``STUDY.changrp``. ``std_readpac`` slices those caches and ``std_pacplot``
 plots their magnitude using the same cache-reading contract as the other
-STUDY measure plots.
+STUDY measure plots. In ``std_readpac``, ``channels2`` accepts phase channel
+labels from ``ALLEEG`` or channel numbers starting at 1.
 
 A second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,

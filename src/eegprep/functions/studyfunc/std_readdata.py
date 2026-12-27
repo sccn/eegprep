@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.popfunc.plot_utils import numeric_vector
+from eegprep.functions.popfunc.plot_utils import channel_labels, numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
@@ -14,6 +14,7 @@ from eegprep.functions.studyfunc._study_utils import (
     MEASURE_Y_AXIS_FIELDS,
     align_component_cache,
     all_channels_requested,
+    as_alleeg_list,
     axis_position,
     channel_groups_holding,
     component_dataset_axis as _shared_component_dataset_axis,
@@ -157,7 +158,7 @@ def std_readtopo(
 
 def std_readpac(
     STUDY: dict[str, Any],
-    ALLEEG: list[dict[str, Any]] | None = None,
+    ALLEEG: list[dict[str, Any]] | dict[str, Any] | None = None,
     *,
     channels: Any = None,
     channels1: Any = None,
@@ -176,7 +177,7 @@ def std_readpac(
     **kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
     """Read EEGPrep-owned cached STUDY PAC data when present."""
-    _ = ALLEEG, design, condition, onepersubj, forceread, recompute
+    _ = design, condition, onepersubj, forceread, recompute
     if kwargs:
         unsupported = ", ".join(sorted(kwargs))
         raise ValueError(f"Unknown std_readpac option(s): {unsupported}")
@@ -191,7 +192,7 @@ def std_readpac(
         groups = _channel_groups(study, channels)
         if all_channels_requested(channels):
             groups = [group for group in groups if "pacdata" in group] or groups
-        secondary = channels2
+        secondary = _resolve_pac_channels2(channels2, ALLEEG)
     else:
         cluster_index = _component_cluster_index(study, clusters)
         groups = [cluster_list(study)[cluster_index - 1]]
@@ -390,6 +391,26 @@ def _slice_pac_cache(
             return sliced
         raise ValueError("PAC cache does not have a secondary channel/component axis")
     return np.take(sliced, positions, axis=-3)
+
+
+def _resolve_pac_channels2(channels2: Any, ALLEEG: Any) -> Any:
+    if isinstance(channels2, str):
+        if channels2.lower() in {"", "all", "channels"}:
+            return channels2
+        requested = [channels2]
+    elif isinstance(channels2, (list, tuple)) and channels2 and all(isinstance(item, str) for item in channels2):
+        requested = list(channels2)
+    else:
+        return channels2
+
+    datasets = as_alleeg_list(ALLEEG)
+    if not datasets:
+        raise ValueError("std_readpac requires ALLEEG to resolve channels2 labels")
+    lookup = {label.lower(): index + 1 for index, label in enumerate(channel_labels(datasets[0]))}
+    missing = [label for label in requested if label.lower() not in lookup]
+    if missing:
+        raise ValueError(f"Unknown channel label(s): {', '.join(missing)}")
+    return [lookup[label.lower()] for label in requested]
 
 
 def _pac_secondary_positions(group: dict[str, Any], secondary: Any) -> np.ndarray | None:
