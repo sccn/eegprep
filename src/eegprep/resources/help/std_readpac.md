@@ -2,7 +2,7 @@
 
 To read component PAC saved by EEGLAB, supply the amplitude cluster first
 and the phase cluster second. To read from disk even when the first cluster
-has a PAC cache, use
+has an EEGPrep PAC cache, use
 
 ```python
 STUDY, data, times, freqs = std_readpac(
@@ -11,8 +11,10 @@ STUDY, data, times, freqs = std_readpac(
 ```
 
 EEGPrep reads each shared subject's `.icapac` file beside the `.set` file.
-Without `forceread="on"`, an existing cache takes precedence. The file
-reader preserves complex values and returns `data[0]` with shape
+By default, only a nonempty EEGPrep array in the first cluster's `pacdata`
+takes precedence. If `pacdata` is empty or contains EEGLAB cells, EEGPrep
+reads the file. The file reader preserves complex values and returns
+`data[0]` with shape
 `(pairs, frequencies, times)`, even for a single pair. Subjects follow
 `STUDY.subject` order. The amplitude component varies fastest. Use
 `onepersubj="on"` for one mean per subject. Use `timerange` in ms and

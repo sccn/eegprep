@@ -205,7 +205,7 @@ def std_readpac(
             channels2 is None
             and clusters1 is not None
             and clusters2 is not None
-            and ("pacdata" not in first or is_on(forceread))
+            and (is_on(forceread) or not _has_cluster_pac_cache(first.get("pacdata")))
         ):
             if is_on(recompute):
                 raise NotImplementedError("EEGPrep cannot recompute PAC in .icapac files")
@@ -388,6 +388,17 @@ def _slice_measure_data(
     time_mask = _range_mask(x_axis, timerange)
     freq_mask = _range_mask(y_axis, freqrange)
     return values[..., freq_mask, :][..., time_mask], x_axis[time_mask], y_axis[freq_mask]
+
+
+def _has_cluster_pac_cache(data: Any) -> bool:
+    if isinstance(data, (list, tuple)) and data:
+        # EEGLAB pacdata{phase}{condition, group} loads as nested lists of
+        # matrices. Even one filled slot can look like a numeric 4-D cache.
+        first = data[0]
+        if isinstance(first, list) and first and isinstance(first[0], np.ndarray):
+            return False
+        data = np.asarray(first)
+    return isinstance(data, np.ndarray) and data.size > 0 and np.issubdtype(data.dtype, np.number)
 
 
 def _read_icapac(eeg: dict[str, Any], components1: np.ndarray, components2: np.ndarray):
