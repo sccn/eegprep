@@ -97,6 +97,25 @@ def test_reloading_in_set_file_data_does_not_name_the_file(tmp_path, caplog):
     assert data.shape == eeg["data"].shape
 
 
+@pytest.mark.parametrize(
+    "options, expected",
+    [
+        ((), ""),
+        (("loadmode", "all"), ", 'loadmode', 'all'"),
+        (("verbose", "off"), ", 'verbose', 'off'"),
+        (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
+        (("loadmode", "info"), ", 'loadmode', 'info'"),
+        (("loadmode", None), ""),
+        (("loadmode", ""), ""),
+    ],
+)
+def test_pop_loadset_history_keeps_explicit_options(options, expected):
+    args = ("filename", "eeglab_data.set", "filepath", "sample_data")
+    _, command = pop_loadset(*args, *options, return_com=True)
+
+    assert command == f"EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', 'sample_data'{expected});"
+
+
 def test_pop_loadset_marks_loaded_dataset_justloaded():
     eeg = pop_loadset("sample_data/eeglab_data.set")
 
