@@ -120,6 +120,15 @@ def test_own_channel_locations_with_unlocated_channels_return_the_dataset_unchan
     np.testing.assert_array_equal(out["data"], original)
 
 
+def test_complete_location_list_in_reverse_order_reorders_the_recorded_data():
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+
+    out = eeg_interp(eeg, list(eeg["chanlocs"][::-1]))
+
+    assert [loc["labels"] for loc in out["chanlocs"]] == [loc["labels"] for loc in eeg["chanlocs"][::-1]]
+    np.testing.assert_array_equal(out["data"], eeg["data"][::-1])
+
+
 def test_dataset_without_any_channel_location_is_refused():
     # eeg_interp.m lines 106-108: isempty([tmplocs.X]) is an error before the request is read
     eeg = pop_select(pop_loadset("sample_data/eeglab_data_epochs_ica.set"), channel=["EOG1", "EOG2"])

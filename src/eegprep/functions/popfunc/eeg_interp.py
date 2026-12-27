@@ -64,6 +64,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     -------
     EEG : dict
         Updated EEG structure with interpolated channels
+
+    Raises
+    ------
+    ValueError
+        If channels need interpolation and no other channel with a location remains.
     """
     bad_chans = _zero_based_channels(bad_chans, int(EEG["nbchan"]))
     EEG = deepcopy(EEG)
@@ -143,6 +148,13 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     if not bad_idx:
         # eeg_interp.m also stops here (isempty(badchans)), but after it has removed the requested channels
         return EEG
+
+    if not good_idx:
+        raise ValueError(
+            "eeg_interp: no channel with a location is left to interpolate from. "
+            "Leave at least one located channel out of the request. To reorder the "
+            "channels, pass the complete list of channel locations instead."
+        )
 
     # drop bad channels
     # data = EEG['data'].copy()
