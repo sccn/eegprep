@@ -752,6 +752,10 @@ exceed 0.5 sample and still be doubled.</p>
 <p>BIDS event <code class="docutils literal notranslate"><span class="pre">duration</span></code> is in seconds. <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> stores each
 event’s <code class="docutils literal notranslate"><span class="pre">duration</span></code> as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.</p>
+<p>On a dataset whose <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> sets <code class="docutils literal notranslate"><span class="pre">DatasetType</span></code> to
+<code class="docutils literal notranslate"><span class="pre">&quot;derivative&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> stores derivative entities such as
+<code class="docutils literal notranslate"><span class="pre">desc</span></code> in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;BIDS&quot;]</span></code> and prefers sidecars with the same <code class="docutils literal notranslate"><span class="pre">desc</span></code>
+before falling back to shared sidecars.</p>
 </section>
 <section id="preprocess-a-bids-dataset">
 <h2>Preprocess a BIDS Dataset<a class="headerlink" href="#preprocess-a-bids-dataset" title="Link to this heading">#</a></h2>
@@ -854,6 +858,11 @@ run again.</p>
 <p>For exploratory runs, start with one subject, <code class="docutils literal notranslate"><span class="pre">NumJobs=1</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">ReturnData=False</span></code>. Then inspect the derivative files and reports before
 expanding to the full dataset.</p>
+<p>When preprocessing a dataset folder that also contains other modalities (such
+as <code class="docutils literal notranslate"><span class="pre">ieeg</span></code>, <code class="docutils literal notranslate"><span class="pre">meg</span></code>, or <code class="docutils literal notranslate"><span class="pre">beh</span></code>), their <code class="docutils literal notranslate"><span class="pre">channels</span></code>, <code class="docutils literal notranslate"><span class="pre">events</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">electrodes</span></code> files are copied unchanged into the derivatives. Shared EEG
+<code class="docutils literal notranslate"><span class="pre">channels</span></code>, <code class="docutils literal notranslate"><span class="pre">events</span></code>, and <code class="docutils literal notranslate"><span class="pre">electrodes</span></code> files are not copied because each
+processed EEG recording gets its own rewritten files.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, the hash covers processing options. It ignores recording
 selection (<code class="docutils literal notranslate"><span class="pre">Subjects</span></code>, <code class="docutils literal notranslate"><span class="pre">Sessions</span></code>, <code class="docutils literal notranslate"><span class="pre">Runs</span></code>, <code class="docutils literal notranslate"><span class="pre">Tasks</span></code>), file locations
 (<code class="docutils literal notranslate"><span class="pre">OutputDir</span></code>, <code class="docutils literal notranslate"><span class="pre">ReportDir</span></code>, <code class="docutils literal notranslate"><span class="pre">IntermediateDir</span></code>), extra file settings
