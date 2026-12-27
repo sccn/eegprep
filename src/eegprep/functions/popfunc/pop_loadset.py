@@ -77,7 +77,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
         file_path = choose_dataset_file()
         if not file_path:
             return (None, "") if return_com else None
-    file_path, loadmode, verbose, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
+    file_path, loadmode, verbose, check, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
     # pop_loadset.m lines 127-129.
     if verbose is None or is_on(verbose):
         logger.info("pop_loadset(): loading file %s ...", file_path)
@@ -161,7 +161,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
 
     if not return_com:
         return EEG
-    return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, verbose, use_memmap)
+    return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, verbose, check, use_memmap)
 
 
 def choose_dataset_file(parent=None) -> str:
@@ -176,13 +176,15 @@ def choose_dataset_file(parent=None) -> str:
     )
 
 
-def _history_command(filename: str, filepath: str, loadmode, verbose, use_memmap: bool) -> str:
+def _history_command(filename: str, filepath: str, loadmode, verbose, check, use_memmap: bool) -> str:
     # pop_loadset.m line 304 writes the 'filename' and 'filepath' options it loaded.
     options = ["'filename'", format_history_value(filename), "'filepath'", format_history_value(filepath)]
     if loadmode is not None:
         options += ["'loadmode'", format_history_value(loadmode)]
     if verbose is not None:
         options += ["'verbose'", format_history_value(verbose)]
+    if check is not None:
+        options += ["'check'", format_history_value(check)]
     if use_memmap:
         options += ["'memmap'", "'on'"]
     return f"EEG = pop_loadset({', '.join(options)});"
@@ -243,7 +245,7 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
         if not loadmode or any(index < 1 for index in loadmode):
             raise ValueError("loadmode channel indices must be positive and 1-based")
     memmap = options.pop("memmap", memmap)
-    options.pop("check", None)
+    check = options.pop("check", None)
     verbose = options.pop("verbose", None)
     if "eeg" in options:
         eeg = options.pop("eeg")
@@ -256,7 +258,7 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
     if filepath not in {None, ""} and not path.is_absolute():
         path = Path(os.fspath(filepath)) / path
     use_memmap = memmap is not None and is_on(memmap)
-    return str(path), loadmode, verbose, use_memmap
+    return str(path), loadmode, verbose, check, use_memmap
 
 
 def _select_loaded_channels(EEG, channel_selection) -> None:

@@ -103,7 +103,13 @@ def test_reloading_in_set_file_data_does_not_name_the_file(tmp_path, caplog):
         ((), ""),
         (("loadmode", "all"), ", 'loadmode', 'all'"),
         (("verbose", "off"), ", 'verbose', 'off'"),
+        (("check", "off"), ", 'check', 'off'"),
+        (("check", "on"), ", 'check', 'on'"),
         (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
+        (
+            ("loadmode", "info", "verbose", "off", "check", "off"),
+            ", 'loadmode', 'info', 'verbose', 'off', 'check', 'off'",
+        ),
         (("loadmode", "info"), ", 'loadmode', 'info'"),
         (("loadmode", None), ""),
         (("loadmode", ""), ""),

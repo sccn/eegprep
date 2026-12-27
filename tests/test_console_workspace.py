@@ -658,7 +658,7 @@ def test_console_pop_loadset_records_explicit_defaults():
     assert session.ALLCOM[-1] == session.LASTCOM
 
 
-@pytest.mark.parametrize("option", [("loadmode", "all"), ("verbose", "off")])
+@pytest.mark.parametrize("option", [("loadmode", "all"), ("verbose", "off"), ("check", "off")])
 def test_console_pop_loadset_history_replays_samples_and_events(option):
     first, command = pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", *option, return_com=True)
     session = EEGPrepSession()
