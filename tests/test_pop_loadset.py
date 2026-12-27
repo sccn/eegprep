@@ -82,6 +82,27 @@ def test_pop_loadset_names_the_file_unless_verbose_is_off(caplog, option, count)
     assert np.array_equal(eeg["data"], reference["data"])
 
 
+@pytest.mark.parametrize("name", ["check", "verbose"])
+@pytest.mark.parametrize("value", ["maybe", "", 1, None])
+def test_pop_loadset_rejects_invalid_on_off_options(name, value):
+    with pytest.raises(ValueError, match=rf"{name}.*'on'.*'off'"):
+        pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", name, value)
+
+
+def test_pop_loadset_rejects_invalid_verbose_keyword():
+    with pytest.raises(ValueError, match=r"verbose.*'on'.*'off'"):
+        pop_loadset("sample_data/eeglab_data.set", verbose="maybe")
+
+
+@pytest.mark.parametrize("name", ["check", "verbose"])
+@pytest.mark.parametrize("value", ["on", "OFF", False])
+def test_pop_loadset_accepts_valid_on_off_options(name, value):
+    eeg = pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", name, value)
+
+    assert eeg["nbchan"] == 32
+    assert len(eeg["event"]) == 154
+
+
 def test_reloading_in_set_file_data_does_not_name_the_file(tmp_path, caplog):
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
     onefile = tmp_path / "ica_onefile.set"

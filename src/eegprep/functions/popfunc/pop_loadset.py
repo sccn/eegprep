@@ -65,6 +65,8 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 
     Raises
     ------
+    ValueError
+        If ``check`` or ``verbose`` is not ``"on"``, ``"off"``, or a boolean.
     PermissionError
         If another program has a MATLAB v7.3 ``.set`` file open for writing.
     RuntimeError
@@ -230,6 +232,9 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
         options = parse_key_value_args(tuple(positional), kwargs, lowercase_keys=True, lowercase_kwargs=True)
         if legacy_filepath is not None:
             options.setdefault("filepath", legacy_filepath)
+    for name in ("check", "verbose"):
+        if name in options:
+            options[name] = _on_off_option(name, options[name])
     filepath = options.pop("filepath", None)
     loadmode = options.pop("loadmode", loadmode)
     if loadmode is None or (isinstance(loadmode, str) and loadmode == ""):
@@ -257,6 +262,15 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
         path = Path(os.fspath(filepath)) / path
     use_memmap = memmap is not None and is_on(memmap)
     return str(path), loadmode, use_memmap, verbose
+
+
+def _on_off_option(name, value) -> str:
+    # finputcheck.m compares string choices case-insensitively. Booleans are a Python addition.
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    if not isinstance(value, str) or value.lower() not in {"on", "off"}:
+        raise ValueError(f"pop_loadset error: wrong value for argument '{name}': {value!r}. Use 'on' or 'off'.")
+    return value.lower()
 
 
 def _select_loaded_channels(EEG, channel_selection) -> None:
