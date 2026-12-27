@@ -649,6 +649,12 @@ with a <code class="docutils literal notranslate"><span class="pre">TypeError</s
 stopping the run. This repair keeps the <code class="docutils literal notranslate"><span class="pre">desc-epoch</span></code> file, and does not
 replace a file that it has no permission to read or a MATLAB v7.3 file that
 another program is writing. (#1458)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now repeats the ICA or the ICLabel step when the saved file of
+that step is damaged or incomplete, for example after an interrupted write.
+Previously, the recording failed on every run until the user deleted the
+damaged file. A stage file that cannot be read for lack of permission, or a
+MATLAB v7.3 stage file that another program is writing, is not replaced, and
+the recording is reported as failed. (#1457)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadstudy</span></code> now reports a <code class="docutils literal notranslate"><span class="pre">.study</span></code> file it cannot read, such as a file cut
 short or a git-annex pointer file whose content was not fetched, with a
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> that names the file and says how to recover. The original error is
