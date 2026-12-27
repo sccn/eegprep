@@ -522,6 +522,9 @@ that would otherwise be removed. (#1612)</p></li>
 leaves an existing <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> unchanged and writes none when
 <code class="docutils literal notranslate"><span class="pre">OutputDir</span></code> contains the recording but not the dataset root. Saved results
 can still be loaded from a read only folder without a description. (#1600)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">batch</span> <span class="pre">run</span></code> now rejects an <code class="docutils literal notranslate"><span class="pre">input</span></code> or <code class="docutils literal notranslate"><span class="pre">output</span></code> section in the
+pipeline file that is empty or not a YAML mapping with
+<code class="docutils literal notranslate"><span class="pre">CONFIG_SCHEMA_ERROR</span></code> instead of failing with <code class="docutils literal notranslate"><span class="pre">UNEXPECTED_ERROR</span></code>. (#1592)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> called with <code class="docutils literal notranslate"><span class="pre">Distance='Euclidean'</span></code> now writes
 <code class="docutils literal notranslate"><span class="pre">'Distance',</span> <span class="pre">'Euclidian'</span></code> in the dataset history, the spelling EEGLAB reads,
 so replaying that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR. (#1587)</p></li>

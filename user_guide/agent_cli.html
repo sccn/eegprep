@@ -660,6 +660,10 @@ eegprep<span class="w"> </span>pipeline<span class="w"> </span>run<span class="w
 eegprep<span class="w"> </span>batch<span class="w"> </span>run<span class="w"> </span>sub-01.set<span class="w"> </span>sub-02.set<span class="w"> </span>--pipeline<span class="w"> </span>preprocess.yaml<span class="w"> </span>--output-dir<span class="w"> </span>derivatives/eegprep<span class="w"> </span>--json
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">batch</span> <span class="pre">run</span></code> fills in <code class="docutils literal notranslate"><span class="pre">input.path</span></code> for each input file, and sets
+<code class="docutils literal notranslate"><span class="pre">output.directory</span></code> when <code class="docutils literal notranslate"><span class="pre">--output-dir</span></code> is given. If an <code class="docutils literal notranslate"><span class="pre">input</span></code> or
+<code class="docutils literal notranslate"><span class="pre">output</span></code> section is present in the pipeline file, it must be a YAML mapping
+or the command stops with <code class="docutils literal notranslate"><span class="pre">CONFIG_SCHEMA_ERROR</span></code>.</p>
 <p>Pipeline transform steps use the same defaults as the matching direct CLI
 commands. In particular, <code class="docutils literal notranslate"><span class="pre">clean</span></code> defaults to ASR burst correction with
 <code class="docutils literal notranslate"><span class="pre">burst_criterion:</span> <span class="pre">20</span></code> and leaves flatline, channel, line-noise, window, and
