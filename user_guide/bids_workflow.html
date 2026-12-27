@@ -731,6 +731,9 @@ label, hash included, or no <code class="docutils literal notranslate"><span cla
 <code class="docutils literal notranslate"><span class="pre">plotrad</span></code> and <code class="docutils literal notranslate"><span class="pre">shrink</span></code> are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.</p>
 <p>Electrode positions end in EEGLAB’s ALS frame (<code class="docutils literal notranslate"><span class="pre">+X</span></code> nose, <code class="docutils literal notranslate"><span class="pre">+Y</span></code> left, <code class="docutils literal notranslate"><span class="pre">+Z</span></code> up).
+When no unit is given, EEGPrep uses the largest absolute coordinate to guess
+the unit (m below 0.2, cm from 0.2 to below 20, mm from 20 to below 200)
+and warns without changing existing locations at 200 or above.
 <code class="docutils literal notranslate"><span class="pre">EEGCoordinateSystem</span></code> is read by the orientation the BIDS coordinate-systems appendix gives it:
 <code class="docutils literal notranslate"><span class="pre">EEGLAB</span></code>, <code class="docutils literal notranslate"><span class="pre">EEGLAB-HJ</span></code>, <code class="docutils literal notranslate"><span class="pre">CTF</span></code>, <code class="docutils literal notranslate"><span class="pre">4DBti</span></code> and <code class="docutils literal notranslate"><span class="pre">KitYokogawa</span></code> are already ALS,
 and <code class="docutils literal notranslate"><span class="pre">CapTrak</span></code> and the template spaces such as <code class="docutils literal notranslate"><span class="pre">MNI305</span></code> are RAS and are rotated.

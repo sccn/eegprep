@@ -202,6 +202,9 @@ A channel with no electrode coordinates, including a channel missing from
 Saving the dataset and loading it again keeps those empty values.
 
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
+When no unit is given, EEGPrep uses the largest absolute coordinate to guess
+the unit (m below 0.2, cm from 0.2 to below 20, mm from 20 to below 200)
+and warns without changing existing locations at 200 or above.
 ``EEGCoordinateSystem`` is read by the orientation the BIDS coordinate-systems appendix gives it:
 ``EEGLAB``, ``EEGLAB-HJ``, ``CTF``, ``4DBti`` and ``KitYokogawa`` are already ALS,
 and ``CapTrak`` and the template spaces such as ``MNI305`` are RAS and are rotated.
