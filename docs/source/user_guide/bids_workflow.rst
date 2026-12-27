@@ -380,8 +380,7 @@ Load Derivatives
 
 Derivative files written as EEGLAB ``.set`` files can be loaded directly with
 ``pop_loadset``. To load the derivative folder's BIDS sidecars, the folder
-needs its own ``dataset_description.json``, which ``bids_preproc`` writes when
-you pass a dataset folder but omits when you pass a single recording.
+needs its own ``dataset_description.json``, which ``bids_preproc`` writes.
 Use ``bids_list_eeg_files`` plus ``pop_load_frombids``:
 
 .. code-block:: python
