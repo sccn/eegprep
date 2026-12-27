@@ -18,6 +18,27 @@ from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
 from eegprep.functions.popfunc.pop_mneio import pop_mneio
 
 
+@pytest.mark.parametrize("version", ["6", "7.3"])
+def test_saveset_refreshes_stale_ica_channel_copy(subset_ica, tmp_path, version):
+    indices = subset_ica["icachansind"].copy()
+    stale = subset_ica["chaninfo"]["icachansind"].copy()
+    for i in range(2):
+        path = tmp_path / f"ica{i}.set"
+        pop_saveset(subset_ica, str(path), version=version)
+        if version == "6":
+            saved = scipy.io.loadmat(path, simplify_cells=True)
+            top = saved["icachansind"]
+            nested = saved["chaninfo"]["icachansind"]
+        else:
+            with h5py.File(path) as saved:
+                top = saved["icachansind"][()]
+                nested = saved["chaninfo/icachansind"][()]
+        np.testing.assert_array_equal(top.ravel(), indices + 1)
+        np.testing.assert_array_equal(nested.ravel(), indices + 1)
+        np.testing.assert_array_equal(subset_ica["icachansind"], indices)
+        np.testing.assert_array_equal(subset_ica["chaninfo"]["icachansind"], stale)
+
+
 # where the test resources
 local_url = os.path.join(os.path.dirname(__file__), '../sample_data/')
 

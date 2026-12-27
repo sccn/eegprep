@@ -34,6 +34,27 @@ from eegprep.functions.sigprocfunc.ica_helpers import eeg_getica
 from eegprep.utils.testing import DebuggableTestCase
 
 
+def test_ica_channel_copy_after_load_and_selection(epochs):
+    for eeg in (epochs, pop_select(copy.deepcopy(epochs), nochannel=[0])):
+        indices = eeg["chaninfo"]["icachansind"]
+        np.testing.assert_array_equal(indices, eeg["icachansind"])
+        assert not np.shares_memory(indices, eeg["icachansind"])
+
+
+def test_ica_channel_copy_leaves_shared_chaninfo_unchanged(subset_ica):
+    original = subset_ica["chaninfo"]["icachansind"].copy()
+    checked = eeg_checkset(subset_ica.copy())
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], subset_ica["icachansind"])
+    np.testing.assert_array_equal(subset_ica["chaninfo"]["icachansind"], original)
+
+
+def test_ica_channel_copy_preserves_structured_chaninfo(epochs):
+    info = np.array([("+Y",)], dtype=[("nosedir", "U2")])
+    checked = eeg_checkset(dict(epochs, chaninfo=info))
+    assert checked["chaninfo"]["nosedir"] == "+Y"
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], epochs["icachansind"])
+
+
 def create_minimal_eeg():
     """Create a minimal EEG structure with only required fields."""
     return {

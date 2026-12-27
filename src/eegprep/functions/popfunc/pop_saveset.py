@@ -575,6 +575,8 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         eeglab_dict['icachansind'] = np.array(eeglab_dict['icachansind'])
     if 'icachansind' in eeglab_dict and eeglab_dict['icachansind'].size > 0:
         eeglab_dict['icachansind'] = eeglab_dict['icachansind'] + 1
+    if isinstance(eeglab_dict['chaninfo'], dict):
+        eeglab_dict['chaninfo']['icachansind'] = eeglab_dict['icachansind']
 
     # urchan is 0-based in memory. A structured chanlocs record compares
     # ``'urchan' in record`` against field values, which raises when a field is itself a struct.

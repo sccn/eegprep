@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import ctypes
 from functools import partial
 import importlib
@@ -12,6 +13,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
@@ -228,6 +230,18 @@ def pytest_addoption(parser):
 def epochs() -> dict:
     """The ICA sample epochs (sample_data/eeglab_data_epochs_ica.set), loaded once per module."""
     return pop_loadset(str(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+
+
+@pytest.fixture
+def subset_ica(epochs):
+    """Recorded epochs with ICA restricted to channels 2 through 32."""
+    eeg = deepcopy(epochs)
+    eeg["icachansind"] = np.arange(1, 32)
+    eeg["icasphere"] = eeg["icasphere"][1:, 1:]
+    eeg["icaweights"] = eeg["icaweights"][:31, :31]
+    eeg["icawinv"] = eeg["icawinv"][1:, :31]
+    eeg["icaact"] = np.array([])
+    return eeg
 
 
 @pytest.fixture
