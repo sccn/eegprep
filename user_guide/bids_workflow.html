@@ -738,6 +738,17 @@ Names match without regard to case, any name with <code class="docutils literal 
 and an <code class="docutils literal notranslate"><span class="pre">EEGCoordinateSystemDescription</span></code> of <code class="docutils literal notranslate"><span class="pre">EEGLAB</span></code> is read as ALS whatever the system says.
 <code class="docutils literal notranslate"><span class="pre">Other</span></code>, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
 with <code class="docutils literal notranslate"><span class="pre">infer_locations=None</span></code>, locations are then inferred from the channel labels when no channel has one.</p>
+<p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> converts each event <code class="docutils literal notranslate"><span class="pre">onset</span></code> in seconds to a latency
+of <code class="docutils literal notranslate"><span class="pre">onset</span> <span class="pre">×</span> <span class="pre">sampling</span> <span class="pre">rate</span> <span class="pre">+</span> <span class="pre">1</span></code>. An onset between samples keeps its fractional
+latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
+If the events file provides a <code class="docutils literal notranslate"><span class="pre">sample</span></code> column, the loader uses it instead.
+When timing comes from <code class="docutils literal notranslate"><span class="pre">onset</span></code>, the loader skips rows with a missing onset
+and keeps the recording’s events if no usable onset remains.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">bidsevent=&quot;merge&quot;</span></code>, the loader keeps the recording’s events. It adds
+a table event unless an existing event has the same type and a latency
+within 0.5 sample. This absorbs rounded <code class="docutils literal notranslate"><span class="pre">onset</span></code> values in seconds without
+rounding the stored latencies, though millisecond onsets above 1000 Hz can
+exceed 0.5 sample and still be doubled.</p>
 <p>BIDS event <code class="docutils literal notranslate"><span class="pre">duration</span></code> is in seconds. <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> stores each
 event’s <code class="docutils literal notranslate"><span class="pre">duration</span></code> as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.</p>

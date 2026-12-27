@@ -674,6 +674,10 @@ Set <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=F
 This update changes all hashes once. After <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> recomputes the files,
 you can delete the copies with the old hashes. <code class="docutils literal notranslate"><span class="pre">MaxMem</span></code> and <code class="docutils literal notranslate"><span class="pre">availableRAM_GB</span></code>
 still affect the hash because they can change the cleaned data. (#1474)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now preserves fractional event latencies and avoids
+shifting events by one sample when importing BIDS onsets in seconds.
+It skips missing onsets, keeps the recording’s events when no usable onset
+remains, and matches duplicate events within 0.5 sample in merge mode. (#1471)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now accepts NumPy arrays of names for <code class="docutils literal notranslate"><span class="pre">EpochEvents</span></code> and
 <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code>. Previously, these arrays could cause an epoching error
 or stop preprocessing with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. (#1463)</p></li>
