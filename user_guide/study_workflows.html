@@ -945,7 +945,13 @@ resave box writes the STUDY when it already has a file name. Cancel leaves the
 STUDY unchanged.</p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">std_substudy</span></code> or
 <code class="docutils literal notranslate"><span class="pre">std_rmdat</span></code> when a workflow needs to remove datasets; EEGPrep remaps STUDY
-references and invalidates cached measure arrays after membership changes.</p>
+references and invalidates cached measure arrays after membership changes.
+When datasets are deleted from memory through the menu, <code class="docutils literal notranslate"><span class="pre">pop_delset</span></code>, or
+direct <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> edits, each <code class="docutils literal notranslate"><span class="pre">STUDY['datasetinfo']</span></code> row stays with its own
+dataset on the next STUDY check or edit. Removing datasets directly from
+<code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when a remaining dataset cannot be matched
+to its row, for example unsaved datasets with the same <code class="docutils literal notranslate"><span class="pre">setname</span></code>, or a
+dataset saved under another path since the STUDY was last checked.</p>
 <p><code class="docutils literal notranslate"><span class="pre">std_findsameica</span></code> groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
 identical test fixtures across subjects.</p>

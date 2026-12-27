@@ -543,6 +543,12 @@ so replaying that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR. (
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now sets the study task from <code class="docutils literal notranslate"><span class="pre">tasks</span></code> the same way as from
 <code class="docutils literal notranslate"><span class="pre">bidstask</span></code>, instead of leaving <code class="docutils literal notranslate"><span class="pre">study[&quot;task&quot;]</span></code> empty when only <code class="docutils literal notranslate"><span class="pre">tasks</span></code> is
 passed. (#1584)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_checkset</span></code>, <code class="docutils literal notranslate"><span class="pre">std_editset</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_study</span></code> and <code class="docutils literal notranslate"><span class="pre">EEGPrepSession</span></code> now
+keep each <code class="docutils literal notranslate"><span class="pre">STUDY['datasetinfo']</span></code> row with its own dataset after datasets are
+deleted through the GUI menu, <code class="docutils literal notranslate"><span class="pre">pop_delset</span></code> or direct <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> removals, and
+raise a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when a remaining dataset cannot be matched to its row,
+for example unsaved datasets with the same <code class="docutils literal notranslate"><span class="pre">setname</span></code>, or a dataset saved
+under another path since the STUDY was last checked. (#1576)</p></li>
 <li><p>Automatic EGI <code class="docutils literal notranslate"><span class="pre">.mff</span></code> imports in <code class="docutils literal notranslate"><span class="pre">bids_exporter</span></code> and <code class="docutils literal notranslate"><span class="pre">_read_recording</span></code> now
 route through <code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code>, avoiding MNE 1.13 event parsing errors,
 preserving epochs on segmented recordings, and dropping the synthetic <code class="docutils literal notranslate"><span class="pre">LRND</span></code>,
