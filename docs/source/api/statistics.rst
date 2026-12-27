@@ -50,8 +50,15 @@ and ``matlab_surrogate`` keep that unpaired cell order. Paired two-way cells
 stay in row, column, interaction order.
 
 ``statcond`` accepts the same options as keywords or as positional name/value
-pairs. ``mode`` selects the method when it is non-empty. ``verbose`` defaults
-to off. Unpaired ``variance`` defaults to Welch's inhomogenous formula,
+pairs. ``mode`` selects the method when it is non-empty.
+
+By default (``verbose="on"``), ``statcond`` prints the design, pairing and
+statistic (T or F) on the first line of standard output. The second line
+names the test. Permutation and bootstrap tests add the resampling count
+on a third line. Set ``verbose="off"`` to silence these messages. Supplying
+``surrog`` or requesting ``return_resampling_array=True`` also skips them.
+
+Unpaired ``variance`` defaults to Welch's inhomogenous formula,
 matching EEGLAB ``statcond`` ``finputcheck``. ``ttest2_cell`` itself still
 defaults to equal variance. ``cluster="on"`` replaces one-way permutation
 p-values with cluster-extent results. The cluster-forming threshold uses the
