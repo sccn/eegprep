@@ -1,0 +1,1 @@
+When ``chanlocs`` has entries but ``urchanlocs`` is empty, ``pop_saveset`` now omits ``urchan`` from ``chaninfo.nodatchans``, as EEGLAB does.

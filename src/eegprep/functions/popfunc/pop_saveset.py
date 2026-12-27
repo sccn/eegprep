@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 import scipy.io
+from numpy.lib.recfunctions import drop_fields
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.storage import (
@@ -23,6 +24,7 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
@@ -569,6 +571,13 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'run': _matlab_label(EEG, 'run'),
         'roi': _matlab_empty_struct_if_missing(EEG, 'roi'),
     }
+
+    # eeg_checkchanlocs.m:111 also removes urchan from the excluded channels.
+    chaninfo = eeglab_dict['chaninfo']
+    if isinstance(chaninfo, dict) and is_matlab_empty(eeglab_dict['urchanlocs']) and len(eeglab_dict['chanlocs']) > 0:
+        nodatchans = chaninfo.get('nodatchans')
+        if isinstance(nodatchans, np.ndarray) and 'urchan' in (nodatchans.dtype.names or ()):
+            chaninfo['nodatchans'] = drop_fields(nodatchans, 'urchan', usemask=False)
 
     # add 1 to EEG['icachansind'] to make it 1-based
     if isinstance(eeglab_dict['icachansind'], list):

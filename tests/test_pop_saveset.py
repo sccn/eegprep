@@ -713,5 +713,44 @@ def test_parity_saveset_v73_loads_in_eeglab(tmp_path):
     _assert_dataset_equal(ml_v6, ml_v73)
 
 
+@pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('structured', [False, True])
+@pytest.mark.parametrize('with_originals', [False, True])
+def test_saveset_nodatchans_urchan(tmp_path, version, structured, with_originals):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=2,
+        pnts=8,
+        trials=1,
+        srate=100.0,
+        xmin=0.0,
+        xmax=0.07,
+        times=np.arange(8) * 10.0,
+        data=np.arange(16, dtype=np.float32).reshape(2, 8),
+    )
+    eeg['chanlocs'] = [{'labels': 'Cz', 'urchan': 0}, {'labels': 'Pz', 'urchan': 1}]
+    if with_originals:
+        eeg['urchanlocs'] = [{'labels': label} for label in ('Cz', 'Pz', 'Nz')]
+    fid = {'labels': 'Nz', 'type': 'FID', 'urchan': 2, 'X': 1.0, 'datachan': 0}
+    nodatchans = np.array([tuple(fid.values())], dtype=[(key, object) for key in fid]) if structured else [fid]
+    eeg['chaninfo'] = {'nodatchans': nodatchans}
+    before = copy.deepcopy(eeg['chaninfo'])
+    path = tmp_path / 'fiducial.set'
+    pop_saveset(eeg, str(path), savemode='onefile', version=version)
+    _assert_value_equal(eeg['chaninfo'], before, 'chaninfo')
+
+    if version == '6':
+        saved = scipy.io.loadmat(path)['chaninfo']['nodatchans'][0, 0]
+        assert saved['labels'][0, 0].item() == 'Nz'
+        assert ('urchan' in saved.dtype.names) == with_originals
+    else:
+        with h5py.File(path) as handle:
+            group = handle['chaninfo/nodatchans']
+            fields = [b''.join(entry).decode('ascii') for entry in group.attrs['MATLAB_fields']]
+            assert ''.join(map(chr, group['labels'][()].ravel())) == 'Nz'
+            assert ('urchan' in group) == with_originals
+            assert ('urchan' in fields) == with_originals
+
+
 if __name__ == '__main__':
     unittest.main()

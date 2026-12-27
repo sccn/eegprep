@@ -104,6 +104,9 @@ Practical rules:
   when every index is empty.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
+* When ``chanlocs`` has entries but ``urchanlocs`` is empty, ``pop_saveset``
+  omits ``urchan`` from excluded channels in ``chaninfo.nodatchans``.
+  The dataset in memory stays unchanged.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
