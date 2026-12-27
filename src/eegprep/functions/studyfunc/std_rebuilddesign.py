@@ -12,6 +12,7 @@ from eegprep.functions.studyfunc._study_utils import (
     variable_values,
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 
 
 def std_rebuilddesign(
@@ -23,6 +24,8 @@ def std_rebuilddesign(
 ) -> Any:
     """Refresh STUDY design variables after dataset metadata changes."""
     study, datasets = sync_study_datasets(deepcopy(ensure_study(STUDY)), ALLEEG)
+    factors, factor_values, _, _ = std_getindvar(study)
+    levels = dict(zip(factors, factor_values, strict=True))
     designs = list(study.get("design") or [])
     indices = range(1, len(designs) + 1) if designind is None else [int(designind)]
     for index in indices:
@@ -32,8 +35,9 @@ def std_rebuilddesign(
         for variable in design.get("variable") or []:
             if not isinstance(variable, dict):
                 continue
-            values = variable_values(study, str(variable.get("label") or ""))
             if str(variable.get("vartype") or "categorical").lower() == "categorical":
+                label = str(variable.get("label") or "")
+                values = levels.get(label) or variable_values(study, label)
                 variable["value"] = values
                 variable["levelindex"] = list(range(1, len(values) + 1))
         designs[index - 1] = design
