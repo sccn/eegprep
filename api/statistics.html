@@ -603,8 +603,13 @@ The MATLAB-shaped copies on <code class="docutils literal notranslate"><span cla
 and <code class="docutils literal notranslate"><span class="pre">matlab_surrogate</span></code> keep that unpaired cell order. Paired two-way cells
 stay in row, column, interaction order.</p>
 <p><code class="docutils literal notranslate"><span class="pre">statcond</span></code> accepts the same options as keywords or as positional name/value
-pairs. <code class="docutils literal notranslate"><span class="pre">mode</span></code> selects the method when it is non-empty. <code class="docutils literal notranslate"><span class="pre">verbose</span></code> defaults
-to off. Unpaired <code class="docutils literal notranslate"><span class="pre">variance</span></code> defaults to Welch’s inhomogenous formula,
+pairs. <code class="docutils literal notranslate"><span class="pre">mode</span></code> selects the method when it is non-empty.</p>
+<p>By default (<code class="docutils literal notranslate"><span class="pre">verbose=&quot;on&quot;</span></code>), <code class="docutils literal notranslate"><span class="pre">statcond</span></code> prints the design, pairing and
+statistic (T or F) on the first line of standard output. The second line
+names the test. Permutation and bootstrap tests add the resampling count
+on a third line. Set <code class="docutils literal notranslate"><span class="pre">verbose=&quot;off&quot;</span></code> to silence these messages. Supplying
+<code class="docutils literal notranslate"><span class="pre">surrog</span></code> or requesting <code class="docutils literal notranslate"><span class="pre">return_resampling_array=True</span></code> also skips them.</p>
+<p>Unpaired <code class="docutils literal notranslate"><span class="pre">variance</span></code> defaults to Welch’s inhomogenous formula,
 matching EEGLAB <code class="docutils literal notranslate"><span class="pre">statcond</span></code> <code class="docutils literal notranslate"><span class="pre">finputcheck</span></code>. <code class="docutils literal notranslate"><span class="pre">ttest2_cell</span></code> itself still
 defaults to equal variance. <code class="docutils literal notranslate"><span class="pre">cluster=&quot;on&quot;</span></code> replaces one-way permutation
 p-values with cluster-extent results. The cluster-forming threshold uses the

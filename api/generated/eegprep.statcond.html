@@ -582,7 +582,8 @@ computing statistics. <code class="docutils literal notranslate"><span class="pr
 <li><p><strong>arraycomp</strong> – <code class="docutils literal notranslate"><span class="pre">True</span></code>/<code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code> batches all resamples. <code class="docutils literal notranslate"><span class="pre">False</span></code>/<code class="docutils literal notranslate"><span class="pre">&quot;off&quot;</span></code>
 computes one resample at a time and, with
 <code class="docutils literal notranslate"><span class="pre">return_resampling_array=True</span></code>, returns one grid as in EEGLAB.</p></li>
-<li><p><strong>verbose</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code> logs the selected design. The default is <code class="docutils literal notranslate"><span class="pre">&quot;off&quot;</span></code>.</p></li>
+<li><p><strong>verbose</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code> (default) prints the design and test name to standard
+output. Set <code class="docutils literal notranslate"><span class="pre">&quot;off&quot;</span></code> to silence these messages.</p></li>
 <li><p><strong>structoutput</strong> – Accepted for EEGLAB calls. The Python return is still a
 <code class="xref py py-class docutils literal notranslate"><span class="pre">StatcondResult</span></code>; a single MATLAB output is the struct.</p></li>
 <li><p><strong>cluster</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code> replaces pointwise permutation p-values with cluster
