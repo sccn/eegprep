@@ -1,0 +1,4 @@
+Channel ERSP and ITC now accept a single epoch at the start of a subject's
+session when subsequent datasets contain multiple epochs on the same time grid.
+If the first epoch's start was reset to zero, these measures use the time
+limits of the following epochs.

@@ -11,6 +11,7 @@ from scipy.signal import detrend
 
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.miscfunc.matlab_inputs import matlab_ints
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._rejection import component_rejection_flags
@@ -56,6 +57,7 @@ _ERSP_CYCLES = [3, 0.5]
 _ERSP_PADRATIO = 1
 _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
+_EPOCH_LIMIT_ATOL_S = 1e-9
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
     "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
@@ -69,6 +71,10 @@ _SPEC_EPOCH_RECURRENCE = 0.5
 _SPEC_EPOCH_LIMITS = [0, 1]
 _NO_SPEC_EPOCH_ERROR = (
     "std_precomp: a continuous dataset holds no 1 s epoch without a boundary event, cannot compute its spectrum"
+)
+# std_ersp.m lines 285 to 287.
+_NO_TRIALS_ERSP_ERROR = (
+    "The data is continuous for one of the dataset. ERSP can only be computed when data trials are present"
 )
 
 
@@ -133,6 +139,12 @@ def std_precomp(
     epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
     higher lower limit. ``newtimef`` also chooses the frequency count unless
     ``nfreqs`` is set.
+
+    For channel ERSP and ITC, a single epoch may come first for a subject
+    and session if followed by multi-epoch datasets on the same time grid.
+    If loading reset its start to zero, use the following epochs' limits for
+    these measures only. Other single epochs, including any in component
+    analyses, raise ``ValueError``.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -176,6 +188,9 @@ def std_precomp(
         computed.append("scalp")
     if not computed:
         raise ValueError("std_precomp requires at least one measure enabled")
+    epoch_limits = {}
+    if "ersp" in computed or "itc" in computed:
+        epoch_limits = _validate_ersp_trials(study, datasets, is_components=kind == "components")
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
     if kind == "channels":
@@ -188,6 +203,7 @@ def std_precomp(
             computed,
             int(design),
             interp=interp,
+            epoch_limits=epoch_limits,
             rmcomps=_removed_components(study, datasets, rmicacomps, rmclust),
             cached=cached,
             force=force,
@@ -257,6 +273,51 @@ def std_precomp(
     return (study, datasets, command) if return_com else (study, datasets)
 
 
+def _validate_ersp_trials(
+    study: dict[str, Any], datasets: list[dict[str, Any]], *, is_components: bool
+) -> dict[int, tuple[float, float]]:
+    """Return the epoch limits to use for leading single trials reset by eeg_checkset."""
+    if not any(eeg["trials"] == 1 for eeg in datasets):
+        return {}
+    if is_components:
+        raise ValueError(_NO_TRIALS_ERSP_ERROR)
+
+    # std_precomp.m pools in ALLEEG order across conditions and runs within each subject and session.
+    groups: dict[tuple[str, str], list[int]] = {}
+    for index, info in enumerate(study["datasetinfo"]):
+        session = 1 if is_empty_value(info["session"]) else info["session"]
+        numbers = matlab_ints(session)
+        key = (info["subject"], str(numbers[0] if numbers and len(numbers) == 1 else session))
+        groups.setdefault(key, []).append(index)
+
+    limits = {}
+    for group in groups.values():
+        if all(datasets[i]["trials"] == 1 for i in group):
+            raise ValueError(_NO_TRIALS_ERSP_ERROR)
+        # eeg_getdatact.m treats a singleton appended to epochs as continuous.
+        if any(datasets[i]["trials"] == 1 for i in group[1:]):
+            raise ValueError("Trying to concatenate continuous and epoched datasets")
+        first = datasets[group[0]]
+        if first["trials"] != 1:
+            continue
+        following = [datasets[i] for i in group[1:]]
+        if any(eeg["pnts"] != first["pnts"] or eeg["srate"] != first["srate"] for eeg in following):
+            raise ValueError("Trying to concatenate continuous and epoched datasets")
+
+        xmin, xmax = first["xmin"], first["xmax"]
+        # eeg_checkset resets a lone epoch to zero. Adding the offset back can round differently from pop_epoch.
+        if xmin == 0:
+            reference = following[0]
+            durations = ((first["pnts"] - 1) / first["srate"], reference["xmax"] - reference["xmin"])
+            if np.allclose(durations, xmax, rtol=0, atol=_EPOCH_LIMIT_ATOL_S):
+                xmin, xmax = reference["xmin"], reference["xmax"]
+                limits[group[0]] = (xmin, xmax)
+        for eeg in following:
+            if not np.allclose((eeg["xmin"], eeg["xmax"]), (xmin, xmax), rtol=0, atol=_EPOCH_LIMIT_ATOL_S):
+                raise ValueError("Channel ERSP/ITC requires matching epoch limits")
+    return limits
+
+
 def _removed_components(
     study: dict[str, Any], datasets: list[dict[str, Any]], rmicacomps: str, rmclust: list[int]
 ) -> list[list[int]]:
@@ -314,6 +375,7 @@ def _precompute_channels(
     design: int,
     *,
     interp: bool,
+    epoch_limits: dict[int, tuple[float, float]],
     rmcomps: list[list[int]],
     cached: dict[str, dict[str, Any]],
     force: bool,
@@ -377,6 +439,10 @@ def _precompute_channels(
         if target is not None:
             datasets[index]["chanlocs"] = target
             lookups[index] = {loc["labels"].lower(): row for row, loc in enumerate(target)}
+
+    tf_datasets = datasets.copy()
+    for index, (xmin, xmax) in epoch_limits.items():
+        tf_datasets[index] = {**datasets[index], "xmin": xmin, "xmax": xmax}
 
     rows_by_channel: list[list[int]] = []
     missing: list[str] = []
@@ -449,7 +515,7 @@ def _precompute_channels(
             else True
         )
         if ("ersp" in computed and not ersp_cached) or ("itc" in computed and not itc_cached):
-            tf = _channel_time_frequency(datasets, channel_rows, erspparams, savetrials=savetrials)
+            tf = _channel_time_frequency(tf_datasets, channel_rows, erspparams, savetrials=savetrials)
         else:
             tf = None
         if "ersp" in computed:
