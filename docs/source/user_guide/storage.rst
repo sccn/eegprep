@@ -60,7 +60,9 @@ When you save again, each existing file keeps its permission bits and a new
 files when ``option_saveversion6`` is ``0`` or ``version="7.3"`` is passed
 (``version="7"`` writes compressed MAT5). MATLAB v7.3 datasets save and load
 through the same API, preserving complete Unicode
-labels and event types, logical masks, nested metadata, and empty events. Keep
+labels and event types, logical masks, nested metadata, and empty events.
+When loading v7.3 files, EEGPrep reads both MATLAB ``string`` and ``char``
+metadata as text. Missing strings load as empty strings. Keep
 MATLAB v6 when Octave needs to read the saved file. MATLAB v7.3 files are
 larger and slower to write when a dataset has many events because HDF5 stores
 each event field as its own object. Companion references
