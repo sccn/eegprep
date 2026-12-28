@@ -39,6 +39,7 @@ from eegprep.functions.studyfunc._study_utils import (
     ensure_study,
     measures_match_datasets,
     trialinfo_from_eeg,
+    trialinfo_rows,
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_checkset import std_checkset
@@ -187,12 +188,13 @@ def std_precomp(
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
     if ("ersp" in computed or "itc" in computed) and any(eeg["trials"] == 1 for eeg in datasets):
         raise ValueError(_NO_TRIALS_ERSP_ERROR)
+    labelled = [_with_study_trialinfo(eeg, info) for eeg, info in zip(datasets, study["datasetinfo"], strict=True)]
     if kind == "channels":
         cached = {
             name: _current_measures(group, dataset_ids) for name, group in _cached_by_name(study.get("changrp")).items()
         }
         groups = _precompute_channels(
-            datasets,
+            labelled,
             chanorcomp,
             computed,
             int(design),
@@ -213,7 +215,7 @@ def std_precomp(
         parent = _current_measures(_first_cluster(study.get("cluster")), dataset_ids)
         cluster = _precompute_components(
             study,
-            datasets,
+            labelled,
             computed,
             int(design),
             cached=parent,
@@ -1122,10 +1124,19 @@ def _first_trial_count(dataset: list[np.ndarray | None]) -> int:
     return next((values.shape[-1] for values in dataset if values is not None), 0)
 
 
+def _with_study_trialinfo(eeg: dict[str, Any], info: dict[str, Any]) -> dict[str, Any]:
+    """Return a shallow copy of the dataset with its STUDY trial labels."""
+    rows = trialinfo_rows(info.get("trialinfo"))
+    if rows and len(rows) != eeg["trials"]:
+        # Epochs may have been rejected after the STUDY labels were made.
+        rows = eeg.get("trialinfo")
+        if not isinstance(rows, list) or not rows:
+            rows = trialinfo_from_eeg(eeg)
+    return {**eeg, "trialinfo": rows}
+
+
 def _dataset_trialinfo(eeg: dict[str, Any], count: int) -> list[dict[str, Any]]:
-    rows = eeg.get("trialinfo")
-    if not isinstance(rows, list) or not rows:
-        rows = trialinfo_from_eeg(eeg)
+    rows = eeg["trialinfo"]
     return [
         deepcopy(rows[index]) if index < len(rows) and isinstance(rows[index], dict) else {} for index in range(count)
     ]

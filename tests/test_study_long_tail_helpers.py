@@ -20,6 +20,7 @@ from eegprep import (
     std_indvarmatch,
     std_makedesign,
     std_maketrialinfo,
+    std_precomp,
     std_rmalldatafields,
     std_rmdat,
     std_selectdataset,
@@ -102,6 +103,49 @@ def trial_datasets(epochs):
     c1["condition"] = "c1"
     c2["condition"] = "c2"
     return c1, c2
+
+
+@pytest.mark.parametrize("target, group", [(["Cz"], "changrp"), ("components", "cluster")])
+@pytest.mark.parametrize("labels", ["missing", "stale", "ratings"])
+def test_precomp_uses_study_labels_when_epochs_are_missing(trial_datasets, target, group, labels):
+    c1, c2 = trial_datasets
+    if labels != "ratings":
+        c2 = pop_select(c2, trial=list(range(6, 21)))
+    c2.update(event=[], urevent=[], epoch=[])
+    if labels == "stale":
+        c1["trialinfo"] = [{"eventnum": [num]} for num in range(1, 21)]
+    study, datasets = std_editset(None, [c1, c2], name="p")[:2]
+    expected = [[{}] * 20, [{}] * 15]
+    if labels == "ratings":
+        expected = [[{"rating": num} for num in range(start, start + 20)] for start in (1, 21)]
+        for info, rows in zip(study["datasetinfo"], expected, strict=True):
+            info["trialinfo"] = deepcopy(rows)
+
+    original = [deepcopy(eeg.get("trialinfo")) for eeg in datasets]
+    study, returned = std_precomp(
+        study,
+        datasets,
+        target,
+        erp="on",
+        spec="on",
+        ersp="on",
+        itc="on",
+        savetrials="on",
+        recompute="on",
+        erspparams={"cycles": 0, "nfreqs": 4, "timesout": 5, "baseline": np.nan},
+    )[:2]
+    for measure in ("erp", "spec", "ersp", "itc"):
+        assert study[group][0][measure + "trialinfo"] == expected
+    assert [eeg.get("trialinfo") for eeg in returned] == original
+
+
+def test_precomp_uses_remaining_epochs_after_rejection(trial_datasets):
+    study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
+    datasets[1] = pop_select(datasets[1], trial=list(range(6, 21)))
+    study, datasets = std_checkset(study, datasets)[:2]
+    study = std_precomp(study, datasets, ["Cz"], erp="on", savetrials="on", recompute="on")[0]
+    rows = study["changrp"][0]["erptrialinfo"][1]
+    assert [row["eventnum"] for row in rows] == [[num] for num in range(26, 41)]
 
 
 @pytest.mark.parametrize("trim, keep_events", [(True, False), (True, True), (False, False)])

@@ -1,0 +1,2 @@
+``std_precomp`` now saves trial labels from the STUDY, including manual ratings.
+When a dataset lacks epoch information and the STUDY has no labels, saved measures no longer include event labels from other datasets.

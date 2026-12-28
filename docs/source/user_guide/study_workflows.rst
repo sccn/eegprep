@@ -454,7 +454,10 @@ The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
-dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
+dataset. Newly computed measures use the trial labels in
+``datasetinfo[*]["trialinfo"]``. If the STUDY has no trial labels, the measures
+save none. Use ``recompute="on"`` to refresh labels on existing measures.
+The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
 cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
 each trial's power to decibels before averaging. With ``logtrials="off"``
