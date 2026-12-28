@@ -413,3 +413,26 @@ def test_eeg_getdatact_names_the_float_file_unless_verbose_is_off(caplog):
         silent = eeg_getdatact(info, verbose="off")
     assert caplog.messages == []
     np.testing.assert_array_equal(silent, data)
+
+    load_message = f"pop_loadset(): loading file {SAMPLE_DATASET_PATH} ..."
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        from_path = eeg_getdatact(SAMPLE_DATASET_PATH)
+    assert caplog.messages == [load_message, expected_message]
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        silent_from_path = eeg_getdatact(str(SAMPLE_DATASET_PATH), verbose="off")
+    assert caplog.messages == [load_message]
+    np.testing.assert_array_equal(silent_from_path, from_path, strict=True)
+    np.testing.assert_array_equal(from_path, data)
+
+
+def test_eeg_getdatact_component_read_keeps_the_float_file_message(caplog):
+    path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    expected = eeg_getdatact(path, component=[1, 2, 3])
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        actual = eeg_getdatact(path, component=[1, 2, 3], verbose="off")
+    assert caplog.messages.count(f"Reading float file '{path.with_suffix('.fdt')}'...") == 1
+    np.testing.assert_array_equal(actual, expected, strict=True)

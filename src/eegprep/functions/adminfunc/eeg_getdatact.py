@@ -16,7 +16,7 @@ from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc.eeg_interp import eeg_interp
-from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_loadset import _load_dataset, pop_loadset
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     A missing, empty, or ``None`` ``icaact`` is computed from the ICA
     weights and sphere. Reading a ``.fdt`` or ``.dat`` sample file logs
     ``Reading float file '<path>'...`` at INFO level unless ``verbose="off"``
-    is passed.
+    is passed. Reads for component extraction keep the message.
 
     Args:
         EEG: One EEG dictionary, a ``.set`` path, or a sequence of datasets.
@@ -74,7 +74,11 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     if _is_dataset_sequence(EEG):
         data, boundaries = _concatenate_datasets(list(EEG), options)
     else:
-        dataset = pop_loadset(EEG) if isinstance(EEG, (str, Path)) else EEG
+        dataset = EEG
+        if isinstance(EEG, (str, Path)):
+            # eeg_getdatact.m computes component activity with a separate, verbose sample read.
+            log_float_file = verbose == "on" or not is_empty_value(options.get("component"))
+            dataset = _load_dataset(str(Path(EEG)), log_float_file=log_float_file)
         if not isinstance(dataset, dict):
             raise TypeError("EEG must be a dataset dictionary, .set path, or sequence of datasets")
         data, boundaries = _extract_one(dataset, options)
