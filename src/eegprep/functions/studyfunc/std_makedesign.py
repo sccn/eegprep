@@ -20,6 +20,8 @@ from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 
+_DEFAULT_LABELS = ("condition", "group", None, None)
+
 
 def std_makedesign(
     STUDY: dict[str, Any],
@@ -49,9 +51,10 @@ def std_makedesign(
 ) -> Any:
     """Create or replace a 1-based STUDY design.
 
-    When only ``variable1`` is named, a varying ``group`` becomes the second
-    factor unless it is already first or ``defaultdesign="forceoff"``.
-    Set ``variable2="none"`` or ``variable2=""`` to keep one factor.
+    Omitted variables default independently to condition in slot 1 and group
+    in slot 2 when the factor varies and is not already named elsewhere.
+    Use ``"none"`` or ``""`` to clear a slot. The command history records
+    ``defaultdesign``, but it does not affect the choice of factors.
 
     Design metadata and factor selections are stored. ``delfiles`` controls
     cached measure arrays: ``'on'`` or ``'limited'`` clear them on the design
@@ -95,7 +98,6 @@ def std_makedesign(
             (variable3, values3, vartype3),
             (variable4, values4, vartype4),
         ),
-        defaultdesign=defaultdesign,
     )
     design = {
         "name": name or f"STUDY.design {design_index}",
@@ -136,18 +138,15 @@ def std_makedesign(
 def _design_variables(
     study: dict[str, Any],
     specs: tuple[tuple[str | None, Any, str], ...],
-    *,
-    defaultdesign: str,
 ) -> list[dict[str, Any]]:
     labels = available_variables(study)
     factors, _factor_values, _subjects, paired = std_getindvar(study)
-    first = specs[0][0]
-    if defaultdesign != "forceoff" and all(label is None for label, _, _ in specs[1:]):
-        if first is None:
-            specs = _default_specs(study, labels)
-        elif not _empty_label(first) and first != "group" and "group" in factors:
-            # Avoid duplicating group when it is already first (sccn/eeglab#1323).
-            specs = (specs[0], ("group", *specs[1][1:]), *specs[2:])
+    # Match std_makedesign.m defaults without repeating a named factor (sccn/eeglab#1323).
+    named = {str(label) for label, _, _ in specs if not _empty_label(label)}
+    specs = tuple(
+        (default if label is None and default in factors and default not in named else label, values, vartype)
+        for (label, values, vartype), default in zip(specs, _DEFAULT_LABELS, strict=True)
+    )
     paired_by_label = dict(zip(factors, paired, strict=True))
     variables = []
     for label, values, vartype in specs:
@@ -169,13 +168,6 @@ def _design_variables(
         }
         variables.append(variable)
     return variables
-
-
-def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str | None, Any, str], ...]:
-    varying_labels = [label for label in labels if len(variable_values(study, label)) > 1]
-    first = "condition" if "condition" in varying_labels else (varying_labels[0] if varying_labels else None)
-    second = "group" if "group" in varying_labels and first != "group" else None
-    return ((first, None, "categorical"), (second, None, "categorical"), (None, None, ""), (None, None, ""))
 
 
 def _subject_values(study: dict[str, Any], subjselect: Any) -> list[Any]:

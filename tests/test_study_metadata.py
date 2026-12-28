@@ -340,11 +340,49 @@ def test_std_makedesign_group_default_and_history(designind, variable2):
 
 
 @pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({"variable1": "condition", "variable3": "session"}, ["condition", "group", "session"]),
+        ({"variable2": "none"}, ["condition"]),
+        ({"variable2": "group"}, ["condition", "group"]),
+        ({"variable1": "none"}, ["group"]),
+        ({"variable1": "condition", "defaultdesign": "forceoff"}, ["condition", "group"]),
+        ({"variable1": "group"}, ["group"]),
+        ({"variable3": "group"}, ["condition", "group"]),
+        ({"values1": ["pre"]}, ["condition", "group"]),
+    ],
+)
+def test_std_makedesign_omitted_variables_and_history(options, expected):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="pre", group="g1", session=1),
+            _eeg("two", subject="S01", condition="post", group="g1", session=2),
+            _eeg("three", subject="S02", condition="pre", group="g2", session=2),
+            _eeg("four", subject="S02", condition="post", group="g2", session=1),
+        ],
+    )
+    result, command = std_makedesign(study, alleeg, 1, return_com=True, **options)
+    variables = result["design"][0]["variable"]
+    assert [variable["label"] for variable in variables] == expected
+    if "values1" in options:
+        assert variables[0]["value"] == ["pre"]
+
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == variables
+
+
+def test_std_makedesign_only_session_varies():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01", session=1), _eeg("two", subject="S01", session=2)])
+    assert std_makedesign(study, alleeg)["design"][0]["variable"] == []
+
+
+@pytest.mark.parametrize(
     ("groups", "options", "expected"),
     [
         (("", ""), {"variable1": "condition"}, "condition"),
         (("g1", "g1"), {"variable1": "condition"}, "condition"),
-        (("g1", "g2"), {"variable1": "condition", "defaultdesign": "forceoff"}, "condition"),
         (("g1", "g2"), {"variable1": "group"}, "group"),
     ],
 )

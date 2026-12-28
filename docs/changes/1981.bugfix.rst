@@ -1,0 +1,4 @@
+``std_makedesign`` now defaults each omitted variable independently to
+condition (first) or group (second) when it varies. If neither varies,
+the default design has no factors. Set a slot to ``"none"`` or ``""`` to clear
+it, even when using ``defaultdesign="forceoff"``.
