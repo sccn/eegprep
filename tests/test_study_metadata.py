@@ -25,6 +25,7 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
@@ -311,6 +312,19 @@ def test_std_makedesign_keeps_subjects_as_cases():
     namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
     exec(command, namespace)
     assert namespace["STUDY"]["design"][0]["variable"] == []
+
+
+def test_std_makedesign_keeps_explicit_trial_subject(epochs):
+    datasets = [
+        dict(epochs, subject=subject, event=[dict(event, subject=subject) for event in epochs["event"]])
+        for subject in ("S01", "S02")
+    ]
+    study, alleeg = pop_study(None, datasets)
+    study, _ = std_maketrialinfo(study, alleeg)
+    result = std_makedesign(study, alleeg, 1, variable1="subject", variable2="none")
+    (variable,) = result["design"][0]["variable"]
+    assert variable["label"] == "subject"
+    assert variable["value"] == ["S01", "S02"]
 
 
 @pytest.mark.parametrize(

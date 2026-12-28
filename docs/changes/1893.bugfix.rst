@@ -1,1 +1,1 @@
-Fixed ``std_makedesign`` so it omits ``subject`` from explicit and default design variables. Use ``subjselect`` to select subjects in ``design["cases"]``.
+Fixed ``std_makedesign`` so it omits the dataset field ``subject`` from explicit and default design variables. A varying trial field named ``subject`` can still be selected explicitly. Use ``subjselect`` to select subjects in ``design["cases"]``.

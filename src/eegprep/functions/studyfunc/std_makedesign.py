@@ -149,7 +149,7 @@ def _design_variables(
             continue
         label = str(label)
         vartype_text = _vartype(vartype)
-        if label == "subject":
+        if label == "subject" and label not in factors:
             continue
         if label not in labels:
             raise ValueError(f"Unknown STUDY design variable: {label}")
