@@ -1,0 +1,4 @@
+With a scalp map range, ``std_erpplot``, ``std_specplot``, ``std_erspplot``,
+and ``std_itcplot`` now return one map value per channel and subject and
+compute statistics on those values. Scripts that need the full time course
+or spectrum should call the function without a scalp map range.
