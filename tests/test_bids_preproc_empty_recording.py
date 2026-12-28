@@ -43,6 +43,12 @@ def _returned_samples(source: Path, options: dict, **overrides) -> list[int]:
     return [EEG["pnts"] for EEG in bids_preproc(str(source.parents[2]), **{**options, **overrides})]
 
 
+def _add_second_subject(source: Path) -> None:
+    other = source.parents[2] / "sub-02" / "eeg" / "sub-02_task-rest_eeg.set"
+    other.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(source)), str(other))
+
+
 def _derived_json(source: Path, name: str) -> dict:
     folder = source.parents[2] / "derivatives" / "eegprep" / "sub-01" / "eeg"
     return json.loads((folder / name).read_text(encoding="utf-8"))
@@ -197,9 +203,7 @@ def test_restoring_a_report_does_not_read_or_repair_the_samples(
     short_recording: Path, suffix: str, damage: str
 ) -> None:
     root = short_recording.parents[2]
-    other = root / "sub-02" / "eeg" / "sub-02_task-rest_eeg.set"
-    other.parent.mkdir(parents=True)
-    pop_saveset(pop_loadset(str(short_recording)), str(other))
+    _add_second_subject(short_recording)
     common = {"CommonAverageReference": True, "ReturnData": False}
     options = {**KEEP_ALL, **common}
     bids_preproc(str(root), **{**REJECT_ALL, **common}, Subjects=["01"])
@@ -252,6 +256,71 @@ def test_cached_run_leaves_out_an_empty_cleaned_file(short_recording: Path) -> N
     assert _returned_samples(short_recording, KEEP_ALL) == []
     excluded = json.loads((derivatives / "excluded_recordings.json").read_text(encoding="utf-8"))
     assert excluded == {"Excluded": [{"File": "sub-01/eeg/sub-01_task-rest_eeg.set", "Reason": REASON}]}
+
+
+@pytest.mark.parametrize("excluded_subjects", [[], ["01"], ["01", "02"]])
+def test_run_without_a_change_does_not_write_a_protected_exclusion_list(
+    short_recording: Path, excluded_subjects: list[str]
+) -> None:
+    root = short_recording.parents[2]
+    _add_second_subject(short_recording)
+    assert _returned_samples(short_recording, REJECT_ALL) == []
+    kept = [subject for subject in ("01", "02") if subject not in excluded_subjects]
+    if kept:
+        assert _returned_samples(short_recording, KEEP_ALL, Subjects=kept, SkipIfPresent=False)
+    excluded_list = root / "derivatives" / "eegprep" / "excluded_recordings.json"
+    content = excluded_list.read_bytes()
+    assert len(json.loads(content)["Excluded"]) == len(excluded_subjects)
+
+    excluded_list.chmod(0o444)
+    try:
+        assert _returned_samples(short_recording, KEEP_ALL) == [N_SAMPLES] * len(kept)
+        # one subject at a time must not change the order of the list
+        for subject in ("01", "02"):
+            expected = [N_SAMPLES] if subject in kept else []
+            assert _returned_samples(short_recording, KEEP_ALL, Subjects=[subject]) == expected
+    finally:
+        excluded_list.chmod(0o644)
+    assert excluded_list.read_bytes() == content
+
+
+def test_protected_exclusion_list_does_not_discard_the_results(
+    short_recording: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert _returned_samples(short_recording, REJECT_ALL) == []
+    excluded_list = short_recording.parents[2] / "derivatives" / "eegprep" / "excluded_recordings.json"
+    content = excluded_list.read_bytes()
+
+    excluded_list.chmod(0o444)
+    try:
+        # this run has to empty the list and cannot
+        assert _returned_samples(short_recording, KEEP_ALL, SkipIfPresent=False) == [N_SAMPLES]
+    finally:
+        excluded_list.chmod(0o644)
+    assert excluded_list.read_bytes() == content
+    assert any(r.levelname == "ERROR" and "excluded_recordings.json" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links need extra rights on Windows")
+def test_exclusion_of_a_linked_subject_is_listed_and_cleared_by_its_path_in_the_dataset(short_recording: Path) -> None:
+    root = short_recording.parents[2]
+    _add_second_subject(short_recording)
+    subject, external = root / "sub-01", root.parent / f"{root.name}_external"
+    subject.rename(external)
+    subject.symlink_to(external)
+    derivatives = root / "derivatives" / "eegprep"
+    excluded_list = derivatives / "reports" / "excluded_recordings.json"
+
+    assert _returned_samples(short_recording, REJECT_ALL, ReportDir="reports") == []
+    listed = [entry["File"] for entry in json.loads(excluded_list.read_text(encoding="utf-8"))["Excluded"]]
+    assert listed == [f"sub-{label}/eeg/sub-{label}_task-rest_eeg.set" for label in ("01", "02")]
+    reports = [json.loads(path.read_text(encoding="utf-8")) for path in derivatives.rglob("*desc-report_eeg.json")]
+    assert listed == sorted(report["Import"]["InputFile"]["Relpath"] for report in reports)
+
+    subject.unlink()
+    external.rename(subject)
+    assert _returned_samples(short_recording, KEEP_ALL, ReportDir="reports", SkipIfPresent=False) == [N_SAMPLES] * 2
+    assert json.loads(excluded_list.read_text(encoding="utf-8")) == {"Excluded": []}
 
 
 def test_cached_run_does_not_blame_cleaning_for_zero_trials(short_recording: Path) -> None:

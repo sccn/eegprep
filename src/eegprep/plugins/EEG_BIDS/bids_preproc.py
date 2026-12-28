@@ -81,37 +81,37 @@ def _remove_replaced_file(fpath: str, source: str) -> None:
         Path(fpath).with_suffix('.fdt').unlink(missing_ok=True)
 
 
-def _relpath_posix(fpath: str, root: str) -> str:
-    resolved_file = os.path.join(os.path.realpath(os.path.dirname(fpath)), os.path.basename(fpath))
-    return Path(os.path.relpath(resolved_file, os.path.realpath(root))).as_posix()
+def _dataset_relpath(fpath: str) -> str:
+    return os.path.relpath(fpath, root_for_fpath(fpath)).replace(os.sep, '/')
 
 
-def _update_excluded_recordings(
-    report_dir: str,
-    root: str,
-    all_files: Sequence[str],
-    excluded_files: Sequence[str],
-) -> None:
+def _update_excluded_recordings(report_dir: str, all_files: Sequence[str], excluded_files: Sequence[str]) -> None:
     fpath = os.path.join(report_dir, 'excluded_recordings.json')
     file_exists = os.path.exists(fpath)
-    existing: list[dict[str, str]] = []
+    data = None
     if file_exists:
         try:
             with open(fpath, 'r') as f:
                 data = json.load(f)
-            if isinstance(data, dict) and isinstance(data.get("Excluded"), list):
-                existing = [e for e in data["Excluded"] if isinstance(e, dict) and "File" in e]
-        except (OSError, json.JSONDecodeError) as e:
+        except (OSError, ValueError) as e:
             logger.warning(f"Failed to parse existing excluded recordings file {fpath}: {e}; regenerating.")
+    existing: list[dict[str, str]] = []
+    if isinstance(data, dict) and isinstance(data.get("Excluded"), list):
+        existing = [e for e in data["Excluded"] if isinstance(e, dict) and "File" in e]
 
-    called = {_relpath_posix(fn, root) for fn in all_files}
+    called = {_dataset_relpath(fn) for fn in all_files}
     merged = [e for e in existing if e["File"] not in called]
-    merged.extend({"File": _relpath_posix(fn, root), "Reason": EXCLUDED_REASON} for fn in excluded_files)
+    merged.extend({"File": _dataset_relpath(fn), "Reason": EXCLUDED_REASON} for fn in excluded_files)
+    merged.sort(key=lambda e: e["File"])
 
-    if merged or file_exists:
+    if data == {"Excluded": merged} or not (merged or file_exists):
+        return
+    try:
         os.makedirs(report_dir, exist_ok=True)
         with open(fpath, 'w', newline='\n') as f:
             json.dump({"Excluded": merged}, f, indent=4)
+    except OSError as e:
+        logger.error(f"Failed to write excluded recordings file {fpath}: {e}")
 
 
 def _checked_outputdir(outputdir: str, root: str) -> str:
@@ -1133,7 +1133,7 @@ def bids_preproc(
                         "EventColumn": EventColumn,
                         "InputFile": {
                             "Filename": os.path.basename(fn),
-                            "Relpath": os.path.relpath(fn, root_for_fpath(fn)).replace(os.sep, '/'),
+                            "Relpath": _dataset_relpath(fn),
                             "Filesize": os.path.getsize(fn),
                         },
                         # these are kept for back compat with previously generated reports
@@ -1684,7 +1684,7 @@ def bids_preproc(
             excluded_set = set(list(excluded))
             excluded_files = [f for f in all_files if f in excluded_set]
             if excluded_files:
-                rel_excluded = [_relpath_posix(f, root) for f in excluded_files]
+                rel_excluded = [_dataset_relpath(f) for f in excluded_files]
                 logger.warning(
                     f"Left out {len(excluded_files)} recording(s) with no data after cleaning: "
                     f"{', '.join(rel_excluded)}"
@@ -1694,7 +1694,7 @@ def bids_preproc(
 
             if WithReport:
                 report_dir = os.path.join(OutputDir, ReportDir) if ReportDir else OutputDir
-                _update_excluded_recordings(report_dir, root, all_files, excluded_files)
+                _update_excluded_recordings(report_dir, all_files, excluded_files)
 
             logger.info(
                 f"Processed {n_total - n_skipped.value} files, "
