@@ -228,6 +228,17 @@ def test_pop_rmbase_names_a_non_dataset():
         pop_rmbase(np.zeros((2, 10)))
 
 
+@pytest.mark.parametrize("epoched", [False, True])
+def test_pop_rmbase_names_points_outside_the_data(epoched):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    if epoched:
+        eeg = _two_cue_epochs(eeg)
+    pnts = eeg["pnts"]
+    for points in (range(-3, 1), range(pnts + 1, pnts + 5)):
+        with pytest.raises(ValueError, match=r"^pop_rmbase\(\): pointrange does not overlap the data$"):
+            pop_rmbase(eeg, [], points)
+
+
 def test_pop_rmbase_continuous_boundary_partial_pointrange_only_changes_selected_samples():
     eeg = create_test_eeg(n_channels=2, n_samples=100, srate=100.0, n_trials=1)
     eeg["data"] = np.vstack([np.arange(100, dtype=float), np.arange(100, dtype=float) + 100.0])
