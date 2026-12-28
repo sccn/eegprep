@@ -1120,13 +1120,27 @@ def test_pop_savestudy_strips_measures_resaves_json_as_mat_and_falls_back_to_v73
     eeg = _continuous()
     eeg["subject"] = "S01"
     study, alleeg = pop_study(None, [eeg], name="Audit")
-    study["cluster"] = [{"name": "Parent", "sets": [[1]], "comps": [1], "specdata": np.ones((2, 3))}]
+    topokey = [[1], ["abc"], ["1,2"], ["def"]]
+    study["cluster"] = [
+        {
+            "name": "Parent",
+            "sets": [[1]],
+            "comps": [1],
+            "specdata": np.ones((2, 3)),
+            "topo": 1,
+            "topokey": topokey,
+        }
+    ]
     saved, datasets, command = pop_savestudy(study, alleeg, filename="audit.study", filepath=tmp_path)
     assert command.startswith("[STUDY ALLEEG] = pop_savestudy(")
     assert datasets[0]["subject"] == "S01"
     assert saved["cluster"][0]["specdata"].shape == (2, 3)
+    assert saved["cluster"][0]["topo"] == 1
+    assert saved["cluster"][0]["topokey"] == topokey
     loaded, _alleeg = pop_loadstudy(tmp_path / "audit.study", load_datasets="off")
     assert "specdata" not in loaded["cluster"][0]
+    assert "topo" not in loaded["cluster"][0]
+    assert "topokey" not in loaded["cluster"][0]
     json_path = tmp_path / "legacy.study"
     json_path.write_text('{"name": "legacy"}', encoding="utf-8")
     study["filename"] = json_path.name
