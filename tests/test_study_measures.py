@@ -3151,6 +3151,67 @@ def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset():
         plt.close(figure)
 
 
+@pytest.mark.parametrize(
+    "subject, omitted, expected",
+    [
+        ("S1", (), [[1], [2]]),
+        ("S2", (), [[3], [4]]),
+        (None, (3, 4), [[1, 5], [2, 6]]),
+        (None, (1, 3, 5), [[2, 4, 6]]),
+        (None, (4,), [[1, 3, 5], [2, None, 6]]),
+        ("S9", (), None),
+    ],
+    ids=["first-subject", "middle-subject", "empty-group", "empty-condition", "empty-cell", "unknown-subject"],
+)
+def test_std_erpplot_topography_drops_empty_levels(subject, omitted, expected):
+    sample = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for subject_index, group in enumerate(("G1", "G2", "G3"), start=1):
+        for condition_index, condition in enumerate(("A", "B"), start=1):
+            scale = 2 * (subject_index - 1) + condition_index
+            if scale in omitted:
+                continue
+            eeg = deepcopy(sample)
+            eeg.update(
+                subject=f"S{subject_index}", condition=condition, group=group, data=scale * sample["data"], icaact=[]
+            )
+            datasets.append(eeg)
+
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    study = std_makedesign(
+        study, alleeg, 1, variable1="condition", values1=["A", "B"], variable2="group", values2=["G1", "G2", "G3"]
+    )
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
+    options = dict(channels=labels, topotime=[101.5625, 203.125], subject=subject)
+    before = set(plt.get_fignums())
+    try:
+        if expected is None:
+            with pytest.raises(ValueError, match="All conditions are empty"):
+                std_erpplot(study, alleeg, **options)
+            return
+
+        *_, figure = std_erpplot(study, alleeg, **options)
+        maps = [axis for axis in figure.axes if axis.get_label() != "<colorbar>"]
+        rows, columns = len(expected), len(expected[0])
+        assert len(maps) == rows * columns
+        peaks = np.full((rows, columns), np.nan)
+        for axis in maps:
+            slot = axis.get_subplotspec()
+            assert slot.get_gridspec().get_geometry() == (rows, columns)
+            if axis.images:
+                values = axis.images[0].get_array()
+                peaks[slot.rowspan.start, slot.colspan.start] = np.max(np.abs(values[np.isfinite(values)]))
+            else:
+                assert not axis.axison
+
+        expected_peaks = np.asarray(expected, dtype=float)
+        np.testing.assert_allclose(peaks / np.nanmin(peaks), expected_peaks / np.nanmin(expected_peaks), rtol=1e-6)
+    finally:
+        for number in set(plt.get_fignums()) - before:
+            plt.close(number)
+
+
 def _sample_topography_study(*, constant=False):
     first = pop_loadset(str(_SAMPLE_EPOCHS))
     first.update(subject="S1", condition="A")

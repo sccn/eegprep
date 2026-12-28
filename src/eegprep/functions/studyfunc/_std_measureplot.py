@@ -666,20 +666,26 @@ def _plot_channel_topographies(
     chanlocs = [available[name.lower()] for name in channel_names]
     if len(chanlocs) != channel_count or channel_count < 2:
         raise ValueError("channel topographies require matching channel locations")
-    rows = len(grouped.conditions)
-    columns = len(grouped.groups)
+    # std_chantopo.m removes empty conditions and groups before choosing the layout.
+    present = np.array([[cell.shape[-1] > 0 for cell in row] for row in grouped.cells])
+    if not present.any():
+        raise ValueError("All conditions are empty")
+    condition_indices = np.flatnonzero(present.any(axis=1))
+    group_indices = np.flatnonzero(present.any(axis=0))
+    rows, columns = len(condition_indices), len(group_indices)
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     topo_kwargs = _topoplot_options(topoplotopt)
     show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
     images = []
     lower, upper = np.inf, -np.inf
-    for condition_index, condition in enumerate(grouped.conditions):
-        for group_index, group in enumerate(grouped.groups):
+    for row, condition_index in enumerate(condition_indices):
+        for column, group_index in enumerate(group_indices):
+            condition, group = grouped.conditions[condition_index], grouped.groups[group_index]
             values = _topography_values(
                 grouped.cells[condition_index][group_index], datatype, x_axis, y_axis, topotime, topofreq
             )
-            axis = axes[condition_index, group_index]
+            axis = axes[row, column]
             finite = values[np.isfinite(values)]
             if finite.size:
                 if limits.size != 2:
