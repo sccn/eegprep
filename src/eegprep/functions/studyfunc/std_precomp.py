@@ -42,6 +42,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_findsameica import std_findsameica
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
@@ -233,7 +234,10 @@ def std_precomp(
             stale.update(STUDY_DATA_FIELDS)
         kept = {key: value for key, value in parent.items() if key not in stale}
         clusters = list(study.get("cluster") or [parent])
-        clusters[0] = {**kept, **cluster}
+        entry = {**kept, **cluster}
+        if not kept.keys().isdisjoint(STUDY_DATA_FIELDS):
+            _merge_component_info(entry, parent.get("measureinfo"))
+        clusters[0] = entry
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
@@ -525,6 +529,26 @@ def _precompute_channels(
     return groups
 
 
+def _merge_component_info(entry: dict[str, Any], prior: Any) -> None:
+    if not isinstance(prior, dict):
+        return
+    info = entry["measureinfo"]
+    for key, field in (("logtrials", "specdata"), ("erspparams", "erspdata")):
+        if key in prior and field in entry:
+            info.setdefault(key, prior[key])
+    if "ica_groups" in prior and any(f"{m}data" in entry for m in ("erp", "spec", "itc", "ersp")):
+        info.setdefault("ica_groups", prior["ica_groups"])
+    previous = np.asarray(prior.get("computed", [])).reshape(-1).tolist()
+    retained_measures = [m for m in previous if f"{m}data" in entry]
+    info["computed"] = _unique_preserving_order(retained_measures + info["computed"])
+    for key, suffix in (("ntrials", "data"), ("trial_cache", "")):
+        old = prior.get(key)
+        if isinstance(old, dict):
+            retained = {k: v for k, v in old.items() if f"{k}{suffix}" in entry}
+            if retained:
+                info[key] = {**retained, **info.get(key, {})}
+
+
 def _precompute_components(
     study: dict[str, Any],
     datasets: list[dict[str, Any]],
@@ -565,6 +589,10 @@ def _precompute_components(
         len(selected),
         len(datasets),
     )
+    info = cluster["measureinfo"]
+    counts = {}
+    if set(computed).intersection({"erp", "spec", "ersp", "itc"}):
+        info["ica_groups"] = std_findsameica(datasets)[1]
     same_components = _has_component_pairs(cached, pair_sets, pair_comps)
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
@@ -594,9 +622,10 @@ def _precompute_components(
         if spec_cached:
             _carry(cluster, cached, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
         else:
-            specdata, specfreqs, spectrials = _component_spec(
+            specdata, specfreqs, spectrials, counts["spec"] = _component_spec(
                 datasets, activations, selected, selection_mask, specparams
             )
+            info["logtrials"] = _spec_logtrials(specparams) == "on"
             cluster["specdata"], cluster["specfreqs"] = specdata, specfreqs
             if savetrials:
                 cluster["specdatatrials"] = spectrials
@@ -626,6 +655,10 @@ def _precompute_components(
                 ("erspdata", "ersptimes", "erspfreqs", "erspbase", "erspdatatrials", "erspsubjinds", "ersptrialinfo"),
             )
         else:
+            counts["ersp"] = tf["ntrials"]
+            info["erspparams"] = {
+                key: erspparams[key] for key in ("baseline", "scale", "basenorm", "trialbase") if key in erspparams
+            }
             cluster["erspdata"] = tf["erspdata"]
             cluster["ersptimes"] = tf["times"]
             cluster["erspfreqs"] = tf["freqs"]
@@ -639,9 +672,11 @@ def _precompute_components(
             _carry(
                 cluster,
                 cached,
-                ("itcdata", "itctimes", "itcfreqs", "itcdatatrials", "itcsubjinds", "itctrialinfo"),
+                ("itcdata", "itcangle", "itctimes", "itcfreqs", "itcdatatrials", "itcsubjinds", "itctrialinfo"),
             )
         else:
+            counts["itc"] = tf["ntrials"]
+            cluster["itcangle"] = tf["itcangle"]
             cluster["itcdata"] = tf["itcdata"]
             cluster["itctimes"] = tf["times"]
             cluster["itcfreqs"] = tf["freqs"]
@@ -659,7 +694,10 @@ def _precompute_components(
             trial_cache["erspdatatrials"] = "linear baseline-corrected power"
         if "itc" in computed:
             trial_cache["itcdatatrials"] = "phase radians"
-        cluster["measureinfo"]["trial_cache"] = trial_cache
+        if trial_cache:
+            info["trial_cache"] = trial_cache
+    if counts:
+        info["ntrials"] = counts
     return cluster
 
 
@@ -822,7 +860,8 @@ def _component_spec(
     selected: np.ndarray,
     selection_mask: np.ndarray,
     params: dict[str, Any],
-) -> tuple[list[Any], list[float], list[Any]]:
+) -> tuple[list[Any], list[float], list[Any], list[int]]:
+    counts = [0] * len(datasets)
     spectra: list[list[np.ndarray | None]] = []
     trials: list[list[np.ndarray | None]] = []
     freqs = None
@@ -841,6 +880,7 @@ def _component_spec(
                 params,
             )
             freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
+            counts[dataset_index] = trial_power.shape[-1]
             dataset_values.append(_trial_average_db(trial_power, params)[0])
             dataset_trials.append(trial_power[0])
         spectra.append(dataset_values)
@@ -851,6 +891,7 @@ def _component_spec(
         _fill_missing_component_rows(spectra, len(freqs)).tolist(),
         np.asarray(freqs, dtype=float).tolist(),
         [[None if item is None else item.tolist() for item in dataset] for dataset in trials],
+        counts,
     )
 
 
@@ -995,6 +1036,8 @@ def _component_time_frequency(
     savetrials: bool,
 ) -> dict[str, Any]:
     values: list[list[np.ndarray | None]] = []
+    counts = [0] * len(datasets)
+    angles = []
     itc_values: list[list[np.ndarray | None]] = []
     powbase_values: list[list[np.ndarray | None]] = []
     times = None
@@ -1005,6 +1048,7 @@ def _component_time_frequency(
         _log_component_dataset("ersp/itc", dataset_index, datasets)
         dataset_ersp = []
         dataset_itc = []
+        dataset_angles = []
         dataset_powbase = []
         dataset_trial_power = []
         dataset_trial_phase = []
@@ -1012,6 +1056,7 @@ def _component_time_frequency(
             if not selection_mask[dataset_index, component_position]:
                 dataset_ersp.append(None)
                 dataset_itc.append(None)
+                dataset_angles.append(None)
                 dataset_powbase.append(None)
                 dataset_trial_power.append(None)
                 dataset_trial_phase.append(None)
@@ -1021,12 +1066,15 @@ def _component_time_frequency(
             freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
             dataset_ersp.append(result.ersp)
             dataset_itc.append(np.abs(result.itc))
+            dataset_angles.append(np.angle(result.itc))
+            counts[dataset_index] = result.tfdata.shape[-1]
             dataset_powbase.append(result.powbase)
             if savetrials:
                 dataset_trial_power.append(_baseline_corrected_trial_power(result, params))
                 dataset_trial_phase.append(np.angle(result.tfdata))
         values.append(dataset_ersp)
         itc_values.append(dataset_itc)
+        angles.append(dataset_angles)
         powbase_values.append(dataset_powbase)
         if savetrials:
             trial_power.append(dataset_trial_power)
@@ -1036,6 +1084,8 @@ def _component_time_frequency(
     tf_shape = (len(freqs), len(times))
     output = {
         "erspdata": _fill_missing_component_rows(values, tf_shape).tolist(),
+        "itcangle": _fill_missing_component_rows(angles, tf_shape).tolist(),
+        "ntrials": counts,
         "itcdata": _fill_missing_component_rows(itc_values, tf_shape).tolist(),
         "powbase": _fill_missing_component_rows(powbase_values, (1, len(freqs))).tolist(),
         "times": np.asarray(times, dtype=float).tolist(),
@@ -1320,7 +1370,9 @@ def _component_selection(
 def _dataset_component_values(study: dict[str, Any], study_set: int, count: int) -> np.ndarray:
     info = (study.get("datasetinfo") or [{}])[study_set - 1]
     values = (
-        numeric_vector(info.get("comps"), dtype=int) if isinstance(info, dict) and info.get("comps") else np.asarray([])
+        numeric_vector(info.get("comps"), dtype=int)
+        if isinstance(info, dict) and not is_empty_value(info.get("comps"))
+        else np.asarray([])
     )
     if values.size == 0:
         values = np.arange(1, count + 1, dtype=int)

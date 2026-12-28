@@ -3223,3 +3223,140 @@ def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
         np.testing.assert_array_equal(bar.get_yticks(), [-0.5, -0.25, 0, 0.25, 0.5])
     finally:
         plt.close(figure)
+
+
+_COMP_PLOTS = (std_specplot, std_erspplot, std_itcplot)
+
+
+def _comp_split(split=True, variable="condition", mode="fft", log="on", baseline=0):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for k, trials in enumerate((range(1, 18), range(18, 38)) if split else (range(1, 38),), 1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(subject="S01", session=1, condition=f"c{k}", icaact=[], data=np.asarray(part["data"], float))
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets)
+    if variable == "position":
+        study, _ = std_maketrialinfo(study, alleeg)
+        study = std_makedesign(study, alleeg, 1, variable1=variable, values1=[1, 2])
+    elif split:
+        study = std_makedesign(study, alleeg, 1, variable1=variable, values1=[["c1", "c2"]])
+    else:
+        study = std_makedesign(study, alleeg, 1, variable1="none")
+    save = "on" if variable == "position" else "off"
+    study, alleeg = std_precomp(
+        study, alleeg, "components", spec="on", savetrials=save, specparams={"specmode": mode, "logtrials": log}
+    )
+    params = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10}
+    if baseline != 0:
+        params["baseline"] = baseline
+    return std_precomp(study, alleeg, "components", ersp="on", itc="on", savetrials=save, erspparams=params)
+
+
+@pytest.mark.parametrize("mode,log", [("psd", "off"), ("psd", "on"), ("fft", "on"), ("fft", "off")])
+@pytest.mark.parametrize("variable,baseline", [("condition", 0), ("condition", np.nan), ("position", np.nan)])
+def test_matlab_std_comp_measures_pooled(
+    eeglab_matlab_engine, eeglab_options_directory, double_precision, mode, log, variable, baseline
+):
+    call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
+    sp, sf, er, et, ef, it = call_matlab(
+        eeglab_matlab_engine,
+        "eegprep_test_std_comp_pooled",
+        str(_SAMPLE_EPOCHS),
+        variable,
+        "default" if baseline == 0 else baseline,
+        specmode=mode,
+        logtrials=log,
+        nargout=6,
+    )
+    study, alleeg = _comp_split(True, variable, mode, log, baseline)
+    for plot, expected, axes, tol in (
+        (std_specplot, sp, [sf], 1e-5),
+        (std_erspplot, er, [et, ef], 1e-5),
+        (std_itcplot, it, [et, ef], 1e-6),
+    ):
+        _, cells, *rest = plot(study, alleeg, clusters=1, noplot="on")
+        for actual, axis in zip(rest[:-1], axes, strict=True):
+            np.testing.assert_allclose(actual, axis.ravel(), rtol=0, atol=1e-5)
+        for cell, reference in zip(cells, expected.ravel(), strict=True):
+            assert cell.shape[-1] == reference.shape[-1] == 32
+            np.testing.assert_allclose(cell, reference, rtol=0, atol=tol)
+
+
+def test_pooled_component_clusters(double_precision):
+    study, alleeg = _comp_split()
+    control = _comp_split(False)
+    for plot in _COMP_PLOTS:
+        expected = plot(*control, clusters=1, noplot="on")[1][0]
+        actual = plot(study, alleeg, clusters=1, noplot="on")[1][0]
+        assert actual.shape[-1] == 32
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
+        for sets, comps in (
+            ([[1, 1], [2, 2]], [1, 2]),
+            ([[1, 1, 2, 2]], [1, 2, 1, 2]),
+            ([[1, 1], [2, np.nan]], [1, 2]),
+        ):
+            child = {**study, "cluster": [study["cluster"][0], {"sets": sets, "comps": comps}]}
+            for selection in ([1], [2, 1]):
+                result = plot(child, alleeg, clusters=2, components=selection, noplot="on")[1][0]
+                target = expected[..., np.array(selection) - 1].copy()
+                if np.isnan(sets).any() and 2 in selection:
+                    target[..., 0] = np.asarray(study["cluster"][0][plot.__name__[4:-4] + "data"])[0, 1]
+                np.testing.assert_allclose(result, target, rtol=0, atol=1e-9)
+        reverse = deepcopy(study)
+        reverse["datasetinfo"].reverse()
+        reverse, rev = std_checkset(reverse, alleeg[::-1])
+        np.testing.assert_allclose(plot(reverse, rev, clusters=1, noplot="on")[1][0], expected, rtol=0, atol=1e-9)
+
+
+def test_pooled_component_missing_metadata():
+    study, alleeg = _comp_split()
+    for key, plot in (
+        ("ntrials", std_specplot),
+        ("logtrials", std_specplot),
+        ("erspparams", std_erspplot),
+        ("erspbase", std_erspplot),
+        ("itcangle", std_itcplot),
+        ("ica_groups", std_specplot),
+    ):
+        broken = deepcopy(study)
+        cache = broken["cluster"][0]
+        (cache if key in cache else cache["measureinfo"]).pop(key)
+        with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
+            plot(broken, None, clusters=1, noplot="on")
+    for key, value in (("scale", "abs"), ("basenorm", "on"), ("trialbase", "on")):
+        study["cluster"][0]["measureinfo"]["erspparams"] = {key: value}
+        with pytest.raises(ValueError, match=key):
+            std_erspplot(study, alleeg, clusters=1, noplot="on")
+    for dataset, comp in ((3, 1), (2, 33)):
+        child = {**study, "cluster": [study["cluster"][0], {"sets": [[1], [dataset]], "comps": [comp]}]}
+        with pytest.raises(ValueError, match="Component measure cache is missing"):
+            std_specplot(child, alleeg, clusters=2, noplot="on")
+
+
+@pytest.mark.parametrize("subject", ["S01", "S02"])
+def test_pooled_component_distinct_cases(study_subjects, subject):
+    first = deepcopy(study_subjects[0])
+    first.update(subject="S01", condition="a")
+    second = _rotate_distinct_ica(first, 1, 0.4, 1) if subject == "S01" else deepcopy(first)
+    second.update(subject=subject, condition="b")
+    study, alleeg = pop_study(None, [first, second])
+    study = std_makedesign(study, alleeg, 1, variable1="none")
+    study, alleeg = std_precomp(study, alleeg, "components", spec="on")
+    raw = np.asarray(study["cluster"][0]["specdata"])
+    np.testing.assert_array_equal(
+        std_specplot(study, alleeg, clusters=1, noplot="on")[1][0], raw.reshape(-1, raw.shape[-1]).T
+    )
+
+
+def test_pooled_component_after_erpim_reload(tmp_path, study_subjects):
+    datasets = deepcopy(study_subjects[:2])
+    for eeg in datasets:
+        eeg.update(filename=f"{eeg['subject']}.set", filepath=str(tmp_path))
+        pop_saveset(eeg, str(tmp_path / eeg["filename"]))
+    study, alleeg = pop_study(None, datasets)
+    study, alleeg = std_precomp(study, alleeg, "components", erpim="on")
+    pop_savestudy(study, alleeg, filename="image.study", filepath=tmp_path)
+    loaded, alleeg = pop_loadstudy("image.study", filepath=tmp_path)
+    result, _ = std_precomp(loaded, alleeg, "components", spec="on")
+    assert result["cluster"][0]["measureinfo"]["ntrials"]["spec"] == [eeg["trials"] for eeg in datasets]

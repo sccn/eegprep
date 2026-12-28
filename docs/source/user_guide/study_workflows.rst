@@ -208,6 +208,19 @@ changing ``subject`` or other metadata to an uncached combination, or reading
 measures without dataset identities raises an error that asks you to run
 ``std_precomp`` again.
 
+Within each design cell, ``std_specplot``, ``std_erspplot`` and ``std_itcplot``
+count a component once across datasets from the same subject that share an
+ICA decomposition. Two conditions with 17 and 20 trials contribute one case
+with 37 trials when the design combines them. Separate conditions keep their
+own trials. The raw measure readers still return one row per dataset.
+
+Spectrum pooling follows ``logtrials``. For ERSP with a baseline, EEGPrep
+uses ``erspbase`` to recover power, then divides the pooled power by the
+pooled baseline. ITC uses ``itcangle`` to combine phase vectors before taking
+their magnitude. For variables that vary within a dataset, use
+``savetrials="on"`` to pool the selected trials. If older caches lack the
+required information, rerun ``std_precomp`` with ``recompute="on"``.
+
 For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
 also remove components from clusters 2 and 3, counting each component once.

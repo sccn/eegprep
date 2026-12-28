@@ -256,3 +256,38 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
     del study["changrp"][0]["speclogtrials"]
     with pytest.raises(ValueError, match="rerun std_precomp.*savetrials='on'.*recompute='on'"):
         std_specplot(study, alleeg, channels=[1], noplot="on")
+
+
+@pytest.mark.parametrize("mode", ["psd", "fft"])
+@pytest.mark.parametrize("log", ["on", "off"])
+def test_pooled_component_trial_factor(mode, log):
+    _, datasets = _trial_factor_study()
+    template = datasets[0]
+    acts = np.random.default_rng(1959).normal(size=(1, 64, 9))
+
+    def compute(parts):
+        data = []
+        for run, part in enumerate(parts, 1):
+            rows = [{"condition": ("standard", "target")[i % 2]} for i in part]
+            data.append(
+                {
+                    **template,
+                    "run": run,
+                    "data": np.repeat(acts[..., part], 2, axis=0),
+                    "icaact": acts[..., part],
+                    "trialinfo": rows,
+                    "epoch": rows,
+                    "trials": len(part),
+                }
+            )
+        study, alleeg = pop_study(None, data)
+        study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["standard", "target"])
+        return _precompute_all(study, alleeg, {"specmode": mode, "logtrials": log})
+
+    whole = compute([range(9)])
+    split = compute([range(4), range(4, 9)])
+    for plot in (std_specplot, std_erspplot, std_itcplot):
+        expected = plot(*whole, clusters=1, noplot="on")[1]
+        actual = plot(*split, clusters=1, noplot="on")[1]
+        assert len(actual) == 2 and all(cell.shape[-1] == 1 for cell in actual)
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
