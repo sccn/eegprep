@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
 from typing import Any
 
 from matplotlib.collections import LineCollection
@@ -16,6 +17,7 @@ from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_list
 from eegprep.functions.studyfunc._study_measure_cells import (
     GroupedMeasure,
+    _subject_values,
     group_channel_measures,
     group_component_measures,
 )
@@ -31,6 +33,8 @@ from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
+
+logger = logging.getLogger(__name__)
 
 LINE_MEASURES = {"erp", "spec"}
 PARAMETER_SECTIONS = {"erp": "erpparams", "spec": "specparams", "ersp": "erspparams", "itc": "erspparams"}
@@ -144,6 +148,9 @@ def std_measureplot(
         y_axis = _axis_subset(y_axis, freqrange)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
+    _disable_unsupported_statistics(
+        stats_config, datatype, subject=subject, components=components, n_targets=len(grouped)
+    )
     statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
     topography = _topography_requested(parameters, datatype)
     if topography and channels is None:
@@ -238,6 +245,28 @@ def _statistics_config(study: dict[str, Any], overrides: dict[str, Any], *, desi
     while len(config["paired"]) < 2:
         config["paired"].append("off")
     return config
+
+
+def _disable_unsupported_statistics(
+    config: dict[str, Any], datatype: str, *, subject: Any, components: Any, n_targets: int
+) -> None:
+    """Turn statistics off where std_erspplot.m and std_erpplot.m do."""
+    all_components = components is None or (isinstance(components, str) and components.lower() == "all")
+    n_components = 0 if all_components else np.size(components)
+    requested = is_on(config.get("condstats")) or is_on(config.get("groupstats"))
+    selected = len(_subject_values(subject)) == 1 or n_components > 0
+    disable = n_targets > 1
+    if selected and requested and not is_on(config.get("singletrials")):
+        message = "No statistics for single subject/component"
+        if datatype in LINE_MEASURES:
+            message += ", to get statistics compute single-trial measures"
+        logger.warning(message)
+        disable = True
+    if n_components == 1 and datatype not in LINE_MEASURES:
+        logger.warning("Statistics cannot be computed for single component")
+        disable = True
+    if disable:
+        config["condstats"] = config["groupstats"] = "off"
 
 
 def _read_grouped(

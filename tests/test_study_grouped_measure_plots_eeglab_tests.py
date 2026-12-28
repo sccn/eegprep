@@ -25,7 +25,10 @@ from eegprep import (
     pop_statparams,
     pop_study,
     std_erpplot,
+    std_erspplot,
+    std_itcplot,
     std_precomp,
+    std_specplot,
     std_stat,
 )
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test, load_matlab_test_fixture
@@ -1042,6 +1045,50 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
                     }
                 )
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
+
+
+@pytest.fixture(scope="module")
+def component_measures():
+    grid = {"cycles": 0, "padratio": 4, "freqs": [8, 28], "nfreqs": 6, "freqscale": "linear", "timesout": 10}
+    study, alleeg = std_precomp(
+        *_factorial_study(), "components", erp="on", spec="on", ersp="on", itc="on", erspparams=grid
+    )
+    return pop_statparams(study, condstats="on", method="param"), alleeg
+
+
+_SELECTED = "No statistics for single subject/component"
+_LINE_SELECTED = _SELECTED + ", to get statistics compute single-trial measures"
+_SINGLE = "Statistics cannot be computed for single component"
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot, std_erpplot, std_specplot])
+@pytest.mark.parametrize(
+    "selection, tf_messages, line_messages",
+    [
+        ({"components": [1]}, [_SELECTED, _SINGLE], [_LINE_SELECTED]),
+        ({"components": [1, 2]}, [_SELECTED], [_LINE_SELECTED]),
+        ({"components": [1], "singletrials": "on"}, [_SINGLE], []),
+        ({"components": [1, 2], "singletrials": "on"}, [], []),
+        ({"subject": "C01"}, [_SELECTED], [_LINE_SELECTED]),
+        ({"clusters": [1, 1]}, [], []),
+        ({}, [], []),
+        ({"components": "all"}, [], []),
+    ],
+)
+def test_component_statistics(component_measures, caplog, plot, selection, tf_messages, line_messages):
+    study, alleeg = component_measures
+    stored = deepcopy(study["etc"]["statistics"])
+    options = {"clusters": [1], "noplot": "on", "return_stats": True, **selection}
+    caplog.clear()
+    result = plot(study, alleeg, condstats="on", **options)
+    messages = tf_messages if plot in (std_erspplot, std_itcplot) else line_messages
+    disabled = messages or "clusters" in selection
+    assert tuple(map(len, result[-4:-1])) == ((0, 0, 0) if disabled else (0, 2, 3))
+    assert caplog.messages == messages
+    np.testing.assert_equal(study["etc"]["statistics"], stored)
+    if selection == {"components": [1]}:
+        without_stats = plot(study, alleeg, condstats="off", **options)
+        np.testing.assert_equal(result[1], without_stats[1])
 
 
 def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
