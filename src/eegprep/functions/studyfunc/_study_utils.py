@@ -137,13 +137,12 @@ def _dataset_name_key(item: Mapping[str, Any]) -> str:
     return "" if _empty_value(item.get("setname")) else str(item.get("setname"))
 
 
-def _own_metadata_agrees(row: Mapping[str, Any], eeg: Mapping[str, Any]) -> bool:
-    """Compare only populated dataset fields, since a row may have a generated subject."""
-    fields = [field for field in SUMMARY_FIELDS if not _empty_value(eeg.get(field))]
-    return bool(fields) and all(
-        str(_normalize_optional_number(row.get(field))) == str(_normalize_optional_number(eeg.get(field)))
-        for field in fields
-    )
+def _dataset_metadata(item: Mapping[str, Any]) -> dict[str, str]:
+    return {
+        field: str(_normalize_optional_number(item.get(field)))
+        for field in SUMMARY_FIELDS
+        if not _empty_value(item.get(field))
+    }
 
 
 def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]) -> list[int | None]:
@@ -185,27 +184,40 @@ def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]
         ds_positions = [pos for pos in unmatched if slot_names[pos] == name]
         row_indices = sorted(idx for idx in free if row_names[idx] == name)
         if not by_slot and 0 < len(row_indices) < len(ds_positions):
-            pairs: dict[int, int] = {}
+            metadata = {pos: _dataset_metadata(occupied[pos][1]) for pos in ds_positions}
+            candidates = []
             for row_idx in row_indices:
-                candidates = [
-                    pos
-                    for pos in ds_positions
-                    if pos not in pairs
-                    and not (slot_paths[pos] and row_paths[row_idx])
-                    and _own_metadata_agrees(existing[row_idx], occupied[pos][1])
-                ]
-                if candidates:
-                    # Prefer the original position when an append leaves it valid.
-                    position = next((pos for pos in candidates if own_rows[pos] == row_idx), candidates[0])
-                    pairs[position] = row_idx
-            moved = any(own_rows[pos] != row_idx for pos, row_idx in pairs.items())
-            if moved and len(pairs) < len(row_indices):
+                row = _dataset_metadata(existing[row_idx])
+                eligible = [pos for pos in ds_positions if not (slot_paths[pos] and row_paths[row_idx])]
+                exact = [pos for pos in eligible if metadata[pos] == row]
+                if exact:
+                    candidates.append(exact)
+                    continue
+                # A generated subject cannot break a tie on the remaining fields,
+                # including a tie with a recording whose subject was edited.
+                subject = row.pop("subject", None)
+                partial = [pos for pos in eligible if row and row.items() <= metadata[pos].items()]
+                generated = any(metadata[pos] == row and subject == f"S{pos + 1}" for pos in partial)
+                candidates.append(partial if generated else [])
+
+            # An append or refill preserves row order. A match beyond the last possible
+            # position for a row cannot justify moving a STUDY-only edit.
+            extra = len(ds_positions) - len(row_indices)
+            moved = any(
+                any(pos <= ds_positions[i + extra] for pos in options)
+                and all(own_rows[pos] != row_idx for pos in options)
+                for i, (row_idx, options) in enumerate(zip(row_indices, candidates))
+            )
+            if not moved:
+                continue
+            positions = [options[0] for options in candidates if len(options) == 1]
+            if len(positions) != len(row_indices) or positions != sorted(set(positions)):
                 raise ValueError(
                     f"Cannot match STUDY.datasetinfo rows for setname {name!r}. "
                     "Subject, condition, group, session and run do not distinguish the datasets. "
                     "Give the newly loaded dataset a different setname or rebuild the STUDY with pop_study."
                 )
-            for pos, row_idx in pairs.items():
+            for pos, row_idx in zip(positions, row_indices):
                 matched[pos] = row_idx
                 free.remove(row_idx)
             continue
