@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import copy
 from contextlib import redirect_stderr
 import gc
 import io
@@ -561,6 +562,51 @@ def test_console_async_iclabel_preserves_ordered_multi_dataset_selection(sample_
     assert all(dataset["etc"]["ic_classification"]["ICLabel"]["version"] == "default" for dataset in session.ALLEEG)
     assert session.ALLCOM == [ICLABEL_ASYNC_COMMAND]
     workspace.close()
+
+
+class _BlankSubcompDialog:
+    def run(self, spec, initial_values=None):
+        return {"remove": "", "retain": ""}
+
+
+@pytest.mark.parametrize("prefix", ["", "EEG = "])
+@pytest.mark.parametrize(
+    ("arguments", "flags", "changed"),
+    [
+        ("list(range(1, 33)), 0, 1", "false", False),
+        ("[], 0, 0", "empty", False),
+        ("renderer=dialog", "false", False),
+        ("renderer=dialog", "flagged", True),
+        ("[], 0, 0", "false", True),
+    ],
+)
+def test_console_subcomp_saved_and_history(epochs, prefix, arguments, flags, changed):
+    session = EEGPrepSession()
+    session.store_current(copy.deepcopy(epochs), new=True, mark_saved=True)
+    if arguments == "renderer=dialog":
+        session.store_current(copy.deepcopy(epochs), new=True, mark_saved=True)
+        if flags == "flagged":
+            session.ALLEEG[1]["reject"]["gcompreject"].flat[0] = True
+        session.retrieve([1, 2])
+    elif flags == "empty":
+        session.EEG["reject"]["gcompreject"] = []
+
+    workspace = EEGPrepConsoleWorkspace(session)
+    workspace.namespace["dialog"] = _BlankSubcompDialog()
+    source = f"{prefix}pop_subcomp(EEG, {arguments})"
+    before = [dataset["data"].copy() for dataset in session.ALLEEG]
+    try:
+        exec(source, workspace.namespace)
+        workspace.after_execute(source)
+        assert len(session.ALLCOM) == int(changed)
+        for dataset, original in zip(session.ALLEEG, before, strict=True):
+            assert dataset["saved"] == ("no" if changed else "yes")
+            if not changed:
+                np.testing.assert_array_equal(dataset["data"], original)
+        if flags == "flagged":
+            assert session.ALLEEG[1]["icaweights"].shape[0] == 31
+    finally:
+        workspace.close()
 
 
 class _DefaultIclabelDialog:

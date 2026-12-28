@@ -48,6 +48,9 @@ def pop_subcomp(
             return (EEG, "") if return_com else EEG
         components = result["components"]
         keepcomp = result["keepcomp"]
+        if isinstance(EEG, list) and len(EEG) > 1 and not components and not any(map(_flagged_components, EEG)):
+            logger.warning("No components flagged for rejection in the selected datasets, no rejection performed")
+            return (EEG, "") if return_com else EEG
 
     if isinstance(EEG, list):
         results = [pop_subcomp(item, components, plotag, keepcomp, gui=False, return_com=True) for item in EEG]
@@ -121,13 +124,13 @@ def _run_gui(EEG: dict | list[dict], renderer: Any | None = None) -> dict[str, A
 
 def _remove_components(EEG: dict, components: Any, keepcomp: int | bool) -> tuple[dict, bool]:
     _require_ica(EEG)
-    output = copy.deepcopy(EEG)
-    n_comps = int(np.asarray(output["icaweights"]).shape[0])
-    remove_components = _components_to_remove(output, components, keepcomp, n_comps)
+    n_comps = int(np.asarray(EEG["icaweights"]).shape[0])
+    remove_components = _components_to_remove(EEG, components, keepcomp, n_comps)
     if remove_components is None:
         logger.warning("No components specified, no rejection performed")
-        return output, False
+        return EEG, False
 
+    output = copy.deepcopy(EEG)
     zero_based = np.asarray([component - 1 for component in remove_components], dtype=int)
     keep_mask = np.ones(n_comps, dtype=bool)
     keep_mask[zero_based] = False

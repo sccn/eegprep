@@ -25,6 +25,11 @@ Behavior:
 - With `[]`, a missing or empty `gcompreject` leaves the dataset unchanged.
   If the vector contains only false values, EEGPrep still rebuilds the data
   from all components.
+- On one dataset, retaining every component leaves the dataset unchanged.
+- With several datasets selected, accepting a blank dialog changes nothing
+  if no dataset has a flagged component.
+- When no reconstruction occurs in these cases, the console keeps the saved
+  status and adds no history command.
 - After reconstruction, EEGPrep appends " pruned with ICA" to the set name
   and clears ICA activations and all rejection marks.
 - With `plotag=1`, EEGPrep opens a before/after scrolling browser: black traces

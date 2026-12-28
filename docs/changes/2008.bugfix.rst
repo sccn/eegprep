@@ -1,0 +1,1 @@
+The console now preserves saved status and history when ``pop_subcomp`` leaves a dataset unchanged or a blank group dialog finds no flagged components.
