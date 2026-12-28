@@ -3214,12 +3214,33 @@ def test_std_erpplot_topography_constant_maps_match_colorbar():
         plt.close(figure)
 
 
-def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
+@pytest.mark.parametrize(
+    ("options", "limits"),
+    [
+        ({"caxis": [-0.5, 0.5]}, (-0.5, 0.5)),
+        ({"itclim": [0, 0.5]}, (-0.5, 0.5)),
+        ({"itclim": 0.5}, (-0.5, 0.5)),
+        ({"itclim": [0, 0.5], "caxis": [-0.2, 0.3]}, (-0.2, 0.3)),
+    ],
+)
+def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
     study, alleeg, labels = _sample_topography_study()
     study, alleeg = std_precomp(study, alleeg, "channels", itc="on", erspparams=_SMALL_GRID)
-    *_, figure = std_itcplot(study, alleeg, channels=labels, topotime=500, topofreq=8, caxis=[-0.5, 0.5])
+    *_, figure = std_itcplot(study, alleeg, channels=labels, topotime=500, topofreq=8, **options)
     try:
-        _, _, bar = figure.axes
-        np.testing.assert_array_equal(bar.get_yticks(), [-0.5, -0.25, 0, 0.25, 0.5])
+        first, second, bar = figure.axes
+        for axis in (first, second):
+            assert axis.images[0].get_clim() == limits
+        np.testing.assert_array_equal(bar.get_ylim(), limits)
+        np.testing.assert_array_equal(bar.get_yticks(), np.linspace(*limits, 5))
+    finally:
+        plt.close(figure)
+
+    *_, figure = std_itcplot(study, alleeg, channels=[labels[0]], **options)
+    try:
+        panels = [axis for axis in figure.axes if axis.get_ylabel() == "Frequency (Hz)"]
+        assert len(panels) == 2
+        for axis in panels:
+            assert axis.collections[0].get_clim() == limits
     finally:
         plt.close(figure)
