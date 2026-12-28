@@ -241,7 +241,9 @@ def bids_embedded_recording(tmp_path: Path):
     eeg = pop_loadset(SAMPLE_DATASET_PATH)
     eeg["event"] = np.array([{"type": "emb", "latency": lat} for lat in (10, 2000)], dtype=object)
     recording, events = _save_bids_recording(tmp_path, eeg, 128)
-    eeg["urevent"] = eeg["event"].copy()
+    eeg["urevent"] = np.array([event.copy() for event in eeg["event"]], dtype=object)
+    for index, event in enumerate(eeg["event"], start=1):
+        event["urevent"] = index
     pop_saveset(eeg, str(recording))
     return recording, events
 
