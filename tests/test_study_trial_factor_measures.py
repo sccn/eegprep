@@ -357,6 +357,16 @@ def test_pooled_channel_cells_require_current_cache(field, plotter):
         plotter(study, alleeg, channels=[1], noplot="on")
 
 
+def test_pooled_channel_cells_do_not_depend_on_the_dataset_order():
+    study, alleeg = _pooled_study(True, "", "off", "psd")
+    plotters = (std_erpplot, std_specplot, std_erspplot, std_itcplot)
+    expected = [plotter(study, alleeg, channels=[1], noplot="on")[1] for plotter in plotters]
+    study["datasetinfo"] = study["datasetinfo"][::-1]
+    for plotter, cells in zip(plotters, expected, strict=True):
+        actual = plotter(study, alleeg[::-1], channels=[1], noplot="on")[1]
+        np.testing.assert_allclose(actual, cells, rtol=0, atol=1e-12)
+
+
 def test_pooled_erp_omits_missing_samples_per_channel():
     study, alleeg = _pooled_study(True, "", "off", "psd")
     alleeg[0]["data"][0, 0, :] = np.nan

@@ -170,6 +170,7 @@ def _group_cases(
     datasetinfo = study.get("datasetinfo") or []
     selected_subjects = _subject_values(subject)
     allowed_cases = {str(value) for value in (design_info.get("cases") or {}).get("value", [])}
+    aligned: dict[int, np.ndarray] = {}
 
     cells: list[list[np.ndarray]] = []
     labels: list[list[list[str]]] = []
@@ -205,7 +206,7 @@ def _group_cases(
                     by_subject.setdefault(subject_name, []).append((position, trial_mask))
             for name, selections in by_subject.items():
                 selected_values.append(
-                    _subject_mean(study, raw, selections, datatype, logtrials, trial_values, caches or [])
+                    _subject_mean(study, raw, selections, datatype, logtrials, trial_values, caches or [], aligned)
                 )
                 labels_for_cell.append(name)
             selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
@@ -282,6 +283,7 @@ def _subject_mean(
     logtrials: set[str | None],
     trial_values: list[np.ndarray | None] | None,
     caches: list[dict[str, Any]],
+    aligned: dict[int, np.ndarray],
 ) -> np.ndarray:
     if any(mask is not None for _, mask in selections):
         selected_trials = []
@@ -297,23 +299,30 @@ def _subject_mean(
         return raw[selections[0][0]]
     positions = [position for position, _ in selections]
     if len(caches) <= 1:
-        return _pool_stored(study, raw[positions], positions, datatype, caches[0] if caches else {})
+        return _pool_stored(study, raw[positions], positions, datatype, caches[0] if caches else {}, aligned)
     return np.stack(
         [
-            _pool_stored(study, raw[positions, channel], positions, datatype, cache)
+            _pool_stored(study, raw[positions, channel], positions, datatype, cache, aligned)
             for channel, cache in enumerate(caches)
         ]
     )
 
 
 def _pool_stored(
-    study: dict[str, Any], values: np.ndarray, positions: list[int], datatype: str, cache: dict[str, Any]
+    study: dict[str, Any],
+    values: np.ndarray,
+    positions: list[int],
+    datatype: str,
+    cache: dict[str, Any],
+    aligned: dict[int, np.ndarray],
 ) -> np.ndarray:
     # std_readdata averages trials before taking the magnitude or converting power to dB.
     info = cache.get("measureinfo", {})
     if isinstance(info, dict) and "dataset_ids" in info and len(study.get("datasetinfo") or []) > max(positions):
-        aligned = stored_dataset_positions(study, cache, datatype.upper())
-        stored_positions = [int(aligned[i]) for i in positions]
+        # Matching all datasets is slow, so each channel cache is matched once for all subjects and cells.
+        if id(cache) not in aligned:
+            aligned[id(cache)] = stored_dataset_positions(study, cache, datatype.upper())
+        stored_positions = [int(aligned[id(cache)][i]) for i in positions]
     else:
         stored_positions = positions
     counts = info.get("ntrials", {}).get(datatype, [])
