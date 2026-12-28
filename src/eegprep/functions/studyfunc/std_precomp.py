@@ -43,7 +43,6 @@ from eegprep.functions.studyfunc._study_utils import (
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.timefreqfunc.newtimef import newtimef
-from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
 from eegprep.functions.timefreqfunc.timefreq import _padratio
 
@@ -127,7 +126,7 @@ def std_precomp(
     ``'fft'``) or their power (``'off'``). A dataset with one trial (continuous
     data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
     computed, and these epochs are its trials. ``savetrials='on'`` also
-    retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
+    retains baseline-corrected ERP trials, linear spectral power, ERSP values before the cell baseline,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
 
@@ -234,6 +233,7 @@ def std_precomp(
         kept = {key: value for key, value in parent.items() if key not in stale}
         clusters = list(study.get("cluster") or [parent])
         clusters[0] = {**kept, **cluster}
+        _merge_trial_metadata(clusters[0], parent.get("measureinfo", {}))
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
@@ -317,13 +317,22 @@ def _merge_channel_groups(
         current = group["measureinfo"]
         info = {**prior, **current}
         info["computed"] = _unique_preserving_order([*prior.get("computed", []), *computed])
-        trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
-        info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
-        if not info["trial_cache"]:
-            del info["trial_cache"]
         entry["measureinfo"] = info
+        _merge_trial_metadata(entry, prior)
         merged[name] = entry
     return list(merged.values())
+
+
+def _merge_trial_metadata(entry: dict[str, Any], prior: dict[str, Any]) -> None:
+    info = entry["measureinfo"]
+    if "erspdata" not in entry:
+        info.pop("erspparams", None)
+    elif "erspparams" in prior:
+        info.setdefault("erspparams", prior["erspparams"])
+    units = {**prior.get("trial_cache", {}), **info.get("trial_cache", {})}
+    info["trial_cache"] = {key: unit for key, unit in units.items() if key in entry}
+    if not info["trial_cache"]:
+        del info["trial_cache"]
 
 
 def _precompute_channels(
@@ -487,6 +496,7 @@ def _precompute_channels(
                     ),
                 )
             else:
+                entry["measureinfo"]["erspparams"] = tf["erspparams"]
                 entry["erspdata"] = tf["erspdata"]
                 entry["ersptimes"] = tf["times"]
                 entry["erspfreqs"] = tf["freqs"]
@@ -516,8 +526,8 @@ def _precompute_channels(
                 trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
             if "spec" in computed:
                 trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
-            if "ersp" in computed:
-                trial_cache["erspdatatrials"] = "linear baseline-corrected power"
+            if "ersp" in computed and not ersp_cached:
+                trial_cache["erspdatatrials"] = ersp_trial_unit(entry["measureinfo"]["erspparams"])
             if "itc" in computed:
                 trial_cache["itcdatatrials"] = "phase radians"
             entry["measureinfo"]["trial_cache"] = trial_cache
@@ -626,6 +636,7 @@ def _precompute_components(
                 ("erspdata", "ersptimes", "erspfreqs", "erspbase", "erspdatatrials", "erspsubjinds", "ersptrialinfo"),
             )
         else:
+            cluster["measureinfo"]["erspparams"] = tf["erspparams"]
             cluster["erspdata"] = tf["erspdata"]
             cluster["ersptimes"] = tf["times"]
             cluster["erspfreqs"] = tf["freqs"]
@@ -655,8 +666,8 @@ def _precompute_components(
             trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
         if "spec" in computed:
             trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
-        if "ersp" in computed:
-            trial_cache["erspdatatrials"] = "linear baseline-corrected power"
+        if "ersp" in computed and not ersp_cached:
+            trial_cache["erspdatatrials"] = ersp_trial_unit(cluster["measureinfo"]["erspparams"])
         if "itc" in computed:
             trial_cache["itcdatatrials"] = "phase radians"
         cluster["measureinfo"]["trial_cache"] = trial_cache
@@ -956,6 +967,7 @@ def _power_to_db(power: np.ndarray) -> np.ndarray:
 def _channel_time_frequency(
     datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any], *, savetrials: bool
 ) -> dict[str, Any]:
+    settings = _ersp_settings(params)
     values = []
     itc_values = []
     powbase_values = []
@@ -971,10 +983,11 @@ def _channel_time_frequency(
         itc_values.append(np.abs(result.itc))
         powbase_values.append(result.powbase)
         if savetrials:
-            trial_power.append(_baseline_corrected_trial_power(result, params))
+            trial_power.append(_ersp_trial_power(result, settings))
             trial_phase.append(np.angle(result.tfdata))
     output = {
         "erspdata": np.asarray(values, dtype=float).tolist(),
+        "erspparams": settings,
         "itcdata": np.asarray(itc_values, dtype=float).tolist(),
         "powbase": np.asarray(powbase_values, dtype=float).tolist(),
         "times": np.asarray(times, dtype=float).tolist(),
@@ -994,6 +1007,7 @@ def _component_time_frequency(
     *,
     savetrials: bool,
 ) -> dict[str, Any]:
+    settings = _ersp_settings(params)
     values: list[list[np.ndarray | None]] = []
     itc_values: list[list[np.ndarray | None]] = []
     powbase_values: list[list[np.ndarray | None]] = []
@@ -1023,7 +1037,7 @@ def _component_time_frequency(
             dataset_itc.append(np.abs(result.itc))
             dataset_powbase.append(result.powbase)
             if savetrials:
-                dataset_trial_power.append(_baseline_corrected_trial_power(result, params))
+                dataset_trial_power.append(_ersp_trial_power(result, settings))
                 dataset_trial_phase.append(np.angle(result.tfdata))
         values.append(dataset_ersp)
         itc_values.append(dataset_itc)
@@ -1036,6 +1050,7 @@ def _component_time_frequency(
     tf_shape = (len(freqs), len(times))
     output = {
         "erspdata": _fill_missing_component_rows(values, tf_shape).tolist(),
+        "erspparams": settings,
         "itcdata": _fill_missing_component_rows(itc_values, tf_shape).tolist(),
         "powbase": _fill_missing_component_rows(powbase_values, (1, len(freqs))).tolist(),
         "times": np.asarray(times, dtype=float).tolist(),
@@ -1046,27 +1061,31 @@ def _component_time_frequency(
     return output
 
 
-def _baseline_corrected_trial_power(result: Any, params: dict[str, Any]) -> np.ndarray:
-    power = np.abs(result.tfdata) ** 2
-    baseline = params.get("baseline", 0)
-    basenorm = str(params.get("basenorm", "off"))
-    trialbase = str(params.get("trialbase", "off"))
-    corrected = newtimeftrialbaseln(
-        power,
+def _ersp_settings(params: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "baseline": params.get("baseline", 0),
+        "scale": str(params.get("scale", "log")).lower(),
+        "basenorm": str(params.get("basenorm", "off")).lower(),
+        "trialbase": str(params.get("trialbase", "off")).lower(),
+    }
+
+
+def ersp_trial_unit(settings: dict[str, Any]) -> str:
+    """Describe trials before the design cell baseline."""
+    if settings["trialbase"] == "off":
+        return "linear power"
+    return "signed z scores" if settings["basenorm"] == "on" else "linear trial-normalized power"
+
+
+def _ersp_trial_power(result: Any, settings: dict[str, Any]) -> np.ndarray:
+    # As in std_readdata.m processtf, leave the cell baseline to std_erspplot.
+    return newtimeftrialbaseln(
+        np.abs(result.tfdata) ** 2,
         result.times,
-        baseline=baseline,
-        basenorm=basenorm,
-        trialbase=trialbase,
+        baseline=settings["baseline"],
+        basenorm=settings["basenorm"],
+        trialbase=settings["trialbase"],
     )
-    corrected, _indices, _base = newtimefbaseln(
-        corrected,
-        result.times,
-        baseline=baseline,
-        basenorm=basenorm,
-        trialbase=trialbase,
-        singletrials="on",
-    )
-    return np.asarray(corrected, dtype=float)
 
 
 def _trial_cache_metadata(

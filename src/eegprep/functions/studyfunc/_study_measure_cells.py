@@ -11,6 +11,8 @@ from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
 from eegprep.functions.studyfunc.std_precomp import _trial_average_db
+from eegprep.functions.timefreqfunc.newtimef import _power_to_output
+from eegprep.functions.timefreqfunc.newtimefbaseln import _newtimefbaseln_list, newtimefbaseln
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,7 @@ def group_channel_measures(
     *,
     design: int,
     subject: Any = None,
+    common_baseline: bool = False,
     caches: list[dict[str, Any]] | None = None,
 ) -> GroupedMeasure:
     """Combine selected channel caches and split their dataset axis by design."""
@@ -58,7 +61,8 @@ def group_channel_measures(
         design=design,
         subject=subject,
         component_cases=False,
-        logtrials={cache.get("speclogtrials") for cache in caches or []},
+        caches=caches or [],
+        common_baseline=common_baseline,
         trial_values=trial_values,
         trialinfo=trialinfo,
     )
@@ -73,6 +77,7 @@ def group_component_measures(
     components: Any,
     design: int,
     subject: Any = None,
+    common_baseline: bool = False,
     source_cache: dict[str, Any] | None = None,
 ) -> GroupedMeasure:
     """Split parent or child component measures by STUDY design cells."""
@@ -138,7 +143,8 @@ def group_component_measures(
         design=design,
         subject=subject,
         component_cases=True,
-        logtrials={cache.get("speclogtrials")},
+        caches=[cache],
+        common_baseline=common_baseline,
         case_labels=case_labels,
         trial_values=trial_values,
         trialinfo=trialinfo,
@@ -154,10 +160,11 @@ def _group_cases(
     design: int,
     subject: Any,
     component_cases: bool,
-    logtrials: set[str | None],
+    caches: list[dict[str, Any]],
+    common_baseline: bool,
     case_labels: list[str] | None = None,
-    trial_values: list[np.ndarray | None] | None = None,
-    trialinfo: list[list[dict[str, Any]]] | None = None,
+    trial_values: list[np.ndarray | None],
+    trialinfo: list[list[dict[str, Any]]],
 ) -> GroupedMeasure:
     design_info = _design(study, design)
     variables = [item for item in design_info.get("variable") or [] if isinstance(item, dict)]
@@ -171,10 +178,13 @@ def _group_cases(
 
     cells: list[list[np.ndarray]] = []
     labels: list[list[list[str]]] = []
+    logtrials = {cache.get("speclogtrials") for cache in caches}
+    shared: dict[str | int, list[np.ndarray]] = {}
     for condition_label, condition_value in conditions:
         row = []
         row_labels = []
         for group_label, group_value in groups:
+            selections: dict[str | int, list[tuple[int, np.ndarray | None]]] = {}
             selected_values = []
             labels_for_cell = []
             for position, dataset_id in enumerate(dataset_ids.tolist()):
@@ -185,25 +195,42 @@ def _group_cases(
                 if allowed_cases and subject_name not in allowed_cases:
                     continue
                 levels = [condition_value, group_value]
-                trial_value = trial_values[position] if trial_values else None
-                trial_rows = trialinfo[position] if trialinfo else []
+                trial_value = trial_values[position]
+                trial_rows = trialinfo[position]
                 if not trial_rows:
                     trial_rows = [row for row in info.get("trialinfo") or [] if isinstance(row, dict)]
                 matches, trial_mask = _case_selection(info, variables, levels, trial_rows, trial_value)
                 if not matches:
                     continue
-                value = raw[position]
-                if trial_mask is not None:
-                    value = _aggregate_trials(trial_value[..., trial_mask], datatype, logtrials)
+                key = position if component_cases else subject_name
+                if key not in selections:
+                    labels_for_cell.append(case_labels[position] if case_labels else subject_name)
+                selections.setdefault(key, []).append((position, trial_mask))
+            shared_indices = {}
+            for key, cases in selections.items():
+                if datatype == "ersp" and any(mask is not None for _, mask in cases):
+                    value = _ersp_cell(cases, trial_values, caches, common_baseline)
+                    if common_baseline:
+                        shared_indices[key] = len(selected_values)
+                else:
+                    values = [
+                        raw[pos]
+                        if mask is None
+                        else _aggregate_trials(trial_values[pos][..., mask], datatype, logtrials)
+                        for pos, mask in cases
+                    ]
+                    value = values[0] if len(values) == 1 else np.nanmean(values, axis=0)
                 selected_values.append(value)
-                labels_for_cell.append(case_labels[position] if case_labels else subject_name)
             selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
-            if not component_cases:
-                selected, labels_for_cell = _average_repeated_subjects(selected, labels_for_cell)
+            # Keep views into the cell so each case can share its baseline across conditions.
+            for key, index in shared_indices.items():
+                shared.setdefault(key, []).append(selected[index])
             row.append(_case_last(selected, datatype))
             row_labels.append(labels_for_cell)
         cells.append(row)
         labels.append(row_labels)
+    for means in shared.values():
+        _ersp_common_baseline(means, caches)
     return GroupedMeasure(
         cells,
         [label for label, _value in conditions],
@@ -243,6 +270,74 @@ def _has_dataset_value(value: Any) -> bool:
     return value is not None and not (isinstance(value, str) and value == "")
 
 
+def _raw_power(params: dict[str, Any]) -> bool:
+    baseline = np.asarray(params["baseline"], dtype=float).ravel()
+    return bool(baseline.size and np.isnan(baseline[0]) and params["trialbase"] == "off")
+
+
+def _ersp_scale(params: dict[str, Any]) -> str:
+    if params["basenorm"] == "on" and not _raw_power(params):
+        return "abs"
+    return params["scale"]
+
+
+def ersp_average(power: np.ndarray, times: Any, params: dict[str, Any]) -> np.ndarray:
+    """Baseline a frequency by time cell mean and convert to the requested units."""
+    corrected, _, _ = newtimefbaseln(
+        power[..., None],
+        times,
+        baseline=params["baseline"],
+        basenorm=params["basenorm"],
+        trialbase=params["trialbase"],
+        singletrials="off",
+    )
+    return _power_to_output(corrected[..., 0], _ersp_scale(params))
+
+
+def _ersp_cell(
+    cases: list[tuple[int, np.ndarray | None]],
+    trial_values: list[np.ndarray | None],
+    caches: list[dict[str, Any]],
+    common_baseline: bool,
+) -> np.ndarray:
+    selected = []
+    for position, mask in cases:
+        trials = trial_values[position]
+        if trials is None:
+            raise ValueError("Trial-level ERSP requires std_precomp with savetrials='on'")
+        selected.append(trials if mask is None else trials[..., mask])
+    mean = np.nanmean(np.concatenate(selected, axis=-1), axis=-1)
+    channels = mean[None] if len(caches) == 1 else mean
+    for channel, cache in zip(channels, caches, strict=True):
+        info = cache.get("measureinfo", {})
+        params = info.get("erspparams")
+        unit = info.get("trial_cache", {}).get("erspdatatrials")
+        if not isinstance(params, dict) or unit in (None, "linear baseline-corrected power"):
+            raise ValueError('Outdated ERSP trials. Rerun std_precomp with recompute="on" and savetrials="on".')
+        if not common_baseline:
+            channel[:] = ersp_average(channel, cache["ersptimes"], params)
+    return mean
+
+
+def _ersp_common_baseline(means: list[np.ndarray], caches: list[dict[str, Any]]) -> None:
+    """Apply a shared baseline in place to one case's trial cells."""
+    for index, cache in enumerate(caches):
+        params = cache["measureinfo"]["erspparams"]
+        channels = means if len(caches) == 1 else [mean[index] for mean in means]
+        corrected, _, _ = _newtimefbaseln_list(
+            [channel[..., None] for channel in channels],
+            cache["ersptimes"],
+            commonbase="on",
+            singletrials="off",
+            powbase=None,
+            baseline=params["baseline"],
+            basenorm=params["basenorm"],
+            trialbase=params["trialbase"],
+        )
+        for channel, values in zip(channels, corrected, strict=True):
+            channel[:] = _power_to_output(values[..., 0], _ersp_scale(params))
+
+
 def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | None]) -> np.ndarray:
     if datatype == "spec":
         if None in logtrials:
@@ -252,9 +347,6 @@ def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | No
         if len(logtrials) != 1:
             raise ValueError("selected channel caches must have matching logtrials settings")
         return _trial_average_db(values, {"logtrials": next(iter(logtrials))})
-    if datatype == "ersp":
-        power = np.nanmean(values, axis=-1)
-        return 10.0 * np.log10(np.maximum(power, np.finfo(float).tiny))
     if datatype == "itc":
         return np.abs(np.nanmean(np.exp(1j * values), axis=-1))
     return np.nanmean(values, axis=-1)
@@ -367,14 +459,6 @@ def _equal(left: Any, right: Any) -> bool:
         return bool(float(left) == float(right))
     except (TypeError, ValueError):
         return str(left) == str(right)
-
-
-def _average_repeated_subjects(values: np.ndarray, labels: list[str]) -> tuple[np.ndarray, list[str]]:
-    ordered = list(dict.fromkeys(labels))
-    if len(ordered) == len(labels):
-        return values, labels
-    averaged = [np.nanmean(values[np.asarray([label == subject for label in labels])], axis=0) for subject in ordered]
-    return np.asarray(averaged), ordered
 
 
 def _case_last(values: np.ndarray, datatype: str) -> np.ndarray:
