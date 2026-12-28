@@ -62,6 +62,15 @@ def _blank_numeric(numeric_null: Any) -> Any:
     return numeric_null
 
 
+def _find_column(columns, name):
+    """Prefer an exact header, then a unique case-insensitive match."""
+    if name in columns:
+        return name
+    # bids_importeventfile.m:62 matches event types against lowercased headers.
+    matches = [col for col in columns if col.lower() == name.lower()]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _fill_missing_coordinates(chanlocs: Any, numeric_null: Any) -> None:
     if chanlocs is None:
         return
@@ -120,7 +129,8 @@ def pop_load_frombids(
           EEG file.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
-        types; if not set, will be inferred heuristically.
+        types. If omitted, the column is inferred. Each candidate matches an
+        exact header first, then a unique header differing only in case.
     infer_locations : bool or str or None
         Whether to infer channel locations if necessary from the
         channel labels (if 10-20 labeling system).
@@ -491,16 +501,14 @@ def pop_load_frombids(
                     probe_columns = event_type_columns
 
                 for candidate_column in probe_columns:
-                    try:
-                        # preferred column for the event type
-                        ev_types = events[candidate_column].to_numpy()
-                        report['EventSourceColumn'] = candidate_column
-                        EEG['etc']['event_column'] = candidate_column
-                        used_columns.append(candidate_column)
-                        break
-                    except KeyError:
-                        # not found
+                    column = _find_column(events.columns, candidate_column)
+                    if column is None:
                         continue
+                    ev_types = events[column].to_numpy()
+                    report['EventSourceColumn'] = column
+                    EEG['etc']['event_column'] = column
+                    used_columns.append(column)
+                    break
                 else:
                     warning(
                         f"Your BIDS file {fo.filename} does not appear to contain "
