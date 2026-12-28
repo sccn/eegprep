@@ -5,6 +5,7 @@ from __future__ import annotations
 from io import StringIO
 import json
 from pathlib import Path
+import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -37,7 +38,7 @@ def read_bids_text(path: str | Path) -> str:
 def read_bids_table(
     path: str | Path, *, text_columns: tuple[str, ...] = (), dtype: dict[str, type] | None = None
 ) -> pd.DataFrame:
-    """Return a BIDS TSV as a table.
+    """Return a BIDS TSV as a table. Trailing tabs are ignored.
 
     The file is decoded with :func:`decode_bids_text`. Columns in
     ``text_columns`` preserve strings such as ``01`` and ``n/a`` as written.
@@ -46,12 +47,14 @@ def read_bids_table(
     """
     import pandas as pd
 
+    # Match loadtxt.m for LF and CRLF rows and keep pandas from using column one as the index.
     return pd.read_csv(
-        StringIO(read_bids_text(path)),
+        StringIO(re.sub(r"\t+(?=\r?$)", "", read_bids_text(path), flags=re.MULTILINE)),
         sep="\t",
         na_values="n/a",
         dtype=dtype,
         converters=dict.fromkeys(text_columns, str),
+        index_col=False,
     )
 
 
