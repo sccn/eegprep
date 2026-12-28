@@ -583,6 +583,56 @@ def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
     assert rerun == fresh | extra
 
 
+def test_cached_run_restores_sidecars(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    common.update(OutputDir=str(out), CommonAverageReference=False)
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    events = sidecar.with_name("sub-01_task-rest_events.tsv")
+    channels = sidecar.with_name("sub-01_task-rest_channels.tsv")
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+
+    assert bids_preproc(str(src), WithICA=True, **common) is not None
+    a = json.loads(sidecar.read_text())
+    assert "eeg_runica" in a["SoftwareFilters"]
+    assert "pop_epoch" not in a["SoftwareFilters"]
+    assert "EpochLength" not in a
+    original_events = events.read_bytes()
+    original_channels = channels.read_bytes()
+
+    assert bids_preproc(str(src), **epoch, **common) is not None
+    b = json.loads(sidecar.read_text())
+    assert b["RecordingType"] == "epoched"
+    assert "pop_epoch" in b["SoftwareFilters"]
+    assert "EpochLength" in b
+
+    eeg = bids_preproc(str(src), WithICA=True, **common)
+    assert eeg["trials"] == 1
+    assert eeg["icaweights"].size > 0
+    assert json.loads(sidecar.read_text()) == a
+    assert events.read_bytes() == original_events
+    assert channels.read_bytes() == original_channels
+
+    assert bids_preproc(str(src), **epoch, **common) is not None
+    assert json.loads(sidecar.read_text()) == b
+
+    common["ReturnData"] = False
+    assert bids_preproc(str(src), WithICA=True, **common) is None
+    assert json.loads(sidecar.read_text()) == a
+
+
+def test_cached_cleaned_sidecar_after_hashed_epochs(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "hashed"
+    common.update(OutputDir=str(out), CommonAverageReference=False, UseHashes=True)
+    assert bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **common) is not None
+    eeg = bids_preproc(str(src), **common)
+    assert eeg["trials"] == 1
+    sidecar = json.loads((out / src.relative_to(root).with_suffix(".json")).read_text())
+    assert sidecar["RecordingType"] != "epoched"
+    assert "pop_epoch" not in sidecar["SoftwareFilters"]
+
+
 def test_rerun_sidecar_keeps_cached_filters_without_report(sidecar_recording):
     root, src, common = sidecar_recording
     out = root / "derivatives" / "cached"

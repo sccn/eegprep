@@ -1,0 +1,2 @@
+When all requested files already exist, ``bids_preproc`` now refreshes the BIDS
+sidecars from the last requested file so they describe the recording in use.
