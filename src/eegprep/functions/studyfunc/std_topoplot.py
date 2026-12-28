@@ -8,13 +8,20 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
+from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import numeric_vector
-from eegprep.functions.sigprocfunc.topoplot import topoplot
+from eegprep.functions.sigprocfunc.topoplot import _contour_levels, _draw_head, topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_readdata import std_readtopo
+
+STD_TOPO_RADIUS = 0.55
+_HEAD_RADIUS = 0.5
+_GRID_EXTENT = (-_HEAD_RADIUS, _HEAD_RADIUS, -_HEAD_RADIUS, _HEAD_RADIUS)
+_NUM_CONTOURS = 6
+_CONTOUR_COLOR = (0.2, 0.2, 0.2)
 
 
 def std_topoplot(
@@ -25,12 +32,13 @@ def std_topoplot(
     components: Any = None,
     mode: str = "together",
     figure: str | bool = "on",
-    plotrad: float = 0.5,
+    plotrad: float = STD_TOPO_RADIUS,
     return_com: bool = False,
     **kwargs: Any,
 ) -> Any:
     """Plot polarity-aligned cluster centroids or their component maps.
 
+    Maps interpolate to radius 0.55 by default and fit inside a radius 0.5 head.
     Cluster and component indices are 1-based. For a child cluster, ``comps``
     selects member positions, matching EEGLAB's ``std_topoplot`` contract.
     """
@@ -173,10 +181,52 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
     return fig
 
 
-def _draw_topography(axis: Any, values: np.ndarray, chanlocs: list[dict[str, Any]], plotrad: float) -> None:
-    if len(chanlocs) != values.size:
-        raise ValueError("component scalp-map length does not match ALLEEG channel locations")
-    topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)
+def _draw_topography(
+    axis: Any,
+    values: np.ndarray,
+    chanlocs: list[dict[str, Any]],
+    plotrad: float,
+    grid_shape: tuple[int, int] | None = None,
+) -> None:
+    if grid_shape is not None:
+        grid = np.asarray(values, dtype=float).reshape(grid_shape)
+    else:
+        if len(chanlocs) != values.size:
+            raise ValueError("component scalp-map length does not match ALLEEG channel locations")
+        grid = topoplot(values, chanlocs, noplot="on", plotrad=plotrad, intrad=plotrad)[1]
+    _draw_grid(axis, grid)
+
+
+def _draw_grid(axis: Any, grid: np.ndarray) -> None:
+    # Like toporeplot, fit the whole interpolated disk inside the standard head.
+    xs = linspace(-_HEAD_RADIUS, _HEAD_RADIUS, grid.shape[1])
+    ys = linspace(-_HEAD_RADIUS, _HEAD_RADIUS, grid.shape[0])
+    grid_x, grid_y = np.meshgrid(xs, ys)
+    masked = np.array(grid, dtype=float, copy=True)
+    masked[np.sqrt(grid_x**2 + grid_y**2) > _HEAD_RADIUS] = np.nan
+    image = axis.imshow(masked, origin="lower", extent=_GRID_EXTENT, cmap="turbo")
+    finite = masked[np.isfinite(masked)]
+    if finite.size:
+        low, high = float(finite.min()), float(finite.max())
+        limit = max(abs(low), abs(high))
+        image.set_clim(-limit, limit)
+        if low < high:
+            axis.contour(
+                grid_x,
+                grid_y,
+                masked,
+                levels=_contour_levels(low, high, _NUM_CONTOURS),
+                colors=[_CONTOUR_COLOR],
+                linewidths=0.5,
+                linestyles="solid",
+                zorder=2,
+            )
+    theta = linspace(0, 2 * np.pi, 100)
+    edge = _HEAD_RADIUS * 0.99
+    axis.plot(edge * np.cos(theta), edge * np.sin(theta), color=axis.figure.get_facecolor(), linewidth=2.5, zorder=3)
+    _draw_head(axis)
+    axis.set(xlim=(-0.6, 0.6), ylim=(-0.6, 0.65), aspect="equal")
+    axis.axis("off")
 
 
 def _cluster_indices(study: dict[str, Any], clusters: Any) -> list[int]:

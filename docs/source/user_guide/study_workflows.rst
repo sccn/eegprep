@@ -472,7 +472,10 @@ with ``savetrials="on"`` instead of silently grouping dataset averages.
 
 For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+plotted cluster. By default, interpolation includes channels out to radius
+0.55, such as FPz on some montages. The full map fits inside the standard
+head outline of radius 0.5. Each color scale spans equal distances above
+and below zero, up to the largest absolute value on that map.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
