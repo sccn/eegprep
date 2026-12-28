@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 
+import matplotlib.pyplot as plt
 import numpy as np
+import pytest
 
-from eegprep import pop_dipparams
+from eegprep import pop_dipparams, pop_loadset, std_makedesign, std_precomp, std_specplot, std_stat
 from eegprep.functions.studyfunc.pop_erpimparams import pop_erpimparams
 from eegprep.functions.studyfunc.pop_erpparams import pop_erpparams
 from eegprep.functions.studyfunc.pop_erspparams import pop_erspparams
@@ -119,7 +122,7 @@ def test_pop_erspparams_stores_every_current_option_and_invalidates_time_frequen
         )
 
 
-def test_pop_specparams_stores_every_current_option_and_invalidates_spectrum_cache():
+def test_pop_specparams_stores_every_current_option_and_preserves_spectrum_cache():
     study = _study_with_cached_measures()
     cases = (
         ("topofreq", 10),
@@ -139,10 +142,73 @@ def test_pop_specparams_stores_every_current_option_and_invalidates_spectrum_cac
     for key, value in cases:
         study = pop_specparams(study, key, value)
         assert study["etc"]["specparams"][key] == value
+        assert study["saved"] == "no"
+        for collection in (study["cluster"], study["changrp"]):
+            assert collection[0]["specdata"] == [[2.0]]
+            assert collection[0]["specfreqs"] == [10.0]
 
-    for collection in (study["cluster"], study["changrp"]):
-        assert "specdata" not in collection[0]
-        assert "specfreqs" not in collection[0]
+
+def _spectrum_study(records=(("S01", "a", 1), ("S01", "b", 2))):
+    alleeg = []
+    for subject, condition, scale in records:
+        eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+        eeg.update(subject=subject, condition=condition, data=eeg["data"] * scale)
+        alleeg.append(eeg)
+    study, alleeg = std_precomp({}, alleeg, ["Pz", "Cz"], spec="on", interp="off")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["a", "b"])
+    return study, alleeg
+
+
+def test_std_specplot_subtractsubjectmean_direct_and_via_pop_specparams():
+    study, alleeg = _spectrum_study()
+    study, alleeg = std_precomp(study, alleeg, "components", spec="on", allcomps="on", interp="off")
+    options = dict(channels=["Pz"], noplot="on")
+    original = std_specplot(study, alleeg, **options)[1]
+    np.testing.assert_allclose([cell[0, 0] for cell in original], [21.391648, 27.412248], atol=1e-5)
+    direct = std_specplot(study, alleeg, subtractsubjectmean="on", **options)[1]
+    for cell, sign in zip(direct, (-1, 1), strict=True):
+        np.testing.assert_allclose(cell, sign * 10 * np.log10(2), atol=1e-5)
+
+    enabled = pop_specparams(deepcopy(study), subtractsubjectmean="on")
+    np.testing.assert_array_equal(std_specplot(enabled, alleeg, **options)[1], direct)
+    disabled = pop_specparams(enabled, subtractsubjectmean="off")
+    np.testing.assert_array_equal(std_specplot(disabled, alleeg, **options)[1], original)
+
+    cluster = std_specplot(study, alleeg, clusters=1, noplot="on")[1]
+    result = std_specplot(study, alleeg, clusters=1, noplot="on", subtractsubjectmean="on")
+    np.testing.assert_array_equal(result[1], cluster)
+
+
+def test_std_specplot_subtractsubjectmean_before_statistics():
+    study, alleeg = _spectrum_study((("S01", "a", 1), ("S01", "b", 2), ("S02", "a", 4), ("S02", "b", 3)))
+    # A paired test cancels any common offset and cannot detect the order of operations.
+    study["design"][0]["variable"][0]["pairing"] = "off"
+    options = dict(channels=["Pz", "Cz"], freqrange=[8, 12], noplot="on")
+    raw = std_specplot(study, alleeg, **options)[1]
+    expected = [cell - np.mean(raw, axis=0) for cell in raw]
+    _, cells, freqs, _, pcond, _, _ = std_specplot(
+        study, alleeg, subtractsubjectmean="on", condstats="on", statistics="param", return_stats=True, **options
+    )
+    assert cells[0].shape == (len(freqs), 2, 2)
+    np.testing.assert_allclose(cells, expected)
+    np.testing.assert_allclose(pcond, std_stat(expected, condstats="on", paired=["off", "off"], method="param")[0])
+
+
+def test_std_specplot_subtractsubjectmean_rejects_unequal_counts():
+    study, alleeg = _spectrum_study((("S01", "a", 1), ("S02", "b", 2), ("S03", "b", 3)))
+    with pytest.raises(ValueError, match="matching subject counts"):
+        std_specplot(study, alleeg, channels=["Pz"], subtractsubjectmean="on", noplot="on")
+
+
+@pytest.mark.gui
+def test_std_specplot_subtractsubjectmean_ylabel():
+    study, alleeg = _spectrum_study()
+    for setting, label in (("on", "Deviation from subject mean (dB)"), ("off", "Power 10*log10(uV^2/Hz)")):
+        fig = std_specplot(study, alleeg, channels=["Pz"], subtractsubjectmean=setting)[-1]
+        try:
+            assert fig.axes[0].get_ylabel() == label
+        finally:
+            plt.close(fig)
 
 
 # Keep each source's option order: later calls operate on the modified STUDY.

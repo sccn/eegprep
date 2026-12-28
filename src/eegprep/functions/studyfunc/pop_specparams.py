@@ -28,8 +28,6 @@ def pop_specparams(STUDY: dict[str, Any], *args: Any, return_com: bool = False, 
         "pop_specparams",
         args,
         kwargs,
-        invalidate_on=("freqrange", "subtractsubjectmean"),
-        invalidated_fields=("specdata", "specfreqs"),
         return_com=return_com,
     )
 
