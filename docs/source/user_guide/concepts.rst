@@ -90,6 +90,11 @@ Practical rules:
 
 * Use event ``latency`` values as EEGLAB-facing sample positions when reading
   or writing event metadata.
+* ``eeg_checkset(EEG, "eventconsistency")`` warns once if it removes events
+  with latencies below 0.5 or above ``pnts * trials + 1``. A count of ``1/2``
+  means it removed one of the two events that reached this check. The count
+  excludes events already removed for a NaN latency or a leading boundary
+  with a duration shorter than one sample.
 * Use Python zero-based indexing when slicing ``EEG["data"]``.
 * Most ``pop_*`` command strings print user-facing values so history can be
   read and reused later.
