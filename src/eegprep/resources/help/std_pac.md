@@ -25,8 +25,9 @@ For channel PAC on one dataset, `rmcomps=[1, 3]` removes ICA components 1
 and 3 before `interp` restores missing channels by spherical interpolation.
 Pass channel locations to `interp`, for example the original `EEG["chanlocs"]`
 saved before dropping a channel. Recorded channels omitted from the list
-are kept. If all labels match in the same order but the coordinates differ,
-interpolation raises an error.
+are kept. If the list contains the same channel labels as the dataset,
+`interp` keeps the recorded positions and samples even if the coordinates
+in the list differ.
 
 Channel numbers start at 1 and refer to the input dataset. Use a label to
 select a restored channel. If the template lists FZ and the dataset has
