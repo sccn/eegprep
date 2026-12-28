@@ -118,6 +118,8 @@ def std_precomp(
     ``rmicacomps='on'`` removes flagged ICA components and ``'processica'``
     removes the unflagged ones. ``rmclust`` also removes components from the
     listed 1-based STUDY clusters, counting each component once.
+    Component removal uses the current data and ICA weights to compute component
+    activations, ignoring stored ``icaact``.
     ``interp='on'`` fills missing selected channels by spherical interpolation
     after removal. These options have no effect on component measures.
 
@@ -391,7 +393,8 @@ def _precompute_channels(
                     target.append(montages[index][lookup[key]])
         if target is None and not components:
             continue
-        data = eeg_getdatact(eeg, rmcomps=components or None, interp=target)
+        # EEGLAB clears stale ICA activations in std_erp, std_spec, std_ersp and std_erpimage.
+        data = eeg_getdatact({**eeg, "icaact": []}, rmcomps=components or None, interp=target)
         datasets[index] = {**eeg, "data": data, "nbchan": data.shape[0]}
         if target is not None:
             datasets[index]["chanlocs"] = target

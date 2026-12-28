@@ -1,0 +1,4 @@
+When computing channel measures with ``rmicacomps`` or ``rmclust``, ``std_precomp``
+now recomputes removed component activations from the current data and ICA
+weights. This prevents subtraction of stale values from ``EEG["icaact"]``.
+After editing samples in memory, pass ``recompute="on"`` to refresh cached measures.

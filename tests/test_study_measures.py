@@ -21,7 +21,7 @@ import eegprep
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.spec import controls_by_tag
-from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
+from eegprep.functions.popfunc.plot_utils import component_activations, parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
@@ -40,6 +40,7 @@ from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dia
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
@@ -1095,6 +1096,7 @@ def _removal_measures(options, channels):
 
 
 # MATLAB R2025b, EEGLAB 7620314bc, eegprep_test_std_precomp_rmcomps_interp.
+# The combined removal and interpolation case uses EEGLAB 0a729ec47 (sccn/eeglab#1302).
 # Samples/bins 1 and 11, FPz and F3, both subjects. std_readdata packs doubles into single cells.
 _REMOVAL_CASES = [
     (
@@ -1119,8 +1121,8 @@ _REMOVAL_CASES = [
     ),
     (
         {"rmicacomps": "on", "interp": "on"},
-        [1.9994456, 0.16923918, 1.3238025, 1.3238025, 0.23222545, 0.44683608, 1.5031765, 1.5031765],
-        [21.620787, 18.341066, 20.123251, 20.123251, 10.701349, 11.01156, 12.707369, 12.707369],
+        [1.9994456, 0.16566041, 1.3238025, 1.3555446, 0.23222545, 0.42962873, 1.5031765, 1.655798],
+        [21.620787, 18.326267, 20.123251, 20.272215, 10.701349, 11.018609, 12.707369, 12.650633],
     ),
 ]
 
@@ -1197,8 +1199,71 @@ def test_precomp_dialog_removal_interpolation():
     for option in ("interp='on'", "rmicacomps='on'", "rmclust=[2, 3]"):
         assert option in command
     for index, components in enumerate(([1, 2, 3, 5], [1, 3, 4])):
-        cleaned = eeg_getdatact(datasets[index], rmcomps=components, interp=datasets[0]["chanlocs"] if index else None)
+        cleaned = eeg_getdatact(
+            {**datasets[index], "icaact": []}, rmcomps=components, interp=datasets[0]["chanlocs"] if index else None
+        )
         np.testing.assert_array_equal(actual["changrp"][0]["erpdata"][index], cleaned[0].astype(float).mean(axis=1))
+
+
+def _edit_samples_with_stale_activations(eeg):
+    eeg["icaact"] = component_activations(eeg, use_stored=False)
+    eeg["data"] = eeg["data"].copy()
+    eeg["data"][:, 99:200, :] *= 2
+    eeg["saved"] = "no"
+    return eeg["data"].copy(), eeg["icaact"].copy()
+
+
+def test_std_precomp_channels_removal_ignores_stale_activations():
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 25)))
+    eeg["reject"]["gcompreject"] = np.isin(np.arange(1, 33), [1])
+    study, datasets = std_editset(None, [eeg], name="ica", updatedat="off", commands=[["index", 1, "subject", "A"]])
+    data, activations = _edit_samples_with_stale_activations(datasets[0])
+    out, _ = std_precomp(study, datasets, "channels", rmicacomps="on", erp="on", recompute="on")
+
+    # MATLAB R2025b, EEGLAB 0a729ec47, channel 1 at sample 181.
+    np.testing.assert_allclose(np.asarray(out["changrp"][0]["erpdata"])[0, 180], 5.103540, rtol=0, atol=1e-5)
+    np.testing.assert_array_equal(datasets[0]["data"], data)
+    np.testing.assert_array_equal(datasets[0]["icaact"], activations)
+
+
+@pytest.mark.parametrize(
+    "options", [case[0] for case in _REMOVAL_CASES if "rmicacomps" in case[0] or "rmclust" in case[0]]
+)
+def test_std_precomp_removal_measures_ignore_stale_activations(options):
+    study, datasets = _removal_study("interp" in options)
+    datasets = [pop_select(eeg, trial=list(range(1, 25))) for eeg in datasets]
+    originals = [_edit_samples_with_stale_activations(eeg) for eeg in datasets]
+    cleared = [{**eeg, "icaact": []} for eeg in datasets]
+    params = dict(
+        erp="on",
+        spec="on",
+        ersp="on",
+        itc="on",
+        erpim="on",
+        savetrials="on",
+        recompute="on",
+        erspparams={"cycles": [3, 0.5], "nfreqs": 4, "timesout": 20},
+        erpimparams=_ERPIM_PARAMS,
+        **options,
+    )
+    expected, _ = std_precomp(study, cleared, ["FPz", "F3"], **params)
+    actual, _ = std_precomp(study, datasets, ["FPz", "F3"], **params)
+    for group, reference in zip(actual["changrp"], expected["changrp"], strict=True):
+        for field in (
+            "erpdata",
+            "specdata",
+            "erspdata",
+            "itcdata",
+            "erpimdata",
+            "erpdatatrials",
+            "specdatatrials",
+            "erspdatatrials",
+            "itcdatatrials",
+        ):
+            np.testing.assert_array_equal(group[field], reference[field], err_msg=field)
+    for eeg, (data, activations) in zip(datasets, originals, strict=True):
+        np.testing.assert_array_equal(eeg["data"], data)
+        np.testing.assert_array_equal(eeg["icaact"], activations)
 
 
 # EEGLAB f958b876e, MATLAB R2025b, std_precomp followed by std_readdata.
