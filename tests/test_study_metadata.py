@@ -676,6 +676,10 @@ def test_design_variable_helpers_build_factors_and_matrices():
         (["S03", "S01"], ["S01", "S03"]),
         (["S02"], ["S01", "S03", "S09"]),
         ([], ["S01", "S03", "S09"]),
+        (["", "S01", "S03"], ["S01", "S03", "S09"]),
+        (["S01", "", "S03"], ["S01", "S03"]),
+        (np.array([["", "S01", "S03"]], dtype=object), ["S01", "S03", "S09"]),
+        ("S03", ["S03"]),
     ],
 )
 def test_rebuild_updates_selected_subjects_after_rename(selected, expected):
