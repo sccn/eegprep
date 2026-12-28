@@ -505,6 +505,12 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">eegprep_lean.to_eeg(...,</span> <span class="pre">estimate_units=True)</span></code> no longer refuses a recording
+whose EEG states its unit because the unit of another channel cannot be
+estimated, for example a flat marker channel typed EEG. That channel keeps its
+values, and <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> gives it the factor <code class="docutils literal notranslate"><span class="pre">None</span></code> and the source
+<code class="docutils literal notranslate"><span class="pre">estimate_refused</span></code>. A recording in which no EEG or untyped channel states a
+voltage is still refused. (#1972)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_select</span></code> now matches channel labels made of digits, including leading
 zeros. For example, <code class="docutils literal notranslate"><span class="pre">rmchannel=[&quot;5&quot;]</span></code> removes the channel labeled <code class="docutils literal notranslate"><span class="pre">&quot;5&quot;</span></code>.
 The numeric index <code class="docutils literal notranslate"><span class="pre">rmchannel=[5]</span></code> still removes the sixth channel. (#1803)</p></li>
