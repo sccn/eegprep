@@ -136,8 +136,10 @@ override the global option for that window. The override also applies to file
 panels opened from nested GUI callbacks. GUI preferences are saved to
 ``~/.eegprep/options.json`` and loaded on the next GUI/console launch. This is
 an EEGPrep file; it does not modify MATLAB's ``eeg_options.m``. Cancel leaves
-both the current options and the file unchanged. Scripted changes stay in the
-current process unless you pass ``persist=True`` to ``pop_editoptions``.
+both the current options and the file unchanged. A writable options file in a
+read-only folder is overwritten in place, so interrupting that save can damage
+the file. Scripted changes stay in the current process unless you pass
+``persist=True`` to ``pop_editoptions``.
 Importing ``pop_editoptions`` does not load preferences or change
 ``EEG_OPTIONS``. A fresh ``eeglab()``/``gui()`` launch or ``eegprep-console``
 loads the file. Constructing windows or workspaces directly, or opening a GUI

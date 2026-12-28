@@ -1,0 +1,1 @@
+Saving preferences now updates a writable options file in a read-only folder.
