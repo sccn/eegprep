@@ -753,7 +753,9 @@ with <code class="docutils literal notranslate"><span class="pre">infer_location
 <p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> converts each event <code class="docutils literal notranslate"><span class="pre">onset</span></code> in seconds to a latency
 of <code class="docutils literal notranslate"><span class="pre">onset</span> <span class="pre">×</span> <span class="pre">sampling</span> <span class="pre">rate</span> <span class="pre">+</span> <span class="pre">1</span></code>. An onset between samples keeps its fractional
 latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
-If the events file provides a <code class="docutils literal notranslate"><span class="pre">sample</span></code> column, the loader uses it instead.
+If the events file provides a <code class="docutils literal notranslate"><span class="pre">sample</span></code> column, the loader uses it instead and
+stores each event’s <code class="docutils literal notranslate"><span class="pre">latency</span></code> as <code class="docutils literal notranslate"><span class="pre">sample</span> <span class="pre">+</span> <span class="pre">1</span></code>, keeping decimals so
+<code class="docutils literal notranslate"><span class="pre">128.0087</span></code> loads as <code class="docutils literal notranslate"><span class="pre">129.0087</span></code>.
 When timing comes from <code class="docutils literal notranslate"><span class="pre">onset</span></code>, the loader skips rows with a missing onset
 and keeps the recording’s events if no usable onset remains.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">bidsevent=&quot;merge&quot;</span></code>, the loader keeps the recording’s events. It adds

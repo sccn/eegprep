@@ -650,6 +650,9 @@ with the same <code class="docutils literal notranslate"><span class="pre">desc<
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now copies the <code class="docutils literal notranslate"><span class="pre">channels</span></code>, <code class="docutils literal notranslate"><span class="pre">events</span></code> and <code class="docutils literal notranslate"><span class="pre">electrodes</span></code>
 files of other modalities, such as <code class="docutils literal notranslate"><span class="pre">ieeg</span></code>, <code class="docutils literal notranslate"><span class="pre">meg</span></code> or <code class="docutils literal notranslate"><span class="pre">beh</span></code>, unchanged into
 the derivatives. (#1562)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now keeps the decimals of a BIDS <code class="docutils literal notranslate"><span class="pre">sample</span></code> column when
+storing event <code class="docutils literal notranslate"><span class="pre">latency</span></code> as <code class="docutils literal notranslate"><span class="pre">sample</span> <span class="pre">+</span> <span class="pre">1</span></code>, so <code class="docutils literal notranslate"><span class="pre">128.0087</span></code> loads as
+<code class="docutils literal notranslate"><span class="pre">129.0087</span></code> instead of <code class="docutils literal notranslate"><span class="pre">129</span></code>. (#1555)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">pop_reref</span></code> dialog now shows the same current reference every time when
 several references are equally common: the first in sorted order, as EEGLAB
 does. Empty references are shown as <code class="docutils literal notranslate"><span class="pre">unknown</span></code> only after this choice, so they
