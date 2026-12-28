@@ -445,6 +445,10 @@ or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
 of tests (N) in each map. Without a threshold, Bonferroni can return
 adjusted p-values above 1.
 
+If any condition or group cell has just one person, EEGPrep still draws the
+plot, logs a warning when statistics are requested, and returns empty lists
+for ``pgroup``, ``pcond``, and ``pinter``.
+
 For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
 count is below ``floor(2 * N / alpha)``, using the smallest threshold.
 For example, 71 channels at one time point and a threshold of 0.05 need
