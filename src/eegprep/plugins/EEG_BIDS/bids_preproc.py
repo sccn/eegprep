@@ -551,7 +551,8 @@ def bids_preproc(
         Also save the data after each stage computed in this call as
         <recording>_stage<NN>_<name>_py.set in IntermediateDir. Default False.
         Stages loaded from existing files are not saved again. Set SkipIfPresent=False
-        to save all stages.
+        to save all stages. If another program has a MATLAB v7.3 stage file
+        open for writing, bids_preproc keeps it and logs its path as an error.
     IntermediateDir : str or None
         Directory for the extra stage files. If None (default), no extra files are saved.
 
@@ -899,6 +900,7 @@ def bids_preproc(
                         stage_file = f'{base}_stage{stage_num:02d}_{stage_name}_py.set'
                         stage_path = os.path.join(IntermediateDir, stage_file)
                         try:
+                            _check_not_open_for_writing(stage_path)
                             pop_saveset(EEG, stage_path)
                             logger.info(f"Saved stage {stage_num} ({stage_name}) to {stage_path}")
                         except Exception as e:

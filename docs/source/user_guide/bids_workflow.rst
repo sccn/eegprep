@@ -226,7 +226,9 @@ with ``infer_locations=None``, locations are then inferred from the channel labe
 ``pop_load_frombids`` converts each event ``onset`` in seconds to a latency
 of ``onset × sampling rate + 1``. An onset between samples keeps its fractional
 latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
-If the events file provides a ``sample`` column, the loader uses it instead.
+If the events file provides a ``sample`` column, the loader uses it instead and
+stores each event's ``latency`` as ``sample + 1``, keeping decimals so
+``128.0087`` loads as ``129.0087``.
 When timing comes from ``onset``, the loader skips rows with a missing onset
 and keeps the recording's events if no usable onset remains.
 
@@ -480,3 +482,8 @@ With either setting, if another program holds a write lock on a later
 MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
 the recording as failed. Close the file in the other program and run again.
 Other ``.set`` formats do not carry this lock.
+
+If another program holds a write lock on an optional MATLAB v7.3 stage file
+in ``IntermediateDir``, ``bids_preproc`` keeps the file, logs its path as an
+error and continues processing the recording. To save that stage, close the
+file and run again with ``SkipIfPresent=False``.
