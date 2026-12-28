@@ -249,6 +249,40 @@ def test_statcond_names_test(capsys, shape, pairing, test_name, options):
         assert result.df == (2, 6)
 
 
+@pytest.mark.parametrize(
+    "value, n, method",
+    [(v, n, "param") for v in (0.1, 0.1j) for n in (5, 7, 39)]
+    + [(100000 / 3, 11, "param"), (0.1, 7, "perm"), (0.1, 7, "bootstrap")],
+)
+def test_equal_anova_identical_observations(value, n, method):
+    groups = [np.full((1, n), value)] * 3
+    f, df = anova1_cell(groups)
+    result = statcond(groups, paired="off", method=method, naccu=40, rng=1377, alpha=0.05)
+    assert df == result.df == (2, 3 * (n - 1))
+    npt.assert_array_equal(f, [np.nan])
+    npt.assert_array_equal(result.stat, [np.nan])
+    npt.assert_array_equal(result.pvalue, [np.nan])
+    npt.assert_array_equal(result.mask, [False])
+
+
+def test_equal_anova_identical_feature_preserves_neighbor():
+    groups = [np.arange(i, i + 7)[None, :] for i in (2, 3, 4)]
+    alone = statcond(groups, paired="off")
+    mixed = statcond([np.vstack((np.full(7, 0.1), group)) for group in groups], paired="off")
+    npt.assert_allclose(alone.stat, [1.5])
+    npt.assert_allclose(alone.pvalue, [0.249734701535])
+    npt.assert_allclose(mixed.stat, [np.nan, alone.stat[0]])
+    npt.assert_allclose(mixed.pvalue, [np.nan, alone.pvalue[0]])
+
+
+def test_equal_anova_distinct_groups():
+    result = statcond([np.full((1, 7), i) for i in (1, 2, 3)], paired="off")
+    npt.assert_array_equal(result.stat, [np.inf])
+    npt.assert_array_equal(result.pvalue, [0])
+    groups = [1 + np.spacing(1.0) * np.array([[i, i + 4]]) for i in (0, 8, 16)]
+    npt.assert_array_equal(anova1_cell(groups)[0], [16])
+
+
 def test_statcond_names_forced_anova(capsys):
     statcond([_statcond_cell(1), _statcond_cell(2)], paired="off", forceanova="on")
     assert capsys.readouterr().out == (

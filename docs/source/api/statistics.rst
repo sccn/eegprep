@@ -12,6 +12,12 @@ surrogate replications.
 Condition Tests
 ===============
 
+For unpaired one way ANOVA with equal group sizes, ``anova1_cell`` and
+``statcond`` return NaN for F at any feature where all observations across
+all groups are identical. Both sums of squares are zero, so F is undefined.
+``statcond`` also returns NaN for the p value and marks the feature as
+nonsignificant when you specify ``alpha``.
+
 ``statcond(..., return_resampling_array=True)`` returns a
 ``SurrogateDistribution``. With ``arraycomp="on"`` (the default), it contains
 ``naccu`` condition grids; every condition keeps its original feature and case

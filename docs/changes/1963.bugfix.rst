@@ -1,0 +1,1 @@
+Unpaired one way ANOVA now returns NaN for F and the p value when all observations across equal sized groups are identical.

@@ -31,6 +31,13 @@ def anova1_cell(data: Any, *, axis: int = -1) -> tuple[np.ndarray, tuple[int, in
     for array, mean in zip(arrays, np.moveaxis(means, -1, 0), strict=True):
         ss_within = ss_within + sum_square_residuals(array, mean, axis=-1)
 
+    if np.all(counts == counts[0]):
+        # Rounded means can give nonzero sums of squares for identical observations.
+        first = arrays[0][..., :1]
+        identical = np.logical_and.reduce([np.all(array == first, axis=-1) for array in arrays])
+        ss_between = np.where(identical, 0.0, ss_between)
+        ss_within = np.where(identical, 0.0, ss_within)
+
     df_between = len(arrays) - 1
     df_within = total_n - len(arrays)
     with np.errstate(divide="ignore", invalid="ignore"):
