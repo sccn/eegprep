@@ -114,7 +114,9 @@ class TestPopLoadsetH5Parity(unittest.TestCase):
                 self.assertEqual(info['nosedir'], engine.eval('char(B.chaninfo.nosedir)'))
                 self.assertEqual(info['topoplot'], ['conv', engine.eval('char(B.chaninfo.topoplot{2})')])
                 datasets.append(eeg)
-            eeg_compare(*datasets)
+            strings, chars = datasets
+            eeg_compare(strings['chaninfo'], chars['chaninfo'], trigger_error=True)
+            np.testing.assert_array_equal(strings['data'], chars['data'])
 
     def test_parity_continuous_data(self):
         """Test parity with continuous EEG data (single trial)."""
