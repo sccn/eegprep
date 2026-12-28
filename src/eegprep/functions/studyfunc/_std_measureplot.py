@@ -12,6 +12,7 @@ from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
 from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list
+from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.popfunc.eeg_chanunit import _as_text, eeg_chanunit
@@ -354,7 +355,14 @@ def _study_signal_unit(
         eeg = dataset_for_study_set(study, datasets, int(study_set))
         locs = chanlocs_as_list(eeg.get("chanlocs"))
         if wanted is not None:
-            sensors.extend(loc for loc in locs if (_as_text(loc.get("labels")) or "").lower() in wanted)
+            labels = [(_as_text(loc.get("labels")) or "").lower() for loc in locs]
+            # std_precomp interpolates missing channels on a copy, leaving ALLEEG unchanged.
+            interpolated = not wanted.issubset(labels)
+            sensors.extend(
+                loc
+                for label, loc in zip(labels, locs, strict=True)
+                if label in wanted or (interpolated and not is_empty_value(loc.get("theta")))
+            )
         elif locs:
             sensors.extend(locs[int(index)] for index in component_channel_indices(eeg, len(locs)))
     return eeg_chanunit(sensors)

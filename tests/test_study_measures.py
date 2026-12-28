@@ -3253,6 +3253,18 @@ def test_study_curve_meg_unit_subject_and_design_selection(meg_unit_study):
         plt.close(fig_s02)
         plt.close(fig_s01)
 
+    interpolated, datasets = _removal_study(interpolate=True)
+    interpolated, datasets = std_precomp(interpolated, datasets, ["FPz", "F3"], interp="on", erp="on", spec="on")
+    mixed = _set_meg_locs(datasets, "mixed_subjects")
+    mixed[1]["chanlocs"][0].update(theta=[], type="EEG")
+    for subject, unit in ((None, "unit"), ("S02", "fT")):
+        for plotter, label in ((std_erpplot, unit), (std_specplot, f"Power 10*log10({unit}^2/Hz)")):
+            _, _, _, fig = plotter(interpolated, mixed, channels=["FPz"], subject=subject)
+            try:
+                assert fig.axes[0].get_ylabel() == label
+            finally:
+                plt.close(fig)
+
     three = [_meg_subject(1, "S01", "a"), _meg_subject(2, "S02", "a"), _meg_subject(3, "S01", "b")]
     pooled_study, pooled_base = pop_study(None, three, name="Pooled conditions")
     pooled_study, pooled_base = std_precomp(pooled_study, pooled_base, ["Ch1"], erp="on")

@@ -153,7 +153,9 @@ This matches the cell organization used by EEGLAB while keeping the arrays
 directly usable from NumPy.
 
 ERP and spectrum curves label the y axis from the channel metadata of the
-datasets that feed each plot. EEG and untyped channels use ``uV`` and
+datasets that feed each plot. For an interpolated channel, the unit also
+depends on all sensors with a nonempty ``theta`` in that dataset.
+EEG and untyped channels use ``uV`` and
 ``Power 10*log10(uV^2/Hz)``. When every contributing sensor is an MEG channel
 (``type`` starting with ``MEG``, or ``refmag`` or ``refgrad``) and shares one
 recorded ``unit`` such as ``T`` or ``T/m``, the axis shows that unit, with
