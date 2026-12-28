@@ -110,7 +110,7 @@ def group_component_measures(
                 trialinfo.append(trial_rows)
     else:
         cluster = clusters[cluster_index - 1]
-        sets = sets_array(cluster.get("sets")).astype(int)[0]
+        sets = sets_array(cluster.get("sets"))[0]
         comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
         positions = _cluster_member_positions(components, comps.size)
         rows = [values[position] for position in positions]

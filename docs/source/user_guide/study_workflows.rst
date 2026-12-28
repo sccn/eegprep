@@ -256,6 +256,22 @@ on Ch2 and the single trials of each measure you kept. Existing channel groups
 keep their positions in ``STUDY.changrp``. New channels appear at the end.
 Component measures left out of a call stay in the parent cluster.
 
+When recordings from one subject share an ICA decomposition, the parent
+cluster has one column per component selected in the first recording.
+Each column of ``sets`` lists the contributing dataset numbers in reverse
+order, starting at 1 for the first dataset. Shorter columns have NaN padding
+at the bottom. For example, datasets 1 and 2 with the same 32 components
+give a 2 by 32 matrix. Every column contains 2 above 1.
+
+The cache keeps separate dataset and component axes. In ``measureinfo``,
+``components`` identifies the component axis and ``selection_mask`` records
+which components each dataset includes. To precluster cached measures,
+select the required components in every contributing dataset and rerun
+``std_precomp`` with ``recompute="on"`` if a measure is missing or outdated.
+``std_preclust`` pools trials before PCA, giving one feature row per column.
+It combines ERSP power before baseline correction and averages complex
+ITC values before taking the magnitude.
+
 When you request all channels, readers and plots use only those with the
 requested measure. If you name a channel that lacks it, the error identifies
 that channel. Channels computed with different options can have different

@@ -79,6 +79,7 @@ def std_preclust(
     preclust = {
         "preclustdata": clustdata.tolist(),
         "preclustparams": stored_specs,
+        "sets": sets.tolist(),
         "preclustcomps": _preclust_components(sets, comps),
         "clustlevel": cluster_index,
     }
@@ -150,7 +151,7 @@ def _measure_matrix(
     measure: str,
     spec: dict[str, Any],
 ) -> np.ndarray:
-    dataset_positions: np.ndarray | None = None
+    dataset_positions = np.empty(0, dtype=int)
     cached_data: np.ndarray | None = None
     if measure in COMPONENT_MEASURE_FIELDS:
         parent = (study.get("cluster") or [{}])[0]
@@ -182,8 +183,9 @@ def _measure_matrix(
         elif measure == "moments":
             values = _dipole_moment(eeg, int(comp), study_set)
         else:
-            stored_dataset_index = int(dataset_positions[study_set - 1]) if dataset_positions is not None else 0
-            values = _component_measure_values(study, stored_dataset_index, int(comp), measure, spec, data=cached_data)
+            members = sets[:, row]
+            positions = dataset_positions[members[np.isfinite(members)].astype(int) - 1]
+            values = _component_measure_values(study, positions, int(comp), measure, spec, data=cached_data)
         rows.append(np.asarray(values, dtype=float).ravel())
     width = {row.size for row in rows}
     if len(width) != 1:
@@ -193,7 +195,7 @@ def _measure_matrix(
 
 def _component_measure_values(
     study: dict[str, Any],
-    stored_dataset_index: int,
+    positions: np.ndarray,
     component: int,
     measure: str,
     spec: dict[str, Any],
@@ -209,12 +211,43 @@ def _component_measure_values(
     if array.ndim < 3:
         raise ValueError(f"Component measure '{measure}' requires dataset x component data")
     component_axis = component_measure_axis(parent, array.shape[1])
-    component_index = _axis_position(component_axis, component, f"component {component}", measure)
-    values = np.asarray(array[stored_dataset_index, component_index], dtype=float)
+    component_index = _axis_position(
+        component_axis, component, f"component {component}. Please recompute component measures.", measure
+    )
+    values = _pool_component(parent, array, positions, component_index, measure)
     source = {"times": parent.get(time_field, []) if time_field is not None else []}
     if freq_field is not None:
         source["freqs"] = parent.get(freq_field, [])
     return _slice_measure_axes(values, source, measure, spec)
+
+
+def _pool_component(
+    parent: dict[str, Any], data: np.ndarray, rows: np.ndarray, column: int, measure: str
+) -> np.ndarray:
+    """Combine cached means over trials before selecting time and frequency bins."""
+    values = data[rows, column]
+    error = f"Missing component {measure} data for shared ICA. Please recompute component measures."
+    if np.isnan(values).reshape(len(rows), -1).all(axis=1).any():
+        raise ValueError(error)
+    if len(rows) == 1:
+        return values[0]
+    counts = parent["measureinfo"].get("ntrials", {}).get(measure)
+    if counts is None:
+        raise ValueError(error)
+    weights = np.asarray(counts)[rows]
+    if measure == "itc":
+        if "itcangle" not in parent:
+            raise ValueError(error)
+        angles = np.asarray(parent["itcangle"])[rows, column]
+        return np.abs(np.average(values * np.exp(1j * angles), axis=0, weights=weights))
+    if measure == "erp" or (measure == "spec" and parent["speclogtrials"] == "on"):
+        return np.average(values, axis=0, weights=weights)
+    power = 10 ** (values / 10)
+    if measure == "ersp" and parent["erspbaseline"]:
+        # Undo each recording's baseline division before pooling linear power.
+        base = 10 ** (np.asarray(parent["erspbase"])[rows, column].reshape(len(rows), -1, 1) / 10)
+        power = power * base / np.average(base, axis=0, weights=weights)
+    return 10 * np.log10(np.average(power, axis=0, weights=weights))
 
 
 def _axis_position(axis: np.ndarray, value: int, label: str, measure: str) -> int:

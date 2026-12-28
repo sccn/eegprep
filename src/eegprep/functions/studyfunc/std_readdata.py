@@ -318,7 +318,7 @@ def _cluster_component_data(
 ) -> np.ndarray:
     if data.ndim < 2:
         raise ValueError("Component measure cache must have dataset and component axes")
-    sets = sets_array(cluster.get("sets")).astype(int)
+    sets = sets_array(cluster.get("sets"))
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     if sets.shape[1] != comps.size:
         raise ValueError("STUDY.cluster sets and comps lengths do not match")

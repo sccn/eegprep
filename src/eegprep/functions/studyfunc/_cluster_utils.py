@@ -10,14 +10,8 @@ import numpy as np
 
 from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc.plot_utils import component_maps, python_literal
-from eegprep.functions.studyfunc._study_utils import (
-    align_component_cache,
-    sync_study_datasets,
-    unique_preserving_order,
-)
-
-
-_COMPONENT_CACHE_FIELDS = ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo")
+from eegprep.functions.studyfunc._study_utils import sync_study_datasets
+from eegprep.functions.studyfunc.std_findsameica import std_findsameica
 
 
 def checked_study_and_datasets(
@@ -35,112 +29,45 @@ def ensure_parent_cluster(study: dict[str, Any], datasets: list[dict[str, Any]])
     study = deepcopy(study)
     clusters = cluster_list(study)
     parent = clusters[0] if clusters else normalize_cluster({})
-    dataset_count = len(study.get("datasetinfo") or [])
-    parent_sets = sets_array(parent.get("sets"))
-    max_set = float(np.nanmax(parent_sets)) if parent_sets.size else 0.0
-    min_set = float(np.nanmin(parent_sets)) if parent_sets.size else 1.0
-    out_of_range = bool(parent_sets.size and (min_set < 1 or max_set > dataset_count))
-    if max_set > dataset_count:
-        clusters = [{**parent, "child": []}]
-        parent = clusters[0]
-
-    cache_array = _parent_component_cache_array(parent)
-    if cache_array is not None:
-        try:
-            aligned = align_component_cache(study, parent, cache_array, "component")
-        except ValueError:
-            aligned = None
-        if aligned is not None and aligned.pair_comps:
-            clusters[0] = {
-                **normalize_cluster(parent),
-                "name": str(parent.get("name") or "ParentCluster"),
-                "sets": [aligned.pair_sets],
-                "comps": aligned.pair_comps,
-            }
-            study["cluster"] = clusters
-            return study
-    elif parent.get("comps") and parent.get("sets") and not out_of_range:
-        clusters[0] = _normalize_parent_cluster(parent)
-        study["cluster"] = clusters
-        return study
-
-    sets, comps = _datasetinfo_component_pairs(study, datasets)
-    clusters[0] = {
-        **normalize_cluster(parent),
-        "name": str(parent.get("name") or "ParentCluster"),
-        "sets": [sets],
-        "comps": comps,
-    }
+    old_sets = sets_array(parent["sets"])
+    if np.any(old_sets > len(study["datasetinfo"])):
+        clusters = [parent]
+        parent["child"] = []
+    info = parent.get("measureinfo") or {}
+    sets, comps = parent_component_layout(study, datasets, allcomps=info.get("allcomps", False))
+    parent.update(name=parent["name"] or "ParentCluster", sets=sets, comps=comps)
     study["cluster"] = clusters
     return study
 
 
-def _parent_component_cache_array(parent: dict[str, Any]) -> np.ndarray | None:
-    info = parent.get("measureinfo")
-    if not isinstance(info, dict) or "dataset_ids" not in info:
-        return None
-    for field in _COMPONENT_CACHE_FIELDS:
-        if field in parent:
-            candidate = np.asarray(parent[field], dtype=float)
-            if candidate.ndim >= 3:
-                return candidate
-    return None
-
-
-def _datasetinfo_component_pairs(study: dict[str, Any], datasets: list[dict[str, Any]]) -> tuple[list[int], list[int]]:
-    sets: list[int] = []
-    comps: list[int] = []
-    for study_set, info in enumerate(study.get("datasetinfo") or [], start=1):
-        eeg = dataset_for_study_set(study, datasets, study_set)
-        recorded = info.get("comps")
-        selected = (
-            [] if is_matlab_empty(recorded) else np.asarray(recorded, dtype=float).reshape(-1).astype(int).tolist()
-        )
-        if not selected:
-            weights = np.asarray(eeg.get("icaweights", []), dtype=float)
-            if weights.size:
-                selected = list(range(1, int(weights.shape[0]) + 1))
-        if not selected:
-            raise ValueError(f"Dataset {study_set} has no ICA components for STUDY clustering")
-        for comp in selected:
-            sets.append(study_set)
-            comps.append(int(comp))
-    return sets, comps
-
-
-def _normalize_parent_cluster(parent: dict[str, Any]) -> dict[str, Any]:
-    cluster = normalize_cluster(parent)
-    raw_measureinfo = cluster.get("measureinfo")
-    measureinfo: dict[str, Any] = raw_measureinfo if isinstance(raw_measureinfo, dict) else {}
-    if measureinfo.get("kind") != "components":
-        return cluster
-    sets = sets_array(cluster.get("sets"))
-    comps = cluster.get("comps") or []
-    if sets.shape[1] == len(comps):
-        return cluster
-    datasets = _axis_values(measureinfo.get("datasets"), cluster.get("sets"))
-    components = _axis_values(measureinfo.get("components"), cluster.get("comps"))
-    if not datasets or not components:
-        return cluster
-    cluster["sets"] = [[study_set for study_set in datasets for _component in components]]
-    cluster["comps"] = [component for _study_set in datasets for component in components]
-    return cluster
-
-
-def _axis_values(primary: Any, fallback: Any) -> list[int]:
-    values = _numeric_values(primary)
-    if values:
-        return values
-    return unique_preserving_order(_numeric_values(fallback))
-
-
-def _numeric_values(value: Any) -> list[int]:
-    if value is None:
-        return []
-    array = np.asarray(value, dtype=float)
-    if array.size == 0:
-        return []
-    return [int(item) for item in array.ravel().tolist()]
+def parent_component_layout(
+    study: dict[str, Any], datasets: list[dict[str, Any]], *, allcomps: bool = False
+) -> tuple[list[list[float]], list[int]]:
+    """Return one column per selected IC of each subject's shared decomposition."""
+    infos = study["datasetinfo"]
+    ordered = []
+    for index, info in enumerate(infos, 1):
+        eeg = dataset_for_study_set(study, datasets, index)
+        ordered.append({**eeg, "subject": info.get("subject", eeg.get("subject"))})
+    groups, _ = std_findsameica(ordered)
+    height = max(map(len, groups), default=1)
+    blocks = []
+    comps = []
+    for group in groups:
+        first = group[0] - 1
+        selection = infos[first].get("comps")
+        if allcomps or is_matlab_empty(selection):
+            count = len(ordered[first].get("icaweights", [])) or len(ordered[first].get("icaact", []))
+            if not count:
+                raise ValueError(f"Dataset {first + 1} has no ICA components for STUDY clustering")
+            selection = range(1, count + 1)
+        selected = np.asarray(selection, dtype=int).ravel().tolist()
+        comps.extend(selected)
+        # std_createclust.m assigns the first dataset to the last occupied row.
+        block = np.full((height, len(selected)), np.nan)
+        block[: len(group)] = np.asarray(group[::-1])[:, None]
+        blocks.append(block)
+    return np.concatenate(blocks, axis=1).tolist(), comps
 
 
 def cluster_list(study: dict[str, Any]) -> list[dict[str, Any]]:
@@ -161,7 +88,9 @@ def normalize_cluster(cluster: dict[str, Any]) -> dict[str, Any]:
     output.setdefault("comps", [])
     output.setdefault("parent", [])
     output.setdefault("child", [])
-    output["sets"] = sets_array(output.get("sets")).astype(int).tolist()
+    # EEGLAB pads columns with NaN when ICA groups contain different numbers of datasets.
+    sets = sets_array(output.get("sets"))
+    output["sets"] = sets.astype(int).tolist() if np.isfinite(sets).all() else sets.tolist()
     comps = output.get("comps")
     if isinstance(comps, np.ndarray):
         comps = [] if comps.size == 0 else comps

@@ -225,3 +225,11 @@ def test_rmdat_can_remove_by_event_counts_and_rmalldatafields_targets():
     assert "erpdata" in channels_only["cluster"][0]
     assert "erpdata" in clusters_only["changrp"][0]
     assert "erpdata" not in clusters_only["cluster"][0]
+
+
+def test_shared_ica_substudy():
+    study, datasets = _long_tail_study()
+    study["cluster"] = [{"name": "ParentCluster", "sets": [[2, 3], [1, np.nan]], "comps": [3, 4]}]
+    subset, _ = std_substudy(study, datasets, dataset=[1])
+    assert subset["cluster"][0]["sets"] == [[1]]
+    assert subset["cluster"][0]["comps"] == [3]

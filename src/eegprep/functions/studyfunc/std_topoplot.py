@@ -89,7 +89,7 @@ def _cluster_maps(
     positions = _member_positions(components, maps.shape[0])
     maps = maps[positions]
     aligned, polarity = _align_polarity(maps)
-    sets = sets_array(cluster.get("sets")).astype(int)
+    sets = sets_array(cluster.get("sets"))
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     labels = []
     for position in positions.tolist():

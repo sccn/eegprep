@@ -47,8 +47,15 @@ def std_createclust(
     next_number = next_cluster_number(clusters, prefix=name)
     next_outlier_number = next_cluster_number(clusters, prefix="outlier")
     labels_to_make = [label for label in sorted(set(labels.tolist())) if label > 0 or ignore0 == "off"]
-    preclustdata = np.asarray(study.get("etc", {}).get("preclust", {}).get("preclustdata", []), dtype=float)
-    preclustparams = study.get("etc", {}).get("preclust", {}).get("preclustparams", [])
+    pre = study.get("etc", {}).get("preclust", {})
+    preclustdata = np.asarray(pre.get("preclustdata", []), dtype=float)
+    if preclustdata.size and (
+        preclustdata.shape[0] != comps.size
+        or ("sets" in pre and not np.array_equal(pre["sets"], sets, equal_nan=True))
+        or ("preclustcomps" in pre and [item["comp"] for item in pre["preclustcomps"]] != comps.tolist())
+    ):
+        raise ValueError("Cluster membership changed. Run std_preclust again before assigning labels.")
+    preclustparams = pre.get("preclustparams", [])
     parent["child"] = []
 
     for label in labels_to_make:
@@ -63,7 +70,7 @@ def std_createclust(
             next_number += 1
         entry: dict[str, Any] = {
             "name": cluster_name,
-            "sets": sets[:, selected].astype(int).tolist(),
+            "sets": sets[:, selected].tolist(),
             "comps": comps[selected].astype(int).tolist(),
             "parent": [parent_name],
             "child": [],

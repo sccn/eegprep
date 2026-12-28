@@ -10,6 +10,10 @@ import pytest
 from matplotlib import pyplot as plt
 
 from eegprep.functions.guifunc.spec import controls_by_tag
+from tests.fixtures import shared_ica_study
+from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
+from eegprep.functions.studyfunc.std_preclust import std_preclust
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.miscfunc.kmeans_st import kmeans_st
 from eegprep.functions.sigprocfunc.kmeanscluster import kmeanscluster
@@ -46,6 +50,41 @@ _INITIAL_CENTROID_OBSERVATIONS = np.array(
     ]
 )
 _SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+
+
+def _check_shared_parent(study, sets, comps):
+    parent = study["cluster"][0]
+    np.testing.assert_array_equal(parent["sets"], sets)
+    np.testing.assert_array_equal(parent["comps"], comps)
+
+
+def _check_shared_preclust(sets, comps):
+    fresh, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    study, alleeg = std_precomp(fresh, datasets, "components", scalp="on", erp="on", recompute="on")
+    _check_shared_parent(study, sets, comps)
+    options = ["scalp", "npca", 5, "weight", 1, "abso", 1]
+    for source, data in ((study, alleeg), (fresh, datasets)):
+        for _ in range(2):
+            source, data = std_preclust(source, data, 1, options)
+            _check_shared_parent(source, sets, comps)
+            pre = source["etc"]["preclust"]
+            assert len(pre["preclustcomps"]) == 32
+            scores = np.asarray(pre["preclustdata"])
+            assert scores.shape == (32, 5)
+            assert np.isfinite(scores).all()
+
+
+def test_shared_ica_parent():
+    _check_shared_preclust(np.tile([[2], [1]], (1, 32)), np.arange(1, 33))
+
+
+def test_matlab_shared_ica_parent(eeglab_matlab_engine):
+    sets, comps, scores = call_matlab(eeglab_matlab_engine, "eegprep_test_std_preclust_shared_ica", nargout=3)
+    np.testing.assert_array_equal(sets, np.tile([[2], [1]], (1, 32)))
+    np.testing.assert_array_equal(comps.ravel(), np.arange(1, 33))
+    assert scores.shape == (32, 5)
+    assert np.isfinite(scores).all()
+    _check_shared_preclust(sets, comps.ravel())
 
 
 class _Renderer:
@@ -961,3 +1000,42 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
     assert titles == [f"{cluster['name']} mean", *(f"S1/IC{comp}" for comp in comps)]
     plt.close(figure)
+
+
+def test_shared_ica_selection_and_padding():
+    study, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    study["datasetinfo"][1]["subject"] = "S02"
+    assert len(ensure_parent_cluster(study, datasets)["cluster"][0]["comps"]) == 64
+    study["datasetinfo"].append(dict(study["datasetinfo"][1], index=3, comps=[4]))
+    study["datasetinfo"][0]["comps"] = [3, 1]
+    study["datasetinfo"][1].update(subject="S01", comps=[2])
+    result = ensure_parent_cluster(study, [*datasets, datasets[0]])
+    _check_shared_parent(result, [[2, 2, 3], [1, 1, np.nan]], [3, 1, 4])
+    datasets[1]["icaweights"] = -datasets[1]["icaweights"]
+    study["datasetinfo"].pop()
+    for info in study["datasetinfo"]:
+        info["comps"] = []
+    assert len(ensure_parent_cluster(study, datasets)["cluster"][0]["comps"]) == 64
+
+
+def test_shared_ica_cluster_edits(tmp_path):
+    study, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    study, datasets = std_preclust(study, datasets, 1, ["scalp", "npca", 5])
+    scores = np.asarray(study["etc"]["preclust"]["preclustdata"])
+    for _ in range(2):
+        study = std_createclust(study, datasets, clusterind=[1, 2] * 16)
+        child = study["cluster"][1]
+        np.testing.assert_array_equal(child["sets"], np.tile([[2], [1]], (1, 16)))
+        np.testing.assert_array_equal(child["preclust"]["preclustdata"], scores[::2])
+    merged = std_mergeclust(study, datasets, [2, 3], "Merged")["cluster"][-1]
+    np.testing.assert_array_equal(merged["sets"], study["cluster"][0]["sets"])
+    np.testing.assert_array_equal(merged["preclust"]["preclustdata"], scores)
+    moved = std_moveoutlier(study, datasets, 2, [1])["cluster"][-1]
+    assert moved["sets"] == [[2], [1]]
+    np.testing.assert_array_equal(moved["preclust"]["preclustdata"], scores[:1])
+    pop_savestudy(study, datasets, filename="shared.study", filepath=tmp_path)
+    loaded, _ = pop_loadstudy("shared.study", filepath=tmp_path, load_datasets=False)
+    _check_shared_parent(loaded, np.tile([[2], [1]], (1, 32)), np.arange(1, 33))
+    study["datasetinfo"][0]["comps"] = list(range(32, 0, -1))
+    with pytest.raises(ValueError, match="std_preclust"):
+        std_createclust(study, datasets, clusterind=[1, 2] * 16)

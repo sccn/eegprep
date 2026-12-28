@@ -40,13 +40,14 @@ def std_movecomp(
     if positions.size == 0:
         raise ValueError("std_movecomp requires component positions to move")
     old_comps = np.asarray(old.get("comps") or [], dtype=int)
-    old_sets = sets_array(old.get("sets")).astype(int)
+    old_sets = sets_array(old.get("sets"))
     if np.any(positions < 1) or np.any(positions > old_comps.size):
         raise ValueError("component positions are outside the source cluster")
     selected = positions - 1
 
     new_comps = np.concatenate([np.asarray(new.get("comps") or [], dtype=int), old_comps[selected]])
-    new_sets = np.concatenate([sets_array(new.get("sets")).astype(int), old_sets[:, selected]], axis=1)
+    destination = sets_array(new.get("sets")) if new["comps"] else old_sets[:, :0]
+    new_sets = np.concatenate([destination, old_sets[:, selected]], axis=1)
     new_preclust = _append_preclust_rows(new, old, selected)
     keep = np.ones(old_comps.size, dtype=bool)
     keep[selected] = False

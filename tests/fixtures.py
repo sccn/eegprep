@@ -25,6 +25,9 @@ except ImportError:
 from eegprep.functions.adminfunc.eeglabcompat import MATLAB_OPTIONS_ENV
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.plugins.ICLabel import iclabel_net_onnx
 
 
@@ -332,3 +335,14 @@ def dataset_open_in_another_process(path):
         yield
         writer.communicate("\n")
     assert writer.returncode == 0
+
+
+def shared_ica_study(path):
+    eeg = pop_loadset(str(path))
+    datasets = []
+    for i, trials in enumerate((range(1, 18), range(18, 38)), 1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(setname=f"c{i}", filename=f"c{i}.set", subject="S01", session=1, condition=f"c{i}")
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Shared ICA")
+    return std_makedesign(study, alleeg, 1, variable1="condition", values1=[["c1", "c2"]]), alleeg

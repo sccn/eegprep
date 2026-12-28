@@ -51,7 +51,7 @@ from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_specplot import std_specplot
 from eegprep.functions.studyfunc.std_stat import StudyStatistics
-from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes, std_preclust
+from eegprep.functions.studyfunc.std_preclust import _measure_matrix, _slice_measure_axes, std_preclust
 from eegprep.functions.studyfunc.std_readdata import (
     std_readdata,
     std_readerp,
@@ -60,7 +60,7 @@ from eegprep.functions.studyfunc.std_readdata import (
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
-from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
+from tests.fixtures import create_test_eeg, create_test_eeg_with_ica, shared_ica_study
 
 _SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
 _SAMPLE_CONTINUOUS = _SAMPLE_EPOCHS.with_name("eeglab_data.set")
@@ -3223,3 +3223,53 @@ def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
         np.testing.assert_array_equal(bar.get_yticks(), [-0.5, -0.25, 0, 0.25, 0.5])
     finally:
         plt.close(figure)
+
+
+@pytest.mark.parametrize("savetrials", ["on", "off"])
+@pytest.mark.parametrize(("baseline", "logtrials"), [(np.nan, "on"), (0, "off")])
+def test_shared_ica_measures(savetrials, baseline, logtrials):
+    split = shared_ica_study(_SAMPLE_EPOCHS)
+    intact = pop_study(None, [pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 38)))], name="Intact")
+    matrices = []
+    for study, datasets in (intact, split):
+        for info in study["datasetinfo"]:
+            info["comps"] = list(range(1, 7))
+        study, datasets = std_precomp(
+            study,
+            datasets,
+            "components",
+            erp="on",
+            spec="on",
+            ersp="on",
+            itc="on",
+            specparams={"specmode": "fft", "logtrials": logtrials},
+            erspparams={"baseline": baseline, "freqs": [6, 24], "nfreqs": 5, "timesout": 12},
+            savetrials=savetrials,
+        )
+        parent = study["cluster"][0]
+        matrices.append(
+            [
+                _measure_matrix(study, datasets, np.asarray(parent["sets"]), np.asarray(parent["comps"]), measure, {})
+                for measure in ("erp", "spec", "ersp", "itc")
+            ]
+        )
+    for expected, actual in zip(*matrices, strict=True):
+        np.testing.assert_allclose(actual, expected, atol=1e-12, rtol=0)
+
+
+def test_shared_ica_cache():
+    study, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    study, datasets = std_precomp(study, datasets, "components", erp="on", scalp="on")
+    parent = study["cluster"][0]
+    assert np.shape(parent["erpdata"]) == (2, 32, 384)
+    assert np.shape(parent["topo"]) == (2, 32, 32)
+    for selection in (datasets[::-1], datasets[:1], datasets[1:]):
+        current, data = std_checkset(study, selection)
+        current, _ = std_preclust(current, data, 1, ["erp", "npca", 3])
+        assert len(current["cluster"][0]["comps"]) == 32
+    study["datasetinfo"][1]["comps"] = [1]
+    changed, _ = std_precomp(study, datasets, "components", erp="on")
+    assert "topo" not in changed["cluster"][0]
+    assert np.isnan(changed["cluster"][0]["erpdata"][1][1]).all()
+    with pytest.raises(ValueError, match="recompute"):
+        std_preclust(changed, datasets, 1, ["erp", "npca", 3])
