@@ -194,19 +194,25 @@ The unit chosen is the one of V, mV and uV that puts the median over the channel
 An answer outside 0.6 to 600 microvolts is refused.
 So is a window shorter than one second, and one whose channels are all flat or have too few finite samples.
 
+What a refused estimate does depends on the other channels.
+If another EEG or untyped channel states V, mV or uV, only the channels without a unit are affected:
+they keep their values, with the factor None and the source `estimate_refused`, so leave them out before you use the amplitudes.
+A respiration or marker channel typed EEG beside EEG in uV is the usual case.
+If none does, the scale of the EEG itself is unknown, and `to_eeg` raises `ValueError`.
+
 The estimate is a judgment from size alone, and there are things it cannot tell:
 
 - It trusts the channel types.
   A respiration or event-marker channel that a dataset types as EEG joins it, as in `nm000185`.
 - It assumes that the true spread is within 0.6 to 600 microvolts.
-  A recording outside that range is refused, or read as the next unit, which is wrong by 1000:
+  EEG outside that range is refused, or read as the next unit, which is wrong by 1000:
   700 microvolts stored in V looks the same as 0.7 microvolts stored in mV.
   Channels that are nearly silent but not flat can cause the same error when they are the majority.
 
 Read the record before you trust the amplitudes.
 
 `etc["nemar"]["units"]["channels"]` lists, for each channel, its `label`, the unit `stated`,
-the `factor` applied (None when the values were kept) and the `source` of that factor (`stated`, `estimated` or `none`).
+the `factor` applied (None when the values were kept) and the `source` of that factor (`stated`, `estimated`, `estimate_refused` or `none`).
 The `units` record is there only when the channels state different units or an estimate ran.
 A window in which no channel is a voltage is refused.
 `to_mne_raw` still needs every channel to share one voltage unit.

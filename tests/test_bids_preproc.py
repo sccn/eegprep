@@ -1558,6 +1558,46 @@ def test_final_file_open_in_another_process_is_kept(tmp_path):
     assert final.with_suffix(".fdt").stat().st_ino == samples_id
 
 
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
+def test_intermediate_file_open_in_another_process_is_kept(bids_recording, tmp_path, caplog):
+    ds, recording = bids_recording
+    stages = tmp_path / "stages"
+    options = dict(
+        NumJobs=1,
+        SkipIfPresent=False,
+        ReturnData=True,
+        SaveIntermediateStages=True,
+        IntermediateDir=str(stages),
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+    expected = bids_preproc(str(recording), **options)["data"]
+    (stage,) = stages.glob("*_stage01_import_py.set")
+    pop_saveset(pop_loadset(str(stage)), str(stage), version="7.3")
+    stage_id = stage.stat().st_ino
+    samples = stage.with_suffix(".fdt")
+    samples_id = samples.stat().st_ino
+
+    with dataset_open_in_another_process(stage):
+        result = bids_preproc(str(recording), **options)
+
+    assert result is not None
+    np.testing.assert_array_equal(result["data"], expected)
+    assert stage.stat().st_ino == stage_id
+    assert samples.stat().st_ino == samples_id
+    with h5py.File(stage) as file:
+        assert file.attrs["edited"] == 1
+    assert any(str(stage) in message and "open in another program" in message for message in caplog.messages)
+    (report,) = ds.rglob("*desc-report*_eeg.json")
+    assert json.loads(report.read_text())["Errors"] == []
+
+    bids_preproc(str(recording), **options)
+    assert not h5py.is_hdf5(stage)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
 @pytest.mark.parametrize(("stage", "rebuilt"), [("desc-cleaned", False), ("desc-epoch", True)])
 def test_repair_of_the_final_file_keeps_protected_earlier_files(tmp_path, stage, rebuilt):
@@ -1765,7 +1805,7 @@ def test_use_hashes_reuses_files_when_options_are_numpy_values(tmp_path):
         Channels_ignore=["EOG1"],
         AmicaArgs={"max_iter": 100},
     )
-    assert any("desc-final#" in name for name in plain)
+    assert any("_desc-final" in name and "_desc-final_" not in name for name in plain)
     numpy_values = run(
         SamplingRate=np.int64(100),
         NumSamples=np.int32(50),
