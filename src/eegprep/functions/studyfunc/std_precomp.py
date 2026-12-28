@@ -70,6 +70,10 @@ _SPEC_EPOCH_LIMITS = [0, 1]
 _NO_SPEC_EPOCH_ERROR = (
     "std_precomp: a continuous dataset holds no 1 s epoch without a boundary event, cannot compute its spectrum"
 )
+# std_ersp.m lines 285 to 287.
+_NO_TRIALS_ERSP_ERROR = (
+    "The data is continuous for one of the dataset. ERSP can only be computed when data trials are present"
+)
 
 
 def std_precomp(
@@ -133,6 +137,8 @@ def std_precomp(
     epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
     higher lower limit. ``newtimef`` also chooses the frequency count unless
     ``nfreqs`` is set.
+    ERSP and ITC require epochs and raise ``ValueError`` if any dataset has
+    only one trial, including continuous data.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -178,6 +184,8 @@ def std_precomp(
         raise ValueError("std_precomp requires at least one measure enabled")
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
+    if ("ersp" in computed or "itc" in computed) and any(eeg["trials"] == 1 for eeg in datasets):
+        raise ValueError(_NO_TRIALS_ERSP_ERROR)
     if kind == "channels":
         cached = {
             name: _current_measures(group, dataset_ids) for name, group in _cached_by_name(study.get("changrp")).items()
