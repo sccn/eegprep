@@ -30,6 +30,9 @@ by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSyst
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
 
+Without `eventtype`, event labels come from `value`, then `type` unless all of
+its values are `n/a` and `trial_type` is present, then `trial_type`.
+
 On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
 derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers
 sidecars with the same `desc` before falling back to shared sidecars.

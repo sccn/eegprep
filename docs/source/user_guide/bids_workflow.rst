@@ -200,8 +200,9 @@ Common loading options:
        ``"append"``, or ``False`` when your dataset needs a different policy.
    * - ``eventtype="value"``
      - Choose the event sidecar column to use as the EEG event type.
-       ``value`` is the default. ``trial_type`` is the next fallback when
-       ``value`` is absent, and you can name either column explicitly.
+       ``value`` is the default. When ``value`` is absent, a ``type`` column is
+       used unless all of its values are ``n/a`` and ``trial_type`` is present,
+       then ``trial_type``. You can name any column explicitly.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
@@ -439,7 +440,8 @@ Use ``return_report=True`` with ``pop_load_frombids`` and inspect the report.
 Then adjust ``bidsevent`` or ``eventtype``. For example, set
 ``bidsevent=False`` to keep events stored in the raw EEG file, or set
 ``eventtype="trial_type"`` when the condition label lives in ``trial_type``
-and the file also has a ``value`` column. The default column is ``value``.
+and the file also has a ``value`` or a filled ``type`` column. The default
+column is ``value``.
 
 Batch Job Uses Too Much Memory
 ------------------------------

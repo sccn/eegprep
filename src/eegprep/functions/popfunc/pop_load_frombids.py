@@ -33,7 +33,8 @@ logger = logging.getLogger(__name__)
 
 
 # bids_importeventfile.m:14 and pop_importbids.m:181 default the type column to value.
-event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code']
+# bids_importeventfile.m:79-84 copies a type column into the label when value is absent.
+event_type_columns = ['value', 'type', 'trial_type', 'event_type', 'HED', 'code']
 
 
 def _event_type_text(value: Any) -> Any:
@@ -488,6 +489,8 @@ def pop_load_frombids(
                     probe_columns = [eventtype]
                 else:
                     probe_columns = event_type_columns
+                    if {'type', 'trial_type'} <= set(events.columns) and events['type'].isna().all():
+                        probe_columns = [col for col in event_type_columns if col != 'type']
 
                 for candidate_column in probe_columns:
                     try:

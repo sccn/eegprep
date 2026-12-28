@@ -1732,3 +1732,31 @@ def test_pop_load_frombids_parses_derivative_entities_and_sidecars(tmp_path: Pat
     assert eeg_both["etc"]["BIDS"]["desc"] == "cleaned"
     assert [int(ev["latency"]) for ev in eeg_both["event"]] == [2 * EDF_SRATE + 1]
     assert [index for index, chan in enumerate(eeg_both["chanlocs"], 1) if chan["type"] == "EOG"] == [2]
+
+
+@pytest.mark.parametrize(
+    ("type_cells", "expected_types", "expected_trial_types"),
+    [
+        (("S1", "S2"), ["S1", "S2"], ["X", "Y"]),
+        (("n/a", "n/a"), ["X", "Y"], None),
+    ],
+)
+def test_pop_load_frombids_falls_back_to_type_before_trial_type(
+    tmp_path: Path,
+    type_cells: tuple[str, str],
+    expected_types: list[str],
+    expected_trial_types: list[str] | None,
+) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        f"onset\tduration\ttrial_type\ttype\n0\t0\tX\t{type_cells[0]}\n1.5\t0\tY\t{type_cells[1]}\n"
+    )
+
+    imported = pop_load_frombids(str(recording), verbose=False)
+
+    for rows in (imported["event"], imported["urevent"]):
+        assert [event["type"] for event in rows] == expected_types
+        if expected_trial_types is None:
+            assert all("trial_type" not in event for event in rows)
+        else:
+            assert [event["trial_type"] for event in rows] == expected_trial_types
