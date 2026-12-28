@@ -645,6 +645,11 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+On one dataset, pass ``getparams='on'`` to ``std_pac`` to get the resolved
+parameters without computing PAC or writing ``outputfile``. The first three
+outputs are empty. The fourth includes the requested frequency bounds,
+which default to 12 Hz through half the sampling rate.
+
 For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
 at least 10 points if they differ after applying ``subwin``. Identical grids
 can be shorter. To request a common grid, pass times in milliseconds that

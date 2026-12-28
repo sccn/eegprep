@@ -1,0 +1,1 @@
+On one dataset, ``std_pac`` with ``getparams='on'`` now returns the resolved parameters and empty data and axes without computing PAC or writing a file.

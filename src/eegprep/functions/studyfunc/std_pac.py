@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.miscfunc.matlab_outputs import empty_matrix
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
@@ -86,10 +87,11 @@ def std_pac(
     interp = options.pop("interp", interp)
     rmcomps = options.pop("rmcomps", rmcomps)
     freqscale = str(options.pop("freqscale", freqscale) or "log")
-    if is_on(plot):
+    study_mode = _looks_like_study(EEG_or_STUDY)
+    if is_on(plot) and (study_mode or not is_on(getparams)):
         options.setdefault("newfig", "on")
 
-    if _looks_like_study(EEG_or_STUDY):
+    if study_mode:
         return _std_pac_study(
             EEG_or_STUDY,
             ALLEEG,
@@ -113,6 +115,17 @@ def std_pac(
             pac_options=options,
         )
 
+    if interp not in (None, "", [], ()):
+        raise NotImplementedError("std_pac does not silently interpolate channels; run pop_interp/std_interp first")
+    if rmcomps not in (None, "", [], ()):
+        raise NotImplementedError("std_pac does not silently remove ICA components")
+    if is_on(getparams):
+        _validate_source_selector(EEG_or_STUDY, channels1, components1)
+        _validate_source_selector(EEG_or_STUDY, channels2, components2)
+        params = _parameters(EEG_or_STUDY, freqs, cycles, freqphase, cyclephase, padratio, freqscale, options)
+        result = (empty_matrix(), np.asarray([], dtype=float), np.asarray([], dtype=float), _dataset_parameters(params))
+        return (*result, "") if return_com else result
+
     pacdata, times, pacfreqs, parameters = _std_pac_dataset(
         EEG_or_STUDY,
         components1=components1,
@@ -126,8 +139,6 @@ def std_pac(
         cycles=cycles,
         freqphase=freqphase,
         cyclephase=cyclephase,
-        interp=interp,
-        rmcomps=rmcomps,
         freqscale=freqscale,
         pac_options=options,
     )
@@ -230,8 +241,6 @@ def _std_pac_study(
                     cycles=cycles,
                     freqphase=freqphase,
                     cyclephase=cyclephase,
-                    interp=None,
-                    rmcomps=None,
                     freqscale=freqscale,
                     pac_options=pac_options,
                 )
@@ -309,15 +318,9 @@ def _std_pac_dataset(
     cycles: Any,
     freqphase: Any,
     cyclephase: Any,
-    interp: Any,
-    rmcomps: Any,
     freqscale: str,
     pac_options: dict[str, Any],
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
-    if interp not in (None, "", [], ()):
-        raise NotImplementedError("std_pac does not silently interpolate channels; run pop_interp/std_interp first")
-    if rmcomps not in (None, "", [], ()):
-        raise NotImplementedError("std_pac does not silently remove ICA components")
     params = _parameters(EEG, freqs, cycles, freqphase, cyclephase, padratio, freqscale, pac_options)
     amp_sources, _amp_ids = _source_data(EEG, channels1, components1, default="amplitude")
     phase_sources, _phase_ids = _source_data(EEG, channels2, components2, default="phase")
@@ -357,6 +360,20 @@ def _std_pac_dataset(
         np.asarray(pacfreqs, dtype=float),
         params,
     )
+
+
+def _validate_source_selector(EEG: dict[str, Any], channels: Any, components: Any) -> None:
+    if channels is not None and components is not None:
+        raise ValueError("std_pac cannot mix channel and component selectors for one input side")
+    if components is not None:
+        for field in ("icaact", "icaweights"):
+            values = np.asarray(EEG.get(field))
+            if values.ndim >= 2 and values.size:
+                _component_indices(components, values.shape[0])
+                return
+        raise ValueError("std_pac requires ICA activations or weights for component selectors")
+    if channels is not None or not _has_ica(EEG):
+        _channel_indices(channels, channel_labels(EEG))
 
 
 def _source_data(
@@ -437,6 +454,21 @@ def _parameters(
         "freqs": _vector_or_default(freqs, [12.0, srate / 2.0]),
         "pac_options": deepcopy(pac_options),
     }
+
+
+def _dataset_parameters(params: dict[str, Any], axes: dict[str, Any] | None = None) -> dict[str, Any]:
+    parameters = {
+        "wavelet": params["cycles"],
+        "padratio": params["padratio"],
+        "freqs2": params["freqphase"],
+        "wavelet2": params["cyclephase"],
+        "freqscale": params["freqscale"],
+        **params["pac_options"],
+        "freqs": params["freqs"],
+    }
+    if axes is not None:
+        parameters.update(axes)
+    return parameters
 
 
 def _pac_request(params: dict[str, Any], channels2: np.ndarray, timerange: Any, freqrange: Any) -> str:
