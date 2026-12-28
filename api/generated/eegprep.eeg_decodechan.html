@@ -595,8 +595,10 @@
 <dl class="simple">
 <dt>chanlocs<span class="classifier">list of dict or dict</span></dt><dd><p>Channel locations or {‘chanlocs’: […]}</p>
 </dd>
-<dt>chanstr<span class="classifier">iterable or str</span></dt><dd><p>Channel identifiers (strings or ints). A string contains
-whitespace-separated channel names.</p>
+<dt>chanstr<span class="classifier">iterable or str</span></dt><dd><p>In a sequence or MATLAB cell, strings match the requested field.
+With the default field, <code class="docutils literal notranslate"><span class="pre">[&quot;5&quot;]</span></code> matches label <code class="docutils literal notranslate"><span class="pre">&quot;5&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">[5]</span></code>
+selects the sixth channel. In a standalone string, whitespace
+separates names and digit tokens are zero-based indices.</p>
 </dd>
 <dt>field<span class="classifier">str, optional</span></dt><dd><p>Field to match on (default ‘labels’)</p>
 </dd>

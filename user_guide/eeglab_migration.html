@@ -688,7 +688,10 @@ dialogs and command strings unless a function documents otherwise.</p></td>
 <td><p>Python <code class="docutils literal notranslate"><span class="pre">channel</span></code>, <code class="docutils literal notranslate"><span class="pre">nochannel</span></code>, and <code class="docutils literal notranslate"><span class="pre">rmchannel</span></code> use zero-based
 indices from <code class="docutils literal notranslate"><span class="pre">0</span></code> through <code class="docutils literal notranslate"><span class="pre">EEG['nbchan']</span> <span class="pre">-</span> <span class="pre">1</span></code>. Subtract 1 from
 EEGLAB channel numbers before passing them to Python, or use labels
-such as <code class="docutils literal notranslate"><span class="pre">channel=['Cz',</span> <span class="pre">'Pz']</span></code>. The GUI uses one-based numbers
+such as <code class="docutils literal notranslate"><span class="pre">channel=['Cz',</span> <span class="pre">'Pz']</span></code>. Digit strings are labels too.
+For example, <code class="docutils literal notranslate"><span class="pre">rmchannel=[&quot;5&quot;]</span></code> removes the channel labeled <code class="docutils literal notranslate"><span class="pre">&quot;5&quot;</span></code>,
+while <code class="docutils literal notranslate"><span class="pre">rmchannel=[5]</span></code> removes the sixth channel.
+The GUI uses one-based numbers
 from <code class="docutils literal notranslate"><span class="pre">1</span></code> through <code class="docutils literal notranslate"><span class="pre">EEG['nbchan']</span></code>. After cropping channels, use
 the current dataset’s channel count. Python range errors report
 the invalid indices, current count, and both valid ranges. GUI
