@@ -152,6 +152,13 @@ For an EGI Cartesian file named ``cap.xyz``, choose the BESA or EGI ``.sfp``
 entry. The editor records the format in history so you can repeat the import
 with ``pop_chanedit(EEG, "load", ["cap.xyz", "filetype", "sfp"])``.
 
+To edit or load locations without a dataset, pass a location list such as
+``[]``: ``locs, chaninfo, urchans = pop_chanedit([], "load", "cap.sfp")``. Data
+channels are returned in ``locs`` and fiducials are stored in
+``chaninfo["nodatchans"]``. The third output (``urchanlocs``) is filled only by
+``rplurchanloc``, and ``return_com=True`` appends the history command as a
+fourth output.
+
 ICA and ICLabel Fields
 ======================
 

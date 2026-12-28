@@ -4,6 +4,7 @@ import ast
 import logging
 import os
 from copy import deepcopy
+from importlib.resources import files
 from pathlib import Path
 from time import perf_counter
 
@@ -568,6 +569,29 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     assert len(loaded["chaninfo"]["nodatchans"]) == 3
     assert [loc["labels"] for loc in loaded["chaninfo"]["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
+
+
+def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+
+    locs, chaninfo, urchans, command = pop_chanedit([], "load", sfp, return_com=True)
+
+    assert len(locs) == 33
+    assert locs[0]["labels"] == "E1"
+    assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
+    assert urchans == []
+    assert "'load'" in command
+    assert pop_chanedit([], "load", sfp) == (locs, chaninfo, urchans)
+
+
+def test_pop_chanedit_list_gui_cancel_returns_tuple():
+    class CancelRenderer:
+        def run(self, spec, initial_values=None):
+            return None
+
+    chans = [{"labels": "Cz"}]
+    assert pop_chanedit(chans, gui=True, renderer=CancelRenderer()) == (chans, {}, [])
+    assert pop_chanedit(chans, gui=True, renderer=CancelRenderer(), return_com=True) == (chans, {}, [], "")
 
 
 @pytest.mark.parametrize("location_type", [" FiD ", " iGnOrE "])
