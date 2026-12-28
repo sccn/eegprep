@@ -329,6 +329,23 @@ def test_rmbase_boundary_offset_is_not_filed():
     assert filed.error_class == "numeric"
 
 
+@pytest.mark.parametrize("pipeline", [False, True])
+def test_rmbase_numeric_first_event_reports_offset_error_with_text_boundary(pipeline):
+    spec = EEGSpec((0,), 0, 256, 1, -1, 0, 0)
+    params = freeze_params({"pointrange": [5, 6, 7, 8]})
+    case = FuzzCase(
+        "pipeline" if pipeline else "pop_rmbase",
+        spec,
+        freeze_params({}) if pipeline else params,
+        pipeline=(("pop_rmbase", params),) if pipeline else (),
+    )
+    eeg = materialize_eeg(case)
+    eeg["event"] = [{"type": 65, "latency": 2.0}, {"type": "boundary", "latency": 40.5}]
+    outcome = evaluate_case(case, lambda _case: eeg, PythonBackend(), _ShiftedOracle(), load_tolerances())
+    assert outcome.diverged
+    assert outcome.error_class == ("pop_rmbase:numeric" if pipeline else "numeric")
+
+
 def test_openneuro_override_without_the_dataset_raises(tmp_path, monkeypatch):
     monkeypatch.setenv("EEGPREP_OPENNEURO_ROOT", str(tmp_path))
     from tests.fuzz.targets import _openneuro_root

@@ -3,8 +3,11 @@
 Remove baseline means from continuous or epoched EEG data.
 
 `pop_rmbase` subtracts the mean of selected baseline samples from each selected
-channel. For continuous data, EEGPrep treats boundary events as data
-discontinuities and removes means separately inside each continuous segment.
+channel. On continuous data with a numeric first event type, the correction
+applies to the entire recording, even across a cut. A NaN in the baseline
+makes the whole selected channel NaN. With a text first event type and an
+internal boundary, only the baseline samples in each segment are corrected.
+With no events, the mean of multiple baseline samples ignores NaNs.
 For epoched data, the selected baseline is removed separately from each epoch.
 An empty dataset, including a zero-epoch result from epoching that selected no
 events, is returned unchanged and a warning is logged.

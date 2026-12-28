@@ -26,6 +26,7 @@ import scipy.io
 from eegprep.functions.adminfunc.eeg_options import rounds_to_single
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab, matlab_held_data
 from eegprep.functions.miscfunc.misc import round_mat
+from eegprep.functions.popfunc.eeg_boundarytype import _first_type_is_numeric
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_reref import pop_reref
@@ -1542,7 +1543,7 @@ def _rmbase_mean_branch_is_known(
     """
     if case.function != "pop_rmbase" or not python.ok or not oracle.ok or oracle.data is None or oracle.srate is None:
         return False
-    if not _eeglab_rmbase_uses_mean(eeg):
+    if not _rmbase_mean_can_differ(eeg):
         return False
     expected = _eeglab_rmbase_mean(eeg, thaw_params(case.params))
     if expected is None:
@@ -1551,14 +1552,14 @@ def _rmbase_mean_branch_is_known(
     return not gap
 
 
-def _eeglab_rmbase_uses_mean(eeg: dict) -> bool:
+def _rmbase_mean_can_differ(eeg: dict) -> bool:
     trials = eeg.get("trials", 1)
     if isinstance(trials, (int, float, np.integer, np.floating)) and not isinstance(trials, bool) and int(trials) > 1:
         return True
     events = _event_dicts(eeg)
     if not events:
         return True
-    return not isinstance(events[0].get("type"), (str, bytes))
+    return not _first_type_is_numeric(events) and not isinstance(events[0].get("type"), (str, bytes))
 
 
 def _event_dicts(eeg: dict) -> list[dict]:

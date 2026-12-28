@@ -11,6 +11,7 @@ import pytest
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase, pop_rmbase_dialog_spec
@@ -191,14 +192,41 @@ def _nan_baseline_recording(*, n_trials=1, first_type=65, events=True):
     return eeg
 
 
-def test_pop_rmbase_keeps_a_baseline_nan_local():
+def _numeric_boundary_recording():
+    eeg = create_test_eeg(n_channels=3, n_samples=100, srate=100.0, n_trials=1)
+    eeg["data"] = np.arange(300, dtype=np.float32).reshape(3, 100)
+    eeg["event"] = [{"type": 65, "latency": 10.0}, {"type": -99, "latency": 50.5}]
+    return eeg
+
+
+@pytest.mark.parametrize("points, mean", [(range(21, 41), 29.5), ([33], 32.0), (range(41, 61), 49.5)])
+def test_pop_rmbase_numeric_boundary_shifts_whole_channels(monkeypatch, points, mean):
+    monkeypatch.setitem(EEG_OPTIONS, "option_boundary99", 1)
+    eeg = _numeric_boundary_recording()
+    before = eeg["data"].copy()
+    expected = before.copy()
+    expected[0] -= mean
+    expected[2] -= mean + 200
+
+    out = pop_rmbase(eeg, [], points, [1, 3])
+
+    np.testing.assert_array_equal(out["data"], expected)
+    np.testing.assert_array_equal(eeg["data"], before)
+    assert out["data"].dtype == before.dtype
+
+
+def test_pop_rmbase_numeric_first_event_propagates_nan_across_text_boundary():
     numeric = pop_rmbase(_nan_baseline_recording(first_type=65), pointrange=range(1, 31))
+    assert np.isnan(numeric["data"][0]).all()
+    np.testing.assert_array_equal(numeric["data"][1], np.arange(256) + 10.0 - 24.5)
+
+
+def test_pop_rmbase_keeps_a_baseline_nan_local():
     text = pop_rmbase(_nan_baseline_recording(first_type="stim"), pointrange=range(1, 31))
     absent = pop_rmbase(_nan_baseline_recording(events=False), pointrange=range(1, 31))
     epoched = pop_rmbase(_nan_baseline_recording(n_trials=2), pointrange=range(1, 31))
 
-    np.testing.assert_allclose(numeric["data"], text["data"])
-    for out in (numeric, text, absent):
+    for out in (text, absent):
         assert np.isnan(out["data"][0, :4]).all()
         assert np.isfinite(out["data"][0, 4:]).all()
     assert np.isnan(epoched["data"][0, :4, :]).all()
@@ -449,6 +477,15 @@ class TestPopRmbaseParity(unittest.TestCase):
         except Exception as exc:
             self.skipTest(f"MATLAB not available: {exc}")
         self.eeg = pop_loadset(SAMPLE_DATASET_PATH)
+
+    def test_parity_numeric_boundary(self):
+        eeg = _numeric_boundary_recording()
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setitem(EEG_OPTIONS, "option_boundary99", 1)
+            for points in (list(range(21, 41)), [33], list(range(41, 61))):
+                actual = pop_rmbase(eeg, [], points, [1, 3])
+                reference = self.eeglab.pop_rmbase(copy.deepcopy(eeg), [], points, [1, 3])
+                np.testing.assert_array_equal(actual["data"], reference["data"])
 
     def test_parity_chanlist_subset(self):
         pointrange = list(range(1, 31))

@@ -1057,6 +1057,28 @@ def test_duplicate_trial_order_is_not_filed():
     assert "first copy" in outcome.detail
 
 
+def test_rmbase_numeric_boundary_reports_range_only_shift():
+    eeg = create_test_eeg(n_channels=1, n_samples=64, srate=128.0, n_trials=1)
+    eeg["data"] = np.arange(64, dtype=float)[None, :]
+    eeg["event"] = [{"type": 65, "latency": 10.0}, {"type": -99, "latency": 40.5}]
+    params = freeze_params({"timerange": [], "pointrange": list(range(21, 41)), "chanlist": []})
+    case = FuzzCase("pop_rmbase", EEGSpec((0,), 0, 64, 1, -1, 0, 0), params)
+
+    def range_only(_case, dataset):
+        data = dataset["data"].copy()
+        data[:, 20:40] -= 29.5
+        return {**dataset, "data": data}
+
+    def full_shift(_case, dataset):
+        return {**dataset, "data": dataset["data"] - 29.5}
+
+    outcome = evaluate_case(
+        case, lambda _case: eeg, _CallBackend(range_only), _CallBackend(full_shift), load_tolerances()
+    )
+    assert outcome.diverged
+    assert outcome.error_class == "numeric"
+
+
 def test_rmbase_mean_nan_spread_is_not_filed():
     eeg = create_test_eeg(n_channels=1, n_samples=64, srate=128.0, n_trials=1)
     channel = np.arange(64, dtype=float)

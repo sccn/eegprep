@@ -17,6 +17,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import parse_text_tokens
+from eegprep.functions.popfunc.eeg_boundarytype import _first_type_is_numeric
 from eegprep.functions.popfunc.eeg_findboundaries import eeg_findboundaries
 from eegprep.functions.sigprocfunc.rmbase import rmbase
 
@@ -233,6 +234,14 @@ def _remove_continuous_baseline(
     channel_indices: list[int],
     baseline_indices: np.ndarray,
 ) -> np.ndarray:
+    events = _event_list(EEG)
+    if events and _first_type_is_numeric(events):
+        # pop_rmbase.m only splits continuous data when the first event type is text.
+        block = data[channel_indices, :]
+        mean = block[:, baseline_indices].mean(axis=1, dtype=np.float64, keepdims=True)
+        data[channel_indices, :] = block - mean
+        return data
+
     boundaries = _continuous_boundary_starts(EEG, data.shape[1])
     if not boundaries:
         if baseline_indices.size == 1 and not _first_event_type_is_text(EEG):

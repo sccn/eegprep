@@ -395,7 +395,10 @@ def rmbase_boundary_offset(case, eeg) -> bool:
         return False
     if int(eeg.get("trials") or 1) != 1:
         return False
-    return any(str(event.get("type")) == "boundary" for event in _event_dicts(eeg))
+    events = _event_dicts(eeg)
+    if not events or not isinstance(events[0].get("type"), (str, bytes)):
+        return False
+    return any(str(event.get("type")) == "boundary" for event in events)
 
 
 def clean_channels_margins(eeg, params) -> str:
