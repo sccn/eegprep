@@ -8,6 +8,7 @@ import numpy as np
 
 from eegprep.functions.studyfunc._study_utils import (
     _empty_value,
+    is_text_factor,
     sync_study_datasets,
     trialinfo_rows,
 )
@@ -39,29 +40,24 @@ def std_selectdataset(
     values = _selection_values(indvarvals)
     if _dataset_field_present(infos, label):
         all_values = [info.get(label) for info in infos]
+        if is_text_factor(all_values):
+            all_values = ["" if _empty_value(item) else item for item in all_values]
         selected: list[int] = []
         for value in values:
             selected.extend(std_indvarmatch(value, all_values))
         return _unique(selected), trialselect
 
     selected_trials: list[list[int]] = [[] for _info in infos]
-    found_field = False
-    for index, info in enumerate(infos):
-        rows = trialinfo_rows(info.get("trialinfo"))
-        if not rows:
-            continue
-        if any(label in row for row in rows):
-            found_field = True
-        row_indices: list[int] = []
-        for value in values:
-            row_indices.extend(
-                row_index
-                for row_index, row in enumerate(rows, start=1)
-                if label in row and std_indvarmatch(value, [row.get(label)])
-            )
-        selected_trials[index] = _unique(row_indices)
-    if not found_field:
+    trial_rows = [trialinfo_rows(info.get("trialinfo")) for info in infos]
+    matching_rows = {i: rows for i, rows in enumerate(trial_rows) if any(label in row for row in rows)}
+    if not matching_rows:
         raise ValueError(f"Unknown STUDY independent variable: {label}")
+    text = is_text_factor([row.get(label) for rows in matching_rows.values() for row in rows])
+    for index, rows in matching_rows.items():
+        entries = [row.get(label) for row in rows]
+        if text:
+            entries = ["" if _empty_value(item) else item for item in entries]
+        selected_trials[index] = _unique([i for value in values for i in std_indvarmatch(value, entries)])
     selected = [index for index, trials in enumerate(selected_trials, start=1) if trials]
     return selected, selected_trials
 

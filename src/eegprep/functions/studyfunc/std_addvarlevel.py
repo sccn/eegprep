@@ -5,7 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
-from eegprep.functions.studyfunc._study_utils import _empty_value, ensure_study
+from eegprep.functions.studyfunc._study_utils import _empty_value, ensure_study, is_text_factor
 
 
 def std_addvarlevel(STUDY: dict[str, Any], designind: int | list[int] | None = None) -> dict[str, Any]:
@@ -60,9 +60,12 @@ def _variable_level(label: Any, datasetinfo: list[dict[str, Any]], subjects: lis
     label = str(label or "")
     if not label or not any(label in info for info in datasetinfo):
         return "one"
+    text = is_text_factor([info.get(label) for info in datasetinfo])
     for subject in sorted(set(subjects)):
         values = [info.get(label) for info, current in zip(datasetinfo, subjects) if current == subject]
-        values = [_hashable_value(value) for value in values if not _empty_value(value)]
+        values = [
+            _hashable_value("" if _empty_value(value) else value) for value in values if text or not _empty_value(value)
+        ]
         if len(set(values)) > 1:
             return "one"
     return "two"

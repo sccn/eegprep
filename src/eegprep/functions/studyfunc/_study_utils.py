@@ -589,28 +589,51 @@ def available_variables(study: dict[str, Any]) -> list[str]:
     return preferred + sorted(name for name in names if name not in preferred)
 
 
+def is_text_factor(values: list[Any]) -> bool:
+    """Identify text from a named level, since numeric fields can also be empty."""
+    return any(isinstance(value, str) and value for value in values)
+
+
+def normalize_factor_entries(raw_values: list[Any]) -> list[Any]:
+    """Keep blanks only alongside named text levels."""
+    if is_text_factor(raw_values):
+        return ["" if _empty_value(value) else value for value in raw_values]
+    return [value for value in raw_values if not _empty_value(value)]
+
+
 def variable_values(study: dict[str, Any], label: str) -> list[Any]:
-    """Return unique values for one STUDY variable label."""
-    values: list[Any] = []
-    for info in _datasetinfo_list(study.get("datasetinfo")):
-        if label in info and not _empty_value(info.get(label)):
-            values.append(info[label])
-        for row in info.get("trialinfo") or []:
-            if isinstance(row, dict) and label in row and not _empty_value(row.get(label)):
-                values.append(row[label])
-    return _unique_eeglab_values(values)
+    """Return dataset levels, falling back to trial levels for unused fields."""
+    infos = _datasetinfo_list(study.get("datasetinfo"))
+    values = [] if label in RESERVED_VARIABLE_FIELDS else [info.get(label) for info in infos]
+    if all(_empty_value(value) for value in values):
+        values = []
+        for info in infos:
+            rows = trialinfo_rows(info.get("trialinfo"))
+            if any(label in row for row in rows):
+                values.extend(row.get(label) for row in rows)
+    entries = normalize_factor_entries(values)
+    levels = _unique_eeglab_values(entries)
+    if any(isinstance(value, str) and not value for value in entries):
+        levels.insert(0, "")
+    return levels
 
 
 def parse_design_values(value: Any) -> list[Any]:
     """Parse user-entered STUDY design values."""
-    if value is None:
+    if _empty_value(value):
         return []
     if is_cell(value):
-        return [item for item in cell_items(value) if not _empty_value(item)]
-    if isinstance(value, np.ndarray):
+        value = cell_items(value)
+    elif isinstance(value, np.ndarray):
         value = value.tolist()
     if isinstance(value, (list, tuple)):
-        return [item for item in value if not _empty_value(item)]
+        levels = []
+        for item in value:
+            if not _empty_value(item):
+                levels.append(item)
+            elif isinstance(item, str) or (isinstance(item, np.ndarray) and item.dtype.kind in "SU"):
+                levels.append("")
+        return levels
     text = str(value).strip()
     if not text or text in {"[]", "{}"}:
         return []

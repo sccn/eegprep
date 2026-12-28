@@ -81,6 +81,12 @@ Create a simple ERP STUDY:
 
    STUDY, ALLEEG, com = pop_studyerp(ALLEEG, return_com=True)
 
+When a text factor has both named and blank labels, ``std_makedesign`` lists
+the blank label first in both default and explicitly named designs. For
+example, groups ``"patient"`` and ``""`` give two levels, ``["", "patient"]``.
+Use ``std_selectdataset(STUDY, ALLEEG, "group", "")`` to select the unlabelled
+datasets. Empty numeric entries, such as a missing session, add no level.
+
 Build and inspect design variables:
 
 .. code-block:: python
