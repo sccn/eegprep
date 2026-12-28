@@ -1377,6 +1377,10 @@ selector did. Use <code class="docutils literal notranslate"><span class="pre">p
 Both ranges include sample 5. For Neuroscan EEG, <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> creates
 time-locking and reaction-time events. The former reader stored each sweep
 field as a separate event.</p>
+<p>When all trials in a segmented MFF recording have the same length,
+<code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code> uses <code class="docutils literal notranslate"><span class="pre">epochs.xml</span></code> to locate each trial and adjust event
+times. Pauses between trials add no zeros and remove no recorded samples.
+<code class="docutils literal notranslate"><span class="pre">categories.xml</span></code> supplies the trial labels and time locking events.</p>
 <p>A continuous MFF recording that was paused is imported as EEGLAB imports it.
 The gap between two <code class="docutils literal notranslate"><span class="pre">epochs.xml</span></code> epochs is removed, and a <code class="docutils literal notranslate"><span class="pre">boundary</span></code> event
 with the gap length as duration marks the cut. Its latency is the last sample
