@@ -799,6 +799,9 @@ empty. A sampling rate of zero uses 1 Hz, which is also recorded in history.</p>
 for BrainVision headers and Analyzer MATLAB exports, Neuroscan CNT and EEG,
 EGI Simple Binary RAW and MFF, and numeric arrays. Each import records its own
 reader in session history, so the command can be replayed in the console.
+Running <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> or <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> in the console records the import
+once in <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>, with or without assignment to <code class="docutils literal notranslate"><span class="pre">EEG</span></code>. Replaying
+the command creates a new dataset with its own single import entry.
 For EEGLAB <code class="docutils literal notranslate"><span class="pre">.set</span></code> files, use File &gt; Load existing dataset.</p>
 <p>Using the MNE-IO interface (<code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>) opens a continuous MNE recording
 from a file or folder. The recording becomes the current dataset in the GUI

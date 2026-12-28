@@ -507,6 +507,8 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <ul>
 <li><p>Parametric <code class="docutils literal notranslate"><span class="pre">statcond</span></code> tests with <code class="docutils literal notranslate"><span class="pre">alpha</span></code> now return a significance mask
 without a confidence interval instead of raising an error. (#1789)</p></li>
+<li><p>The console now records <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> once per dataset
+in <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>, including when replaying a File menu import. (#1745)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_rebuilddesign</span></code> now keeps only selected levels still present in the STUDY
 and removes variables that are constant or have no selected levels left. (#1734)</p></li>
 <li><p>Plugin readers now appear under File &gt; Import data &gt; Using EEGPrep functions
