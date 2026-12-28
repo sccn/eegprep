@@ -746,6 +746,12 @@ def test_subject_order_in_design_cells(fresh_reordered_reader_study):
         options = {"channels": None, "clusters": None, "components": None, **target}
         _, grouped, *_ = _read_grouped(study, "erp", design=1, subject=None, **options)
         assert grouped[0].cases == [[labels]]
+    study = std_makedesign(study, alleeg, 2, variable1="", subjselect=["S2", "S1"], delfiles="off")
+    for target, expected in (({"channels": [1]}, channels), ({"clusters": 1}, parent), ({"clusters": 2}, child)):
+        np.testing.assert_array_equal(std_readerp(study, **target)[1][0], expected[::-1])
+        np.testing.assert_array_equal(std_readerp(study, design=1, **target)[1][0], expected)
+        _, cells, *_ = std_erpplot(study, alleeg, noplot="on", **target)
+        np.testing.assert_array_equal(cells[0], np.reshape(expected[::-1], (-1, channels.shape[-1])).T)
     _, member, *_ = std_erpplot(study, alleeg, clusters=2, comps=[1], noplot="on")
     np.testing.assert_array_equal(member[0], child[1:].T)
 
@@ -1082,9 +1088,10 @@ def test_channel_reads_reject_mixed_axes():
 
 
 # Signed ERP traces on R2025b: max absolute error 4.16e-6, max relative error 6.23e-4.
-def test_matlab_std_subject_order(eeglab_matlab_engine):
+@pytest.mark.parametrize("reverse", [False, True])
+def test_matlab_std_subject_order(eeglab_matlab_engine, reverse):
     channel, parent, child, times = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_subject_order", str(_SAMPLE_EPOCHS), nargout=4
+        eeglab_matlab_engine, "eegprep_test_std_subject_order", str(_SAMPLE_EPOCHS), float(reverse), nargout=4
     )
     base = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)), point=[100, 164])
     datasets = []
@@ -1093,7 +1100,8 @@ def test_matlab_std_subject_order(eeglab_matlab_engine):
         eeg.update(subject=name, filename=f"{name}.set", data=base["data"] * scale, icaact=[])
         datasets.append(eeg)
     study, alleeg = pop_study(None, datasets, name="Subject order")
-    study = std_makedesign(study, alleeg, 1, variable1="", delfiles="off")
+    subjects = ["S2", "S1"] if reverse else None
+    study = std_makedesign(study, alleeg, 1, variable1="", subjselect=subjects, delfiles="off")
     study, alleeg = std_precomp(study, alleeg, ["FPz"], erp="on", recompute="on")
     study, alleeg = std_precomp(study, alleeg, "components", allcomps="on", erp="on", scalp="on", recompute="on")
     study["cluster"].append({"name": "Mixed", "sets": [[1, 2]], "comps": [2, 1]})

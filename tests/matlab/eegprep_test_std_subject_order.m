@@ -1,4 +1,4 @@
-function [channel, parent, child, times] = eegprep_test_std_subject_order(filename)
+function [channel, parent, child, times] = eegprep_test_std_subject_order(filename, reverse)
 % Compare signed ERPs in a reversed STUDY with reads of each subject.
 folder = tempname;
 mkdir(folder);
@@ -15,7 +15,13 @@ for k = 1:2
 end
 [S, A] = std_editset([], A, 'name', 'Subject order', 'updatedat', 'off', ...
     'commands', {{'index', 1, 'subject', 'S2'}, {'index', 2, 'subject', 'S1'}});
-S = std_makedesign(S, A, 1, 'variable1', '');
+if reverse
+    S = std_makedesign(S, A, 1, 'variable1', '', 'subjselect', subjects);
+    order = [2 1];
+else
+    S = std_makedesign(S, A, 1, 'variable1', '');
+    order = [1 2];
+end
 [S, A] = std_precomp(S, A, {'FPz'}, 'erp', 'on', 'recompute', 'on');
 [S, A] = std_precomp(S, A, 'components', 'allcomps', 'on', 'erp', 'on', ...
     'scalp', 'on', 'recompute', 'on');
@@ -31,13 +37,13 @@ parent = double(par{1});
 child = double(sub{1});
 times = double(times);
 for k = 1:2
-    name = sprintf('S%d', k);
+    name = sprintf('S%d', order(k));
     [~, c] = std_readerp(S, A, 'channels', {'FPz'}, 'subject', name);
     [~, p] = std_readerp(S, A, 'clusters', 1, 'subject', name, 'componentpol', 'off');
     [~, pol] = std_readerp(S, A, 'clusters', 1, 'subject', name, 'componentpol', 'on');
     namedCh{k} = c{1};
     namedParent{k} = p{1};
-    namedChild{k} = p{1}(:, k);
+    namedChild{k} = p{1}(:, order(k));
     namedPlot{k} = pol{1};
 end
 assert(isequal(channel, [namedCh{:}]));

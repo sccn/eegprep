@@ -1133,7 +1133,6 @@ def test_std_stat_rejects_unknown_correction(epochs):
         std_stat([data[:, :10], data[:, 10:]], condstats="on", mcorrect="unknown")
 
 
-@pytest.mark.gui
 def test_control_target_order_preserves_paired_statistics():
     study, alleeg = _factorial_study()
     study, alleeg = std_precomp(study, alleeg, [1], erp="on", recompute="on")
@@ -1148,6 +1147,7 @@ def test_control_target_order_preserves_paired_statistics():
     np.testing.assert_array_equal(actual, expected)
 
 
+@pytest.mark.gui
 def test_std_erpplot_groups_design_cells_and_returns_statistics_and_masks():
     study, alleeg = _factorial_study()
     study, alleeg = std_precomp(study, alleeg, [1], erp="on", recompute="on")

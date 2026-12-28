@@ -197,10 +197,12 @@ for each measure you need.
 
 The measure readers, STUDY plots, ``pop_chanplot`` and ``std_preclust`` match
 each current dataset to its stored row by subject, condition, group, session
-and run. ``std_readdata`` and wrappers such as ``std_readerp`` return rows in
-alphabetical order by subject code. For example, ``subject=["S2", "S1"]``
-selects both subjects and returns S1 first. Datasets and cluster members
-within a subject keep their relative order.
+and run. ``std_readdata`` and wrappers such as ``std_readerp`` follow the
+current design's subject order unless you specify another ``design``.
+By default, subjects are alphabetical. Setting ``subjselect=["S2", "S1"]``
+in ``std_makedesign`` puts S2 first. A reader's ``subject`` filter keeps
+the design order. Unlisted subjects follow in alphabetical order.
+Datasets and cluster members within a subject keep their relative order.
 
 STUDY measure plots use the same subject order within each design cell.
 This keeps paired conditions aligned when their datasets are listed in

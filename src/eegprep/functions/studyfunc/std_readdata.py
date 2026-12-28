@@ -20,6 +20,7 @@ from eegprep.functions.studyfunc._study_utils import (
     component_measure_axis as _shared_component_measure_axis,
     dataset_identities,
     ensure_study,
+    measure_design,
     pac_dataset_identities,
     pac_request,
     range_mask,
@@ -47,11 +48,12 @@ def std_readdata(
 
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
-    Rows follow alphabetical subject order, including filtered reads. Datasets
-    and cluster members of one subject retain their relative order. Uncached
-    datasets raise until ``std_precomp`` runs again.
+    Rows follow the subject order of ``design`` (1-based, defaulting to the
+    current design). Unlisted subjects follow in alphabetical order. A subject
+    filter preserves this order, as well as dataset and cluster member order
+    within each subject. Uncached datasets raise until ``std_precomp`` runs again.
     """
-    _ = design, ALLEEG, kwargs
+    _ = ALLEEG, kwargs
     study, data, x_axis, y_axis, dataset_ids = _read_measure_rows(
         STUDY,
         infotype or datatype,
@@ -62,7 +64,7 @@ def std_readdata(
         freqrange=freqrange,
         subject=subject,
     )
-    order = subject_sorted_positions(study, dataset_ids)
+    order = subject_sorted_positions(study, dataset_ids, measure_design(study, design))
     return study, [values[order] for values in data], x_axis, y_axis
 
 
