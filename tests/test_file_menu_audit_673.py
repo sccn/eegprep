@@ -2419,6 +2419,23 @@ def test_keyword_custom_event_field_survives_event_table_round_trip(qapp):
     assert eeg["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Rating"
 
 
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_accepting_event_table_adds_no_unit_to_stored_description(qapp, tmp_path):
+    from PySide6.QtCore import QTimer
+
+    eeg = _continuous()
+    description = "Response latency in milliseconds"
+    pop_eventinfo(eeg, response_time=description)
+    QTimer.singleShot(0, lambda: qapp.activeModalWidget().accept())
+    pop_eventinfo(eeg, gui=True)
+    root = pop_exportbids(eeg, tmp_path / "bids", task="comparison")
+    sidecar = json.loads(next(Path(root).rglob("*_events.json")).read_text())
+    assert sidecar["response_time"]["Description"] == description
+    assert "Units" not in sidecar["response_time"]
+    assert sidecar["onset"] == EEGLAB_EVENT_METADATA["onset"]
+
+
 def test_event_prefix_requires_a_unit_before_storing_metadata():
     eeg = _continuous()
     with pytest.raises(ValueError, match="unit name"):

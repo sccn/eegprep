@@ -1091,11 +1091,7 @@ def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
         if current is None:
             current = {**defaults, "eeglab_field": default_field}
         elif not isinstance(current, dict):
-            current = {
-                "Description": str(current),
-                "eeglab_field": default_field,
-                "Units": defaults.get("Units", ""),
-            }
+            current = {"Description": str(current), "eeglab_field": default_field}
         rows.append(
             {
                 "bids_field": bids_field,
