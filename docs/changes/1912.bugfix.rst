@@ -1,0 +1,4 @@
+``bids_preproc`` now writes events, channels, electrodes, coordinate system
+and EEG sidecars for each saved SET. A cleaned recording keeps its own events
+and reference when a later stage is epoched or rereferenced. Update scripts
+to read the sidecars with the same stage label as the SET.

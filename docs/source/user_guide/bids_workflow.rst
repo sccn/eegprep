@@ -323,10 +323,22 @@ Important processing options:
 By default, each stage uses one ``desc-`` entity, such as ``desc-cleaned`` or
 ``desc-final``. If the input already has a ``desc-`` entity, ``bids_preproc``
 appends the stage label to it. For example, ``desc-preproc`` becomes
-``desc-preprocfinal`` in the final output. The events, channels, electrodes,
-coordinate system and EEG sidecars of such an input carry the same label as the
-data file, and each saved stage has its own. Without a ``desc-`` entity in the
-input, one set of sidecars, written for the last stage, applies to all stages.
+``desc-preprocfinal`` in the final output.
+
+Each saved SET has its own events, channels, electrodes, coordinate system
+and EEG sidecars with the same stage label. For example, read
+``sub-01_task-rest_desc-cleaned_events.tsv`` for the cleaned recording,
+even when the input has no label. Make metadata edits in the input dataset.
+Each time a stage is saved, its sidecars are rebuilt from the input metadata
+and that stage's data. Loading a cached stage does not refresh them.
+
+Older output folders may still contain unlabelled sidecars that apply to
+every stage. Use a new output folder or remove those old sidecars from the
+output and run once with ``SkipIfPresent=False``.
+
+With ``FinalDesc=""`` and an unlabelled input, the last SET and its sidecars
+have no stage label. Earlier stages can inherit fields missing from their
+own sidecars, such as ``EpochLength`` from an epoched final recording.
 
 If two recordings would share an output path, ``bids_preproc`` raises a
 ``ValueError`` naming both inputs and the path before processing them.

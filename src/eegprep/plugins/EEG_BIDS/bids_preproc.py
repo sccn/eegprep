@@ -745,19 +745,13 @@ def bids_preproc(
         paths['report'] = report
         return {name: os.path.normpath(path) for name, path in paths.items()}
 
-    def joins_label(path, *stages):
-        # gen_derived_fpath joins a stage label to an entity that the name already has.
-        keys = tuple(keywords[stage].partition('-')[0] + '-' for stage in stages)
-        return any(part.startswith(keys) for part in os.path.basename(path).split('_'))
-
     def sidecar_paths(recording, destination, stage):
-        joined = joins_label(recording, stage)
         return {
             suffix: os.path.normpath(
                 gen_derived_fpath(
                     recording,
                     outputdir=destination,
-                    keyword=keywords[stage] if joined else '',
+                    keyword=keywords[stage],
                     suffix=suffix,
                     extension='.json' if suffix in ('coordsystem', 'eeg') else '.tsv',
                 )
@@ -808,8 +802,6 @@ def bids_preproc(
         fpath_epoch = paths['epoch']
         fpath_final = paths['final']
         fpath_report = paths['report']
-        # Without such a label, one set of sidecars applies to all stages by BIDS inheritance.
-        own_sidecars = joins_label(fn, *keywords)
 
         desc_path = os.path.join(OutputDir, 'dataset_description.json')
         output_path = Path(OutputDir).resolve()
@@ -1011,19 +1003,12 @@ def bids_preproc(
 
                     # rewrite/update the _eeg.json file
                     fpath_eeg = sidecars['eeg']
-                    if own_sidecars:
-                        content = metadata_for_bids_file(layout_for_fpath(fn), fn)
-                    elif os.path.exists(fpath_eeg):
-                        content = read_bids_json(fpath_eeg)
-                    else:
-                        content = {}
+                    content = metadata_for_bids_file(layout_for_fpath(fn), fn)
 
                     # rewrite mandatory fields
                     if (ref := EEG.get('ref', 'unknown')) != 'unknown' or 'EEGReference' not in content:
                         content['EEGReference'] = ref
-                    if content.get('PowerLineFrequency', 'n/a') == 'n/a':
-                        inherited = metadata_for_bids_file(layout_for_fpath(fn), fn)
-                        content['PowerLineFrequency'] = inherited.get('PowerLineFrequency', 'n/a')
+                    content.setdefault('PowerLineFrequency', 'n/a')
                     content['SamplingFrequency'] = EEG['srate']
 
                     labels = [
@@ -1085,37 +1070,21 @@ def bids_preproc(
                     if stage in done:
                         steps = list(filter_names)
                         filter_names = {step: filter_names[step] for step in steps[: steps.index(done[stage]) + 1]}
-                    # Interpolation and epoching are never loaded from cache when this writer runs.
-                    reset_filters = {'eeg_interp', 'pop_epoch', 'pop_epoch+pop_rmbase'}
                     for in_report, in_filters in filter_names.items():
                         flt = filter_report.get(in_report)
-                        # Cached steps may have no usable report. Keep their existing sidecar entries.
-                        applied = flt.pop('Applied', None) if isinstance(flt, dict) else None
-                        if in_report in SkippedStages or applied is False:
-                            reset_filters.add(in_filters)
-                        elif applied is True:
-                            reset_filters.discard(in_filters)
+                        if (
+                            in_report not in SkippedStages
+                            and isinstance(flt, dict)
+                            and flt.pop('Applied', None) is True
+                        ):
                             sw_filts[in_filters] = flt
-
-                    # Own sidecars start from the input metadata, so they hold no entry of an earlier run.
-                    if not own_sidecars:
-                        # A disabled step can still be part of the input recording's history.
-                        source_path = os.path.splitext(fn)[0] + '.json'
-                        source = read_bids_json(source_path) if os.path.isfile(source_path) else {}
-                        source_filters = source.get('SoftwareFilters')
-                        for name in sorted(reset_filters):
-                            if isinstance(source_filters, dict) and name in source_filters:
-                                sw_filts[name] = source_filters[name]
-                            else:
-                                sw_filts.pop(name, None)
 
                     with open(fpath_eeg, 'w', newline='\n') as fp:
                         json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)
 
                 def save_output(EEG, stage):
                     pop_saveset(EEG, paths[stage])
-                    if own_sidecars:
-                        write_sidecars(EEG, stage)
+                    write_sidecars(EEG, stage)
 
                 def drop_stale(*stages):
                     def remove(path):
@@ -1559,9 +1528,6 @@ def bids_preproc(
                 if need_final:
                     save_output(EEG, 'final')
 
-                if not own_sidecars:
-                    write_sidecars(EEG, 'final')
-
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
             logger.exception(f"Error processing {fn}: {e}")
@@ -1596,13 +1562,14 @@ def bids_preproc(
         n_total = len(all_files)
         t0 = now()
 
-        # The copy of a source sidecar could take the name of another recording's new sidecar.
+        # A copied recording sidecar would apply to every stage, even for a subject selected on a later run.
+        recording_dirs = {os.path.dirname(path) for path in bids_list_eeg_files(root)}
         renamed_sidecars = [
             path
             for path in layout_for_fpath(root).get(
                 suffix=['eeg', 'coordsystem'], extension='.json', return_type='filename'
             )
-            if joins_label(path, *keywords)
+            if os.path.dirname(path) in recording_dirs
         ]
         _copy_misc_root_files(root, OutputDir, exclude=[*all_files, *renamed_sidecars])
 

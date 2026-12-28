@@ -523,7 +523,6 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     root, src, common = sidecar_recording
     reused = root / "derivatives" / "reused"
     fresh = root / "derivatives" / "fresh"
-    sidecar = src.relative_to(root).with_suffix(".json")
     enabled = dict(SamplingRate=100) if step == "pop_resample" else dict(WithICA=True)
     epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
     if use_hashes:
@@ -536,7 +535,6 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
 
     assert bids_preproc(str(src), OutputDir=str(reused), **common, **first) is not None
     assert bids_preproc(str(src), OutputDir=str(reused), **common, **second) is not None
-    (reused / sidecar).unlink()
     eeg = bids_preproc(str(src), OutputDir=str(reused), **common, **last)
     assert bids_preproc(str(src), OutputDir=str(fresh), **common, **last) is not None
 
@@ -548,6 +546,8 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     for steps in (_strict_loads(eeg["etc"]["bids_preproc_steps"]), _strict_loads(report.read_text())):
         assert steps["CleanArtifacts"]["BurstCriterionRefTolerances"] == ["-inf", 5.5]
         assert steps["CleanArtifacts"]["WindowCriterionTolerances"] == ["-inf", 7]
+    (last_sidecar,) = fresh.rglob("*_desc-final*_eeg.json")
+    sidecar = last_sidecar.relative_to(fresh)
     filters = json.loads((reused / sidecar).read_text())["SoftwareFilters"]
     assert step in filters
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
@@ -562,18 +562,15 @@ def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
     common["SkipIfPresent"] = False
     epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
     out = root / "derivatives" / prior
-    sidecar = src.relative_to(root).with_suffix(".json")
+    sidecar = src.relative_to(root).with_name("sub-01_task-rest_desc-epoch_eeg.json")
     previous = dict(OutputDir=str(out), CommonAverageReference=True, **common)
-    extra = {}
+    extra = {"acquisition": {"Highpass": 0.1}}
+    src.with_suffix(".json").write_text(json.dumps({"SoftwareFilters": extra}))
     if prior == "failed":
         assert bids_preproc(str(src), SamplingRate=-1, **previous) is None
-        assert not (out / sidecar).exists()
+        assert all("desc-report" in path.name for path in out.rglob("*_eeg.json"))
     else:
         assert bids_preproc(str(src), SamplingRate=100, EpochBaseline=(None, 0), **epoch, **previous) is not None
-        extra = {"acquisition": {"Highpass": 0.1}}
-        content = json.loads((out / sidecar).read_text())
-        content["SoftwareFilters"].update(extra)
-        (out / sidecar).write_text(json.dumps(content))
 
     final = dict(CommonAverageReference=False, **epoch, **common)
     fresh_out = root / "derivatives" / "fresh"
@@ -581,14 +578,15 @@ def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
     assert bids_preproc(str(src), OutputDir=str(out), **final) is not None
     fresh = json.loads((fresh_out / sidecar).read_text())["SoftwareFilters"]
     rerun = json.loads((out / sidecar).read_text())["SoftwareFilters"]
-    assert set(fresh) == {"clean_artifacts", "pop_epoch"}
-    assert rerun == fresh | extra
+    assert set(fresh) == {"clean_artifacts", "pop_epoch", "acquisition"}
+    assert fresh["acquisition"] == extra["acquisition"]
+    assert rerun == fresh
 
 
 def test_rerun_sidecar_keeps_cached_filters_without_report(sidecar_recording):
     root, src, common = sidecar_recording
     out = root / "derivatives" / "cached"
-    sidecar = out / src.relative_to(root).with_suffix(".json")
+    sidecar = out / src.relative_to(root).with_name("sub-01_task-rest_desc-final_eeg.json")
     options = dict(OutputDir=str(out), WithReport=False, SamplingRate=100, **common)
     assert bids_preproc(str(src), **options) is not None
     first = json.loads(sidecar.read_text())["SoftwareFilters"]
@@ -611,6 +609,7 @@ def test_directory_sidecar_preserves_input_resampling(sidecar_recording, tmp_pat
     original = json.loads((source / sidecar).read_text())["SoftwareFilters"]["pop_resample"]
     assert original == {"SamplingRate": 100}
 
+    sidecar = sidecar.with_name("sub-01_task-rest_desc-cleaned_eeg.json")
     if prior_rate is not None:
         bids_preproc(str(source), OutputDir=str(out), SamplingRate=prior_rate, **options)
         previous = json.loads((out / sidecar).read_text())["SoftwareFilters"]
@@ -977,6 +976,51 @@ _NO_CLEANING = dict(
 )
 
 
+@pytest.mark.parametrize("use_hashes", [False, True])
+def test_stage_sidecars_without_input_desc(tmp_path, use_hashes):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    src = root / "sub-01/eeg/sub-01_task-rest_eeg.set"
+    src.parent.mkdir(parents=True)
+    (root / "dataset_description.json").write_text('{"Name":"test","BIDSVersion":"1.9.0"}')
+    shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), src)
+    src.with_suffix(".json").write_text('{"TaskName":"rest","PowerLineFrequency":60,"TriggerChannelCount":3}')
+    out = tmp_path / "out"
+    bids_preproc(
+        str(root),
+        OutputDir=str(out),
+        UseHashes=use_hashes,
+        EpochEvents=["square"],
+        EpochLimits=(-0.2, 0.5),
+        **{**_NO_CLEANING, "CommonAverageReference": True},
+    )
+
+    folder = out / "sub-01/eeg"
+    filters = set()
+    for stage, step, count in (
+        ("cleaned", "clean_artifacts", 154),
+        ("epoch", "pop_epoch", 150),
+        ("final", "pop_reref", 150),
+    ):
+        filters.add(step)
+        (path,) = folder.glob(f"sub-01_task-rest_desc-{stage}*_eeg.set")
+        saved = pop_loadset(str(path))
+        loaded = pop_load_frombids(str(path))
+        metadata = loaded["etc"]["BIDS"]
+        assert len(loaded["event"]) == count
+        np.testing.assert_array_equal(
+            [event["latency"] for event in loaded["event"]], [event["latency"] for event in saved["event"]]
+        )
+        assert metadata["RecordingType"] == ("continuous" if stage == "cleaned" else "epoched")
+        assert metadata["EEGReference"] == ("average" if stage == "final" else "common")
+        assert set(metadata["SoftwareFilters"]) == filters
+        assert metadata["TaskName"] == "rest"
+        assert metadata["PowerLineFrequency"] == 60
+        assert "TriggerChannelCount" not in metadata
+    for suffix in ("eeg.json", "events.tsv", "channels.tsv", "electrodes.tsv", "coordsystem.json"):
+        assert not (folder / f"sub-01_task-rest_{suffix}").exists()
+
+
 @pytest.fixture
 def desc_dataset(tmp_path):
     pytest.importorskip("bids")
@@ -1024,7 +1068,7 @@ def test_forced_rerun_keeps_sidecars_that_another_saved_file_uses(desc_dataset, 
 
     output = tmp_path / "out" / "sub-01" / "eeg"
     assert (output / "sub-01_task-rest_acq-a_desc-cleaned_eeg.set").exists()
-    assert (output / "sub-01_task-rest_acq-a_events.tsv").exists()
+    assert (output / "sub-01_task-rest_acq-a_desc-cleaned_events.tsv").exists()
 
 
 @pytest.mark.parametrize("label", ["desc-report", "desc-Report"])
@@ -1379,7 +1423,7 @@ def test_copies_non_eeg_modality_sidecars(bids_recording, monkeypatch):
     for rel in omitted:
         assert not (derivatives / rel).exists()
     for suffix in ("channels", "events", "electrodes"):
-        assert (derivatives / f"sub-01/eeg/sub-01_task-rest_{suffix}.tsv").is_file()
+        assert (derivatives / f"sub-01/eeg/sub-01_task-rest_desc-cleaned_{suffix}.tsv").is_file()
 
 
 _HASHED_RUN_OPTIONS = dict(
@@ -1972,7 +2016,7 @@ def test_numpy_options_write_same_json_as_plain_values(tmp_path):
         report = json.loads((results / "sub-01_task-rest_desc-report_eeg.json").read_text())
         assert report["Errors"] == []
         del report["LastUpdated"]
-        return (results / "sub-01_task-rest_eeg.json").read_text(), report
+        return (results / "sub-01_task-rest_desc-final_eeg.json").read_text(), report
 
     expected = run(
         plain,
@@ -2000,7 +2044,7 @@ def test_report_strict_json_default_cleaning(tmp_path):
     bids_preproc(str(tmp_path), NumJobs=1)
 
     report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
-    sidecar = _strict_json(output / "sub-01_task-rest_eeg.json")
+    sidecar = _strict_json(output / "sub-01_task-rest_desc-final_eeg.json")
     assert report["Errors"] == []
     cleaning = report["CleanArtifacts"]
     filters = sidecar["SoftwareFilters"]["clean_artifacts"]
@@ -2060,7 +2104,7 @@ def test_report_strict_json_after_epoching_error(tmp_path):
         EpochLimits=(-1, 2, 3),
     )
 
-    assert not (output / "sub-01_task-rest_eeg.json").exists()
+    assert not (output / "sub-01_task-rest_desc-epoch_eeg.json").exists()
     report = _strict_json(output / "sub-01_task-rest_desc-report_eeg.json")
     assert report["Epoching"]["Applied"] == "Error"
     assert len(report["Errors"]) == 1
@@ -2115,7 +2159,7 @@ def test_use_hashes_reuses_files_when_options_are_numpy_values(tmp_path):
 @pytest.mark.parametrize("rerun", ["epoching off", "no events"])
 def test_continuous_rerun_removes_epoch_length(tmp_path, rerun):
     pytest.importorskip("bids")
-    sidecar = _prepare_bids_dataset(tmp_path) / "sub-01_task-rest_eeg.json"
+    sidecar = _prepare_bids_dataset(tmp_path) / "sub-01_task-rest_desc-epoch_eeg.json"
     src = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
     options = dict(
         ReturnData=True,
@@ -2144,7 +2188,8 @@ def test_continuous_rerun_removes_epoch_length(tmp_path, rerun):
         pop_saveset(eeg, str(src))
     continuous = bids_preproc(str(src), **options)
     assert continuous["data"].ndim == 2
-    content = _strict_json(sidecar)
+    assert not sidecar.exists()
+    content = _strict_json(sidecar.with_name("sub-01_task-rest_desc-cleaned_eeg.json"))
     assert content["RecordingType"] == "continuous"
     assert content["RecordingDuration"] == continuous["xmax"] - continuous["xmin"]
     assert "EpochLength" not in content
