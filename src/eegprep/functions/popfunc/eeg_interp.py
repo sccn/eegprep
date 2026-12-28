@@ -41,7 +41,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     t_range : tuple, optional
         Time range for interpolation
     params : tuple, optional
-        Method-specific parameters
+        Spherical spline parameters ``(lambda, m, n)``. Defaults are
+        ``(0, 4, 7)`` for 'spherical' and 'sphericalfast', ``(1e-8, 3, 50)``
+        for 'sphericalKang', and ``(1e-5, 4, 500)`` for 'sphericalCRD'.
+        Supplying ``params`` selects spherical interpolation with these
+        values and ignores ``method``.
     dtype : str or dtype, optional
         Precision for the spherical-spline computation. The default is
         ``float64`` whatever the dtype of ``EEG['data']``; the interpolated
@@ -81,7 +85,7 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
             )
         t_range = (float(t_values[0]), float(t_values[1]))
     if params is None:
-        if method == 'spherical':
+        if method in ('spherical', 'sphericalfast'):
             params = (0, 4, 7)
         elif method == 'sphericalKang':
             params = (1e-8, 3, 50)

@@ -80,6 +80,8 @@ def test_current_suite_checkinterp_preserves_existing_channels_when_restoring_mo
     [
         # EEGLAB 4ef2319ec, MATLAB R2025b: pop_interp(EEG, [3 11 28], method), EEG.data(3, 1:3, 1) and (28, end-2:end, 80)
         ("spherical", [3.7650812, 20.935234, 12.156916], [-4.3911514, 3.4472926, -2.9878838]),
+        # EEGLAB 'spherical' values: 'sphericalfast' uses the same spline and parameters.
+        ("sphericalfast", [3.7650812, 20.935234, 12.156916], [-4.3911514, 3.4472926, -2.9878838]),
         ("sphericalKang", [3.6159534, 20.69146, 12.006569], [-4.4803, 3.3543127, -3.0622766]),
     ],
 )
