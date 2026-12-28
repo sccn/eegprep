@@ -113,9 +113,10 @@ def pop_exportbids(
     Each dataset is filed under ``EEG['subject']``, or the matching
     ``STUDY.datasetinfo`` subject when that field is empty. A single dataset
     with neither set uses ``subject``. ``createids`` replaces the unique
-    subjects with ``sub-001``, ``sub-002``, and so on. Session labels appear
-    only if at least one subject has multiple sessions. The same rule
-    applies independently to runs.
+    subjects with ``sub-001``, ``sub-002``, and so on. A blank session becomes
+    the position of the dataset among those of its subject, and a blank run
+    becomes 1. Session labels appear only if at least one subject has multiple
+    sessions. The same rule applies independently to runs.
     """
     datasets = [item for item in (EEG if isinstance(EEG, list) else [EEG]) if isinstance(item, dict)]
     if require_study and not study:
@@ -488,17 +489,19 @@ def _write_recordings(
 ) -> list[str]:
     exported = _exported_subject_ids(labels, createids=createids)
     infos = _dataset_info(study, len(datasets))
-    subject_counts = Counter(exported)
-    run_counts: Counter[str] = Counter()
+    position: Counter[str] = Counter()
     entities = []
     sessions_by_subject: dict[str, set[str]] = defaultdict(set)
     runs_by_subject: dict[str, set[str]] = defaultdict(set)
     for eeg, info, subject_label in zip(datasets, infos, exported):
-        session = _entity_label(eeg.get("session")) or _entity_label(info.get("session"))
-        run = _entity_label(eeg.get("run")) or _entity_label(info.get("run"))
-        if subject_counts[subject_label] > 1 and not run:
-            run_counts[subject_label] += 1
-            run = f"{run_counts[subject_label]:02d}"
+        # pop_exportbids.m:213-222: a blank session is the file's position within its subject, a blank run is 1.
+        position[subject_label] += 1
+        session = (
+            _entity_label(eeg.get("session"))
+            or _entity_label(info.get("session"))
+            or _entity_label(position[subject_label])
+        )
+        run = _entity_label(eeg.get("run")) or _entity_label(info.get("run")) or _entity_label(1)
         entities.append((session, run))
         sessions_by_subject[subject_label].add(session)
         runs_by_subject[subject_label].add(run)
@@ -508,17 +511,17 @@ def _write_recordings(
     mult_run = any(len(values) > 1 for values in runs_by_subject.values())
     for eeg, info, subject_label, (session, run) in zip(datasets, infos, exported, entities):
         eeg_dir = root / f"sub-{subject_label}"
-        if mult_session and session:
+        if mult_session:
             eeg_dir = eeg_dir / f"ses-{session}"
         eeg_dir = eeg_dir / "eeg"
         eeg_dir.mkdir(parents=True, exist_ok=True)
         file_task = str(eeg.get("task") or info.get("task") or task).strip() or task
         _check_task_name(file_task)
         prefix = f"sub-{subject_label}"
-        if mult_session and session:
+        if mult_session:
             prefix += f"_ses-{session}"
         prefix += f"_task-{file_task}"
-        if mult_run and run:
+        if mult_run:
             prefix += f"_run-{run}"
         target = eeg_dir / f"{prefix}_eeg.set"
         if target.exists():

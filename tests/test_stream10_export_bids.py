@@ -536,6 +536,21 @@ def test_pop_exportbids_uses_each_dataset_subject(tmp_path):
                 "sub-S02/ses-01/eeg/sub-S02_ses-01_task-rest_eeg.set",
             ],
         ),
+        (
+            [("S1", "", "", "rest"), ("S1", "", "", "rest"), ("S2", "", "", "rest")],
+            [
+                "sub-S1/ses-01/eeg/sub-S1_ses-01_task-rest_eeg.set",
+                "sub-S1/ses-02/eeg/sub-S1_ses-02_task-rest_eeg.set",
+                "sub-S2/ses-01/eeg/sub-S2_ses-01_task-rest_eeg.set",
+            ],
+        ),
+        (
+            [("S1", 1, 1, "rest"), ("S1", "", "", "rest")],
+            [
+                "sub-S1/ses-01/eeg/sub-S1_ses-01_task-rest_eeg.set",
+                "sub-S1/ses-02/eeg/sub-S1_ses-02_task-rest_eeg.set",
+            ],
+        ),
     ],
 )
 def test_export_bids_session_and_run_labels(tmp_path, recordings, expected):
