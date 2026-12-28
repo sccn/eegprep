@@ -37,6 +37,9 @@ A missing parent folder is created. If the path still cannot be written,
 On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 `.fdt` inherits the permissions of the existing `.set`.
+You need read and write access to an existing `.set` file and write access
+to any `.fdt` file you replace. If either check fails, `pop_saveset`
+raises `ValueError` and leaves both files unchanged.
 
 The saved dataset stores `icaact` as `[]`. The dataset kept in memory still
 has its activations, and loading the file recomputes them.
