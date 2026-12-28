@@ -35,7 +35,7 @@ from ...functions.miscfunc.misc import (
 from ...functions.popfunc._file_io import json_safe
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
-from .coords import chanloc_has_coords, coordsystem_applies, eeg_coordsystem_fields, recording_coordsystem
+from .coords import chanloc_has_coords, coordsystem_applies, coordsystem_fields, gives_frame, recording_coordsystem
 
 # EpochBaseline is seconds; pop_rmbase timerange uses EEG["times"] milliseconds.
 pop_rmbase_in_ms = True
@@ -100,7 +100,7 @@ def _is_eeg_coordsystem(file: BIDSFile, root: str, paths: List[str]) -> bool:
     level = os.path.join(folder, '')
     if any(p.startswith(level) and _COORDSYSTEM_FOLDERS.intersection(p[len(level) :].split(os.sep)) for p in paths):
         return False
-    return bool(eeg_coordsystem_fields(file.path))
+    return gives_frame(coordsystem_fields(file.path), 'EEG')
 
 
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
@@ -1392,7 +1392,9 @@ def bids_preproc(
                 # rewrite/update the coordsystem file
                 fpath_coordsystem = gen_derived_fpath(fn, outputdir=OutputDir, suffix='coordsystem', extension='.json')
                 coordsystem = EEG['etc'].get('BIDSCoordsystem', {})
-                coordsystem.update(recording_coordsystem(fn, coordsystem))
+                inherited_coordsystem = recording_coordsystem(fn, coordsystem)
+                coordsystem.clear()  # the loader can take the file of a recording with another desc label
+                coordsystem.update(inherited_coordsystem)
                 coordsystem.update(
                     {
                         "EEGCoordinateSystem": "EEGLAB",

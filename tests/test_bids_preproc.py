@@ -1501,6 +1501,127 @@ def test_coordsystem_file_of_another_acquisition_is_not_used(bids_recording):
     assert found[unused] == OTHER
 
 
+@pytest.mark.parametrize(
+    "subject_frame, expected_frame",
+    [
+        pytest.param({}, ("CapTrak", "m"), id="inherited"),
+        pytest.param({"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}, ("CapTrak", "m"), id="repeated"),
+        pytest.param(
+            {"AnatomicalLandmarkCoordinateSystem": "CTF", "AnatomicalLandmarkCoordinateUnits": "cm"},
+            ("CTF", "cm"),
+            id="landmarks",
+        ),
+        pytest.param({"MEGCoordinateSystem": "CTF", "MEGCoordinateUnits": "cm"}, ("CTF", "cm"), id="meg"),
+    ],
+)
+def test_subject_landmarks_override_those_of_the_dataset(bids_recording, subject_frame, expected_frame):
+    ds, _ = bids_recording
+    dataset = CAPTRAK | {"AnatomicalLandmarkCoordinates": {"NAS": [0, 0.083, 0]}}
+    subject = {"AnatomicalLandmarkCoordinates": LANDMARKS, **subject_frame}
+    (ds / "coordsystem.json").write_text(json.dumps(dataset), encoding="utf-8")
+    (ds / "sub-01/sub-01_coordsystem.json").write_text(json.dumps(subject), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    fields = json.loads(written.read_text(encoding="utf-8"))
+    assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
+    frame = (fields["AnatomicalLandmarkCoordinateSystem"], fields["AnatomicalLandmarkCoordinateUnits"])
+    assert frame == expected_frame
+    assert fields["IntendedFor"] == CAPTRAK["IntendedFor"]
+
+
+@pytest.mark.parametrize("dataset_type", ["raw", "derivative"])
+@pytest.mark.parametrize("electrodes", [False, True], ids=["no-electrodes", "electrodes"])
+@pytest.mark.parametrize("labels", [("_desc-cleaned#5d37ed2d", "_desc-cleaned#dd6cd8fc"), ("", "_desc-final")])
+def test_coordsystem_file_of_another_desc_label_is_not_used(bids_recording, dataset_type, electrodes, labels):
+    ds, recording = bids_recording
+    description = {"Name": "Test", "BIDSVersion": "1.9.0", "DatasetType": dataset_type}
+    (ds / "dataset_description.json").write_text(json.dumps(description), encoding="utf-8")
+    eeg = pop_loadset(str(recording))
+    recording.unlink()
+    names = [f"sub-01_task-rest{label}" for label in labels]
+    for name in names:
+        pop_saveset(eeg, str(recording.with_name(f"{name}_eeg.set")))
+    chanlocs = eeg["chanlocs"]
+    channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(channels, encoding="utf-8")
+    if electrodes:
+        rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+        recording.with_name("sub-01_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+    unmatched = "sub-01_task-rest_desc-other_coordsystem.json"
+    recording.with_name(unmatched).write_text(json.dumps(OTHER), encoding="utf-8")
+    sidecar = recording.with_name(f"{names[1]}_coordsystem.json")
+    sidecar.write_text(json.dumps(CAPTRAK), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    folder = ds / "derivatives/eegprep/sub-01/eeg"
+    found = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in folder.glob("*coordsystem.json")}
+    assert set(found) == {unmatched, *(f"{name}_coordsystem.json" for name in names)}
+    assert found[unmatched] == OTHER
+    assert "AnatomicalLandmarkCoordinates" not in found[f"{names[0]}_coordsystem.json"]
+    assert found[f"{names[1]}_coordsystem.json"]["AnatomicalLandmarkCoordinates"] == LANDMARKS
+
+
+def test_coordsystem_file_of_another_run_only_fills_in(bids_recording):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    recording.unlink()
+    for run in ("01", "02"):
+        pop_saveset(eeg, str(recording.with_name(f"sub-01_task-rest_run-{run}_eeg.set")))
+    chanlocs = eeg["chanlocs"]
+    channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(channels, encoding="utf-8")
+    rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    recording.with_name("sub-01_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+    first_run = OTHER | {"FiducialsCoordinates": {"NAS": [1, 2, 3]}}
+    recording.with_name("sub-01_run-01_coordsystem.json").write_text(json.dumps(first_run), encoding="utf-8")
+    (ds / "sub-01/sub-01_coordsystem.json").write_text(json.dumps(CAPTRAK), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    folder = ds / "derivatives/eegprep/sub-01/eeg"
+    fields = json.loads((folder / "sub-01_task-rest_run-02_coordsystem.json").read_text(encoding="utf-8"))
+    assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
+    assert (fields["AnatomicalLandmarkCoordinateSystem"], fields["AnatomicalLandmarkCoordinateUnits"]) == (
+        "CapTrak",
+        "m",
+    )
+    assert fields["FiducialsCoordinates"] == {"NAS": [1, 2, 3]}
+    assert (fields["FiducialsCoordinateSystem"], fields["FiducialsCoordinateUnits"]) == ("Other", "cm")
+
+
 def test_only_modalities_without_match_warns(bids_recording, caplog):
     ds, recording = bids_recording
     eeg = pop_loadset(str(recording))

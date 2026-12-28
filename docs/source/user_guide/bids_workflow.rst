@@ -308,10 +308,11 @@ Important processing options:
 Each processed recording gets its own ``*_coordsystem.json`` with ``EEGLAB``
 coordinates in ``mm``. Shared EEG coordinate system files from the input
 dataset are not copied into the derivatives. The recording's file keeps their
-other fields, such as anatomical landmarks. Landmarks without their own
-coordinate system get the one that their file gave for the electrodes. If a
-subject has files for several spaces (``space-<label>``), the recording's file
-keeps the space of the electrode positions in use.
+other fields, such as anatomical landmarks. The file closest to the recording
+takes precedence, and files with another ``desc-<label>`` are not used. Landmarks
+without their own coordinate system get the one that their file gives or
+inherits. If a subject has files for several spaces (``space-<label>``), the
+recording's file keeps the space of the electrode positions in use.
 
 Two kinds of files are still copied unchanged. The first is a file shared by a
 dataset, subject or session with MEG, EMG, iEEG or NIRS data below it, because
