@@ -9,6 +9,7 @@ import scipy.io
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
+from eegprep.functions.adminfunc.eegh import eegh
 from eegprep.functions.guifunc.main_window import build_main_window
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
@@ -248,7 +249,9 @@ def test_pop_loadset_empty_history_appends_next_command():
 
     out, command = pop_chanevent(eeg, 32, "edge", "leading", return_com=True)
 
-    assert out["history"] == command
+    assert out["history"] == ""
+    out = eegh(command, out)
+    assert out["history"].splitlines()[-1] == command
 
 
 def test_pop_loadset_normalizes_nonempty_icachansind_to_zero_based_integers():
