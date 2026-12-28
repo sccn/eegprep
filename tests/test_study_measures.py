@@ -3258,6 +3258,8 @@ def _comp_split(split=True, variable="condition", mode="fft", log="on", baseline
 def test_matlab_std_comp_measures_pooled(
     eeglab_matlab_engine, eeglab_options_directory, double_precision, mode, log, variable, baseline
 ):
+    # MATLAB R2025b, maximum absolute / relative errors across all 12 settings:
+    # spectrum 1.91e-6 / 5.94e-8, ERSP 1.80e-6 / 2.08e-3, ITC 3.24e-8 / 1.40e-6.
     call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
     sp, sf, er, et, ef, it = call_matlab(
         eeglab_matlab_engine,
