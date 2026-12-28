@@ -527,6 +527,10 @@ dataset on the next STUDY check or edit. Removing datasets directly from
 ``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
 to its row, for example unsaved datasets with the same ``setname``, or a
 dataset saved under another path since the STUDY was last checked.
+When you refill a deleted slot, EEGPrep uses subject, condition, group, session
+and run to distinguish unsaved datasets with the same ``setname``. If all five
+fields are empty, EEGPrep falls back to position. Give these datasets distinct
+names to avoid assigning a row to the wrong dataset.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging

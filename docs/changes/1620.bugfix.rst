@@ -1,0 +1,1 @@
+Refilling a deleted slot now keeps STUDY rows with their datasets when metadata distinguishes unsaved datasets with the same ``setname``.

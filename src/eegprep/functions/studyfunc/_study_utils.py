@@ -137,6 +137,15 @@ def _dataset_name_key(item: Mapping[str, Any]) -> str:
     return "" if _empty_value(item.get("setname")) else str(item.get("setname"))
 
 
+def _own_metadata_agrees(row: Mapping[str, Any], eeg: Mapping[str, Any]) -> bool:
+    """Compare only populated dataset fields, since a row may have a generated subject."""
+    fields = [field for field in SUMMARY_FIELDS if not _empty_value(eeg.get(field))]
+    return bool(fields) and all(
+        str(_normalize_optional_number(row.get(field))) == str(_normalize_optional_number(eeg.get(field)))
+        for field in fields
+    )
+
+
 def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]) -> list[int | None]:
     """Return the 0-based ``existing`` row index for each non-empty slot, or ``None`` when new."""
     occupied = [(slot_idx, slot) for slot_idx, slot in enumerate(slots) if slot]
@@ -175,6 +184,31 @@ def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]
     for name in dict.fromkeys(slot_names[pos] for pos in unmatched):
         ds_positions = [pos for pos in unmatched if slot_names[pos] == name]
         row_indices = sorted(idx for idx in free if row_names[idx] == name)
+        if not by_slot and 0 < len(row_indices) < len(ds_positions):
+            pairs: dict[int, int] = {}
+            for row_idx in row_indices:
+                candidates = [
+                    pos
+                    for pos in ds_positions
+                    if pos not in pairs
+                    and not (slot_paths[pos] and row_paths[row_idx])
+                    and _own_metadata_agrees(existing[row_idx], occupied[pos][1])
+                ]
+                if candidates:
+                    # Prefer the original position when an append leaves it valid.
+                    position = next((pos for pos in candidates if own_rows[pos] == row_idx), candidates[0])
+                    pairs[position] = row_idx
+            moved = any(own_rows[pos] != row_idx for pos, row_idx in pairs.items())
+            if moved and len(pairs) < len(row_indices):
+                raise ValueError(
+                    f"Cannot match STUDY.datasetinfo rows for setname {name!r}. "
+                    "Subject, condition, group, session and run do not distinguish the datasets. "
+                    "Give the newly loaded dataset a different setname or rebuild the STUDY with pop_study."
+                )
+            for pos, row_idx in pairs.items():
+                matched[pos] = row_idx
+                free.remove(row_idx)
+            continue
         if not row_indices or len(ds_positions) != len(row_indices):
             continue
         if (any(not slot_paths[pos] for pos in ds_positions) or any(not row_paths[idx] for idx in row_indices)) and all(

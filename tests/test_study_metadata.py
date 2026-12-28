@@ -891,6 +891,56 @@ def test_std_checkset_raises_on_ambiguous_unsaved_datasets_after_direct_delete()
         std_checkset(study, alleeg)
 
 
+@pytest.fixture
+def same_name_datasets():
+    datasets = []
+    for index in range(1, 5):
+        eeg = _eeg("same", subject=f"S{index}", condition=f"c{index}")
+        eeg["filename"] = ""
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets[:3], name="Same name")
+    return study, alleeg, datasets[3]
+
+
+def test_std_checkset_refills_same_name_slot(same_name_datasets):
+    study, alleeg, new = same_name_datasets
+    alleeg, _ = pop_delset(alleeg, [1])
+    study, _ = std_checkset(study, alleeg)
+    alleeg[0] = new
+
+    checked, _ = std_checkset(study, alleeg)
+
+    rows = [(row["subject"], row["condition"]) for row in checked["datasetinfo"]]
+    assert rows == [("S4", "c4"), ("S2", "c2"), ("S3", "c3")]
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_std_checkset_appends_same_name_dataset(same_name_datasets, compact):
+    study, alleeg, new = same_name_datasets
+    if compact:
+        alleeg, _ = pop_delset(alleeg, [1])
+        study, alleeg = std_checkset(study, alleeg)
+        study["datasetinfo"][0]["subject"] = "X"
+    alleeg.append(new)
+
+    checked, _ = std_checkset(study, alleeg)
+
+    rows = [(row["subject"], row["condition"]) for row in checked["datasetinfo"]]
+    first = [("X", "c2")] if compact else [("S1", "c1"), ("S2", "c2")]
+    assert rows == first + [("S3", "c3"), ("S4", "c4")]
+
+
+def test_std_checkset_rejects_ambiguous_same_name_refill(same_name_datasets):
+    study, alleeg, new = same_name_datasets
+    alleeg, _ = pop_delset(alleeg, [1])
+    study, _ = std_checkset(study, alleeg)
+    study["datasetinfo"][0]["subject"] = "X"
+    alleeg[0] = new
+
+    with pytest.raises(ValueError, match="same"):
+        std_checkset(study, alleeg)
+
+
 def test_std_checkset_keeps_row_metadata_when_a_file_is_renamed():
     study, alleeg = pop_study(
         None,
