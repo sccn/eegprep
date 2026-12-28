@@ -645,6 +645,9 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+Use ``channels2=[2]`` in ``std_pacplot`` to show phase channel 2 instead of
+averaging all stored phase channels.
+
 For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
 at least 10 points if they differ after applying ``subwin``. Identical grids
 can be shorter. To request a common grid, pass times in milliseconds that

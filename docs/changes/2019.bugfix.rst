@@ -1,0 +1,1 @@
+``std_pacplot`` now plots the phase channels or clusters selected with ``channels2`` or ``clusters2`` and raises an error if the selection is missing from the cache.

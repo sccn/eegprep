@@ -117,6 +117,30 @@ def test_pac_intersection_matches_explicit_shared_times(epochs, n, count):
         np.testing.assert_array_equal(getattr(result, field), getattr(shared, field), err_msg=field)
 
 
+def test_std_pacplot_selects_cached_phase_channel(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="PAC")
+    options = {**_PAC_OPTIONS, "channels2": [1, 2, 3]}
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **options)
+    expected = np.asarray(study["changrp"][0]["pacdata"])[:, [1]]
+    read_data = std_readpac(study, alleeg, channels=[1], channels2=[2])[1]
+
+    _, data, _, _, figure, command = std_pacplot(study, alleeg, channels=[1], channels2=[2], return_com=True)
+    try:
+        np.testing.assert_array_equal(data[0], expected)
+        np.testing.assert_array_equal(data[0], read_data[0])
+        np.testing.assert_allclose(figure.axes[0].images[0].get_array(), np.abs(expected[:, 0]).mean(axis=0))
+    finally:
+        plt.close(figure)
+
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_pacplot": std_pacplot}
+    exec(command, namespace)
+    plt.close(namespace["FIGURE"])
+    np.testing.assert_array_equal(namespace["PACDATA"][0], expected)
+
+    with pytest.raises(ValueError, match="not cached"):
+        std_pacplot(study, alleeg, "channels2", [4], channels=[1], noplot="on")
+
+
 def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
     study, alleeg = _study_pair()
 
