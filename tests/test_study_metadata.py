@@ -16,6 +16,11 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
 from eegprep.functions.studyfunc.pop_importgroupvar import pop_importgroupvar
 from eegprep.functions.studyfunc.pop_listfactors import pop_listfactors
+from eegprep.functions.studyfunc.pop_studydesign import (
+    apply_studydesign_new_variable,
+    commit_studydesign_editor,
+    studydesign_editor_state,
+)
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_builddesignmat import std_builddesignmat
 from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
@@ -27,6 +32,7 @@ from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
+from eegprep.functions.studyfunc.std_selectdataset import std_selectdataset
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
 
@@ -709,6 +715,45 @@ def test_design_variable_helpers_build_factors_and_matrices():
     assert labels == ["condition-target", "condition-standard", "rt", "constant"]
     np.testing.assert_allclose(matrix[:, -2:], [[300.0, 1.0], [400.0, 1.0]])
     np.testing.assert_array_equal(catflag, np.asarray([True, True, False, False]))
+
+
+def test_rebuild_preserves_mixed_session_levels():
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg(f"{subject}_{session}", subject=subject, session=session)
+            for subject in ("S01", "S02")
+            for session in (1, "retest")
+        ],
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="session", variable2="none")
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == [1, "retest"]
+
+    varlist = studydesign_editor_state(study, alleeg)["varlist"]
+    levels = varlist["factorvals"][varlist["factors"].index("session")]
+    assert levels == [1, "retest"]
+    assert std_selectdataset(study, alleeg, "session", levels[0])[0] == [1, 3]
+
+
+@pytest.mark.parametrize(("picked", "expected"), [([1], [""]), ([1, 3], ["", "pre"])])
+def test_design_editor_keeps_selected_blank_condition(picked, expected):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg(str(i), subject=subject, condition=condition)
+            for i, (subject, condition) in enumerate([("S01", "pre"), ("S01", "post"), ("S02", "pre"), ("S02", "")])
+        ],
+    )
+    state = studydesign_editor_state(study, alleeg)
+    varlist = state["varlist"]
+    factor = varlist["factors"].index("condition")
+    assert varlist["factorvals"][factor] == ["", "post", "pre"]
+    variables, warning = apply_studydesign_new_variable([], varlist, {"lbfact0": factor + 1, "lbval0": picked})
+    assert warning is None
+    state["designs"][0]["variable"] = variables
+    edited, _, _ = commit_studydesign_editor(study, alleeg, state, resave=False)
+    assert edited["design"][0]["variable"][0]["value"] == expected
 
 
 def test_rebuild_keeps_selected_condition_until_it_is_constant():

@@ -601,16 +601,16 @@ def variable_values(study: dict[str, Any], label: str) -> list[Any]:
     return _unique_eeglab_values(values)
 
 
-def parse_design_values(value: Any) -> list[Any]:
+def parse_design_values(value: Any, *, keep_blank: bool = False) -> list[Any]:
     """Parse user-entered STUDY design values."""
     if value is None:
         return []
     if is_cell(value):
-        return [item for item in cell_items(value) if not _empty_value(item)]
-    if isinstance(value, np.ndarray):
+        value = cell_items(value)
+    elif isinstance(value, np.ndarray):
         value = value.tolist()
     if isinstance(value, (list, tuple)):
-        return [item for item in value if not _empty_value(item)]
+        return [item for item in value if not _empty_value(item) or (keep_blank and isinstance(item, str))]
     text = str(value).strip()
     if not text or text in {"[]", "{}"}:
         return []

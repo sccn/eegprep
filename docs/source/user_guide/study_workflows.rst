@@ -511,7 +511,10 @@ and later STUDY synchronization preserves those derived rows.
 When some datasets lack a text label, ``std_getindvar`` groups their subjects
 under a blank level (``""``). Pairing is ``on`` only if every level has the same
 subjects, even when the design selects only the named levels. Empty numeric
-entries do not add a level.
+entries do not add a level. To select only the unlabelled datasets, choose
+the blank level in **Add variable** or pass ``values1=[""]`` for that factor.
+If a session field mixes numbers and text, numeric sessions keep their type
+when you rebuild the design.
 
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous

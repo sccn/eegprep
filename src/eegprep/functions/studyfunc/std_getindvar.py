@@ -42,10 +42,10 @@ def std_getindvar(
 
 def _dataset_levels(raw_values: list[Any]) -> tuple[list[Any], list[Any]]:
     # EEGLAB counts blank text as a level but omits empty numeric entries.
-    if any(isinstance(value, str) and value for value in raw_values):
-        dataset_values = ["" if _empty_value(value) else str(value) for value in raw_values]
-        return dataset_values, sorted(set(dataset_values))
-    return raw_values, _unique_values(raw_values)
+    levels = _unique_values(raw_values)
+    if any(isinstance(value, str) for value in levels) and any(_empty_value(value) for value in raw_values):
+        return ["" if _empty_value(value) else value for value in raw_values], ["", *levels]
+    return raw_values, levels
 
 
 def _append_dataset_factors(
