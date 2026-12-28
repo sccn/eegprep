@@ -478,6 +478,11 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
+Channel scalp maps show conditions from left to right and groups from top
+to bottom when there are at least as many conditions as groups. When there
+are more groups, groups run from left to right and conditions run from top
+to bottom.
+
 For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
 plotted cluster.
