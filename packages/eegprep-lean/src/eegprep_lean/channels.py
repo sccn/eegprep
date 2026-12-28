@@ -56,9 +56,10 @@ class Channel:
     @classmethod
     def from_entry(cls, entry: dict) -> "Channel":
         raw_type = entry.get("channel_type", "")
+        raw_unit = entry.get("unit", "")
         return cls(
             label=str(entry.get("label", "")),
-            unit=str(entry.get("unit", "")),
+            unit="" if raw_unit is None else str(raw_unit),
             channel_type="" if raw_type is None else str(raw_type),
             row_index=int(entry.get("row_index", -1)),
             original_rate=float(entry.get("original_rate") or 0.0),
@@ -98,6 +99,11 @@ class GroupMetadata:
         by_row = {channel.row_index: channel.channel_type for channel in self.channels}
         return tuple(stored_channel_type(by_row.get(row, "")) for row in rows)
 
+    def units(self, rows: tuple[int, ...]) -> tuple[str, ...]:
+        """The unit each row states, ``""`` for a row that states none."""
+        by_row = {channel.row_index: channel.unit for channel in self.channels}
+        return tuple(by_row.get(row, "") for row in rows)
+
     def unit(self, rows: tuple[int, ...]) -> str | None:
         """The unit these rows share, or None when they do not share one.
 
@@ -105,8 +111,7 @@ class GroupMetadata:
         A window spanning channels of different units has no single unit to name, and
         naming one would be wrong for some of its rows.
         """
-        by_row = {channel.row_index: channel.unit for channel in self.channels}
-        units = {by_row.get(row, "") for row in rows}
+        units = set(self.units(rows))
         return units.pop() if len(units) == 1 and all(units) else None
 
     @classmethod

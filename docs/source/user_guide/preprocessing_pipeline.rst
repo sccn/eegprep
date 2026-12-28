@@ -165,6 +165,13 @@ the retained samples from before ASR when ``BurstRejection=True``.
 Scripts that only need the cleaned EEG should use the first value or call
 ``pop_clean_rawdata``.
 
+``removed_channels`` has one Boolean per channel in ``highpass_state`` (HP)
+order. A true value marks a channel removed by the channel cleaning step
+in this call. Flat channels and channels removed on earlier calls are
+already absent from HP. To see which original channels remain, use
+``clean_eeg["etc"]["clean_channel_mask"]`` when present. In that cumulative
+mask, true means kept.
+
 ``clean_drifts`` and the channel cleaners can replace the samples of the
 dataset passed in. They compute in float64 and return float32 samples when the
 input was float32. ``clean_windows``
