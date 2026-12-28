@@ -523,6 +523,9 @@ silence these messages, for example in a loop. (#1693)</p></li>
 baseline range. For epochs starting at −1200.1953125 ms, the window shows
 <code class="docutils literal notranslate"><span class="pre">-1200.1953</span> <span class="pre">0</span></code> instead of <code class="docutils literal notranslate"><span class="pre">-1200.2</span> <span class="pre">0</span></code>, so pressing OK removes the baseline
 without a “Bad time range” error. (#1692)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_interp</span></code> now keep recorded electrode positions and follow
+the requested order when a location list contains exactly the dataset’s channels,
+even if the supplied positions differ. (#1690)</p></li>
 <li><p>STUDY channel scalp maps now share one color scale and one color bar across
 conditions and groups. The maps use the exact limits you specify or the
 range of channel values before interpolation. (#1679)</p></li>
