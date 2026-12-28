@@ -485,6 +485,10 @@ For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
 plotted cluster.
 
+Each map has its own color scale, symmetric around zero. The middle color
+always means zero. The same color can represent different magnitudes on
+different maps, so compare magnitudes only within a map.
+
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
 EEGLAB field names. Changing an ERP time range, spectrum frequency range, or
