@@ -1567,6 +1567,36 @@ def test_pop_load_frombids_leaves_unknown_frame_unlocated(tmp_path: Path, system
     ]
 
 
+@pytest.mark.parametrize("channels", ["absent", "lowercase", "exact"])
+def test_pop_load_frombids_matches_names_by_case(tmp_path: Path, channels: str) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    channel_file = edf_path.parent / "sub-01_task-x_channels.tsv"
+    if channels == "absent":
+        channel_file.unlink()
+    elif channels == "lowercase":
+        channel_file.write_text("name\ttype\nc0\tEOG\nc1\tEEG\n")
+
+    (edf_path.parent / "sub-01_task-x_coordsystem.json").write_text(
+        json.dumps({"EEGCoordinateSystem": "CTF", "EEGCoordinateUnits": "mm"})
+    )
+    rows = "c1\t32\t77\t19\nc0\t-32\t77\t19\n"
+    if channels == "exact":
+        rows = "C0\t-32\t77\t19\nC1\t32\t77\t19\nc0\t0\t0\t100\n"
+    (edf_path.parent / "sub-01_task-x_electrodes.tsv").write_text("name\tx\ty\tz\n" + rows)
+
+    eeg, report = pop_load_frombids(
+        str(edf_path), bidsevent=False, infer_locations=False, return_report=True, verbose=False
+    )
+
+    locs = eeg["chanlocs"]
+    assert [loc["labels"] for loc in locs] == ["C0", "C1"]
+    np.testing.assert_allclose([[loc[key] for key in "XYZ"] for loc in locs], [[-32, 77, 19], [32, 77, 19]])
+    assert report["NumUpdatedChanlocs"] == 2
+    assert report["NotfoundChanlocs"] == (["c0"] if channels == "exact" else [])
+    if channels == "lowercase":
+        assert [loc["type"] for loc in locs] == ["EOG", "EEG"]
+
+
 @pytest.mark.parametrize(("unit", "scale"), [("m", 0.001), ("cm", 0.1), ("mm", 1)])
 def test_pop_load_frombids_guesses_the_same_head_in_m_cm_and_mm(tmp_path: Path, unit: str, scale: float) -> None:
     edf_path = _write_edf_bids_dataset(tmp_path)

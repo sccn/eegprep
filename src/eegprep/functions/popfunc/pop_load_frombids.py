@@ -36,6 +36,21 @@ logger = logging.getLogger(__name__)
 event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code']
 
 
+def _match_channel_names(names: Any, labels: list) -> list[Optional[int]]:
+    """Match each name to a recording index, preferring exact spelling."""
+    names = list(names)
+    exact: dict = {}
+    for index, label in enumerate(labels):
+        exact.setdefault(label, index)
+    # Reserve exact matches across the file so a later row cannot overwrite one.
+    spelled = set(names)
+    folded: dict = {}
+    for index, label in enumerate(labels):
+        if label not in spelled:
+            folded.setdefault(str(label).lower(), index)
+    return [exact.get(name, folded.get(str(name).lower())) for name in names]
+
+
 def _event_type_text(value: Any) -> Any:
     if value is None:
         return ""
@@ -217,6 +232,7 @@ def pop_load_frombids(
                 f"{', '.join([fo.filename for fo in channel_file_list])}. "
                 f"Using the first one only."
             )
+        orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
         for fo in channel_file_list:
             if verbose:
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
@@ -227,13 +243,11 @@ def pop_load_frombids(
             notfound = []
             notype = False
             has_ref = 'reference' in chans.columns
-            orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
-            for ch in chans.iloc:
-                lab = ch['name']
-                if lab not in orig_labels:
-                    notfound.append(lab)
+            matches = _match_channel_names(chans['name'], orig_labels)
+            for ch, idx in zip(chans.iloc, matches):
+                if idx is None:
+                    notfound.append(ch['name'])
                     continue
-                idx = orig_labels.index(lab)
 
                 try:
                     typ = ch['type']
@@ -275,7 +289,7 @@ def pop_load_frombids(
             elec_file_list = elec_file_list[:1]
         for elec_fo in elec_file_list:
             if verbose:
-                logger.info(f"  applying BIDS electrode locations from {fo.filename}...")
+                logger.info(f"  applying BIDS electrode locations from {elec_fo.filename}...")
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
             elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
@@ -299,7 +313,7 @@ def pop_load_frombids(
                 coord_system = 'ALS' if ext == '.set' else 'RAS'
                 coord_units = 'guess'
                 warning(
-                    f"Found no BIDS coordsystem files for {fo.filename}; your "
+                    f"Found no BIDS coordsystem files for {elec_fo.filename}; your "
                     f"dataset is not fully BIDS-compliant. Assuming coordinate "
                     f"system {coord_system!r} and guessing units from the data."
                 )
@@ -348,7 +362,7 @@ def pop_load_frombids(
 
             if coord_units == '':
                 warning(
-                    f"Coordinate units for {fo.filename} could not be inferred "
+                    f"Coordinate units for {elec_fo.filename} could not be inferred "
                     f"or were invalid; not overriding channel locations."
                 )
             elif coord_system is None:
@@ -383,12 +397,11 @@ def pop_load_frombids(
 
                 notfound = []
                 num_updated = 0
-                for k, ch in enumerate(elecs.iloc):
-                    lab = ch['name']
-                    if lab not in orig_labels:
-                        notfound.append(lab)
+                matches = _match_channel_names(elecs['name'], orig_labels)
+                for k, (ch, idx) in enumerate(zip(elecs.iloc, matches)):
+                    if idx is None:
+                        notfound.append(ch['name'])
                         continue
-                    idx = orig_labels.index(lab)
 
                     # assign the coordinates (note we always assume AJS)
                     xyz = coords[k]
@@ -408,12 +421,12 @@ def pop_load_frombids(
                     rec['radius'] = polar_radius[k]
                 if notfound:
                     warning(
-                        f"Electrodes {','.join(notfound)} from BIDS file {fo.filename} "
+                        f"Electrodes {','.join(notfound)} from BIDS file {elec_fo.filename} "
                         f"not found in EEG data structure; skipping."
                     )
                 if num_updated:
                     logger.info(
-                        f"Updated {num_updated} channel locations from BIDS file {fo.filename} "
+                        f"Updated {num_updated} channel locations from BIDS file {elec_fo.filename} "
                         f"into the EEG data structure."
                     )
                     report['NumUpdatedChanlocs'] = num_updated
