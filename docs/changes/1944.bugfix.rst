@@ -1,0 +1,3 @@
+For a single dataset, ``eeg_getdatact`` with ``reshape="2d"`` now counts
+``samples`` from 1 across the selected trials joined in order. In 3D,
+``samples`` still selects points 1 through ``pnts`` within each trial.

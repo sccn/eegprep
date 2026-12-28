@@ -317,6 +317,38 @@ def test_eeg_getdatact_computes_uncached_activity_backprojection_and_two_dimensi
     np.testing.assert_array_equal(flattened, eeg["data"][[0, 2]].reshape(2, -1, order="F"))
 
 
+@pytest.mark.parametrize(
+    ("samples", "trials", "points", "epochs_used"),
+    [
+        ([1, 384], None, [0, 383], [0, 0]),
+        ([1, 385], None, [0, 0], [0, 1]),
+        ([1, 385], [3, 2], [0, 0], [2, 1]),
+    ],
+)
+def test_eeg_getdatact_samples_flattened_trials(epochs, samples, trials, points, epochs_used):
+    result = eeg_getdatact(epochs, reshape="2d", trialindices=trials, samples=samples)
+    assert result.shape == (32, 2)
+    assert result.dtype == np.float32
+    np.testing.assert_array_equal(result, epochs["data"][:, points, epochs_used])
+
+
+def test_eeg_getdatact_sample_bounds_follow_output_dimensions(epochs):
+    with pytest.raises(IndexError):
+        eeg_getdatact(epochs, trialindices=[3, 2], reshape="2d", samples=[769])
+    with pytest.raises(IndexError):
+        eeg_getdatact(epochs, samples=[385])
+    result = eeg_getdatact(epochs, samples=[1, 384])
+    np.testing.assert_array_equal(result, epochs["data"][:, [0, 383], :])
+
+
+def test_eeg_getdatact_flattened_samples_preserve_duplicates_and_empty_channels():
+    eeg = _eeg(epoched=True)
+    result = eeg_getdatact(eeg, component=[1, 3], trialindices=[3, 2], reshape="2d", samples=[6, 1, 6])
+    expected = eeg["icaact"][[0, 2]][:, :, [2, 1]].reshape(2, 10, order="F")
+    np.testing.assert_array_equal(result, expected[:, [5, 0, 5]])
+    assert eeg_getdatact(eeg, channel=[7], reshape="2d", samples=[1, 6]).shape == (0, 2)
+
+
 def test_eeg_getdatact_concatenates_datasets_and_reports_continuous_boundaries():
     first = _eeg()
     first["data"] = first["data"][:, :5]
