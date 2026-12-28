@@ -103,7 +103,9 @@ Practical rules:
   original channels, an existing ``urchan`` field stays in the file even
   when every index is empty.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
-  it and removes ``event[i]["epoch"]``, as EEGLAB does.
+  it and removes ``event[i]["epoch"]``, as EEGLAB does. When called with
+  ``"eventconsistency"``, it first sorts events by ``epoch`` (putting NaN after
+  numbered epochs) and ``latency`` before removing ``event[i]["epoch"]``.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
