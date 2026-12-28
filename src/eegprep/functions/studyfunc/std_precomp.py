@@ -45,6 +45,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.popfunc._file_io import json_safe
 from eegprep.functions.sigprocfunc.topoplot import topoplot
+from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_readfile import Measure, measure_paths, read_measures, save_measures
 from eegprep.functions.timefreqfunc.newtimefitc import newtimefitc
 from eegprep.functions.studyfunc.std_checkset import std_checkset
@@ -64,7 +65,7 @@ _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
-    "spec": ("specdatatrials", "spectrialinfo"),
+    "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
     "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
     "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
     "erpim": (),
@@ -75,6 +76,10 @@ _SPEC_EPOCH_RECURRENCE = 0.5
 _SPEC_EPOCH_LIMITS = [0, 1]
 _NO_SPEC_EPOCH_ERROR = (
     "std_precomp: a continuous dataset holds no 1 s epoch without a boundary event, cannot compute its spectrum"
+)
+# std_ersp.m lines 285 to 287.
+_NO_TRIALS_ERSP_ERROR = (
+    "The data is continuous for one of the dataset. ERSP can only be computed when data trials are present"
 )
 
 
@@ -110,6 +115,8 @@ def std_precomp(
     ``bids="on"`` to append the STUDY task to the subject and session.
     Keep averages in channel groups or the parent cluster. Unsaved datasets
     use only memory. Use ``recompute="on"`` after editing samples in place.
+    Recomputing ERP images removes images for omitted channels and keeps
+    their other measures.
     Channels are matched across datasets by label in the merged montage order
     from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
@@ -137,6 +144,8 @@ def std_precomp(
     epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
     higher lower limit. ``newtimef`` also chooses the frequency count unless
     ``nfreqs`` is set.
+    ERSP and ITC require epochs and raise ``ValueError`` if any dataset has
+    only one trial, including continuous data.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -181,6 +190,8 @@ def std_precomp(
         computed.append("scalp")
     if not computed:
         raise ValueError("std_precomp requires at least one measure enabled")
+    if ("ersp" in computed or "itc" in computed) and any(eeg["trials"] == 1 for eeg in datasets):
+        raise ValueError(_NO_TRIALS_ERSP_ERROR)
     force = is_on(recompute)
     components = kind == "components"
     bids = is_on(bids)
@@ -276,6 +287,7 @@ def std_precomp(
             int(design),
             is_on(savetrials),
             options,
+            replace_images=force and filetype == "erpim",
         )
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
@@ -600,7 +612,7 @@ def _reduce(record, key, measure, index, eeg, savetrials):
     return fields
 
 
-def _store_records(study, datasets, records, measures, components, design, savetrials, options):
+def _store_records(study, datasets, records, measures, components, design, savetrials, options, *, replace_images=False):
     ids = dataset_identities(study)
     selected = [list(record.values) for record in records]
     signature = _signature(options, datasets)
@@ -614,6 +626,17 @@ def _store_records(study, datasets, records, measures, components, design, savet
         groups = [{**parent, "name": parent.get("name", "ParentCluster"), "sets": [sets], "comps": comps}]
     else:
         cached = {name: _current_measures(entry, ids) for name, entry in _cached_by_name(study.get("changrp")).items()}
+        if replace_images:
+            # std_erpimage.m replaces the entire channel image file on recompute.
+            for name in cached.keys() - set(axis):
+                group = cached[name]
+                for field in ERPIMAGE_FIELDS:
+                    group.pop(field, None)
+                info = group.get("measureinfo", {})
+                if "computed" in info:
+                    info["computed"] = [item for item in info["computed"] if item != "erpim"]
+                for field in ("options", "file_rows"):
+                    info.get(field, {}).pop("erpim", None)
         groups = []
         for key in axis:
             labels = channel_labels(datasets[0])
@@ -672,6 +695,8 @@ def _store_records(study, datasets, records, measures, components, design, savet
                     group["erpimevents"] = []
             if savetrials and _TRIAL_FIELDS.get(measure):
                 group[measure + "trialinfo"] = [record.trialinfo for record in records]
+                if measure == "spec":
+                    group["speclogtrials"] = _spec_logtrials(records[0].params)
                 units = {
                     "erp": "baseline-corrected amplitude",
                     "spec": _spec_trial_unit(records[0].params),
@@ -868,16 +893,20 @@ def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[
     return kept.real**2 + kept.imag**2, np.arange(1, count // 2) * srate / count
 
 
+def _spec_logtrials(params: dict[str, Any]) -> str:
+    logtrials = params.get("logtrials", "notset")
+    if isinstance(logtrials, str) and logtrials.lower() == "notset":
+        logtrials = _specmode(params) == "fft"
+    return "on" if is_on(logtrials) else "off"
+
+
 def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
 
     With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 308),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
-    logtrials = params.get("logtrials", "notset")
-    if isinstance(logtrials, str) and logtrials.lower() == "notset":
-        logtrials = _specmode(params) == "fft"
-    if is_on(logtrials):
+    if _spec_logtrials(params) == "on":
         return np.nanmean(_power_to_db(power), axis=-1)
     return _power_to_db(np.asarray(np.nanmean(power, axis=-1), dtype=float))
 
