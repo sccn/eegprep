@@ -1,0 +1,2 @@
+``pop_limo`` now keeps saved STUDY labels when every loaded dataset has one
+label row per trial. Event labels no longer overwrite manual trial assignments.

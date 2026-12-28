@@ -6,13 +6,17 @@ import numpy as np
 import pytest
 
 from eegprep import (
+    pop_limo,
+    pop_select,
     std_checkconsist,
     std_checkdesign,
     std_combtrialinfo,
+    std_editset,
     std_findsameica,
     std_getindvar,
     std_gettrialsind,
     std_indvarmatch,
+    std_makedesign,
     std_maketrialinfo,
     std_rmalldatafields,
     std_rmdat,
@@ -225,3 +229,44 @@ def test_rmdat_can_remove_by_event_counts_and_rmalldatafields_targets():
     assert "erpdata" in channels_only["cluster"][0]
     assert "erpdata" in clusters_only["changrp"][0]
     assert "erpdata" not in clusters_only["cluster"][0]
+
+
+@pytest.mark.parametrize(
+    "factor, form",
+    [("rating", "rows"), ("rating", "columns"), ("position", "rows"), ("position", "absent"), ("position", "short")],
+)
+def test_pop_limo_preserves_saved_trial_labels(epochs, factor, form):
+    datasets = []
+    for index, start in enumerate((1, 21), 1):
+        eeg = pop_select(epochs, trial=list(range(start, start + 20)), channel=["Fz", "Cz", "Pz"])
+        eeg.update(subject=f"s{index:02d}", session=1, condition="c")
+        datasets.append(eeg)
+    study, datasets = std_editset(None, datasets, name="p")[:2]
+    levels = ["low", "high"] if factor == "rating" else [1, 2]
+    values = levels * 10
+    labels = [{factor: value} for value in values]
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = deepcopy(labels)
+    study = std_makedesign(study, datasets, 1, variable1=factor)
+    if form == "columns":
+        labels = {factor: values}
+        for info in study["datasetinfo"]:
+            info["trialinfo"] = deepcopy(labels)
+    elif form == "absent":
+        for info in study["datasetinfo"]:
+            del info["trialinfo"]
+    elif form == "short":
+        study["datasetinfo"][1]["trialinfo"].pop()
+
+    fitted, _, results = pop_limo(study, datasets, "dat", measure="daterp", method="OLS")
+    if form in ("absent", "short"):
+        values = ([2] * 5 + [1] * 5) * 2
+        for info in fitted["datasetinfo"]:
+            assert [row["position"] for row in info["trialinfo"]] == values
+    else:
+        assert [info["trialinfo"] for info in fitted["datasetinfo"]] == [labels, labels]
+    assert len(results["models"]) == 2
+    for model in results["models"]:
+        for level in levels:
+            column = model["parameter_names"].index(f"{factor}={level}")
+            np.testing.assert_array_equal(model["design"][:, column], [value == level for value in values])
