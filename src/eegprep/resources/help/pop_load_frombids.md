@@ -22,7 +22,10 @@ stays `common`. A BIDS `EEGReference` value is stored in
 `EEG["etc"]["BIDS"]`. An `_eeg.json` sidecar applies to `EEG["etc"]["BIDS"]`
 only when it has the recording's full `desc-` label, hash included, or no
 `desc-` label. `bidsevent` can be `"replace"`,
-`"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
+`"merge"`, `"append"`, or disabled. `eventtype` selects the `events.tsv`
+column used as the event label. When the named column is missing, the label is
+empty, and a `type` column without a `trial_type` column is kept as
+`trial_type`. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame

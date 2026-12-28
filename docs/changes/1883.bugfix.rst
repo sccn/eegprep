@@ -1,0 +1,6 @@
+When ``eventtype`` names a column that is missing from ``events.tsv``,
+``pop_load_frombids`` now leaves the event labels empty and keeps a ``type``
+column without a ``trial_type`` column as ``trial_type``, matching EEGLAB.
+Files that have only a ``type`` column therefore get empty labels and a warning
+when ``eventtype="value"`` is passed, including when the ``pop_importbids``
+dialog applies one column choice across files with different event columns.

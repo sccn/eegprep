@@ -201,7 +201,9 @@ Common loading options:
    * - ``eventtype="value"``
      - Choose the event sidecar column to use as the EEG event type.
        ``value`` is the default. ``trial_type`` is the next fallback when
-       ``value`` is absent, and you can name either column explicitly.
+       ``value`` is absent, and you can name either column explicitly. When
+       the named column is missing, the label is empty, and a ``type`` column
+       without a ``trial_type`` column is kept as ``trial_type``.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.

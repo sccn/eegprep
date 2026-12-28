@@ -1732,3 +1732,61 @@ def test_pop_load_frombids_parses_derivative_entities_and_sidecars(tmp_path: Pat
     assert eeg_both["etc"]["BIDS"]["desc"] == "cleaned"
     assert [int(ev["latency"]) for ev in eeg_both["event"]] == [2 * EDF_SRATE + 1]
     assert [index for index, chan in enumerate(eeg_both["chanlocs"], 1) if chan["type"] == "EOG"] == [2]
+
+
+@pytest.mark.parametrize(
+    ("tsv", "eventtype", "expected_type", "expected_trial_type"),
+    [
+        (
+            "onset\tduration\tvalue\ttype\n0\t0\tV1\tS1\n1.5\t0\tV2\tS2\n",
+            "foo",
+            ["", ""],
+            ["S1", "S2"],
+        ),
+        (
+            "onset\tduration\tvalue\ttype\n0\t0\tV1\tS1\n1.5\t0\tV2\tS2\n",
+            "trial_type",
+            ["S1", "S2"],
+            None,
+        ),
+        (
+            "onset\tduration\ttrial_type\ttype\n0\t0\tX\tS1\n1.5\t0\tY\tS2\n",
+            "foo",
+            ["S1", "S2"],
+            ["X", "Y"],
+        ),
+    ],
+)
+def test_pop_load_frombids_renames_lone_type_column_before_eventtype_lookup(
+    tmp_path: Path,
+    tsv: str,
+    eventtype: str,
+    expected_type: list[str],
+    expected_trial_type: list[str] | None,
+) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(tsv)
+
+    eeg, report = pop_load_frombids(
+        str(edf_path),
+        eventtype=eventtype,
+        infer_locations=False,
+        return_report=True,
+        verbose=False,
+    )
+
+    for key in ("event", "urevent"):
+        records = eeg[key]
+        assert [ev["type"] for ev in records] == expected_type
+        if expected_trial_type is None:
+            assert all("trial_type" not in ev for ev in records)
+        else:
+            assert [ev["trial_type"] for ev in records] == expected_trial_type
+
+    if eventtype == "foo":
+        assert any(
+            "(foo)" in msg and "so no event label is read from it" in msg and "use only the events" in msg
+            for msg in report["Warnings"]
+        ), report["Warnings"]
+    else:
+        assert not any("column coding for the event type" in msg for msg in report["Warnings"])
