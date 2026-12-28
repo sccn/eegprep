@@ -247,6 +247,8 @@ def statcond(
             alpha = 0.05
             logger.warning("Alpha value set to 0.05 automatically")
         pvalue = _cluster_pvalues(observed_stat, surrogate_stat, cluster_df, alpha, cluster_kind)
+        if paired_flag_value and cluster_kind == "f_one_way":
+            pvalue = np.where(np.isnan(observed_stat), np.nan, pvalue)
 
     ci = None
     mask = None
