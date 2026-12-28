@@ -202,6 +202,8 @@ Common loading options:
      - Choose the event sidecar column to use as the EEG event type.
        ``value`` is the default. ``trial_type`` is the next fallback when
        ``value`` is absent, and you can name either column explicitly.
+       In a text column such as ``trial_type``, EEGPrep keeps ``n/a`` in both
+       ``event`` and ``urevent`` types. It marks unavailable metadata.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
