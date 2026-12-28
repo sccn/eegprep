@@ -1002,5 +1002,5 @@ def dataset_with_loaded_data(eeg: dict[str, Any]) -> dict[str, Any]:
     from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
     # EEGLAB eeg_retrieve.m: eeg_checkset(EEG, 'loaddata') loads only EEG.data, keeping in-memory fields.
-    loaded["data"] = pop_loadset(str(data.set_path))["data"]
+    loaded["data"] = pop_loadset(str(data.set_path), verbose="off")["data"]
     return loaded
