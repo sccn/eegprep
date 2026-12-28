@@ -602,15 +602,23 @@ def normalize_factor_entries(raw_values: list[Any]) -> list[Any]:
 
 
 def variable_values(study: dict[str, Any], label: str) -> list[Any]:
-    """Return dataset levels, falling back to trial levels for unused fields."""
+    """Prefer varying dataset levels, then varying trial levels of the same name."""
     infos = _datasetinfo_list(study.get("datasetinfo"))
-    values = [] if label in RESERVED_VARIABLE_FIELDS else [info.get(label) for info in infos]
-    if all(_empty_value(value) for value in values):
-        values = []
-        for info in infos:
-            rows = trialinfo_rows(info.get("trialinfo"))
-            if any(label in row for row in rows):
-                values.extend(row.get(label) for row in rows)
+    datasets = [] if label in RESERVED_VARIABLE_FIELDS else [info.get(label) for info in infos]
+    dataset_levels = _factor_levels(datasets)
+    if len(dataset_levels) > 1:
+        return dataset_levels
+
+    trials = []
+    for info in infos:
+        rows = trialinfo_rows(info.get("trialinfo"))
+        if any(label in row for row in rows):
+            trials.extend(row.get(label) for row in rows)
+    trial_levels = _factor_levels(trials)
+    return trial_levels if len(trial_levels) > 1 else dataset_levels or trial_levels
+
+
+def _factor_levels(values: list[Any]) -> list[Any]:
     entries = normalize_factor_entries(values)
     levels = _unique_eeglab_values(entries)
     if any(isinstance(value, str) and not value for value in entries):

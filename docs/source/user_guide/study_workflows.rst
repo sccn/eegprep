@@ -87,6 +87,10 @@ example, groups ``"patient"`` and ``""`` give two levels, ``["", "patient"]``.
 Use ``std_selectdataset(STUDY, ALLEEG, "group", "")`` to select the unlabelled
 datasets. Empty numeric entries, such as a missing session, add no level.
 
+If datasets and trials use the same factor name, ``std_makedesign`` uses
+the dataset labels when they vary. If every dataset has the same label,
+the design uses the trial labels when they vary.
+
 Build and inspect design variables:
 
 .. code-block:: python

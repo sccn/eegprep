@@ -335,6 +335,18 @@ def test_default_design_empty_condition(tmp_path, reload_study):
     assert std_selectdataset(study, [], "condition", "")[0] == [2]
 
 
+@pytest.mark.parametrize(("trials", "expected"), [(("a", "b"), ["a", "b"]), (("target", ""), ["", "target"])])
+@pytest.mark.parametrize("options", [{}, {"variable1": "condition", "variable2": "none"}], ids=["default", "explicit"])
+def test_makedesign_uses_trial_conditions_when_dataset_condition_is_constant(epochs, trials, expected, options):
+    study, alleeg = pop_study(None, [dict(epochs, subject=subject, condition="pre") for subject in ("S01", "S02")])
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"condition": trials[i % 2]} for i in range(epochs["trials"])]
+
+    study = std_makedesign(study, alleeg, 1, **options)
+    variables = study["design"][0]["variable"]
+    assert [(v["label"], v["value"]) for v in variables] == [("condition", expected)]
+
+
 def test_empty_trial_entries_and_absent_fields():
     study = {
         "datasetinfo": [
