@@ -648,7 +648,10 @@ a subdirectory. EEGPrep applies the same filter at the dataset root, so
 <code class="docutils literal notranslate"><span class="pre">onset</span></code> and <code class="docutils literal notranslate"><span class="pre">duration</span></code> stay out of the menu at every level. With no event
 type column, BIDS event import starts unchecked and the menu shows <code class="docutils literal notranslate"><span class="pre">n/a</span></code>.
 A folder import records <code class="docutils literal notranslate"><span class="pre">[STUDY</span> <span class="pre">ALLEEG]</span> <span class="pre">=</span> <span class="pre">pop_importbids(...)</span></code> and does not
-pass <code class="docutils literal notranslate"><span class="pre">return_study</span></code>. Running that command again rebuilds the same study.
+pass <code class="docutils literal notranslate"><span class="pre">return_study</span></code>. Options given as arguments are recorded too, except
+<code class="docutils literal notranslate"><span class="pre">dtype</span></code>, <code class="docutils literal notranslate"><span class="pre">numeric_null</span></code>, <code class="docutils literal notranslate"><span class="pre">verbose</span></code>, and <code class="docutils literal notranslate"><span class="pre">return_report</span></code>. A session,
+task, or recording chosen by number is recorded by name, as EEGLAB needs.
+Running that command again rebuilds the same study.
 <code class="docutils literal notranslate"><span class="pre">bidstask</span></code> accepts one task name or a list of task names. The study task is
 that name, or those names joined by a comma and a space. <code class="docutils literal notranslate"><span class="pre">tasks</span></code> is another
 name for <code class="docutils literal notranslate"><span class="pre">bidstask</span></code> that selects the same files and sets the same study task,

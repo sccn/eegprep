@@ -577,6 +577,10 @@ pipeline file that is empty or not a YAML mapping with
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code> called with <code class="docutils literal notranslate"><span class="pre">Distance='Euclidean'</span></code> now writes
 <code class="docutils literal notranslate"><span class="pre">'Distance',</span> <span class="pre">'Euclidian'</span></code> in the dataset history, the spelling EEGLAB reads,
 so replaying that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR. (#1587)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now records filters, study options, and loader options given
+as keyword arguments in its history command, except <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, <code class="docutils literal notranslate"><span class="pre">numeric_null</span></code>,
+<code class="docutils literal notranslate"><span class="pre">verbose</span></code>, and <code class="docutils literal notranslate"><span class="pre">return_report</span></code>. Passing <code class="docutils literal notranslate"><span class="pre">bidschanloc=&quot;off&quot;</span></code> now skips BIDS
+channel locations instead of loading them. (#1586)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now sets the study task from <code class="docutils literal notranslate"><span class="pre">tasks</span></code> the same way as from
 <code class="docutils literal notranslate"><span class="pre">bidstask</span></code>, instead of leaving <code class="docutils literal notranslate"><span class="pre">study[&quot;task&quot;]</span></code> empty when only <code class="docutils literal notranslate"><span class="pre">tasks</span></code> is
 passed. (#1584)</p></li>
