@@ -23,6 +23,7 @@ def eeg_getepochevent(
     fields such as ``urevent`` are returned in EEGPrep's 0-based form.
     As in EEGLAB, numeric event types match by value (``2``, ``2.0`` and
     ``"2"``) and text types match exactly.
+    An empty ``type`` (``None``, ``[]`` or ``""``) selects all events.
     Matches follow the requested type order, then recording order within each
     type. Repeated types repeat their matches. Each epoch returns the first
     matching latency or the last matching value of any other field.
@@ -154,7 +155,8 @@ def _is_numeric_pair(value: Any) -> bool:
 
 def _events_in_request_order(events: list[dict[str, Any]], requested: Any) -> list[tuple[int, dict[str, Any]]]:
     numbered = list(enumerate(events, start=1))
-    if requested is None:
+    # eeg_getepochevent.m lines 171 and 191 skip the type filter when isempty('') is true.
+    if requested is None or (isinstance(requested, str) and not requested):
         return numbered
     if not np.isscalar(requested) and not isinstance(requested, np.ndarray):
         requested = list(requested)

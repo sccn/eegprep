@@ -1,0 +1,6 @@
+With ``UseHashes=True``, ``bids_preproc`` now hashes its options after defaults
+and aliases are resolved. A default written out (``ApplyEvents=False``), an alias
+(``bidsevent=True`` for ``ApplyEvents=True``) and ``WithPicard=True`` against
+``WithICA=True, ICAAlgorithm='picard'`` now give the same file names, so the same
+cleaning is no longer run again. All hashes change once, so files saved under the
+old hashes are computed again once.

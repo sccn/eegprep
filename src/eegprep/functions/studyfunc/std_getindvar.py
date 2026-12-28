@@ -136,7 +136,8 @@ def _unique_values(values: Any) -> list[Any]:
         output.append(value)
     try:
         return sorted(output)
-    except TypeError:
+    except (TypeError, ValueError):
+        # Reloaded trial fields can contain NumPy arrays of different lengths.
         return output
 
 
