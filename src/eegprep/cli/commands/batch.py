@@ -60,7 +60,7 @@ def run_batch(args: argparse.Namespace) -> dict[str, Any]:
                 args.pipeline,
                 input_path,
                 tmpdir,
-                output_root=Path(args.output_dir).expanduser() if args.output_dir else None,
+                output_root=Path(args.output_dir).expanduser().resolve() if args.output_dir else None,
                 overwrite=bool(args.overwrite),
             )
             result = run_pipeline_config(config_path, dry_run=bool(args.dry_run), overwrite=bool(args.overwrite))
@@ -132,10 +132,9 @@ def _write_input_config(
     config.setdefault("input", {})
     config["input"]["path"] = str(input_path.expanduser().resolve())
     config.setdefault("output", {})
+    _resolve_relative_output_paths(config["output"], config_path.parent)
     if output_root is not None:
         config["output"]["directory"] = str(output_root / input_path.stem)
-    else:
-        _resolve_relative_output_paths(config["output"], config_path.parent)
     config["output"]["overwrite"] = bool(config["output"].get("overwrite", False) or overwrite)
     target = Path(tmpdir) / "pipeline.yaml"
     target.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
