@@ -1,0 +1,2 @@
+On a single dataset with ICA, ``std_pac`` now pairs a lone ``channels1`` or
+``channels2`` selection with all channels instead of all ICA components.

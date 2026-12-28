@@ -645,6 +645,12 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+On a single dataset, ``std_pac(EEG, channels1="F3")`` pairs F3 amplitude
+with the phase of every channel. Selecting channels on either side uses all
+channels on the omitted side. Selecting components on either side uses all
+components on the omitted side. With no selectors, both sides use all ICA
+components if available, or all channels otherwise.
+
 For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
 at least 10 points if they differ after applying ``subwin``. Identical grids
 can be shorter. To request a common grid, pass times in milliseconds that

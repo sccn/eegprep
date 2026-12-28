@@ -8,6 +8,12 @@ amplitude-frequency values, and the parameter contract. For a STUDY, it stores
 `pacdata`, `pactimes`, `pacfreqs`, and `pacchannels2` under `STUDY.changrp` so
 `std_readpac` and `std_pacplot` can read the cache.
 
+On a single dataset, `std_pac(EEG, channels1="F3")` pairs F3 amplitude
+with the phase of every channel. Selecting channels on either side uses all
+channels on the omitted side. Selecting components on either side uses all
+components on the omitted side. With no selectors, both sides use all ICA
+components if available, or all channels otherwise.
+
 If the amplitude and phase time grids differ after applying `subwin`, they
 must share at least 10 points. Identical grids and later `timerange` selections
 can be shorter. To request a common grid, pass times in milliseconds that

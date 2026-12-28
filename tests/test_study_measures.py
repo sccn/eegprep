@@ -59,6 +59,7 @@ from eegprep.functions.studyfunc.std_readdata import (
 )
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
+from tests.eeglab_tests import MATLAB_TEST_EPSILON
 from tests.eeglab_tests.backend import call_matlab
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
 
@@ -1016,6 +1017,15 @@ def test_channel_reads_reject_mixed_axes():
     for label, count in (("Ch1", 7), ("Ch2", 5)):
         _, data, times, _ = std_readdata(study, alleeg, datatype="ersp", channels=label)
         assert data[0].shape[-1] == times.size == count
+
+
+def test_matlab_std_pac_channels1_default(eeglab_matlab_engine):
+    reference = call_matlab(eeglab_matlab_engine, "eegprep_test_std_pac_channels1", str(_SAMPLE_EPOCHS))
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)))
+    values = std_pac(eeg, channels1="F3", freqs=[20, 40], freqphase=10, nfreqs=4, timesout=list(range(-200, 1001, 50)))[
+        0
+    ]
+    np.testing.assert_allclose(np.abs(np.squeeze(values)), reference, atol=MATLAB_TEST_EPSILON, rtol=0)
 
 
 def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
