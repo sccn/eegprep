@@ -1,0 +1,2 @@
+``bids_preproc`` now writes ``n/a`` in the derivative ``channels.tsv`` for a
+channel without a type. Previously the cell was empty or contained ``nan``.

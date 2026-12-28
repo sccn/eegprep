@@ -744,6 +744,42 @@ def bids_recording(tmp_path):
     return ds, recording
 
 
+@pytest.mark.parametrize("source_type", [None, "", "n/a"], ids=["no-sidecar", "blank", "n-a"])
+def test_channel_without_type_is_written_as_na(bids_recording, source_type):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    eeg["chanlocs"][0]["labels"] = "X3"
+    for channel in eeg["chanlocs"]:
+        channel["type"] = ""
+    pop_saveset(eeg, str(recording))
+
+    channels_name = "sub-01_task-rest_channels.tsv"
+    if source_type is not None:
+        rows = ["name\ttype\tunits", f"X3\t{source_type}\tn/a"]
+        rows.extend(f"{channel['labels']}\tEEG\tuV" for channel in eeg["chanlocs"][1:])
+        recording.with_name(channels_name).write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    channels = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / channels_name
+    for rereference in (False, True):
+        bids_preproc(
+            str(recording),
+            NumJobs=1,
+            SkipIfPresent=True,
+            WithInterp=False,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+            CommonAverageReference=rereference,
+        )
+        rows = [line.split("\t") for line in channels.read_text(encoding="utf-8").splitlines()]
+        (untyped,) = (row for row in rows if row[0] == "X3")
+        assert untyped == ["X3", "n/a", "n/a"]
+        assert ["F3", "EEG", "uV"] in rows
+
+
 def test_final_desc_with_picard_alias_labels_ica_file(bids_recording):
     pytest.importorskip("picard")
     ds, recording = bids_recording
