@@ -1855,6 +1855,12 @@ def test_pop_load_frombids_fractional_samples_match_matlab_bids_importeventfile(
             None,
         ),
         (
+            "onset\tduration\tvalue\ttype\n0\t0\tV1\tS1\n1.5\t0\tV2\tS2\n",
+            "value",
+            ["V1", "V2"],
+            ["S1", "S2"],
+        ),
+        (
             "onset\tduration\ttrial_type\ttype\n0\t0\tX\tS1\n1.5\t0\tY\tS2\n",
             "foo",
             ["S1", "S2"],
