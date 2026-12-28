@@ -996,6 +996,10 @@ rebuild. To repeat everything, set <code class="docutils literal notranslate"><s
 MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> keeps all later files and reports
 the recording as failed. Close the file in the other program and run again.
 Other <code class="docutils literal notranslate"><span class="pre">.set</span></code> formats do not carry this lock.</p>
+<p>If another program holds a write lock on an optional MATLAB v7.3 stage file
+in <code class="docutils literal notranslate"><span class="pre">IntermediateDir</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> keeps the file, logs its path as an
+error and continues processing the recording. To save that stage, close the
+file and run again with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>.</p>
 </section>
 </section>
 </section>
