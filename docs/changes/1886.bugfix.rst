@@ -1,7 +1,10 @@
-Without ``eventtype`` and without a ``value`` column, ``pop_load_frombids``
-now takes event labels from ``type`` before ``trial_type``, unless ``type``
-is all ``n/a`` and ``trial_type`` is present. Default event labels change
-for ``events.tsv`` files that have both a ``trial_type`` column and a filled
-``type`` column. Pass ``eventtype="trial_type"`` to ``pop_load_frombids`` or
-``pop_importbids``, or ``EventColumn="trial_type"`` to ``bids_preproc``, to
-use ``trial_type`` as before.
+When you omit ``eventtype`` and the file has no ``value`` column,
+``pop_load_frombids`` now checks ``type`` before ``trial_type``. If both columns
+are filled, labels still come from ``type``, and the importer now keeps
+``trial_type`` as a separate event field. If ``type`` is absent or entirely
+``n/a``, the importer uses ``trial_type`` when available.
+
+To use ``trial_type`` labels even when ``type`` is filled, pass
+``eventtype="trial_type"`` to ``pop_load_frombids`` or ``pop_importbids``, or
+``EventColumn="trial_type"`` to ``bids_preproc``. This override requires the
+fix in #1872.
