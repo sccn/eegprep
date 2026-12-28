@@ -573,8 +573,10 @@ defaults to equal variance, matching <code class="docutils literal notranslate">
 <li><p><strong>tail</strong> – Empirical-tail mode for supplied or computed surrogates.</p></li>
 <li><p><strong>axis</strong> – Axis in each condition array that stores cases.</p></li>
 <li><p><strong>rng</strong> – Optional NumPy generator or seed for the Python resampling stream.</p></li>
-<li><p><strong>alpha</strong> – Optional threshold for confidence intervals and masks. <code class="docutils literal notranslate"><span class="pre">threshold</span></code>
-is the legacy alias. <code class="docutils literal notranslate"><span class="pre">NaN</span></code> means unset.</p></li>
+<li><p><strong>alpha</strong> – Significance threshold. The <code class="docutils literal notranslate"><span class="pre">mask</span></code> is true where p-values are
+below <code class="docutils literal notranslate"><span class="pre">alpha</span></code>. Parametric tests omit the confidence interval
+(<code class="docutils literal notranslate"><span class="pre">ci</span></code>). Resampling or supplied surrogates provide both <code class="docutils literal notranslate"><span class="pre">mask</span></code>
+and <code class="docutils literal notranslate"><span class="pre">ci</span></code>. <code class="docutils literal notranslate"><span class="pre">threshold</span></code> is the legacy alias. <code class="docutils literal notranslate"><span class="pre">NaN</span></code> means unset.</p></li>
 <li><p><strong>surrog</strong> – Precomputed surrogate statistic array.</p></li>
 <li><p><strong>stats</strong> – Observed statistic to pair with <code class="docutils literal notranslate"><span class="pre">surrog</span></code>.</p></li>
 <li><p><strong>return_resampling_array</strong> – Return surrogate condition grids instead of

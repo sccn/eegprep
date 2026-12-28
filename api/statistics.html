@@ -621,7 +621,11 @@ t or F degrees of freedom of the test. EEGLAB’s <code class="docutils literal 
 <code class="docutils literal notranslate"><span class="pre">return_resampling_array</span></code>. Those cells are drawn from a MATLAB
 <code class="docutils literal notranslate"><span class="pre">rng('default')</span></code> Twister. The Python <code class="docutils literal notranslate"><span class="pre">samples</span></code> stream is the <code class="docutils literal notranslate"><span class="pre">rng</span></code>
 argument. <code class="docutils literal notranslate"><span class="pre">structoutput=&quot;on&quot;</span></code> puts the EEGLAB struct in the single MATLAB
-output; the Python return value remains a <code class="docutils literal notranslate"><span class="pre">StatcondResult</span></code>.</p>
+output; the Python return value remains a <code class="docutils literal notranslate"><span class="pre">StatcondResult</span></code>.
+With <code class="docutils literal notranslate"><span class="pre">alpha</span></code> set, parametric tests return a significance <code class="docutils literal notranslate"><span class="pre">mask</span></code> where
+<code class="docutils literal notranslate"><span class="pre">pval</span> <span class="pre">&lt;</span> <span class="pre">alpha</span></code>, and resampling or supplied surrogates also give a confidence
+interval (<code class="docutils literal notranslate"><span class="pre">ci</span></code>). For two factors, the <code class="docutils literal notranslate"><span class="pre">mask</span></code> cells follow the order of
+the <code class="docutils literal notranslate"><span class="pre">pval</span></code> cells.</p>
 </section>
 <section id="fieldtrip-style-inference">
 <h3>FieldTrip-style inference<a class="headerlink" href="#fieldtrip-style-inference" title="Link to this heading">#</a></h3>

@@ -505,6 +505,8 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 <ul>
+<li><p>Parametric <code class="docutils literal notranslate"><span class="pre">statcond</span></code> tests with <code class="docutils literal notranslate"><span class="pre">alpha</span></code> now return a significance mask
+without a confidence interval instead of raising an error. (#1789)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep_lean.to_eeg</span></code> converts each channel by the unit that channel states,
 so a NEMAR recording with a trigger, a temperature or a second voltage unit
 beside its EEG no longer raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. An EEG channel in a voltage
