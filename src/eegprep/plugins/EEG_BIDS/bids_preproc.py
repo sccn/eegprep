@@ -1564,6 +1564,15 @@ def bids_preproc(
         with open(fpath_dataset_desc, 'w', newline='\n') as f:
             json.dump(desc, f, indent=4)
 
+        electrode_paths = (
+            gen_derived_fpath(fn, outputdir=OutputDir, suffix="electrodes", extension=".tsv") for fn in all_files
+        )
+        eeg_folders = {os.path.dirname(p) for p in electrode_paths if p.endswith("_electrodes.tsv")}
+        if n_jobs > 1:
+            # Workers saving different recordings can race to create the same subject folder.
+            for folder in eeg_folders:
+                os.makedirs(folder, exist_ok=True)
+
         with multiprocessing.Manager() as manager:
             n_skipped = manager.Value('i', 0)
             lock = manager.Lock()
@@ -1613,11 +1622,7 @@ def bids_preproc(
                     results = [result.get() for result in results]
 
             if _consolidate_electrodes and n_skipped.value < n_total:
-                paths = (
-                    gen_derived_fpath(fn, outputdir=OutputDir, suffix="electrodes", extension=".tsv")
-                    for fn in all_files
-                )
-                _consolidate_electrode_sidecars(os.path.dirname(p) for p in paths if p.endswith("_electrodes.tsv"))
+                _consolidate_electrode_sidecars(eeg_folders)
 
             logger.info(
                 f"Processed {n_total - n_skipped.value} files, "
