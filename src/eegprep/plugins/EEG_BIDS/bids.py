@@ -20,6 +20,7 @@ __all__ = [
     'gen_derived_fpath',
     'layout_for_fpath',
     'layout_get_lenient',
+    'closest_bids_files',
     'metadata_for_bids_file',
     'query_for_adjacent_fpath',
 ]
@@ -200,6 +201,53 @@ def _filename_entity_count(path: str) -> int:
     return sum("-" in part for part in stem.split("_"))
 
 
+def _inherited_bids_files(
+    layout: bids.BIDSLayout,
+    filename: str,
+    *,
+    suffix: str,
+    extension: str,
+) -> list[tuple[int, int, str, Any]]:
+    target = os.path.abspath(filename)
+    data_entities = layout.parse_file_entities(target)
+    data_dir = os.path.dirname(target)
+    root = os.path.abspath(str(layout.root))
+    recording_label = _desc_label(target)
+    ranked: list[tuple[int, int, str, Any]] = []
+    for candidate in layout.get(extension=extension, suffix=suffix, return_type='object'):
+        path = os.path.abspath(candidate.path)
+        directory = os.path.dirname(path)
+        if os.path.commonpath([directory, data_dir]) != directory:
+            continue
+        if _desc_label(path) not in (None, recording_label):
+            continue
+        entities = {
+            key: value for key, value in candidate.entities.items() if key not in ('suffix', 'extension', 'desc')
+        }
+        if any(data_entities.get(key) != value for key, value in entities.items()):
+            continue
+        relative = os.path.relpath(directory, root)
+        depth = 0 if relative == '.' else len(relative.split(os.sep))
+        ranked.append((depth, _filename_entity_count(path), path, candidate))
+    ranked.sort(key=lambda item: item[:3])
+    return ranked
+
+
+def closest_bids_files(
+    layout: bids.BIDSLayout,
+    filename: str,
+    *,
+    suffix: str,
+    extension: str,
+) -> list:
+    """Return all matches tied for the closest folder and most filename entities."""
+    ranked = _inherited_bids_files(layout, filename, suffix=suffix, extension=extension)
+    if not ranked:
+        return []
+    best = ranked[-1][:2]
+    return [candidate for depth, count, _path, candidate in ranked if (depth, count) == best]
+
+
 def metadata_for_bids_file(
     layout: bids.BIDSLayout,
     filename: str,
@@ -222,24 +270,7 @@ def metadata_for_bids_file(
     metadata: Dict[str, Any] = {}
     suffix = data_entities.get('suffix')
     if suffix:
-        data_dir = os.path.dirname(os.path.abspath(filename))
-        root = os.path.abspath(str(layout.root))
-        recording_label = _desc_label(filename)
-        applicable: list[tuple[int, int, str]] = []
-        for candidate in layout.get(extension='.json', suffix=suffix, return_type='object'):
-            path = os.path.abspath(candidate.path)
-            directory = os.path.dirname(path)
-            if os.path.commonpath([directory, data_dir]) != directory:
-                continue
-            if _desc_label(path) not in (None, recording_label):
-                continue
-            entities = {key: value for key, value in candidate.entities.items() if key not in ('extension', 'desc')}
-            if any(data_entities.get(key) != value for key, value in entities.items()):
-                continue
-            relative = os.path.relpath(directory, root)
-            depth = 0 if relative == '.' else len(relative.split(os.sep))
-            applicable.append((depth, _filename_entity_count(path), path))
-        for _depth, _entity_count, path in sorted(applicable):
+        for _, _, path, _ in _inherited_bids_files(layout, filename, suffix=suffix, extension='.json'):
             metadata.update(read_bids_json(path))
     if include_entities:
         metadata.update(data_entities)

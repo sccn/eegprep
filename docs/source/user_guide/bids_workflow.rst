@@ -211,6 +211,8 @@ A channel with no electrode coordinates, including a channel missing from
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.
 
+EEGPrep uses the closest matching ``*_coordsystem.json`` in the electrode
+table's folder or a parent folder up to the dataset root.
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
 When no unit is given, EEGPrep uses the largest absolute coordinate to guess
 the unit (m below 0.2, cm from 0.2 to below 20, mm from 20 to below 200)

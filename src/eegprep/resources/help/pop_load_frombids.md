@@ -25,6 +25,8 @@ only when it has the recording's full `desc-` label, hash included, or no
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+EEGPrep uses the closest matching `*_coordsystem.json` in the electrode
+table's folder or a parent folder up to the dataset root.
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

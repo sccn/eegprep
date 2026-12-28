@@ -6,6 +6,7 @@ from typing import Dict, Any, Tuple, Union, Optional
 import logging
 import warnings
 from eegprep.plugins.EEG_BIDS.bids import (
+    closest_bids_files,
     layout_for_fpath,
     layout_get_lenient,
     metadata_for_bids_file,
@@ -279,14 +280,7 @@ def pop_load_frombids(
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
             elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
-            query_entities = query_for_adjacent_fpath(elec_fo.path, suffix='coordsystem', extension='.json')
-            coordsystem_file_list = layout_get_lenient(
-                layout,
-                **query_entities,
-                return_type='object',
-                tolerate_missing=('desc', 'task', 'run', 'space'),
-                expect_one=True,
-            )
+            coordsystem_file_list = closest_bids_files(layout, elec_fo.path, suffix='coordsystem', extension='.json')
             if len(coordsystem_file_list) > 1:
                 warning(
                     f"Found multiple BIDS coordsystem files for {elec_fo.filename}: "
