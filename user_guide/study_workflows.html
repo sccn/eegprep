@@ -750,7 +750,8 @@ measures stored by earlier versions, rerun <code class="docutils literal notrans
 Recomputing a measure removes the single trials stored for it. Add
 <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> when a design variable changes within a dataset: the
 plots of such a design need the trials and ask for them when they are missing.</p>
-<p>A channel call updates only the requested measures on the selected channels.
+<p>A channel call keeps unrequested measures. On omitted channels, only ERP
+images are removed, and only when you force their recomputation.
 For example, recomputing ERSP on Ch1 keeps its ERP and spectrum, all measures
 on Ch2 and the single trials of each measure you kept. Existing channel groups
 keep their positions in <code class="docutils literal notranslate"><span class="pre">STUDY.changrp</span></code>. New channels appear at the end.
@@ -852,9 +853,13 @@ Use <code class="docutils literal notranslate"><span class="pre">sortwin</span><
 <code class="docutils literal notranslate"><span class="pre">sortfield</span></code> to choose a numeric field (default <code class="docutils literal notranslate"><span class="pre">&quot;latency&quot;</span></code>).
 Only <code class="docutils literal notranslate"><span class="pre">concatenate=&quot;on&quot;</span></code> is supported. Set <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> on
 <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> to replace a cached image after changing parameters.
-Component images are recomputed without it when the selected components
-change. <code class="docutils literal notranslate"><span class="pre">timerange</span></code> cuts an image in time. <code class="docutils literal notranslate"><span class="pre">freqrange</span></code> has no effect on
-it, so every line is returned.</p>
+When you set both <code class="docutils literal notranslate"><span class="pre">erpim=&quot;on&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code>, include every channel
+whose image you want to keep. For example, if you first compute images for
+Cz and Pz and then recompute only Cz, Pz loses its image but keeps its ERP
+and any saved ERP trials.</p>
+<p>Component images are recomputed when the selection changes, even with
+<code class="docutils literal notranslate"><span class="pre">recompute=&quot;off&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">timerange</span></code> cuts an image in time. <code class="docutils literal notranslate"><span class="pre">freqrange</span></code> has no
+effect on it, so every line is returned.</p>
 <p>Each <code class="docutils literal notranslate"><span class="pre">changrp</span></code> entry stores <code class="docutils literal notranslate"><span class="pre">erpimdata</span></code> by dataset, line and time.
 For components, pass <code class="docutils literal notranslate"><span class="pre">&quot;components&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">allcomps=&quot;on&quot;</span></code> to <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code>
 and read with <code class="docutils literal notranslate"><span class="pre">clusters=1</span></code> in place of <code class="docutils literal notranslate"><span class="pre">channels</span></code>. The parent cluster
