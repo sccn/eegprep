@@ -445,6 +445,10 @@ or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
 of tests (N) in each map. Without a threshold, Bonferroni can return
 adjusted p-values above 1.
 
+When you select one subject, these plots warn you and turn off requested
+condition and group statistics unless you set ``singletrials="on"``.
+With statistics off, ``return_stats=True`` returns three empty lists.
+
 For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
 count is below ``floor(2 * N / alpha)``, using the smallest threshold.
 For example, 71 channels at one time point and a threshold of 0.05 need

@@ -25,6 +25,9 @@ from eegprep import (
     pop_statparams,
     pop_study,
     std_erpplot,
+    std_erspplot,
+    std_itcplot,
+    std_specplot,
     std_precomp,
     std_stat,
 )
@@ -1042,6 +1045,49 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
                     }
                 )
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
+
+
+@pytest.fixture(scope="module")
+def component_studies():
+    grid = {"cycles": 0, "padratio": 4, "freqs": [8, 28], "nfreqs": 6, "freqscale": "linear", "timesout": 10}
+    study, alleeg = _factorial_study()
+    single = pop_study(None, [eeg for eeg in alleeg if eeg["subject"] == "C01"])
+    return {
+        name: std_precomp(data, datasets, "components", erp="on", spec="on", ersp="on", itc="on", erspparams=grid)
+        for name, (data, datasets) in (("full", (study, alleeg)), ("single", single))
+    }
+
+
+@pytest.mark.parametrize("plot", [std_erpplot, std_specplot, std_erspplot, std_itcplot])
+@pytest.mark.parametrize(
+    "study_name, subject, singletrials, counts",
+    [
+        ("full", "C01", "off", (0, 0, 0)),
+        ("single", "C01", "off", (0, 0, 0)),
+        ("single", "C01", "on", (0, 1, 0)),
+        ("full", "", "off", (0, 2, 3)),
+        ("full", ["C01", "C02", "P01", "P02"], "off", (0, 2, 3)),
+    ],
+)
+def test_selected_subject_statistics(component_studies, caplog, plot, study_name, subject, singletrials, counts):
+    study, alleeg = component_studies[study_name]
+    study = pop_statparams(study, condstats="on", method="param")
+    stored = deepcopy(study["etc"]["statistics"])
+    options = dict(clusters=[1], subject=subject, singletrials=singletrials, return_stats=True, noplot="on")
+    caplog.clear()
+    result = plot(study, alleeg, condstats="on", **options)
+    assert tuple(map(len, result[-4:-1])) == counts
+    np.testing.assert_equal(study["etc"]["statistics"], stored)
+    np.testing.assert_equal(result[0]["etc"]["statistics"], stored)
+    if counts == (0, 0, 0):
+        message = "No statistics for single subject/component"
+        if plot in (std_erpplot, std_specplot):
+            message += ", to get statistics compute single-trial measures"
+        assert caplog.messages == [message]
+        caplog.clear()
+        control = plot(study, alleeg, condstats="off", **options)
+        np.testing.assert_equal(result[1:-4], control[1:-4])
+    assert caplog.messages == []
 
 
 def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
