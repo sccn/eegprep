@@ -1416,6 +1416,14 @@ OTHER = {
             id="space-of-electrodes",
         ),
         pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv"],
+            {
+                "sub-01/eeg/sub-01_space-Aligned_coordsystem.json": OTHER,
+                "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+            },
+            id="space-of-electrodes-above-another-space",
+        ),
+        pytest.param(
             ["sub-01_space-CapTrak_electrodes.tsv", "sub-01_space-Other_electrodes.tsv"],
             {
                 "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
@@ -1582,6 +1590,60 @@ def test_coordsystem_file_of_another_desc_label_is_not_used(bids_recording, data
     assert found[unmatched] == OTHER
     assert "AnatomicalLandmarkCoordinates" not in found[f"{names[0]}_coordsystem.json"]
     assert found[f"{names[1]}_coordsystem.json"]["AnatomicalLandmarkCoordinates"] == LANDMARKS
+
+
+@pytest.mark.parametrize("electrodes", [False, True], ids=["no-electrodes", "electrodes"])
+@pytest.mark.parametrize(
+    "coordsystems, expected",
+    [
+        pytest.param({"_space-CapTrak": CAPTRAK}, LANDMARKS, id="own-space"),
+        pytest.param({"_space-CapTrak": CAPTRAK, "_space-Aligned": OTHER}, LANDMARKS, id="two-spaces"),
+        pytest.param({"_space-Aligned": OTHER}, None, id="another-space"),
+        pytest.param({"": CAPTRAK, "_space-Aligned": OTHER}, LANDMARKS, id="no-space-label"),
+        pytest.param(
+            {"": {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}, "_space-CapTrak": CAPTRAK},
+            LANDMARKS,
+            id="own-space-and-no-label",
+        ),
+    ],
+)
+def test_coordsystem_file_of_another_space_is_not_used(bids_recording, coordsystems, expected, electrodes):
+    ds, recording = bids_recording
+    description = {"Name": "Test", "BIDSVersion": "1.9.0", "DatasetType": "derivative"}
+    (ds / "dataset_description.json").write_text(json.dumps(description), encoding="utf-8")
+    recording = recording.rename(recording.with_name("sub-01_task-rest_space-CapTrak_eeg.set"))
+    folder = "sub-01/eeg" if electrodes else "sub-01"
+    for label, fields in coordsystems.items():
+        (ds / folder / f"sub-01{label}_coordsystem.json").write_text(json.dumps(fields), encoding="utf-8")
+    if electrodes:
+        chanlocs = pop_loadset(str(recording))["chanlocs"]
+        channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+        recording.with_name("sub-01_space-CapTrak_channels.tsv").write_text(channels, encoding="utf-8")
+        rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+        recording.with_name("sub-01_space-CapTrak_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives/eegprep"
+    found = {
+        p.relative_to(derivatives).as_posix(): json.loads(p.read_text(encoding="utf-8"))
+        for p in derivatives.rglob("*coordsystem.json")
+    }
+    fields = found.pop("sub-01/eeg/sub-01_task-rest_space-CapTrak_coordsystem.json")
+    assert fields.get("AnatomicalLandmarkCoordinates") == expected
+    assert fields.get("AnatomicalLandmarkCoordinateSystem") == (expected and "CapTrak")
+    kept = {f"{folder}/sub-01_space-Aligned_coordsystem.json": OTHER} if "_space-Aligned" in coordsystems else {}
+    assert found == kept
 
 
 def test_coordsystem_file_of_another_run_only_fills_in(bids_recording):
