@@ -528,6 +528,10 @@ dataset on the next STUDY check or edit. Removing datasets directly from
 to its row, for example unsaved datasets with the same ``setname``, or a
 dataset saved under another path since the STUDY was last checked.
 
+A condition, group, session or run cleared in the STUDY stays empty, even
+if you later set it in the loaded dataset. Use ``std_editset`` or the STUDY
+dialog to set it in the STUDY.
+
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
 identical test fixtures across subjects.
