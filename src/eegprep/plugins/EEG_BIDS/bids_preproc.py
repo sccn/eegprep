@@ -1402,12 +1402,13 @@ def bids_preproc(
 
                 # other things that likely changed as a result of preprocessing
                 is_epoched = EEG['data'].ndim == 3
+                duration = EEG['pnts'] / EEG['srate']
                 if not is_epoched:
                     content.pop('EpochLength', None)
-                    content['RecordingDuration'] = EEG['xmax'] - EEG['xmin']
+                    content['RecordingDuration'] = duration
                 else:
-                    content['EpochLength'] = EEG['xmax'] - EEG['xmin']
-                    content['RecordingDuration'] = (EEG['xmax'] - EEG['xmin']) * EEG['data'].shape[-1]
+                    content['EpochLength'] = duration
+                    content['RecordingDuration'] = duration * EEG['trials']
                 if is_epoched:
                     content['RecordingType'] = 'epoched'
                 elif any(ev['type'] == 'boundary' for ev in EEG['event']):

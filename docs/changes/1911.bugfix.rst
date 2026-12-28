@@ -1,0 +1,1 @@
+``bids_preproc`` now counts all samples when writing ``RecordingDuration`` and ``EpochLength`` in EEG JSON files. Both values were one sample short per epoch.
