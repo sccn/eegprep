@@ -650,6 +650,11 @@ still zero-based internally.</p>
 <ul class="simple">
 <li><p>Use event <code class="docutils literal notranslate"><span class="pre">latency</span></code> values as EEGLAB-facing sample positions when reading
 or writing event metadata.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> warns once if it removes events
+with latencies below 0.5 or above <code class="docutils literal notranslate"><span class="pre">pnts</span> <span class="pre">*</span> <span class="pre">trials</span> <span class="pre">+</span> <span class="pre">1</span></code>. A count of <code class="docutils literal notranslate"><span class="pre">1/2</span></code>
+means it removed one of the two events that reached this check. The count
+excludes events already removed for a NaN latency or a leading boundary
+with a duration shorter than one sample.</p></li>
 <li><p>Use Python zero-based indexing when slicing <code class="docutils literal notranslate"><span class="pre">EEG[&quot;data&quot;]</span></code>.</p></li>
 <li><p>Most <code class="docutils literal notranslate"><span class="pre">pop_*</span></code> command strings print user-facing values so history can be
 read and reused later.</p></li>

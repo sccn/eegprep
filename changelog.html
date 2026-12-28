@@ -507,6 +507,8 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <ul>
 <li><p>Parametric <code class="docutils literal notranslate"><span class="pre">statcond</span></code> tests with <code class="docutils literal notranslate"><span class="pre">alpha</span></code> now return a significance mask
 without a confidence interval instead of raising an error. (#1789)</p></li>
+<li><p>Plugin readers now appear under File &gt; Import data &gt; Using EEGPrep functions
+and plugins, with a separator before each plugin’s group. (#1719)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now remove <code class="docutils literal notranslate"><span class="pre">chanlocs.urchan</span></code> when the
 original channel table (<code class="docutils literal notranslate"><span class="pre">urchanlocs</span></code>) is empty. With a populated table,
 channel indices survive a SET file round trip. (#1717)</p></li>
@@ -519,6 +521,8 @@ unit, from the spread of their signal within one second, and
 <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> records the factor applied to each channel. (#1714)</p></li>
 <li><p>Direct and automatic EGI <code class="docutils literal notranslate"><span class="pre">.mff</span></code> imports now load the XML parser even in a
 fresh Python process with MNE 1.12.1 and Pillow 13. (#1713)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> now warns how many events it removed
+because their latencies were outside the recording, even if none remain. (#1710)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code> now keeps all recorded samples across pauses in segmented
 MFF files with equal length epochs. A shorter category duration no longer
 prevents import or shifts later events. (#1707)</p></li>
