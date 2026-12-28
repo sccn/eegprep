@@ -299,6 +299,28 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         std_selectdesign(study, alleeg, 3)
 
 
+@pytest.mark.parametrize(
+    ("conditions", "trials", "expected"),
+    [
+        (("pre", "pre"), ("a", "b"), ["a", "b"]),
+        (("pre", "pre"), ("a", "a"), []),
+        (("pre", "post"), ("a", "b"), ["post", "pre"]),
+        (("pre", "pre"), ("a", ""), ["a"]),
+    ],
+)
+def test_std_makedesign_separates_dataset_and_trial_conditions(conditions, trials, expected):
+    study, alleeg = pop_study(
+        None, [_eeg(name, subject="S1", condition=c) for name, c in zip(("one", "two"), conditions, strict=True)]
+    )
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"condition": value} for value in trials]
+
+    study = std_makedesign(study, alleeg, 1, variable1="condition", variable2="none")
+    for result in (study, std_rebuilddesign(study, alleeg)):
+        variables = result["design"][0]["variable"]
+        assert [(v["label"], v["value"]) for v in variables] == ([("condition", expected)] if expected else [])
+
+
 def test_std_makedesign_delfiles_off_preserves_cached_measures():
     study, alleeg = pop_study(
         None,

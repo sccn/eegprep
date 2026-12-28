@@ -17,7 +17,7 @@ from eegprep.functions.studyfunc._study_utils import (
     variable_values,
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
-from eegprep.functions.studyfunc.std_getindvar import std_getindvar
+from eegprep.functions.studyfunc.std_getindvar import design_levels, std_getindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 
 
@@ -150,9 +150,10 @@ def _design_variables(
         label = str(label)
         if label not in labels:
             raise ValueError(f"Unknown STUDY design variable: {label}")
-        parsed_values = parse_design_values(values)
-        if not parsed_values:
-            parsed_values = variable_values(study, label)
+        observed = _observed_levels(study, label)
+        if not observed:
+            continue
+        parsed_values = parse_design_values(values) or observed
         vartype_text = _vartype(vartype)
         variable = {
             "label": label,
@@ -165,8 +166,12 @@ def _design_variables(
     return variables
 
 
+def _observed_levels(study: dict[str, Any], label: str) -> list[Any]:
+    return variable_values(study, label) if label == "subject" else design_levels(study, label)
+
+
 def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str | None, Any, str], ...]:
-    varying_labels = [label for label in labels if len(variable_values(study, label)) > 1]
+    varying_labels = [label for label in labels if len(_observed_levels(study, label)) > 1]
     first = "condition" if "condition" in varying_labels else (varying_labels[0] if varying_labels else None)
     second = "group" if "group" in varying_labels and first != "group" else None
     return ((first, None, "categorical"), (second, None, "categorical"), (None, None, ""), (None, None, ""))

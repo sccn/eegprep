@@ -1,0 +1,3 @@
+When a dataset field and a trial field share a name, ``std_makedesign`` and
+``std_rebuilddesign`` now use the dataset levels if they vary, otherwise
+the trial levels. Two constant fields no longer create a design variable.
