@@ -1,0 +1,3 @@
+On time frequency plots with shared limits, ``std_itcplot`` now draws one
+color bar titled ``ITC`` showing the upper half of the scale. Previously
+each panel had a full color bar without a title.

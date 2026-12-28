@@ -3242,5 +3242,46 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
         assert len(panels) == 2
         for axis in panels:
             assert axis.collections[0].get_clim() == limits
+        figure.canvas.draw()
+        bars = [axis for axis in figure.axes if axis not in panels]
+        assert len(bars) == 1
+        bar = bars[0]
+        assert panels[0].collections[0].colorbar is None
+        assert panels[-1].collections[0].colorbar.ax is bar
+        assert bar.get_title() == "ITC"
+        low, high = limits
+        np.testing.assert_allclose(bar.get_ylim(), ((low + high) / 2, high))
+        np.testing.assert_allclose(bar.get_yticks(), np.linspace(low, high, 10))
+        if limits == (-0.5, 0.5):
+            assert [tick.get_text() for tick in bar.get_yticklabels()[5:]] == ["0.06", "0.17", "0.28", "0.39", "0.5"]
+        assert np.isclose(panels[0].get_position().width, panels[1].get_position().width)
     finally:
         plt.close(figure)
+
+
+def test_std_itcplot_colorbar_handles_partial_grid_and_leaves_unscaled_and_ersp_bars():
+    study, alleeg, labels = _sample_topography_study()
+    third = deepcopy(alleeg[0])
+    third.update(condition="C")
+    study, alleeg = pop_study(None, [*alleeg, third], name="Three conditions")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A", "B", "C"])
+    study, alleeg = std_precomp(study, alleeg, "channels", itc="on", ersp="on", erspparams=_SMALL_GRID)
+    for plot, options in ((std_itcplot, {}), (std_erspplot, {"ersplim": [-3, 3]}), (std_itcplot, {"itclim": [0, 0.5]})):
+        *_, figure = plot(study, alleeg, channels=[labels[0]], **options)
+        try:
+            figure.canvas.draw()
+            first, second, third_panel, unused, *bars = figure.axes
+            assert not unused.get_visible()
+            assert all(axis.get_visible() for axis in (first, second, third_panel, *bars))
+            if "itclim" in options:
+                assert len(bars) == 1
+                assert third_panel.collections[0].colorbar.ax is bars[0]
+                assert bars[0].get_title() == "ITC"
+            else:
+                assert len(bars) == 3
+                for panel, bar in zip((first, second, third_panel), bars):
+                    assert panel.collections[0].colorbar.ax is bar
+                    assert bar.get_title() == ""
+                    np.testing.assert_allclose(bar.get_ylim(), panel.collections[0].get_clim())
+        finally:
+            plt.close(figure)
