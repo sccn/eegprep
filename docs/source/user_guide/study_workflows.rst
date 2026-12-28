@@ -329,11 +329,11 @@ no history and leaves open figures on screen.
 Channel scalp maps
 ------------------
 
-All channel scalp maps in a STUDY figure share one color bar with five
+The data maps in a STUDY figure share one color bar with five
 evenly spaced ticks. On a symmetric scale, the middle tick marks zero.
 The same color represents the same value across conditions and groups.
 By default, the scale runs from the lowest to the highest channel value
-across all maps, before interpolation.
+across all data maps, before interpolation.
 
 For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set
@@ -341,6 +341,16 @@ you want to compare. To use the same scale across figures, set
 (``ylim`` for ERPs and spectra, ``ersplim`` for ERSP, or ``itclim`` for ITC).
 To hide the bar while keeping the shared scale, pass
 ``topoplotopt={"colorbar": "off"}``.
+
+Set ``condstats="on"`` or ``groupstats="on"`` to add a scalp map comparing
+conditions or groups. The separate color bar shows p values from 1 to
+0.001 on a logarithmic scale. Set ``alpha=0.05`` to mark channels with
+p below 0.05 instead of drawing an interpolated map.
+
+With two factors, ``effect="main"`` centers each main effect beside the
+data maps. When both tests are on, the corner map shows their interaction.
+Use ``effect="marginal"`` to compare conditions within each group and
+groups within each condition.
 
 ERP images
 ----------

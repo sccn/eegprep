@@ -1,0 +1,1 @@
+STUDY channel scalp maps now show condition, group and interaction statistics with a separate p value scale or markers for significant channels.

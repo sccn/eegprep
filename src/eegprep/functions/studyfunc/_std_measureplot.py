@@ -5,7 +5,9 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from matplotlib.cm import ScalarMappable
 from matplotlib.collections import LineCollection
+from matplotlib.colors import ListedColormap, Normalize
 import matplotlib.pyplot as plt
 from matplotlib.ticker import ScalarFormatter
 import numpy as np
@@ -165,6 +167,11 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
+            effect=str(stats_config.get("effect") or "main").lower(),
+            factor_labels=tuple(
+                str(variable.get("label") or default)
+                for variable, default in zip(_design_variables(study, design), ("condition", "group"))
+            ),
             channel_names=channel_names,
             plotconditions=plotconditions,
             plotgroups=plotgroups,
@@ -645,6 +652,8 @@ def _plot_channel_topographies(
     statistics: StudyStatistics,
     alleeg: list[dict[str, Any]] | None,
     *,
+    effect: str,
+    factor_labels: tuple[str, ...],
     channel_names: list[str] | None,
     caxis: Any,
     topoplotopt: Any,
@@ -666,13 +675,27 @@ def _plot_channel_topographies(
     chanlocs = [available[name.lower()] for name in channel_names]
     if len(chanlocs) != channel_count or channel_count < 2:
         raise ValueError("channel topographies require matching channel locations")
-    rows, columns = len(grouped.conditions), len(grouped.groups)
-    # std_chantopo.m lines 108 to 112: conditions run across columns when nc >= ng.
-    conditions_across = rows >= columns
+    nc, ng = len(grouped.conditions), len(grouped.groups)
+    cond_stats, group_stats, _ = statistics.output()
+    add_cond = nc > 1 and bool(cond_stats)
+    add_group = ng > 1 and bool(group_stats)
+    conditions_across = nc >= ng
+    rows, columns = nc + add_cond, ng + add_group
     if conditions_across:
         rows, columns = columns, rows
-    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
-    grid = axes.T if conditions_across else axes
+    fig = plt.figure(figsize=(4 * columns, 3.8 * rows), layout="constrained")
+    # Half-cell steps center main effects between two maps without enlarging the head.
+    step = 2 if add_cond or add_group else 1
+    grid = fig.add_gridspec(step * rows, step * columns)
+
+    def add_map(row, col):
+        return fig.add_subplot(grid[row : row + step, col : col + step])
+
+    data_rows, data_columns = (ng, nc) if conditions_across else (nc, ng)
+    data_axes = [add_map(step * row, step * col) for row in range(data_rows) for col in range(data_columns)]
+    axes = np.asarray(data_axes).reshape(data_rows, data_columns)
+    if conditions_across:
+        axes = axes.T
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     topo_kwargs = _topoplot_options(topoplotopt)
     show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
@@ -681,7 +704,7 @@ def _plot_channel_topographies(
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             values = np.nanmean(grouped.cells[condition_index][group_index], axis=(0, -1))
-            axis = grid[condition_index, group_index]
+            axis = axes[condition_index, group_index]
             finite = values[np.isfinite(values)]
             if finite.size:
                 if limits.size != 2:
@@ -692,17 +715,98 @@ def _plot_channel_topographies(
             else:
                 axis.axis("off")
             axis.set_title(f"{condition} / {group}")
+    stat_axes = []
+    stat_images = []
+    panels = _topography_stat_panels(grouped, statistics, effect, factor_labels, add_cond, add_group)
+    for c, g, raw, title in panels:
+        axis = add_map(g, c) if conditions_across else add_map(c, g)
+        stat_axes.append(axis)
+        values = np.asarray(raw, dtype=float).ravel()
+        if statistics.alpha is not None:
+            topoplot(values, chanlocs, axes=axis, style="blank")
+        else:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                values = np.maximum(-np.log10(values), 0.0)
+            if np.isfinite(values).sum() >= 2:
+                topoplot(values, chanlocs, axes=axis, colorbar=False, **topo_kwargs)
+                for image in axis.images:
+                    image.set_clim(-3, 3)
+                    stat_images.append(image)
+            else:
+                axis.axis("off")
+        axis.set_title(title)
     if images:
         # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
         images[0].set_clim(limits if limits.size == 2 else (lower, upper))
         for image in images[1:]:
             image.set_norm(images[0].norm)
         if show_colorbar:
-            bar = fig.colorbar(images[0], ax=axes, shrink=0.7, aspect=30)
+            bar = fig.colorbar(images[0], ax=data_axes, shrink=0.7, aspect=30)
             bar.set_ticks(np.linspace(*images[0].get_clim(), 5))
+    if show_colorbar and stat_images:
+        _add_significance_colorbar(fig, stat_axes, topo_kwargs.get("colormap") or "turbo")
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
     return fig
+
+
+def _topography_stat_panels(grouped, statistics, effect, factor_labels, add_cond, add_group):
+    nc, ng = len(grouped.conditions), len(grouped.groups)
+    cond, group, inter = statistics.output()
+    first = factor_labels[0] if factor_labels else "condition"
+    second = factor_labels[1] if len(factor_labels) > 1 else "group"
+    if effect == "main" and nc > 1 and ng > 1 and len(inter) >= 3:
+        if add_cond and np.size(inter[0]):
+            yield 2 * nc, ng - 1, inter[0], _stat_panel_title(first, statistics)
+        if add_group and np.size(inter[1]):
+            yield nc - 1, 2 * ng, inter[1], _stat_panel_title(second, statistics)
+        if add_cond and add_group and np.size(inter[2]):
+            yield 2 * nc, 2 * ng, inter[2], _stat_panel_title("Interaction", statistics)
+        return
+
+    if add_cond:
+        for g, label in enumerate(grouped.groups):
+            name = f"{first}, {label}" if effect == "marginal" and len(factor_labels) > 1 else first
+            yield 2 * nc, 2 * g, cond[g], _stat_panel_title(name, statistics)
+    if add_group:
+        for c, label in enumerate(grouped.conditions):
+            name = f"{second}, {label}" if effect == "marginal" and factor_labels else second
+            yield 2 * c, 2 * ng, group[c], _stat_panel_title(name, statistics)
+
+
+def _stat_panel_title(name: str, statistics: StudyStatistics) -> str:
+    alpha = statistics.alpha
+    label = "p-value"
+    if alpha is not None:
+        thresholds = (alpha,) if isinstance(alpha, float) else sorted(alpha, reverse=True)
+        parts = []
+        for t, color in zip(thresholds, ("red", "brown", "black")):
+            if abs(round(t * 100) - t * 100) < 1e-12:
+                precision = 2
+            elif abs(round(t * 1000) - t * 1000) < 1e-12:
+                precision = 3
+            else:
+                precision = max(0, int(-np.round(np.log10(t))) + 1)
+            part = f"p<{t:.{precision}f}"
+            parts.append(f"{part} {color}" if len(thresholds) > 1 else part)
+        label = ";".join(parts[:2])
+        if len(parts) == 3:
+            label += ";\n" + parts[2]
+    title = f"{name} ({label})"
+    if statistics.method:
+        title += f" {statistics.method}"
+    if statistics.mcorrect and statistics.mcorrect != "none":
+        title += f" with {statistics.mcorrect}"
+    return title
+
+
+def _add_significance_colorbar(fig, axes, colormap):
+    cmap = plt.get_cmap(colormap)
+    upper_half = ListedColormap(cmap(np.linspace(0.5, 1.0, 129)))
+    scale = ScalarMappable(norm=Normalize(0, 3), cmap=upper_half)
+    bar = fig.colorbar(scale, ax=axes, shrink=0.7, aspect=30)
+    bar.set_ticks([0, 1, 2, 3], labels=["1", "0.1", "0.01", "0.001"])
+    bar.ax.invert_yaxis()
 
 
 def _channel_count(values: np.ndarray) -> int:
