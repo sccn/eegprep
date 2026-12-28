@@ -1,8 +1,11 @@
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
+from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_subcomp import pop_subcomp, pop_subcomp_dialog_spec
 
@@ -35,6 +38,73 @@ def _eeg():
             }
         },
     }
+
+
+_NO_FLAGS_WARNING = (
+    "Warning",
+    "You have multiple datasets selected and no components\nflagged for rejection. Flag components first.",
+)
+
+
+@pytest.mark.parametrize("flags", [np.array([]), np.zeros(3, dtype=int)])
+def test_unflagged_group_warns_before_component_dialog(qt_dialogs, flags):
+    class FailingRenderer:
+        def run(self, spec, initial_values=None):
+            raise AssertionError("inputgui must not open")
+
+    datasets = [_eeg(), _eeg()]
+    for eeg in datasets:
+        eeg["reject"]["gcompreject"] = flags.copy()
+
+    out, com = pop_subcomp(datasets, gui=True, renderer=FailingRenderer(), return_com=True)
+
+    assert qt_dialogs.messages == [_NO_FLAGS_WARNING]
+    assert out is datasets
+    assert com == ""
+
+
+def test_unflagged_group_menu_preserves_saved_datasets_and_history(qt_dialogs):
+    session = EEGPrepSession()
+    for history in ("first", "second"):
+        eeg = _eeg()
+        eeg["history"] = history
+        eeg["reject"]["gcompreject"] = np.array([])
+        session.store_current(eeg, new=True, mark_saved=True)
+    session.retrieve([1, 2])
+    session.clear_history()
+
+    app = qt_dialogs.qt.QtWidgets.QApplication.instance() or qt_dialogs.qt.QtWidgets.QApplication([])
+    timer = qt_dialogs.qt.QtCore.QTimer()
+    timer.timeout.connect(lambda: app.activeModalWidget() and app.activeModalWidget().reject())
+    timer.start(10)
+    try:
+        MenuActionDispatcher(session).dispatch("pop_subcomp")
+    finally:
+        timer.stop()
+
+    assert qt_dialogs.messages == [_NO_FLAGS_WARNING]
+    assert session.ALLCOM == []
+    assert [eeg["saved"] for eeg in session.ALLEEG] == ["yes", "yes"]
+    assert [eeg["history"] for eeg in session.ALLEEG] == ["first", "second"]
+
+
+@pytest.mark.parametrize("include_flagged", [False, True])
+def test_single_selection_or_partly_flagged_group_opens_dialog(qt_dialogs, include_flagged):
+    opened = []
+
+    class RecordingRenderer:
+        def run(self, spec, initial_values=None):
+            opened.append(spec.function_name)
+
+    datasets = [_eeg()]
+    datasets[0]["reject"]["gcompreject"] = np.array([])
+    if include_flagged:
+        datasets.append(_eeg())
+
+    pop_subcomp(datasets, gui=True, renderer=RecordingRenderer(), return_com=True)
+
+    assert opened == ["pop_subcomp"]
+    assert qt_dialogs.messages == []
 
 
 class PopSubcompGuiTests(unittest.TestCase):

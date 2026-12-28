@@ -18,6 +18,10 @@ Calling `pop_subcomp(EEG)` opens a compact EEGLAB-style dialog. The first
 field lists components to remove. The second field lists components to retain
 and overrides the removal field when filled.
 
+If you select multiple datasets and none has components flagged for rejection,
+EEGPrep asks you to flag components first. It returns without opening the
+component dialog, changing the datasets, or recording a history command.
+
 Behavior:
 
 - ICA weights and sphere matrices must already be present.

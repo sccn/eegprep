@@ -1,0 +1,1 @@
+Removing components from multiple selected datasets now shows a warning if none has components flagged for rejection.
