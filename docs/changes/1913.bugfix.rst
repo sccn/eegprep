@@ -1,0 +1,3 @@
+``bids_preproc`` now omits ``task-``, ``desc-`` and ``run-`` from shared
+``*_electrodes.tsv`` and ``*_coordsystem.json`` filenames. Recordings with
+different montages keep separate files.

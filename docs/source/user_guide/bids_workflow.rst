@@ -275,6 +275,12 @@ root. Use capitalized option names for the current EEGPrep API:
        NumJobs=1,
    )
 
+When recordings share the same electrode positions and coordinate system,
+``bids_preproc`` writes one ``*_electrodes.tsv`` and ``*_coordsystem.json`` pair
+per subject or session. The filenames omit ``task-``, ``desc-`` and ``run-`` but
+keep ``acq-`` and ``space-`` when present. If the montages differ, each
+recording keeps its own pair, including recordings skipped on a rerun.
+
 Important processing options:
 
 .. list-table::

@@ -106,6 +106,11 @@ def resolve_outputdir(outputdir: str, root: str) -> str:
     return os.path.normpath(outputdir)
 
 
+def _electrode_basename(stem: str) -> str:
+    parts = (part for part in stem.split("_") if not part.startswith(("task-", "desc-", "run-")))
+    return "_".join(parts) or stem
+
+
 def gen_derived_fpath(
     raw_fn: str,
     *,

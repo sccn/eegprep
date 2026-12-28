@@ -15,6 +15,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._file_io import channel_labels, events_to_records, write_json
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids import _electrode_basename
 
 
 EVENT_SIDECAR_DEFAULTS = {
@@ -636,13 +637,6 @@ def _write_eeg_json(path: Path, eeg: dict[str, Any], task_info: dict[str, Any]) 
     write_json(path, payload)
 
 
-def _electrode_basename(stem: str) -> str:
-    name = stem
-    for token in ("task-", "desc-", "run-"):
-        name = _drop_filename_entity(name, token)
-    return name
-
-
 def _channel_records(eeg: dict[str, Any]) -> list[Any]:
     channels = eeg.get("chanlocs")
     if isinstance(channels, np.ndarray):
@@ -794,17 +788,6 @@ def _format_bids_unit(unit: str, prefix: Any) -> str:
     if unit_symbol is not None and prefix_symbol is not None:
         return prefix_symbol + unit_symbol
     return prefix_text + unit
-
-
-def _drop_filename_entity(name: str, token: str) -> str:
-    start = name.find(token)
-    if start < 0:
-        return name
-    end = name.find("_", start)
-    if end < 0:
-        end = len(name)
-    cut = start - 1 if start > 0 and name[start - 1] == "_" else start
-    return name[:cut] + name[end:]
 
 
 def _write_coordsystem(path: Path, eeg: dict[str, Any]) -> None:

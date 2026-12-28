@@ -15,6 +15,7 @@ import h5py
 import numpy as np
 import pytest
 
+from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
@@ -1083,7 +1084,9 @@ def test_copies_non_eeg_modality_sidecars(bids_recording, monkeypatch):
         assert (derivatives / rel).read_bytes() == content
     for rel in omitted:
         assert not (derivatives / rel).exists()
-    for suffix in ("channels", "events", "electrodes"):
+    for suffix in ("electrodes.tsv", "coordsystem.json"):
+        assert (derivatives / f"sub-01/eeg/sub-01_{suffix}").is_file()
+    for suffix in ("channels", "events"):
         assert (derivatives / f"sub-01/eeg/sub-01_task-rest_{suffix}.tsv").is_file()
 
 
@@ -1097,6 +1100,80 @@ _HASHED_RUN_OPTIONS = dict(
     BurstCriterion="off",
     WindowCriterion="off",
 )
+
+
+@pytest.fixture
+def montage_dataset(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    folder = root / "sub-01" / "eeg"
+    folder.mkdir(parents=True)
+    (root / "dataset_description.json").write_text(json.dumps({"Name": "test", "BIDSVersion": "1.9.0"}))
+    out = tmp_path / "out"
+    options = dict(_HASHED_RUN_OPTIONS, UseHashes=False, CommonAverageReference=False, OutputDir=str(out))
+    return root, folder, out / "sub-01" / "eeg", options
+
+
+def test_shared_electrode_sidecars_load_from_bids(montage_dataset):
+    root, folder, out, options = montage_dataset
+    shutil.copyfile(
+        SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), folder / "sub-01_task-rest_desc-preproc_eeg.set"
+    )
+    bids_preproc(str(root), **options)
+
+    (recording,) = out.glob("*_eeg.set")
+    _, report = pop_load_frombids(str(recording), return_report=True)
+    for key, suffix in (("ElectrodesFrom", "electrodes.tsv"), ("CoordsystemFrom", "coordsystem.json")):
+        name = f"sub-01_{suffix}"
+        assert list(out.glob(f"*_{suffix}")) == [out / name]
+        assert report[key] == os.path.join("sub-01", "eeg", name)
+
+
+def test_parallel_shared_electrode_sidecars(montage_dataset):
+    root, folder, out, options = montage_dataset
+    for task in ("rest_run-01", "motor_run-02"):
+        shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), folder / f"sub-01_task-{task}_eeg.set")
+    options["NumJobs"] = 2
+    bids_preproc(str(root), **options)
+
+    assert len(list(out.glob("*_eeg.set"))) == 2
+    for suffix in ("electrodes.tsv", "coordsystem.json"):
+        assert list(out.glob(f"*_{suffix}")) == [out / f"sub-01_{suffix}"]
+
+
+@pytest.mark.parametrize("incremental", [False, True])
+def test_distinct_electrode_sidecars(montage_dataset, incremental):
+    root, folder, out, options = montage_dataset
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(folder / "sub-01_task-rest_eeg.set"))
+    reduced = pop_select(eeg, nochannel=[0])
+    pop_saveset(reduced, str(folder / "sub-01_task-motor_eeg.set"))
+    if incremental:
+        bids_preproc(str(root), Tasks=["rest"], **options)
+        assert (out / "sub-01_electrodes.tsv").exists()
+    bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    assert not (out / "sub-01_electrodes.tsv").exists()
+    assert not (out / "sub-01_coordsystem.json").exists()
+    for task, data in (("rest", eeg), ("motor", reduced)):
+        (channels,) = out.glob(f"sub-01_task-{task}*_channels.tsv")
+        stem = channels.name.removesuffix("_channels.tsv")
+        rows = (out / f"{stem}_electrodes.tsv").read_text().splitlines()[1:]
+        assert [row.split("\t")[0] for row in rows] == [ch["labels"] for ch in data["chanlocs"]]
+        assert (out / f"{stem}_coordsystem.json").is_file()
+
+
+def test_single_file_refreshes_shared_electrode_sidecars(montage_dataset):
+    _, folder, out, options = montage_dataset
+    recording = folder / "sub-01_task-rest_eeg.set"
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(recording))
+    labels = [ch["labels"] for ch in eeg["chanlocs"]]
+    for channels in (labels[1:], labels):
+        bids_preproc(str(recording), Channels=channels, SkipIfPresent=False, **options)
+        path = out / "sub-01_electrodes.tsv"
+        assert list(out.glob("*_electrodes.tsv")) == [path]
+        assert [row.split("\t")[0] for row in path.read_text().splitlines()[1:]] == channels
 
 
 def _derived_set_names(ds):
