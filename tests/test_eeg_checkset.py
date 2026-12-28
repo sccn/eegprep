@@ -41,6 +41,14 @@ def test_ica_channel_copy_after_load_and_selection(epochs):
         assert not np.shares_memory(indices, eeg["icachansind"])
 
 
+def test_checkset_default_ica_channels(epochs_without_ica_indices):
+    eeg, expected = epochs_without_ica_indices
+    checked = eeg_checkset(eeg)
+    np.testing.assert_array_equal(checked["icachansind"], expected)
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], expected)
+    assert not np.shares_memory(checked["icachansind"], checked["chaninfo"]["icachansind"])
+
+
 def test_ica_channel_copy_leaves_shared_chaninfo_unchanged(subset_ica):
     original = subset_ica["chaninfo"]["icachansind"].copy()
     checked = eeg_checkset(subset_ica.copy())

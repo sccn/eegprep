@@ -639,11 +639,13 @@ def eeg_checkset(EEG, *checks):
 
     _match_counts_to_data(EEG)
     _normalize_optional_fields(EEG)
-    # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
+    # eeg_checkset.m:965-977 keeps icachansind once the weights are empty, and
     # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
     nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']
     try:
         EEG['icachansind'] = normalize_icachansind(EEG.get('icachansind'), nbchan=nbchan)
+        if nbchan is not None and not EEG['icachansind'].size:
+            EEG['icachansind'] = np.arange(nbchan, dtype=int)
     except exception_type as e:
         logger.error("Error checking ICA channel indices: " + str(e))
         EEG['icachansind'] = np.array([], dtype=int)

@@ -232,6 +232,20 @@ def epochs() -> dict:
     return pop_loadset(str(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
 
 
+@pytest.fixture(params=["missing", "empty", "no_ica"])
+def epochs_without_ica_indices(epochs, request):
+    eeg = deepcopy(epochs)
+    if request.param == "missing":
+        del eeg["icachansind"]
+    else:
+        eeg["icachansind"] = np.array([], dtype=int)
+    if request.param == "no_ica":
+        for key in ("icaweights", "icasphere", "icawinv", "icaact"):
+            eeg[key] = np.array([])
+        return eeg, np.array([], dtype=int)
+    return eeg, np.arange(epochs["nbchan"])
+
+
 @pytest.fixture
 def subset_ica(epochs):
     """Recorded epochs with ICA restricted to channels 2 through 32."""
