@@ -119,7 +119,10 @@ a subdirectory. EEGPrep applies the same filter at the dataset root, so
 ``onset`` and ``duration`` stay out of the menu at every level. With no event
 type column, BIDS event import starts unchecked and the menu shows ``n/a``.
 A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
-pass ``return_study``. Running that command again rebuilds the same study.
+pass ``return_study``. Options given as arguments are recorded too, except
+``dtype``, ``numeric_null``, ``verbose``, and ``return_report``. A session,
+task, or recording chosen by number is recorded by name, as EEGLAB needs.
+Running that command again rebuilds the same study.
 ``bidstask`` accepts one task name or a list of task names. The study task is
 that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,
@@ -223,7 +226,9 @@ with ``infer_locations=None``, locations are then inferred from the channel labe
 ``pop_load_frombids`` converts each event ``onset`` in seconds to a latency
 of ``onset × sampling rate + 1``. An onset between samples keeps its fractional
 latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
-If the events file provides a ``sample`` column, the loader uses it instead.
+If the events file provides a ``sample`` column, the loader uses it instead and
+stores each event's ``latency`` as ``sample + 1``, keeping decimals so
+``128.0087`` loads as ``129.0087``.
 When timing comes from ``onset``, the loader skips rows with a missing onset
 and keeps the recording's events if no usable onset remains.
 
@@ -455,8 +460,9 @@ continues with the next recording. This repair keeps the existing
 ``desc-epoch`` file is then rebuilt as described in the next section. The
 repair does not replace a file that it has no permission to read, or a MATLAB
 v7.3 file that another program is writing. With ``ReturnData=False``,
-``bids_preproc`` skips matching outputs without reading them, so it cannot
-detect a damaged file.
+``bids_preproc`` checks the header and that the sample file exists, and repairs
+the ``desc-final`` file in the same way. It does not read the samples, so it
+cannot detect damaged ones.
 
 Stale Derivative Results
 ------------------------
@@ -465,6 +471,10 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+The next run rebuilds a stage if its header is truncated or its external
+samples are missing. If a ``.set`` file stores its own samples, the pipeline
+reuses it even when the header still names an old ``.fdt`` file.
 
 When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
 removes its matching files for later stages and rebuilds the stages you
@@ -477,3 +487,8 @@ With either setting, if another program holds a write lock on a later
 MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
 the recording as failed. Close the file in the other program and run again.
 Other ``.set`` formats do not carry this lock.
+
+If another program holds a write lock on an optional MATLAB v7.3 stage file
+in ``IntermediateDir``, ``bids_preproc`` keeps the file, logs its path as an
+error and continues processing the recording. To save that stage, close the
+file and run again with ``SkipIfPresent=False``.
