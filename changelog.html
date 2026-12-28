@@ -507,6 +507,9 @@ the <a class="reference external" href="https://github.com/sccn/eegprep/releases
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_getdatact</span></code> now returns channels in ascending order and skips repeated
 or unavailable channel numbers, including after interpolation. (#1793)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">clean_artifacts</span></code> now reports <code class="docutils literal notranslate"><span class="pre">removed_channels</span></code> in the channel order of
+the highpass output (HP), excluding flat channels and channels removed
+on earlier calls. (#1791)</p></li>
 <li><p>Parametric <code class="docutils literal notranslate"><span class="pre">statcond</span></code> tests with <code class="docutils literal notranslate"><span class="pre">alpha</span></code> now return a significance mask
 without a confidence interval instead of raising an error. (#1789)</p></li>
 <li><p>The console now records <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> once per dataset

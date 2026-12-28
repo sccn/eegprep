@@ -673,7 +673,10 @@ With BurstRejection off it holds the ASR-repaired data. With
 BurstRejection on it holds the kept samples from before ASR.
 It is the same object as EEG when the window stage is off.</p>
 </dd>
-<dt>removed_channels<span class="classifier">ndarray of bool</span></dt><dd><p>Mask indicating which channels were removed during cleaning.</p>
+<dt>removed_channels<span class="classifier">ndarray of bool</span></dt><dd><p>One entry per channel in HP order. True marks channels removed by
+this call’s channel cleaning step. The cumulative keep mask in
+<code class="docutils literal notranslate"><span class="pre">EEG['etc']['clean_channel_mask']</span></code>, when present, also accounts for
+flat channels and removals from earlier calls.</p>
 </dd>
 </dl>
 </section>

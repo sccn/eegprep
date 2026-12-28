@@ -683,6 +683,12 @@ string:</p>
 the retained samples from before ASR when <code class="docutils literal notranslate"><span class="pre">BurstRejection=True</span></code>.
 Scripts that only need the cleaned EEG should use the first value or call
 <code class="docutils literal notranslate"><span class="pre">pop_clean_rawdata</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">removed_channels</span></code> has one Boolean per channel in <code class="docutils literal notranslate"><span class="pre">highpass_state</span></code> (HP)
+order. A true value marks a channel removed by the channel cleaning step
+in this call. Flat channels and channels removed on earlier calls are
+already absent from HP. To see which original channels remain, use
+<code class="docutils literal notranslate"><span class="pre">clean_eeg[&quot;etc&quot;][&quot;clean_channel_mask&quot;]</span></code> when present. In that cumulative
+mask, true means kept.</p>
 <p><code class="docutils literal notranslate"><span class="pre">clean_drifts</span></code> and the channel cleaners can replace the samples of the
 dataset passed in. They compute in float64 and return float32 samples when the
 input was float32. <code class="docutils literal notranslate"><span class="pre">clean_windows</span></code>
