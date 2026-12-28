@@ -24,6 +24,7 @@ from eegprep.extras import import_optional_dependency
 
 if TYPE_CHECKING:
     from bids import BIDSLayout
+    from bids.layout import BIDSFile
 
 from ...functions.adminfunc.eeg_checkset import strict_mode as eeg_checkset_strict_mode
 from ...functions.adminfunc.git import get_git_commit_id
@@ -79,6 +80,16 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
+def _applies_to_eeg(file: BIDSFile, root: str) -> bool:
+    """Return whether a BIDS file is in an eeg folder or at a level that EEG recordings inherit from."""
+    datatype = file.entities.get('datatype')
+    if datatype is not None:
+        return datatype == 'eeg'
+    # pybids gives no datatype to root, subject and session files, nor to folders it does not know (emg)
+    folder = os.path.dirname(file.path)
+    return folder == os.path.abspath(root) or os.path.basename(folder).startswith(('sub-', 'ses-'))
+
+
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
@@ -97,9 +108,9 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     files = [f for f in files if f.path not in no_files]
     # 3. no (other) files for the eeg modality except if they're json
     files = [f for f in files if f.entities.get('suffix') != 'eeg' or isinstance(f, BIDSJSONFile)]
-    # 4. no events, electrodes or channels files (since we'll rewrite those)
+    # 4. no events, electrodes or channels files that apply to EEG recordings (since we'll rewrite those)
     no_suffixes = {'channels', 'events', 'electrodes'}
-    files = [f for f in files if f.entities.get('suffix') not in no_suffixes]
+    files = [f for f in files if f.entities.get('suffix') not in no_suffixes or not _applies_to_eeg(f, root)]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
         relpath = os.path.relpath(srcpath, root)
@@ -255,6 +266,19 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
                 ev_dur = 0.0
             row = [ev_time, ev_dur, ev_type] + ([ev_type] if have_hed_column else [])
             print('\t'.join(str(r) for r in row), file=fp)
+
+
+def _plain_hash_value(value: Any) -> Any:
+    """Convert NumPy values for hashing while preserving Python container types."""
+    if isinstance(value, (np.generic, np.ndarray)) and value.ndim == 0:
+        return value.item()
+    if isinstance(value, (np.ndarray, tuple)):
+        return tuple(_plain_hash_value(v) for v in value)
+    if isinstance(value, list):
+        return [_plain_hash_value(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _plain_hash_value(v) for k, v in value.items()}
+    return value
 
 
 def _recorded_steps(EEG: dict) -> dict:
@@ -615,7 +639,8 @@ def bids_preproc(
         Also save the data after each stage computed in this call as
         <recording>_stage<NN>_<name>_py.set in IntermediateDir. Default False.
         Stages loaded from existing files are not saved again. Set SkipIfPresent=False
-        to save all stages.
+        to save all stages. If another program has a MATLAB v7.3 stage file
+        open for writing, bids_preproc keeps it and logs its path as an error.
     IntermediateDir : str or None
         Directory for the extra stage files. If None (default), no extra files are saved.
 
@@ -713,7 +738,9 @@ def bids_preproc(
         if ignore is not None:
             non_proc_options = non_proc_options | ignore
         # and collection of options that DO influence results
-        proc_options = {k: hash_options[k] for k in sorted(hash_options) if k not in non_proc_options}
+        proc_options = {
+            k: _plain_hash_value(hash_options[k]) for k in sorted(hash_options) if k not in non_proc_options
+        }
         options_str = ','.join([f'{k}:{v!r}' for k, v in proc_options.items()])
         hasher = hashlib.sha256()
         hasher.update(options_str.encode('utf-8'))
@@ -968,6 +995,7 @@ def bids_preproc(
                         stage_file = f'{base}_stage{stage_num:02d}_{stage_name}_py.set'
                         stage_path = os.path.join(IntermediateDir, stage_file)
                         try:
+                            _check_not_open_for_writing(stage_path)
                             pop_saveset(EEG, stage_path)
                             logger.info(f"Saved stage {stage_num} ({stage_name}) to {stage_path}")
                         except Exception as e:
