@@ -23,6 +23,14 @@ from eegprep.functions.popfunc.pop_mneio import pop_mneio
 local_url = os.path.join(os.path.dirname(__file__), '../sample_data/')
 
 
+def _load_eeg_with_original_channels():
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
+    eeg["urchanlocs"] = copy.deepcopy(eeg["chanlocs"])
+    for index, channel in enumerate(eeg["chanlocs"]):
+        channel["urchan"] = index
+    return eeg
+
+
 def _raw_removed_channels(path, version):
     if version == "6":
         info = scipy.io.loadmat(path, struct_as_record=False)["chaninfo"].item()
@@ -46,7 +54,7 @@ def _raw_removed_channels(path, version):
 @pytest.mark.parametrize("version", ["6", "7.3"])
 @pytest.mark.parametrize("indices", [[1], [1, 3]])
 def test_removed_channel_indices_round_trip(tmp_path, version, indices):
-    eeg = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
+    eeg = _load_eeg_with_original_channels()
     labels = [eeg["chanlocs"][i]["labels"] for i in indices]
     eeg = pop_select(eeg, "nochannel", indices)
     for name in ("first.set", "second.set"):
@@ -63,7 +71,7 @@ def test_removed_channel_indices_round_trip(tmp_path, version, indices):
 
 @pytest.mark.parametrize("empty_shape", [(0, 0), (1, 0)])
 def test_reference_channel_index_round_trip(tmp_path, empty_shape):
-    eeg = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
+    eeg = _load_eeg_with_original_channels()
     eeg["chaninfo"]["nodatchans"] = np.empty(empty_shape, dtype=object)
     label = eeg["chanlocs"][0]["labels"]
     eeg = pop_reref(eeg, [1])
@@ -81,7 +89,7 @@ def test_reference_channel_index_round_trip(tmp_path, empty_shape):
 
 
 def test_removed_channel_indices_with_empty_value(tmp_path):
-    eeg = pop_select(pop_loadset(os.path.join(local_url, "eeglab_data.set")), "nochannel", [1, 3])
+    eeg = pop_select(_load_eeg_with_original_channels(), "nochannel", [1, 3])
     eeg["chaninfo"]["removedchans"][0]["urchan"] = []
     path = tmp_path / "mixed.set"
     pop_saveset(eeg, str(path), savemode="onefile", version="6")
