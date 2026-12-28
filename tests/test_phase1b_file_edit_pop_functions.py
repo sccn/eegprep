@@ -1720,7 +1720,7 @@ def test_chanedit_edit_placeholder_with_fiducial():
         ("settype", [1, "EEG"], ["E1"], [], "chanlocs", "type", "EEG"),
         ("setref", [1, "Cz"], ["E1"], [], "chanlocs", "ref", "Cz"),
         ("plotrad", 0.5, ["E1"], [], "chaninfo", "plotrad", 0.5),
-        ("nosedir", "+Y", ["E1"], [], "chaninfo", "nosedir", "+Y"),
+        ("nosedir", "+Y", ["E1"], [], "chanlocs", "labels", "E1"),
         ("insert", [1, "labels", "Cz"], ["E1"], ["Cz"], "nodatchans", "labels", "Cz"),
     ],
 )
