@@ -40,6 +40,14 @@ def std_getindvar(
     return factors, factorvals, subjects, paired
 
 
+def _dataset_levels(raw_values: list[Any]) -> tuple[list[Any], list[Any]]:
+    # EEGLAB counts blank text as a level but omits empty numeric entries.
+    if any(isinstance(value, str) and value for value in raw_values):
+        dataset_values = ["" if _empty_value(value) else str(value) for value in raw_values]
+        return dataset_values, sorted(set(dataset_values))
+    return raw_values, _unique_values(raw_values)
+
+
 def _append_dataset_factors(
     infos: list[dict[str, Any]],
     factors: list[str],
@@ -53,13 +61,17 @@ def _append_dataset_factors(
             if label not in DATASETINFO_EXCLUDE and not _empty_value(value) and label not in labels:
                 labels.append(label)
     for label in labels:
-        values = _unique_values(info.get(label) for info in infos)
+        dataset_values, values = _dataset_levels([info.get(label) for info in infos])
         if len(values) <= 1:
             continue
         factors.append(label)
         factorvals.append(values)
         value_subjects = [
-            _unique_values(info.get("subject") for info in infos if _equal_value(info.get(label), value))
+            _unique_values(
+                info.get("subject")
+                for info, current in zip(infos, dataset_values, strict=True)
+                if _equal_value(current, value)
+            )
             for value in values
         ]
         subjects.append(value_subjects)

@@ -508,6 +508,11 @@ before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
 and later STUDY synchronization preserves those derived rows.
 
+When some datasets lack a text label, ``std_getindvar`` groups their subjects
+under a blank level (``""``). Pairing is ``on`` only if every level has the same
+subjects, even when the design selects only the named levels. Empty numeric
+entries do not add a level.
+
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous
 trial factor such as ``rt`` is stored on ``STUDY.design`` with pairing ``off``.

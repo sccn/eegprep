@@ -23,6 +23,7 @@ from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
@@ -273,6 +274,47 @@ def test_std_editset_channel_locations_savedat_and_resave(tmp_path):
     std_editset(saved_study, saved_alleeg, name="UpdatedName", resave="on")
     reloaded_study, _ = pop_loadstudy("auto.study", filepath=tmp_path, load_datasets="off")
     assert reloaded_study["name"] == "UpdatedName"
+
+
+@pytest.mark.parametrize(
+    ("label", "rows", "values", "pairing"),
+    [
+        (
+            "condition",
+            [("S01", "pre"), ("S01", "post"), ("S02", "pre"), ("S02", "post"), ("S03", "")],
+            ["pre", "post"],
+            "off",
+        ),
+        ("condition", [("S01", "pre"), ("S02", "")], ["pre"], "off"),
+        ("group", [("S01", "patient"), ("S02", "")], ["patient"], "off"),
+        ("condition", [("S01", "pre"), ("S01", "post"), ("S02", "pre"), ("S02", "post")], ["pre", "post"], "on"),
+        ("condition", [("S01", "pre"), ("S01", "")], ["pre"], "on"),
+    ],
+)
+def test_std_makedesign_pairs_across_all_dataset_labels(label, rows, values, pairing):
+    study, alleeg = pop_study(
+        None, [_eeg(str(i), subject=subject, **{label: value}) for i, (subject, value) in enumerate(rows)]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1=label, values1=values, variable2="none")
+
+    assert study["design"][0]["variable"][0]["pairing"] == pairing
+
+
+@pytest.mark.parametrize("blank", ["", None, [], np.empty((0, 0), dtype="<U1")])
+def test_std_getindvar_groups_unlabelled_subjects(blank):
+    second = {"subject": "S02"}
+    if blank is not None:
+        second["condition"] = blank
+    study = {"datasetinfo": [{"subject": "S01", "condition": "pre"}, second]}
+
+    assert std_getindvar(study) == (["condition"], [["", "pre"]], [[["S02"], ["S01"]]], ["off"])
+
+
+@pytest.mark.parametrize("blank", [[], ""])
+def test_std_getindvar_ignores_empty_numeric_sessions(blank):
+    study = {"datasetinfo": [{"subject": "S01", "session": 1}, {"subject": "S02", "session": blank}]}
+
+    assert std_getindvar(study) == ([], [], [], [])
 
 
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
