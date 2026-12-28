@@ -1361,10 +1361,12 @@ def _remove_baseline(data: np.ndarray, times: np.ndarray, baseline: Any) -> np.n
         return values
     if bounds.size != 2:
         raise ValueError("rmbase must contain [min max] in milliseconds")
-    mask = (times >= bounds[0]) & (times <= bounds[1])
-    if not np.any(mask):
+    # std_erp takes the first nearest sample at each limit, including ties.
+    start = np.argmin(np.abs(times - bounds[0]))
+    stop = np.argmin(np.abs(times - bounds[1]))
+    if bounds[0] > bounds[1] or (start == stop and not bounds[0] <= times[start] <= bounds[1]):
         raise ValueError("rmbase does not include any samples")
-    return values - np.nanmean(values[mask, :], axis=0, keepdims=True)
+    return values - np.nanmean(values[start : stop + 1, :], axis=0, keepdims=True)
 
 
 def _params_dict(value: Any) -> dict[str, Any]:

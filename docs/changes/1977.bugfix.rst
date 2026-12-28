@@ -1,0 +1,1 @@
+STUDY channel and component ERPs now include the nearest sample at each baseline limit, matching EEGLAB when a limit falls between samples.

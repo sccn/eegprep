@@ -57,6 +57,12 @@ Values proposed by the dialog:
 | ERSPs and ITCs | `nfreqs` | Number of frequencies | `100` |
 | ERSPs and ITCs | `ntimesout` | Number of time points | `200` |
 
+For channel and component ERPs, `rmbase` selects the nearest sample
+to each limit in milliseconds. Ties go to the earlier sample. Each trial's
+baseline mean includes both endpoints. For example, at 128 Hz with a sample
+at 0 ms, `[-200, 0]` includes 27 samples from −203.125 through 0 ms.
+Use `recompute="on"` to refresh previously saved ERPs.
+
 If you omit ERSP or ITC parameters, `std_precomp` uses `cycles=[3, 0.5]`,
 `padratio=1`, 200 time points and logarithmic spacing from 3 Hz to the
 Nyquist frequency (half the sampling rate). A lower limit of 0 also becomes

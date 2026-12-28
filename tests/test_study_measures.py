@@ -1068,6 +1068,48 @@ def test_std_precomp_baseline_and_design_contract(caplog):
     assert "ignoring EEGLAB-only option(s): interp" not in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("bounds", "start", "stop"),
+    [
+        ([-200, 0], 102, 128),
+        ([-200, -2], 102, 128),
+        ([-199.21875, -3.90625], 102, 127),
+        ([-200, -199], 102, 103),
+    ],
+)
+def test_std_precomp_baseline_nearest_samples(bounds, start, stop):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(subject="S01", filename="", filepath="")
+    assert eeg["chanlocs"][0]["labels"] == "FPz"
+    trials = eeg["data"][0].astype(float)
+    expected = trials - trials[start : stop + 1].mean(axis=0)
+    study, alleeg = pop_study(None, [eeg], name="ERP baseline")
+    study["datasetinfo"][0]["comps"] = [1]
+
+    def precompute(selection, window):
+        out, _ = std_precomp(
+            study,
+            alleeg,
+            selection,
+            erp="on",
+            erpparams={"rmbase": window},
+            savetrials="on",
+            recompute="on",
+            allcomps="off",
+        )
+        return out
+
+    group = precompute(["FPz"], bounds)["changrp"][0]
+    np.testing.assert_array_equal(group["erptimes"], eeg["times"])
+    np.testing.assert_allclose(group["erpdatatrials"][0], expected, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(group["erpdata"][0], expected.mean(axis=1), rtol=0, atol=1e-12)
+
+    exact = [eeg["times"][start], eeg["times"][stop]]
+    component = precompute("components", bounds)["cluster"][0]
+    control = precompute("components", exact)["cluster"][0]
+    np.testing.assert_array_equal(component["erpdata"][0][0], control["erpdata"][0][0])
+
+
 def _removal_study(interpolate=False):
     first = pop_loadset(str(_SAMPLE_EPOCHS))
     first["subject"] = "S01"
