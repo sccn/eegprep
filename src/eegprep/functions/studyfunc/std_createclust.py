@@ -35,11 +35,21 @@ def std_createclust(
     labels = np.asarray(clusterind, dtype=int).ravel()
     if labels.size == 0:
         raise ValueError("std_createclust requires clusterind labels")
-    parent_index = 1 if parentcluster == "on" else int(study.get("etc", {}).get("preclust", {}).get("clustlevel", 1))
+    pre = study.get("etc", {}).get("preclust", {})
+    parent_index = 1 if parentcluster == "on" else int(pre.get("clustlevel", 1))
     sets, comps = rows_for_cluster(study, datasets, parent_index)
     if labels.size != comps.size:
         raise ValueError("clusterind length must match the selected parent cluster components")
 
+    preclustdata = np.asarray(pre.get("preclustdata", []), dtype=float)
+    if preclustdata.size:
+        changed = preclustdata.shape[0] != comps.size
+        if parent_index == 1:
+            changed |= "sets" in pre and not np.array_equal(pre["sets"], sets, equal_nan=True)
+            changed |= "preclustcomps" in pre and [item["comp"] for item in pre["preclustcomps"]] != comps.tolist()
+        if changed:
+            raise ValueError("Cluster membership changed. Run std_preclust again before assigning labels.")
+    preclustparams = pre.get("preclustparams", [])
     study = remove_child_clusters(study, parent_index)
     clusters = cluster_list(study)
     parent = clusters[parent_index - 1]
@@ -47,15 +57,6 @@ def std_createclust(
     next_number = next_cluster_number(clusters, prefix=name)
     next_outlier_number = next_cluster_number(clusters, prefix="outlier")
     labels_to_make = [label for label in sorted(set(labels.tolist())) if label > 0 or ignore0 == "off"]
-    pre = study.get("etc", {}).get("preclust", {})
-    preclustdata = np.asarray(pre.get("preclustdata", []), dtype=float)
-    if preclustdata.size and (
-        preclustdata.shape[0] != comps.size
-        or ("sets" in pre and not np.array_equal(pre["sets"], sets, equal_nan=True))
-        or ("preclustcomps" in pre and [item["comp"] for item in pre["preclustcomps"]] != comps.tolist())
-    ):
-        raise ValueError("Cluster membership changed. Run std_preclust again before assigning labels.")
-    preclustparams = pre.get("preclustparams", [])
     parent["child"] = []
 
     for label in labels_to_make:
