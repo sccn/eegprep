@@ -710,8 +710,9 @@ def _permission_test_dataset(source, samples, name, offset=0):
     return eeg_checkset(eeg)
 
 
-@pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0,
-                    reason="directory mode 0o555 is not enforced here")
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="directory mode 0o555 is not enforced here"
+)
 @pytest.mark.parametrize("version", ["6", "7.3"])
 @pytest.mark.parametrize("savemode", ["onefile", "twofiles"])
 @pytest.mark.parametrize(("old_length", "new_length"), [(32, 1024), (1024, 32)])
@@ -748,8 +749,9 @@ def test_saveset_overwrites_writable_files_in_read_only_folder(
     assert not list(staging.iterdir())
 
 
-@pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0,
-                    reason="directory mode 0o555 is not enforced here")
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="directory mode 0o555 is not enforced here"
+)
 @pytest.mark.parametrize("blocked", ["set", "fdt", "missing_fdt"])
 def test_saveset_refuses_unwritable_or_missing_file_in_read_only_folder(saveset_permission_inputs, blocked):
     source, target, staging = saveset_permission_inputs
