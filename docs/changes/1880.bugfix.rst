@@ -1,0 +1,8 @@
+``std_erpplot``, ``std_specplot`` and ``pop_chanplot`` now label the y axis of
+STUDY ERP and spectrum curves from the sensors that contribute to each plot,
+using ``icachansind`` for component plots and adding ``eeg_chanunit`` (#1880).
+MEG plots with a shared recorded unit such as ``T`` or ``T/m`` show that unit
+(for example ``T/m`` and ``Power 10*log10((T/m)^2/Hz)``), mixed or missing MEG
+units show ``unit``, and EEG or untyped plots keep ``uV`` and
+``Power 10*log10(uV^2/Hz)``, while line figures of several clusters now also
+label each cluster axis.

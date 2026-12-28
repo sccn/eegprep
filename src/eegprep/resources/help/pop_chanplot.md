@@ -27,7 +27,10 @@ and **Cancel** records no history while keeping already opened figures open. The
 right column buttons currently plot the same average across subjects as the left
 column buttons.
 
-Supported measures are ERP, spectrum, ERSP, and ITC. Component plotting is
+Supported measures are ERP, spectrum, ERSP, and ITC. ERP and spectrum curves
+label the y axis with the shared MEG sensor unit when every contributing sensor
+is MEG with the same unit, `unit` when MEG units are mixed or missing, and `uV`
+otherwise. Component plotting is
 parent-cluster based until Phase 5c adds preclustering, clustering, and cluster
 editing.
 
