@@ -508,6 +508,10 @@ Use ``pop_epoch`` and ``pop_rmbase`` for ERP-style workflows:
    EEG, com_epoch = pop_epoch(EEG, ["square"], [-1, 2], return_com=True)
    EEG, com_base = pop_rmbase(EEG, [-200, 0], return_com=True)
 
+For continuous or epoched data, you can specify baseline samples by number,
+starting at 1. In ``pop_rmbase(EEG, [], [6, 2, 2, 4])``, sample 2 contributes
+twice to the mean. The command history keeps the points in the order you entered them.
+
 GUI paths: ``Tools > Extract epochs`` and ``Tools > Remove epoch baseline``.
 
 Save
