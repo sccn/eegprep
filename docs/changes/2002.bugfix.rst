@@ -1,0 +1,2 @@
+Saving preferences now stops with an error when the options file is read only.
+Before, on macOS and Linux, EEGPrep replaced the file.
