@@ -55,9 +55,16 @@ def test_blank_group_dialog_records_history_only_for_flagged_components(epochs, 
 
     timer.timeout.connect(accept_blank_dialog)
     timer.start(10)
-    _, command = pop_subcomp([epochs, second], return_com=True)
+    outputs, command = pop_subcomp([epochs, second], return_com=True)
 
-    assert command == ("EEG = pop_subcomp(EEG, [], 0, 0);" if flagged else "")
+    if flagged:
+        assert command == "EEG = pop_subcomp(EEG, [], 0, 0);"
+        assert outputs[1]["icaweights"].shape[0] == flags.size - 1
+    else:
+        assert command == ""
+        assert outputs[1]["setname"] == epochs["setname"]
+        np.testing.assert_array_equal(outputs[1]["reject"]["gcompreject"], flags)
+        np.testing.assert_array_equal(outputs[1]["data"], epochs["data"])
 
 
 class PopSubcompGuiTests(unittest.TestCase):
