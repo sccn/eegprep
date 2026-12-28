@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from eegprep import bids_preproc, pop_loadset, pop_saveset, pop_select
-from tests.fixtures import SAMPLE_DATASET_PATH
+from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
 
 REASON = "No data left after clean_artifacts"
 KEEP_ALL = dict(
@@ -159,6 +159,24 @@ def test_forced_exclusion_removes_the_later_files_of_the_earlier_run(short_recor
     assert [p.name for p in derived.iterdir() if p.suffix in (".set", ".fdt")] == []
 
 
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
+def test_forced_exclusion_keeps_all_files_when_the_cleaned_file_is_open_elsewhere(short_recording: Path) -> None:
+    derived = short_recording.parents[2] / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    options = dict(CommonAverageReference=True)
+    assert _returned_samples(short_recording, KEEP_ALL, **options) == [N_SAMPLES]
+    cleaned = derived / "sub-01_task-rest_desc-cleaned_eeg.set"
+    pop_saveset(pop_loadset(str(cleaned)), str(cleaned), version="7.3")
+    stage_files = sorted(p.name for p in derived.iterdir() if p.suffix in (".set", ".fdt"))
+
+    with dataset_open_in_another_process(cleaned):
+        bids_preproc(str(short_recording.parents[2]), **{**REJECT_ALL, **options}, SkipIfPresent=False)
+
+    assert sorted(p.name for p in derived.iterdir() if p.suffix in (".set", ".fdt")) == stage_files
+    report = _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
+    assert any(cleaned.name in error["Message"] for error in report["Errors"])
+
+
 @pytest.mark.parametrize(
     "late_stages",
     [
@@ -199,7 +217,7 @@ NEEDS_CHMOD = pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read
 
 @pytest.mark.parametrize("suffix", [".fdt", ".set"])
 @pytest.mark.parametrize("damage", [pytest.param("protected", marks=NEEDS_CHMOD), "shortened"])
-def test_restoring_a_report_does_not_read_or_repair_the_samples(
+def test_restoring_a_report_treats_a_damaged_file_as_any_cached_run_does(
     short_recording: Path, suffix: str, damage: str
 ) -> None:
     root = short_recording.parents[2]
@@ -225,15 +243,18 @@ def test_restoring_a_report_does_not_read_or_repair_the_samples(
     if damage == "protected":
         assert damaged.stat().st_mode & 0o777 == 0
         damaged.chmod(0o600)
-    assert {path: path.read_bytes() for path in contents} == contents
+    if (suffix, damage) == (".set", "shortened"):
+        # only a damaged header is rebuilt when the samples are not returned
+        assert pop_loadset(str(final))["pnts"] == N_SAMPLES
+    else:
+        assert {path: path.read_bytes() for path in contents} == contents
     report = _derived_json(short_recording, "sub-01_task-rest_desc-report_eeg.json")
-    if suffix == ".fdt":
-        assert "Excluded" not in report
+    assert "Excluded" not in report
+    if (suffix, damage) == (".set", "protected"):
+        assert any(final.name in error["Message"] for error in report["Errors"])
+    else:
         assert report["CleanArtifacts"]["WindowCriterion"] == "off"
         assert report["CommonAverageReference"] == {"Applied": True}
-    else:
-        # nothing is known about the saved file, so a later run has to restore the report
-        assert report == rejected
 
 
 def test_retry_drops_the_stage_entries_of_the_exclusion(short_recording: Path) -> None:
