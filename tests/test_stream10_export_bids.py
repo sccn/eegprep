@@ -528,10 +528,49 @@ def test_pop_exportbids_createids_keeps_one_id_per_subject(tmp_path):
     root = Path(pop_exportbids([first, second], tmp_path / "bids", createids=True))
     assert [path.name for path in root.iterdir() if path.is_dir() and path.name.startswith("sub-")] == ["sub-001"]
     sessions = sorted(path.name for path in (root / "sub-001").iterdir() if path.name.startswith("ses-"))
-    assert sessions == ["ses-01", "ses-02"]
+    assert sessions == ["ses-1", "ses-2"]
     names = sorted(path.name for path in (root / "sub-001").rglob("*_eeg.set"))
-    assert names == ["sub-001_ses-01_task-eeg_run-01_eeg.set", "sub-001_ses-02_task-eeg_run-03_eeg.set"]
+    assert names == ["sub-001_ses-1_task-eeg_run-1_eeg.set", "sub-001_ses-2_task-eeg_run-3_eeg.set"]
     assert _participant_ids(root) == ["sub-001"]
+
+
+@pytest.mark.parametrize(
+    ("sessions", "runs", "expected"),
+    [
+        (
+            (1, 2),
+            (1, 2),
+            [
+                "sub-S01/ses-1/eeg/sub-S01_ses-1_task-eeg_run-1_eeg.set",
+                "sub-S01/ses-1/eeg/sub-S01_ses-1_task-eeg_run-2_eeg.set",
+                "sub-S01/ses-2/eeg/sub-S01_ses-2_task-eeg_run-1_eeg.set",
+                "sub-S01/ses-2/eeg/sub-S01_ses-2_task-eeg_run-2_eeg.set",
+            ],
+        ),
+        (
+            ("01", "02"),
+            ("01", "02"),
+            [
+                "sub-S01/ses-01/eeg/sub-S01_ses-01_task-eeg_run-01_eeg.set",
+                "sub-S01/ses-01/eeg/sub-S01_ses-01_task-eeg_run-02_eeg.set",
+                "sub-S01/ses-02/eeg/sub-S01_ses-02_task-eeg_run-01_eeg.set",
+                "sub-S01/ses-02/eeg/sub-S01_ses-02_task-eeg_run-02_eeg.set",
+            ],
+        ),
+    ],
+)
+def test_pop_exportbids_does_not_pad_numeric_session_and_run(tmp_path, sessions, runs, expected):
+    datasets = []
+    for session in sessions:
+        for run in runs:
+            eeg = _eeg()
+            eeg["subject"] = "S01"
+            eeg["session"] = session
+            eeg["run"] = run
+            datasets.append(eeg)
+    root = Path(pop_exportbids(datasets, tmp_path / "bids"))
+    paths = sorted(path.relative_to(root).as_posix() for path in root.rglob("*_eeg.set"))
+    assert paths == expected
 
 
 def test_pop_exportbids_raises_when_a_study_dataset_has_no_subject(tmp_path):

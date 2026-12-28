@@ -381,6 +381,7 @@ def _bids_label(value: Any) -> str:
 
 
 def _entity_label(value: Any) -> str:
+    # bids_export.m:567-568 formats session and run with num2str (no zero padding).
     if isinstance(value, (float, np.floating)):
         if not np.isfinite(float(value)):
             return ""
@@ -392,8 +393,6 @@ def _entity_label(value: Any) -> str:
         if lowered.startswith(prefix):
             text = text[len(prefix) :]
             break
-    if text.isdigit():
-        return f"{int(text):02d}"
     return text
 
 
@@ -496,7 +495,7 @@ def _write_recordings(
         several = subject_counts[subject_label] > 1
         if several and not run:
             run_counts[subject_label] = run_counts.get(subject_label, 0) + 1
-            run = f"{run_counts[subject_label]:02d}"
+            run = str(run_counts[subject_label])
         eeg_dir = root / f"sub-{subject_label}"
         if session:
             eeg_dir = eeg_dir / f"ses-{session}"

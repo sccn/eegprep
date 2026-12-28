@@ -27,7 +27,9 @@ names `pop_exportbids` and tells you to add the subject. One dataset with no
 subject still uses the `subject` argument. `createids=True` (the anonymized-ID
 checkbox) assigns `sub-001`, `sub-002`, and so on, one id per subject, and
 `participants.tsv` has one row per subject. Session and run are taken from
-the dataset when they are set. A task name cannot contain a space or an
+the dataset when they are set. Numeric session and run values are written
+without padding (`ses-1`, `run-2`), while text labels such as `"01"` are kept
+as they are. A task name cannot contain a space or an
 underscore.
 
 The export wizard opens with `Continue`. It then shows 10 numbered files per page, with a `browse` header and no header over the `Clear` column. Each row has a browse button and a `Clear` button that empties that row.

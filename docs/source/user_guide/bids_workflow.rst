@@ -102,7 +102,9 @@ EEGLAB's menu does. Each dataset is written under ``EEG.subject``, or the
 study's ``datasetinfo`` subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
 with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
-row per subject. The export dialog records a command you can run again in
+row per subject. Numeric session and run values are written without padding
+(``ses-1``, ``run-2``), while text labels such as ``"01"`` are kept as they
+are. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
 ``(STUDY, ALLEEG)``. A single file still returns that dataset. The import
