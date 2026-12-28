@@ -257,6 +257,8 @@ def _rotate_distinct_ica(eeg: dict, shift: int, angle: float, trial_offset: int)
         new_epochs.append({**base_epoch, "trial_cond": cond})
         trial_rows.append({"trial_cond": cond})
     updated["epoch"] = new_epochs
+    for event in updated["event"]:
+        event["trial_cond"] = trial_rows[int(event["epoch"]) - 1]["trial_cond"]
     updated["trialinfo"] = trial_rows
     return updated
 
