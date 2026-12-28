@@ -313,7 +313,8 @@ takes precedence, and files with another ``desc-<label>`` are not used. Landmark
 without their own coordinate system get the one that their file gives or
 inherits. If a subject has files for several spaces (``space-<label>``), the
 recording's file keeps the space in the recording's own name, or else the space
-of the electrode positions in use.
+of the electrode positions in use. If neither names a space, a file with a
+``space-<label>`` only adds fields that the files without one do not give.
 
 Two kinds of files are still copied unchanged. The first is a file shared by a
 dataset, subject or session with MEG, EMG, iEEG or NIRS data below it, because

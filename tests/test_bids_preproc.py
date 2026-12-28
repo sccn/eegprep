@@ -1328,8 +1328,9 @@ def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
         ("sub-01/meg", {"coordsystem.json", "sub-01/sub-01_coordsystem.json"}),
     ],
 )
-def test_skips_shared_eeg_coordsystem_files(bids_recording, other_folder, kept_shared):
-    ds, _ = bids_recording
+@pytest.mark.parametrize("root_name", ["ds", "eeg"])
+def test_skips_shared_eeg_coordsystem_files(bids_recording, root_name, other_folder, kept_shared):
+    ds = bids_recording[0].rename(bids_recording[0].with_name(root_name))
     eeg_coords = json.dumps({"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m", "MEGCoordinateUnits": "m"})
     texts = {
         "coordsystem.json": eeg_coords,
@@ -1387,6 +1388,8 @@ OTHER = {
     "EEGCoordinateUnits": "cm",
     "AnatomicalLandmarkCoordinates": {"NAS": [1, 2, 3]},
 }
+ALIGNED = OTHER | {"FiducialsCoordinates": {"NAS": [1, 2, 3]}, "IntendedFor": ["bids::sub-01/anat/sub-01_T2w.nii.gz"]}
+NO_LANDMARKS = {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}
 
 
 @pytest.mark.parametrize(
@@ -1418,10 +1421,38 @@ OTHER = {
         pytest.param(
             ["sub-01_space-CapTrak_electrodes.tsv"],
             {
-                "sub-01/eeg/sub-01_space-Aligned_coordsystem.json": OTHER,
+                "sub-01/eeg/sub-01_space-Aligned_coordsystem.json": ALIGNED,
                 "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
             },
             id="space-of-electrodes-above-another-space",
+        ),
+        pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv"],
+            {"coordsystem.json": CAPTRAK, "sub-01/eeg/sub-01_space-Aligned_coordsystem.json": ALIGNED},
+            id="space-of-electrodes-and-no-label",
+        ),
+        pytest.param(
+            ["sub-01_electrodes.tsv"],
+            {"coordsystem.json": OTHER, "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK},
+            id="space-of-loaded-file",
+        ),
+        pytest.param(
+            ["sub-01_electrodes.tsv"],
+            {
+                "sub-01/eeg/sub-01_coordsystem.json": NO_LANDMARKS,
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+            },
+            id="no-label-without-landmarks",
+        ),
+        pytest.param(
+            [],
+            {
+                "sub-01/sub-01_coordsystem.json": NO_LANDMARKS | {"AnatomicalLandmarkCoordinateSystem": "Other"},
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK
+                | {"AnatomicalLandmarkCoordinateSystem": "CapTrak", "AnatomicalLandmarkCoordinateUnits": "m"}
+                | {"AnatomicalLandmarkCoordinateSystemDescription": "RAS"},
+            },
+            id="no-label-names-only-the-landmark-system",
         ),
         pytest.param(
             ["sub-01_space-CapTrak_electrodes.tsv", "sub-01_space-Other_electrodes.tsv"],
@@ -1432,6 +1463,20 @@ OTHER = {
             id="two-electrodes-files",
         ),
         pytest.param([], {"sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK}, id="no-electrodes"),
+        pytest.param(
+            [],
+            {"coordsystem.json": CAPTRAK, "sub-01/eeg/sub-01_space-Aligned_coordsystem.json": OTHER},
+            id="no-electrodes-and-no-label",
+        ),
+        pytest.param(
+            [],
+            {
+                "sub-01/sub-01_coordsystem.json": NO_LANDMARKS,
+                "sub-01/sub-01_space-Aligned_coordsystem.json": ALIGNED,
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+            },
+            id="no-electrodes-closest-space",
+        ),
     ],
 )
 @pytest.mark.parametrize("name", ["sub-01_task-rest", "sub-01_task-rest_desc-clean"], ids=["raw", "derivative"])
@@ -1472,6 +1517,7 @@ def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, e
         assert fields["AnatomicalLandmarkCoordinateUnits"] == "m"
         assert fields["AnatomicalLandmarkCoordinateSystemDescription"] == "RAS"
         assert fields["IntendedFor"] == CAPTRAK["IntendedFor"]
+        assert "FiducialsCoordinates" not in fields
         written.unlink()
         for final in derivatives.rglob("*desc-final*"):
             final.unlink()
@@ -1601,7 +1647,7 @@ def test_coordsystem_file_of_another_desc_label_is_not_used(bids_recording, data
         pytest.param({"_space-Aligned": OTHER}, None, id="another-space"),
         pytest.param({"": CAPTRAK, "_space-Aligned": OTHER}, LANDMARKS, id="no-space-label"),
         pytest.param(
-            {"": {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}, "_space-CapTrak": CAPTRAK},
+            {"": NO_LANDMARKS, "_space-CapTrak": CAPTRAK},
             LANDMARKS,
             id="own-space-and-no-label",
         ),

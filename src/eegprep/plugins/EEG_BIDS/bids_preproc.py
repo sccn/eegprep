@@ -94,10 +94,9 @@ def _is_eeg_coordsystem(file: BIDSFile, root: str, paths: List[str]) -> bool:
     """
     if not _applies_to_eeg(file, root):
         return False
-    folder = os.path.dirname(file.path)
-    if os.path.basename(folder) == 'eeg':
+    if file.entities.get('datatype') == 'eeg':
         return True
-    level = os.path.join(folder, '')
+    level = os.path.join(os.path.dirname(file.path), '')
     if any(p.startswith(level) and _COORDSYSTEM_FOLDERS.intersection(p[len(level) :].split(os.sep)) for p in paths):
         return False
     return gives_frame(coordsystem_fields(file.path), 'EEG')

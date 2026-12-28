@@ -116,14 +116,6 @@ def gives_frame(fields: Dict[str, Any], modality: str) -> bool:
     return any(field.startswith(f'{modality}Coordinate') for field in fields)
 
 
-def _desc_and_space_match(file: Any, recording: str, entities: Dict[str, Any]) -> bool:
-    """Return whether a layout file has no ``desc`` or ``space`` label other than those of the recording."""
-    space = entities.get('space')
-    return _desc_label(file.path) in (None, _desc_label(recording)) and (
-        space is None or file.entities.get('space', space) == space
-    )
-
-
 def coordsystem_applies(file: Any, recording: str, entities: Dict[str, Any]) -> bool:
     """Return whether a recording inherits a ``coordsystem.json`` layout file.
 
@@ -131,11 +123,11 @@ def coordsystem_applies(file: Any, recording: str, entities: Dict[str, Any]) -> 
     """
     return (
         recording.startswith(os.path.join(os.path.dirname(file.path), ''))
-        and _desc_and_space_match(file, recording, entities)
+        and _desc_label(file.path) in (None, _desc_label(recording))
         and all(
             entities.get(key) == value
             for key, value in file.entities.items()
-            if key not in ('suffix', 'extension', 'space', 'desc')
+            if key not in ('suffix', 'extension', 'desc') and (key != 'space' or key in entities)
         )
     )
 
@@ -167,55 +159,71 @@ def _merge_coordsystems(files: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     return result
 
 
+def _fill_in(fields: Dict[str, Any], added: Dict[str, Any]) -> Dict[str, Any]:
+    """Add the fields that are missing. Landmarks and their frame always come from the same side."""
+    own = tuple(kind for kind in _LANDMARKS if f'{kind}Coordinates' in fields)
+    new = tuple(f'{kind}Coordinate' for kind in _LANDMARKS if f'{kind}Coordinates' in added and kind not in own)
+    kept = {field: value for field, value in fields.items() if not field.startswith(new)}
+    return {field: value for field, value in added.items() if not field.startswith(own)} | kept
+
+
+def _space(files: Sequence[Any]) -> str:
+    """Return the ``space`` label of the first of some layout files, or an empty text."""
+    return files[0].entities.get('space', '') if files else ''
+
+
 def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, Any]:
     """Return the ``coordsystem.json`` fields of a raw recording, with an explicit frame for its landmarks.
 
-    The files that the recording inherits are merged, closest last. ``loaded``, the
-    fields of the file that ``pop_load_frombids`` applied, only adds what they do not
-    give, since that file can belong to another task or run. Files with a ``space``
-    entity are used for one space only: that of the recording, else of the electrodes
-    file, else of the loaded file.
+    The files that the recording inherits are merged, closest last. Files with a
+    ``space`` label are used for one space only: that of the recording, else of its
+    electrodes file, else of the file that ``pop_load_frombids`` applied. If none of
+    these names a space, the closest labelled file only adds fields that the files
+    without a label do not give. ``loaded``, the fields of the applied file, also only
+    adds fields, since that file can belong to another task or run.
     """
     layout = layout_for_fpath(recording)
     recording = os.path.abspath(recording)
     entities = layout.parse_file_entities(recording)
-    inherited = []
-    for file in layout.get(suffix='coordsystem', extension='.json', return_type='object'):
-        if coordsystem_applies(file, recording, entities) and (fields := coordsystem_fields(file.path)):
-            depth = file.path.count(os.sep)
-            space = file.entities.get('space', '')
-            inherited.append((depth, _filename_entity_count(file.path), file.path, space, fields))
-    inherited.sort(key=lambda item: item[:3])
+    inherited = [
+        (file, fields)
+        for file in layout.get(suffix='coordsystem', extension='.json', return_type='object')
+        if coordsystem_applies(file, recording, entities) and (fields := coordsystem_fields(file.path))
+    ]
+    inherited.sort(key=lambda item: (item[0].path.count(os.sep), _filename_entity_count(item[0].path), item[0].path))
+
+    def merge(*spaces: str) -> Dict[str, Any]:
+        return _merge_coordsystems([fields for file, fields in inherited if _space([file]) in spaces])
 
     # the same lookups as pop_load_frombids, which uses the first match
     lenient: Dict[str, Any] = {'return_type': 'object', 'expect_one': True}
     tolerated = ('desc', 'task', 'run')
     query = query_for_adjacent_fpath(recording, suffix='electrodes', extension='.tsv')
-    used = layout_get_lenient(layout, **query, **lenient, tolerate_missing=tolerated)[:1]
-    if used:
-        query = query_for_adjacent_fpath(used[0].path, suffix='coordsystem', extension='.json')
-        used = layout_get_lenient(layout, **query, **lenient, tolerate_missing=(*tolerated, 'space'))[:1] + used
-    if loaded and used and used[0].entities.get('suffix') == 'coordsystem':
-        if _desc_and_space_match(used[0], recording, entities):
+    electrodes = layout_get_lenient(layout, **query, **lenient, tolerate_missing=tolerated)[:1]
+    applied = []
+    if electrodes:
+        query = query_for_adjacent_fpath(electrodes[0].path, suffix='coordsystem', extension='.json')
+        applied = layout_get_lenient(layout, **query, **lenient, tolerate_missing=(*tolerated, 'space'))[:1]
+
+    space = entities.get('space', '')
+    if not space and any(_space([file]) in ('', _space(electrodes)) for file, _ in inherited):
+        space = _space(electrodes)
+    if not space and applied and applied[0].path in [file.path for file, _ in inherited]:
+        space = _space(applied)
+    labelled = [
+        (-file.path.count(os.sep), _space([file]))
+        for file, fields in inherited
+        if _space([file]) and (file.entities.get('datatype') == 'eeg' or gives_frame(fields, 'EEG'))
+    ]
+    other = space or (min(labelled)[1] if labelled else _space(electrodes) or _space(applied))
+
+    if loaded and applied:
+        if _desc_label(applied[0].path) in (None, _desc_label(recording)) and _space(applied) in ('', other):
             # From a saved stage, loaded comes from a .set file, which alters lists of texts and empty values.
-            loaded = coordsystem_fields(used[0].path) or loaded
+            loaded = coordsystem_fields(applied[0].path) or loaded
         else:
             loaded = {}
-    available = sorted(
-        {
-            s
-            for *_, path, s, fields in inherited
-            if os.path.basename(os.path.dirname(path)) == 'eeg' or gives_frame(fields, 'EEG')
-        }
-    )
-    space = entities.get('space') or next(
-        (s for s in [f.entities.get('space', '') for f in reversed(used)] + available if s in available), ''
-    )
-
-    merged = _merge_coordsystems([fields for *_, s, fields in inherited if s in ('', space)])
-    given = tuple(kind for kind in _LANDMARKS if f'{kind}Coordinates' in merged)
-    added = {field: value for field, value in _merge_coordsystems([loaded]).items() if not field.startswith(given)}
-    return added | merged
+    return _fill_in(_fill_in(merge('', space), merge('', other)), _merge_coordsystems([loaded]))
 
 
 def coords_to_mm(coords: np.ndarray, unit: str) -> np.ndarray:
