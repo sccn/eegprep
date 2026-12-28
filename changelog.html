@@ -555,6 +555,8 @@ On three sets of 20 trials from <code class="docutils literal notranslate"><span
 differences from EEGLAB 7620314bc across both modes and one or two
 channels fell from 7.18 to 1.06e-6 dB for ERSP and from 0.0520 to
 8.99e-8 for ITC. (#1644)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now stops before computing channel or component ERSP or ITC
+if any dataset is continuous or contains only one epoch. (#1642)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now warns and records the reason in the report when
 <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code> is set and no channel meets the selection criteria.
 It still keeps all channels in this case. (#1629)</p></li>

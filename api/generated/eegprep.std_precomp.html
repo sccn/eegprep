@@ -637,7 +637,9 @@ shorter than the nominal 3 Hz window (<code class="docutils literal notranslate"
 chooses the lower limit. The wavelet is about 11% longer than that window:
 epochs between the two lengths raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> until <code class="docutils literal notranslate"><span class="pre">freqs</span></code> sets a
 higher lower limit. <code class="docutils literal notranslate"><span class="pre">newtimef</span></code> also chooses the frequency count unless
-<code class="docutils literal notranslate"><span class="pre">nfreqs</span></code> is set.</p>
+<code class="docutils literal notranslate"><span class="pre">nfreqs</span></code> is set.
+ERSP and ITC require epochs and raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if any dataset has
+only one trial, including continuous data.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
