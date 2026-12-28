@@ -55,6 +55,19 @@ def read_bids_table(
     )
 
 
+def read_bids_events(path: str | Path, *, dtype: dict[str, type] | None = None) -> pd.DataFrame:
+    """Return a BIDS events TSV, keeping ``n/a`` as text in text columns."""
+    import pandas as pd
+
+    table = read_bids_table(path, dtype=dtype)
+    raw = pd.read_csv(StringIO(read_bids_text(path)), sep="\t", dtype=str, na_filter=False)
+    for name in table.columns:
+        # bids_loadfile.m importtsv: n/a is NaN only when the other values are numbers.
+        if name not in (dtype or ()) and any(isinstance(value, str) for value in table[name]):
+            table[name] = table[name].astype(object).mask(raw[name].str.lower() == "n/a", raw[name])
+    return table
+
+
 def read_bids_json(path: str | Path) -> dict[str, Any]:
     """Return one BIDS JSON object."""
     value = json.loads(decode_bids_text(Path(path).read_bytes(), suffix=".json"))

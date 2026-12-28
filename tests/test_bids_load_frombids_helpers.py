@@ -156,6 +156,28 @@ def test_pop_load_frombids_duration_is_duration_times_srate(tmp_path: Path) -> N
     np.testing.assert_allclose([event["latency"] for event in imported["event"]], [1, 2.5, 101, 201], rtol=0, atol=1e-9)
 
 
+def test_pop_load_frombids_keeps_na_in_text_event_columns(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tcond\tmix\trt\tnone\n"
+        "0\t0\tX\tS1\t1\t0.5\tn/a\n"
+        "1.5\tn/a\tY\tn/a\tn/a\tn/a\tn/a\n"
+        "2\t0\tZ\tS2\tA\t2\tn/a\n"
+    )
+
+    imported = pop_load_frombids(str(edf_path), eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        events = imported[key]
+        assert [event["type"] for event in events] == ["X", "Y", "Z"]
+        assert [event["latency"] for event in events] == [1, 151, 201]
+        assert [event["cond"] for event in events] == ["S1", "n/a", "S2"]
+        assert [event["mix"] for event in events] == ["1", "n/a", "A"]
+        np.testing.assert_array_equal([event["rt"] for event in events], [0.5, np.nan, 2.0])
+        np.testing.assert_array_equal([event["duration"] for event in events], [0.0, np.nan, 0.0])
+        assert all(np.isnan(event.get("none", np.nan)) for event in events)
+
+
 def _save_bids_recording(root: Path, eeg: dict, srate: int) -> tuple[Path, Path]:
     eeg["srate"] = srate
     eeg["xmax"] = (eeg["pnts"] - 1) / srate
