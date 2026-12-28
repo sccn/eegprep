@@ -40,8 +40,6 @@ event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code'
 def _event_type_text(value: Any) -> Any:
     if value is None:
         return ""
-    if isinstance(value, (str, np.str_)):
-        return "" if str(value).strip().lower() == "nan" else value
     try:
         if np.isnan(value):
             return ""
@@ -54,6 +52,7 @@ def _event_type_text(value: Any) -> Any:
 event_timing_columns = ['onset', 'duration', 'sample']
 
 _MERGE_TOLERANCE_SAMPLES = 0.5
+_NUMERIC_MISSING = ("", "n/a", "nan")
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
 
@@ -496,14 +495,20 @@ def pop_load_frombids(
                         # preferred column for the event type
                         types = events[candidate_column]
                         ev_types = types.to_numpy()
-                        if types.hasnans and any(isinstance(value, str) for value in ev_types):
+                        if types.hasnans:
                             import pandas as pd
 
-                            # A string converter alone still loses literal n/a in pandas 3.
                             raw = pd.read_csv(
-                                StringIO(read_bids_text(fo.path)), sep="\t", usecols=[candidate_column], na_filter=False
-                            )
-                            ev_types = np.where(raw[candidate_column] == 'n/a', 'n/a', ev_types)
+                                StringIO(read_bids_text(fo.path)),
+                                sep="\t",
+                                usecols=[candidate_column],
+                                dtype=str,
+                                na_filter=False,
+                            )[candidate_column].loc[types.index]
+                            # Like bids_loadfile.m, keep the whole column as text if it contains a word.
+                            missing = raw.str.strip().str.lower().isin(_NUMERIC_MISSING)
+                            if any(isinstance(value, str) for value in ev_types) or (types.isna() & ~missing).any():
+                                ev_types = raw.to_numpy()
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
                         used_columns.append(candidate_column)

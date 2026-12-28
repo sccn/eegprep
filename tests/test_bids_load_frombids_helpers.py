@@ -342,6 +342,59 @@ def test_pop_load_frombids_preserves_na_in_text_event_types(tmp_path: Path) -> N
         assert [event["type"] for event in labels[key]] == ["stimulus", "n/a", "response", ""]
 
 
+@pytest.mark.parametrize(
+    "labels",
+    [
+        ["go", "None", "null"],
+        ["None", "null", "NA"],
+        ["go", "NA", "", "n/a", "NaN", "N/A"],
+        ["1", "NA", "3"],
+        ["1", "n/a", "3"],
+    ],
+)
+def test_pop_load_frombids_literal_event_labels(tmp_path: Path, labels: list[str]) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n" + "".join(f"{i / 2}\t0\t{label}\n" for i, label in enumerate(labels))
+    )
+    eeg = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent="replace", verbose=False)
+    if labels == ["1", "n/a", "3"]:
+        assert [event["type"] for event in eeg["urevent"]] == [1, "", 3]
+        return
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in eeg[key]] == labels
+
+
+def test_pop_load_frombids_labels_after_missing_onset(tmp_path: Path) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\nn/a\t0\tskip\n0\t0\tgo\n0.5\t0\tn/a\n1\t0\tx\n"
+    )
+    eeg = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent="replace", verbose=False)
+    for key in ("event", "urevent"):
+        assert [(event["type"], event["latency"]) for event in eeg[key]] == [("go", 1), ("n/a", 51), ("x", 101)]
+
+
+def test_pop_load_frombids_labels_match_matlab(tmp_path: Path, eeglab_matlab_engine) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    recording, events = _save_bids_recording(tmp_path, pop_loadset(SAMPLE_DATASET_PATH), 128)
+    events.write_text("onset\tduration\ttrial_type\n0\t0\tgo\n0.5\t0\tNone\n1\t0\tnull\n")
+    eeg = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent="replace", verbose=False)
+    output = tmp_path / "labels.mat"
+    file, tsv, mat = (path.as_posix().replace("'", "''") for path in (recording, events, output))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); "
+        f"EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type'); "
+        "event = {EEG.event.type}; urevent = {EEG.urevent.type}; "
+        f"save('{mat}', 'event', 'urevent', '-v7'); "
+        "clear EEG event urevent;",
+        nargout=0,
+    )
+    reference = scipy.io.loadmat(output, squeeze_me=True)
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in eeg[key]] == _saved_strings(reference[key]) == ["go", "None", "null"]
+
+
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
