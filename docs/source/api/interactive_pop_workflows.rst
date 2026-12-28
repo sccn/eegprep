@@ -193,6 +193,12 @@ array indices. An average reference with every channel excluded leaves the
 dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 ``EEG.ref`` as average and removes ICA without changing the samples.
 
+When a location list contains exactly the dataset's channel labels, once each,
+``pop_interp`` and ``eeg_interp`` follow the list order and keep each channel's
+recorded position and samples. If the list also contains channels missing from
+the dataset, both functions use the supplied positions for the full montage
+and interpolate only the missing channels.
+
 .. autosummary::
    :toctree: generated/
 

@@ -26,8 +26,10 @@ def eeg_decodechan(
     chanlocs : list of dict or dict
         Channel locations or {'chanlocs': [...]}
     chanstr : iterable or str
-        Channel identifiers (strings or ints). A string contains
-        whitespace-separated channel names.
+        In a sequence or MATLAB cell, strings match the requested field.
+        With the default field, ``["5"]`` matches label ``"5"`` and ``[5]``
+        selects the sixth channel. In a standalone string, whitespace
+        separates names and digit tokens are zero-based indices.
     field : str, optional
         Field to match on (default 'labels')
     ignoremissing : bool, optional
@@ -52,7 +54,7 @@ def eeg_decodechan(
     nchan = len(chanlocs)
 
     if isinstance(chanstr, str):
-        seq = chanstr.split()
+        seq = [int(token) if token.isdigit() else token for token in chanstr.split()]
     elif is_cell(chanstr) or isinstance(chanstr, np.ndarray):
         seq = _channel_names(chanstr)
     else:
@@ -61,18 +63,13 @@ def eeg_decodechan(
         except Exception as e:
             raise TypeError("chanstr must be an iterable of strings/integers") from e
 
-    # Detect numeric-only request (ints or strings that are pure integers)
     numeric_req = []
     nonnum_req = []
     for x in seq:
-        if isinstance(x, (int, float)) and float(x).is_integer():
+        if isinstance(x, (int, np.integer)) or (isinstance(x, float) and x.is_integer()):
             numeric_req.append(int(x))
         else:
-            xs = str(x).strip()
-            if xs.isdigit():
-                numeric_req.append(int(xs))
-            else:
-                nonnum_req.append(xs)
+            nonnum_req.append(str(x).strip())
 
     # Case 1: purely numeric input → treat as 0-based indices
     if len(nonnum_req) == 0:
