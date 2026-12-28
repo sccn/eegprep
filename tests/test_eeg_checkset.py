@@ -301,6 +301,30 @@ class TestEegChecksetStrictMode(DebuggableTestCase):
 CHECKSET_LOGGER = 'eegprep.functions.adminfunc.eeg_checkset'
 
 
+@pytest.mark.parametrize(
+    "latencies, kept, count",
+    [
+        ([500], [], "1/1"),
+        ([10, 500], [10], "1/2"),
+        ([np.nan, {"type": "boundary", "latency": 0.5, "duration": 0}, 10, 500], [10], "1/2"),
+        ([0.3, 0.5, 50, 101, 102], [0.5, 50, 101], "2/5"),
+        ([0.5, 101], [0.5, 101], None),
+    ],
+)
+def test_eventconsistency_warns_for_out_of_bounds_events(caplog, latencies, kept, count):
+    eeg = eeg_emptyset()
+    eeg.update(nbchan=1, pnts=100, trials=1, srate=100, xmin=0, xmax=0.99, data=np.zeros((1, 100), np.float32))
+    eeg["event"] = [item if isinstance(item, dict) else {"type": "stim", "latency": item} for item in latencies]
+
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        result = eeg_checkset(eeg, "eventconsistency")
+
+    assert [event["latency"] for event in result["event"]] == kept
+    warnings = [entry for entry in caplog.record_tuples if "out-of-bounds" in entry[2]]
+    message = f"eeg_checkset warning: {count} events had out-of-bounds latencies and were removed"
+    assert warnings == ([] if count is None else [(CHECKSET_LOGGER, logging.WARNING, message)])
+
+
 def _field_warnings(caplog):
     return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Field '")]
 
