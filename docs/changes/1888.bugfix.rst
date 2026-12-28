@@ -1,0 +1,3 @@
+``pop_chanedit`` now starts edits on an empty channel list or a dataset without
+channel locations from one channel, ``E1``, and omits ``[]`` from the recorded
+history command when edits follow a blank file prompt.

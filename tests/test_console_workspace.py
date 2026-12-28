@@ -991,6 +991,30 @@ def test_console_chanedit_replays_initial_file(tmp_path, action, edit):
         workspace.close()
 
 
+def test_console_chanedit_replays_blank_file_edit():
+    eeg = dict(_demo_eeg(), data=np.array([[1.0, 2.0]]), nbchan=1, chanlocs=[])
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            values = opened_dialog_values(spec, initial_values)
+            if spec.function_name == "chanedit_lookup":
+                return values
+            return dict(values, field_labels="Cz")
+
+    expected, command = eegprep.pop_chanedit(eeg, renderer=Renderer(), return_com=True)
+    assert command == "EEG=pop_chanedit(EEG, 'changefield', {1 'labels' 'Cz'});"
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    try:
+        session.add_history(command)
+        assert workspace.namespace["eegh"](1) == command
+        assert session.EEG["chanlocs"] == expected["chanlocs"]
+        assert [loc["labels"] for loc in session.EEG["chanlocs"]] == ["Cz"]
+    finally:
+        workspace.close()
+
+
 @pytest.mark.modal_dialogs
 def test_console_chanedit_reopens_empty_prompt():
     pytest.importorskip("PySide6")

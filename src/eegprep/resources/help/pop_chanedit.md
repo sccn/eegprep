@@ -3,7 +3,8 @@
 Edit channel-location metadata for the current EEG dataset.
 
 Use `pop_chanedit(EEG, "changefield", [index, field, value])` to edit a
-single channel using EEGLAB-facing 1-based channel indices. The editor
+single channel using EEGLAB-facing 1-based channel indices. An edit on a
+dataset without channel locations starts from one channel, `E1`. The editor
 also supports channel insertion, deletion, channel-location file
 load/save, and coordinate conversion between Cartesian, spherical, and
 topographic fields. The `shrink` option records EEGLAB's display-only

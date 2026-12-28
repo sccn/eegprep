@@ -88,11 +88,9 @@ def pop_chanedit(
     if initial:
         options.insert(0, (initial[0], initial[1]))
     if is_eeg_list:
-        output = [
-            _apply_chanedit(dataset, options, is_eeg=True, placeholder=initial is not None)[0] for dataset in chans
-        ]
+        output = [_apply_chanedit(dataset, options, is_eeg=True)[0] for dataset in chans]
     else:
-        output = _apply_chanedit(chans, options, is_eeg=is_eeg, placeholder=initial is not None)[0]
+        output = _apply_chanedit(chans, options, is_eeg=is_eeg)[0]
     return (output, command) if return_com else output
 
 
@@ -789,11 +787,11 @@ def _apply_chanedit(
     options: list[tuple[str, Any]],
     *,
     is_eeg: bool,
-    placeholder: bool,
 ) -> tuple[Any, dict[str, Any], list[dict[str, Any]]]:
     eeg = deepcopy(chans) if is_eeg and isinstance(chans, dict) else None
     chanlocs = deepcopy(chanlocs_as_list(eeg.get("chanlocs") if eeg is not None else chans))
-    if placeholder and not chanlocs:
+    # eeg_checkchanlocs gives an empty list one data channel before the edits (pop_chanedit.m).
+    if not chanlocs:
         chanlocs = [{"labels": "E1"}]
     chaninfo = deepcopy(eeg.get("chaninfo", {})) if eeg is not None else {}
     urchans = chanlocs_as_list(eeg.get("urchanlocs")) if eeg is not None else []
@@ -1111,7 +1109,7 @@ def _wrap_degrees(value: float) -> float:
 
 def _history_command(options: list[tuple[str, Any]], initial: list[Any] | None) -> str:
     pieces = []
-    if initial is not None:
+    if initial or (initial is not None and not options):
         pieces.append(vararg2str([initial or np.array([])]))
     for key, value in options:
         if key == "changefield":
