@@ -2,6 +2,7 @@
 
 import os
 import copy
+from io import StringIO
 from typing import Dict, Any, Tuple, Union, Optional
 import logging
 import warnings
@@ -23,7 +24,7 @@ from eegprep.plugins.EEG_BIDS.coords import (
 )
 from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
-from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table, read_bids_text
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
@@ -494,6 +495,18 @@ def pop_load_frombids(
                     try:
                         # preferred column for the event type
                         ev_types = events[candidate_column].to_numpy()
+                        if any(isinstance(value, (bool, np.bool_)) for value in ev_types):
+                            import pandas as pd
+
+                            # bids_importeventfile keeps boolean labels as written, even alongside n/a.
+                            raw = pd.read_csv(
+                                StringIO(read_bids_text(fo.path)),
+                                sep="\t",
+                                usecols=[candidate_column],
+                                dtype=str,
+                                na_filter=False,
+                            )
+                            ev_types = raw.loc[events.index, candidate_column].to_numpy()
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
                         used_columns.append(candidate_column)

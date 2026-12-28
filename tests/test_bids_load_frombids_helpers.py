@@ -63,6 +63,32 @@ def _write_edf_bids_dataset(root: Path) -> Path:
     return edf_path
 
 
+@pytest.mark.parametrize("labels", [["true", "n/a", "false"], ["true", "true", "false"], ["TRUE", "True", "False"]])
+def test_pop_load_frombids_boolean_labels(tmp_path: Path, labels: list[str]) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    (recording.parent / "sub-01_task-x_events.tsv").write_text(
+        f"onset\tduration\ttrial_type\n0\t0\t{labels[0]}\n0.5\t0\t{labels[1]}\n1\t0\t{labels[2]}\n"
+    )
+
+    eeg = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent="replace", verbose=False)
+
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in eeg[key]] == labels
+        assert [event["latency"] for event in eeg[key]] == [1, 51, 101]
+
+
+def test_pop_load_frombids_boolean_labels_missing_onset(tmp_path: Path) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    (recording.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n0\t0\ttrue\nn/a\t0\tFALSE\n0.5\t0\tn/a\n1\t0\tfalse\n"
+    )
+
+    eeg = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent="replace", verbose=False)
+
+    assert [event["type"] for event in eeg["event"]] == ["true", "n/a", "false"]
+    assert [event["latency"] for event in eeg["event"]] == [1, 51, 101]
+
+
 @pytest.mark.parametrize("cwd", ["ds/sub-02/eeg", "ds/sub-02", "ds", "."])
 def test_pop_load_frombids_relative_path_uses_subject_sidecars(tmp_path: Path, monkeypatch, cwd: str) -> None:
     first = _write_edf_bids_dataset(tmp_path / "ds")
