@@ -42,6 +42,7 @@ _TIME_DIVISOR = {
     "seconds": 1.0,
 }
 _MICROVOLTS_PER_VOLT = 1e6
+_MICROSECONDS_PER_SECOND = 1_000_000
 
 
 def pop_mffimport(
@@ -71,7 +72,7 @@ def pop_mffimport(
     else:
         eeg = mne_raw_to_eeg(raw, setname=path.stem, filename=str(path))
         pnts, srate = int(eeg["pnts"]), float(eeg["srate"])
-        tracks = _track_events(path, srate, [{"begin": 0, "end": pnts / srate}], pnts, "code")
+        tracks = _track_events(path, srate, [(0, pnts / srate)], pnts, "code")
         bounds = _continuous_epoch_bounds(path)
         if bounds and bounds[0][0] != 0:
             raise ValueError(
@@ -174,43 +175,52 @@ def _looks_segmented(path: Path) -> bool:
 
 
 def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, Any]:
-    segments = _mff_segments(path)
+    bounds = _continuous_epoch_bounds(path)
+    segments = _mff_segments(path, bounds)
     if not segments:
         raise ValueError(
             f"pop_mffimport: {path} looks segmented but categories.xml has no segments. "
             "Export the epochs from Net Station again, then import the .mff folder."
         )
-    continuous = np.asarray(raw.get_data(), dtype=np.float64) * _MICROVOLTS_PER_VOLT
+    if bounds and len(bounds) != len(segments):
+        segment_label = "segment" if len(segments) == 1 else "segments"
+        epoch_label = "epoch" if len(bounds) == 1 else "epochs"
+        raise ValueError(
+            f"pop_mffimport: {path.name} has {len(segments)} {segment_label} in categories.xml "
+            f"but {len(bounds)} {epoch_label} in epochs.xml. Check the recording and export it again."
+        )
+    trial_bounds = bounds or [(segment["begin"], segment["end"]) for segment in segments]
     srate = float(raw.info["sfreq"])
-    pieces = []
-    cursor = 0
-    for trial, segment in enumerate(segments, start=1):
-        # MNE concatenates the epoch samples and drops the gaps, so the slice
-        # follows epoch order rather than the absolute timeline.
-        length = int(round((segment["end"] - segment["begin"]) * srate))
-        last = cursor + length
-        if length <= 0 or cursor < 0 or last > continuous.shape[1]:
-            raise ValueError(
-                f"pop_mffimport: segment {trial} of {path.name} spans samples {cursor}:{last}, "
-                f"outside 0:{continuous.shape[1]}. Check epochs.xml and categories.xml, then import again."
-            )
-        pieces.append(continuous[:, cursor:last])
-        cursor = last
-    lengths = {piece.shape[1] for piece in pieces}
+    lengths = {round((end - begin) * srate) for begin, end in trial_bounds}
     if len(lengths) != 1:
         shown = ", ".join(str(length) for length in sorted(lengths))
         raise ValueError(
             f"pop_mffimport: {path.name} segments have different lengths ({shown}). "
             "EEGLAB epochs need one length. Re-segment the recording, then import again."
         )
+    pnts = lengths.pop()
+    continuous = np.asarray(raw.get_data(), dtype=np.float64) * _MICROVOLTS_PER_VOLT
+    pieces = []
+    for trial, (begin, _) in enumerate(trial_bounds, start=1):
+        # MNE pads pauses with zeros and truncates epoch starts to whole samples.
+        if bounds:
+            start_us = round(begin * _MICROSECONDS_PER_SECOND)
+            start = start_us * int(srate) // _MICROSECONDS_PER_SECOND
+        else:
+            start = (trial - 1) * pnts
+        last = start + pnts
+        if pnts <= 0 or start < 0 or last > continuous.shape[1]:
+            raise ValueError(
+                f"pop_mffimport: segment {trial} of {path.name} spans samples {start}:{last}, "
+                f"outside 0:{continuous.shape[1]}. Check epochs.xml and categories.xml, then import again."
+            )
+        pieces.append(continuous[:, start:last])
     data = np.stack(pieces, axis=2)
-    pnts = int(data.shape[1])
-    # xmin uses the earliest epoch in time, not the first category in the file.
-    first = min(segments, key=lambda segment: float(segment["begin"]))
+    first = segments[0]
     xmin = 0.0
     if first.get("event_begin") is not None:
         xmin = -(float(first["event_begin"]) - float(first["begin"]))
-    events = _track_events(path, srate, segments, pnts, typefield)
+    events = _track_events(path, srate, trial_bounds, pnts, typefield)
     events.extend(_category_events(segments, xmin, srate, pnts))
     _sort_events(events)
     times = np.arange(pnts) / srate + xmin
@@ -236,11 +246,9 @@ def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, A
     return eeg_checkset(eeg)
 
 
-def _mff_segments(path: Path) -> list[dict[str, Any]]:
+def _mff_segments(path: Path, bounds: list[tuple[float, float]]) -> list[dict[str, Any]]:
     folder = path if path.is_dir() else path.parent
     categories = _first_xml(folder, ("categories.xml", "Categories.xml"))
-    epochs = _first_xml(folder, ("epochs.xml", "Epochs.xml"))
-    bounds = _epoch_bounds(epochs) if epochs is not None else []
     segments: list[dict[str, Any]] = []
     if categories is not None:
         for category in categories.iter():
@@ -421,14 +429,14 @@ def _key_record(item: ET.Element) -> dict[str, str]:
 def _track_events(
     path: Path,
     srate: float,
-    segments: list[dict[str, Any]],
+    bounds: list[tuple[float, float]],
     pnts: int,
     typefield: str,
 ) -> list[dict[str, Any]]:
     folder = path if path.is_dir() else path.parent
     record_time = _record_time(folder)
-    sample_beg = [float(segment["begin"]) * srate for segment in segments]
-    sample_len = [float(segment["end"] - segment["begin"]) * srate for segment in segments]
+    sample_beg = [begin * srate for begin, _ in bounds]
+    sample_len = [(end - begin) * srate for begin, end in bounds]
     events: list[dict[str, Any]] = []
     for track in sorted(folder.iterdir()):
         if not track.is_file() or not _is_event_track(track.name):
@@ -447,7 +455,7 @@ def _track_events(
                     sample_beg=sample_beg,
                     sample_len=sample_len,
                     pnts=pnts,
-                    trials=len(segments),
+                    trials=len(bounds),
                     typefield=typefield,
                     track_name=track_name,
                     track_type=track_type,
