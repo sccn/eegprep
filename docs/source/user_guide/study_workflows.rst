@@ -472,7 +472,8 @@ with ``savetrials="on"`` instead of silently grouping dataset averages.
 
 For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+plotted cluster. ``components="all"`` draws the mean and every member map
+unless you set ``mode="together"``.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using

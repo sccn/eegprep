@@ -1,0 +1,2 @@
+``std_topoplot`` with ``components="all"`` now draws the cluster mean and
+every member map. Set ``mode="together"`` to draw only the mean.

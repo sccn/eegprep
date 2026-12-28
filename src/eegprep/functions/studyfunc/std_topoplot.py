@@ -23,7 +23,7 @@ def std_topoplot(
     *args: Any,
     clusters: Any = "all",
     components: Any = None,
-    mode: str = "together",
+    mode: str | None = None,
     figure: str | bool = "on",
     plotrad: float = 0.5,
     return_com: bool = False,
@@ -31,13 +31,17 @@ def std_topoplot(
 ) -> Any:
     """Plot polarity-aligned cluster centroids or their component maps.
 
+    With ``components="all"`` or ``comps="all"``, the default is ``mode="apart"``
+    to show the mean and every member map. Otherwise the default is ``"together"``.
+
     Cluster and component indices are 1-based. For a child cluster, ``comps``
     selects member positions, matching EEGLAB's ``std_topoplot`` contract.
     """
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     clusters = options.pop("clusters", clusters)
     components = options.pop("components", options.pop("comps", components))
-    mode = str(options.pop("mode", mode) or "together").lower()
+    default_mode = "apart" if isinstance(components, str) and components.lower() == "all" else "together"
+    mode = str(options.pop("mode", mode) or default_mode).lower()
     figure = options.pop("figure", figure)
     plotrad = float(options.pop("plotrad", plotrad))
     if "plotsubjects" in options:
