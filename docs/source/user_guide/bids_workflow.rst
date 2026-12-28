@@ -480,3 +480,8 @@ With either setting, if another program holds a write lock on a later
 MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
 the recording as failed. Close the file in the other program and run again.
 Other ``.set`` formats do not carry this lock.
+
+If another program holds a write lock on an optional MATLAB v7.3 stage file
+in ``IntermediateDir``, ``bids_preproc`` keeps the file, logs its path as an
+error and continues processing the recording. To save that stage, close the
+file and run again with ``SkipIfPresent=False``.
