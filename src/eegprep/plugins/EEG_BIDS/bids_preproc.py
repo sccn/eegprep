@@ -15,12 +15,14 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Union, Tuple, Optional, Sequence, List, Dict, Any
 
+import h5py
 import numpy as np
 
 from eegprep.extras import import_optional_dependency
 
 if TYPE_CHECKING:
     from bids import BIDSLayout
+    from bids.layout import BIDSFile
 
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
@@ -70,6 +72,16 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
     return destination
 
 
+def _applies_to_eeg(file: BIDSFile, root: str) -> bool:
+    """Return whether a BIDS file is in an eeg folder or at a level that EEG recordings inherit from."""
+    datatype = file.entities.get('datatype')
+    if datatype is not None:
+        return datatype == 'eeg'
+    # pybids gives no datatype to root, subject and session files, nor to folders it does not know (emg)
+    folder = os.path.dirname(file.path)
+    return folder == os.path.abspath(root) or os.path.basename(folder).startswith(('sub-', 'ses-'))
+
+
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
@@ -88,9 +100,9 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     files = [f for f in files if f.path not in no_files]
     # 3. no (other) files for the eeg modality except if they're json
     files = [f for f in files if f.entities.get('suffix') != 'eeg' or isinstance(f, BIDSJSONFile)]
-    # 4. no events, electrodes or channels files (since we'll rewrite those)
+    # 4. no events, electrodes or channels files that apply to EEG recordings (since we'll rewrite those)
     no_suffixes = {'channels', 'events', 'electrodes'}
-    files = [f for f in files if f.entities.get('suffix') not in no_suffixes]
+    files = [f for f in files if f.entities.get('suffix') not in no_suffixes or not _applies_to_eeg(f, root)]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
         relpath = os.path.relpath(srcpath, root)
@@ -179,6 +191,18 @@ def _check_read_access(fpath: str) -> None:
                 pass
 
 
+def _check_not_open_for_writing(fpath: str) -> None:
+    """Raise PermissionError if another program has a MATLAB v7.3 .set file open for writing."""
+    try:
+        with h5py.File(fpath, 'r'):
+            pass
+    except BlockingIOError as e:
+        raise PermissionError(f"{fpath} is open in another program. Close it there, then run again.") from e
+    except OSError:
+        # Missing, damaged and non-HDF5 files can still be replaced.
+        pass
+
+
 def _write_events_tsv(EEG: dict, fpath: str) -> None:
     """Write EEG['event'] to a BIDS events.tsv (onset/duration in seconds).
 
@@ -200,6 +224,19 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
                 ev_dur = 0.0
             row = [ev_time, ev_dur, ev_type] + ([ev_type] if have_hed_column else [])
             print('\t'.join(str(r) for r in row), file=fp)
+
+
+def _plain_hash_value(value: Any) -> Any:
+    """Convert NumPy values for hashing while preserving Python container types."""
+    if isinstance(value, (np.generic, np.ndarray)) and value.ndim == 0:
+        return value.item()
+    if isinstance(value, (np.ndarray, tuple)):
+        return tuple(_plain_hash_value(v) for v in value)
+    if isinstance(value, list):
+        return [_plain_hash_value(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _plain_hash_value(v) for k, v in value.items()}
+    return value
 
 
 def _recorded_steps(EEG: dict) -> dict:
@@ -363,7 +400,8 @@ def bids_preproc(
         a recording, its matching later files are removed and the requested
         stages are rebuilt. With ReturnData=True, a damaged final output
         triggers reprocessing. With ReturnData=False, skipped outputs are not
-        read or checked for damage.
+        read or checked for damage. Regardless of SkipIfPresent, a write lock
+        on a later MATLAB v7.3 .set file stops removal and fails the recording.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -406,6 +444,8 @@ def bids_preproc(
         is typically set to ['EEG'] but may also include other ExG modalities such as
         EOG or EMG that have the same unit and scale as EEG. If non-electrophysiological
         modalities are included, some artifact removal steps may not function correctly.
+        If no channel meets the selection criteria, bids_preproc keeps all channels,
+        logs a warning and records the reason in the report.
     SamplingRate : float
         Desired sampling rate for the preprocessed data. If not specified, will retain
         the original sampling rate.
@@ -511,7 +551,8 @@ def bids_preproc(
         Also save the data after each stage computed in this call as
         <recording>_stage<NN>_<name>_py.set in IntermediateDir. Default False.
         Stages loaded from existing files are not saved again. Set SkipIfPresent=False
-        to save all stages.
+        to save all stages. If another program has a MATLAB v7.3 stage file
+        open for writing, bids_preproc keeps it and logs its path as an error.
     IntermediateDir : str or None
         Directory for the extra stage files. If None (default), no extra files are saved.
 
@@ -611,7 +652,9 @@ def bids_preproc(
         if ignore is not None:
             non_proc_options = non_proc_options | ignore
         # and collection of options that DO influence results
-        proc_options = {k: hash_options[k] for k in sorted(hash_options) if k not in non_proc_options}
+        proc_options = {
+            k: _plain_hash_value(hash_options[k]) for k in sorted(hash_options) if k not in non_proc_options
+        }
         options_str = ','.join([f'{k}:{v!r}' for k, v in proc_options.items()])
         # get an abbreviated options hash (note: this is only used to uniquely identify
         # the final result, but we're not currently using that for preproc options)
@@ -857,12 +900,16 @@ def bids_preproc(
                         stage_file = f'{base}_stage{stage_num:02d}_{stage_name}_py.set'
                         stage_path = os.path.join(IntermediateDir, stage_file)
                         try:
+                            _check_not_open_for_writing(stage_path)
                             pop_saveset(EEG, stage_path)
                             logger.info(f"Saved stage {stage_num} ({stage_name}) to {stage_path}")
                         except Exception as e:
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
                 def drop_stale(*fpaths):
+                    # Check every file before the first removal so a lock leaves all later files intact.
+                    for fpath in fpaths:
+                        _check_not_open_for_writing(fpath)
                     for fpath in fpaths:
                         # The .fdt can be left alone if an earlier removal failed halfway.
                         for path in (fpath, os.path.splitext(fpath)[0] + '.fdt'):
@@ -901,6 +948,16 @@ def bids_preproc(
                             "Applied": True,
                             "Retain": retain,
                         }
+                    elif OnlyModalities and not retain:
+                        types = sorted({typ for ch in EEG['chanlocs'] if (typ := get_chan_type(ch))})
+                        reason = (
+                            f"No channel selection applied: OnlyModalities={OnlyModalities!r} with "
+                            f"OnlyChannelsWithPosition={OnlyChannelsWithPosition} retains no channel, so all "
+                            f"{len(EEG['chanlocs'])} channels are kept. "
+                            f"Channel types present: {', '.join(types) or 'none'}."
+                        )
+                        logger.warning(reason)
+                        report["ChannelSelection"] = {"Applied": False, "Reason": reason}
                     else:
                         detail = 'no' if not retain else 'all'
                         logger.info(f"No channel selection applied: {detail} channels retained")

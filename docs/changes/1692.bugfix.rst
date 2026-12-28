@@ -1,0 +1,4 @@
+The ``pop_rmbase`` window now uses MATLAB's ``num2str`` precision for the default
+baseline range. For epochs starting at −1200.1953125 ms, the window shows
+``-1200.1953 0`` instead of ``-1200.2 0``, so pressing OK removes the baseline
+without a "Bad time range" error.
