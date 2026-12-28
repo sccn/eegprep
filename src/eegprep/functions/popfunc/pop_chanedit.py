@@ -759,9 +759,12 @@ def _apply_chanedit(
     urchans = chanlocs_as_list(eeg.get("urchanlocs")) if eeg is not None else []
 
     chanlocs.extend({**loc, "datachan": 0} for loc in chanlocs_as_list(chaninfo.pop("nodatchans", [])))
-    chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options)
+    chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options, location_list=eeg is None)
     if eeg is None:
+        # EEGLAB rotates datasets only. A list keeps its requested nose direction.
+        nosedir = chaninfo.pop("nosedir", "+X")
         data_locs, chaninfo, _ = eeg_checkchanlocs(chanlocs, chaninfo)
+        chaninfo["nosedir"] = nosedir
         return data_locs, chaninfo, urchans
     data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
     chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
@@ -779,7 +782,15 @@ def _apply_chanedit(
     return eeg_checkset(eeg), chaninfo, urchans
 
 
-def _edit_locations(chanlocs, chaninfo, urchans, options):
+def _mark_data_channels(chanlocs):
+    # pop_chanedit.m establishes membership before type edits, including after a load.
+    for loc in chanlocs:
+        loc.setdefault("datachan", _is_data_location(loc))
+
+
+def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False):
+    if location_list:
+        _mark_data_channels(chanlocs)
     for key, value in options:
         if key == "changefield":
             for item in _as_command_list(value):
@@ -797,6 +808,8 @@ def _edit_locations(chanlocs, chaninfo, urchans, options):
             _convert_locations(chanlocs, value)
         elif key == "load":
             chanlocs = _read_chanloc_file(value)
+            if location_list:
+                _mark_data_channels(chanlocs)
         elif key == "lookup":
             value = _resolve_lookup_alias(value)
             chanlocs, nose = _lookup_chanlocs(chanlocs, value)
