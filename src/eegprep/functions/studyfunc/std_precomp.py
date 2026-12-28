@@ -612,7 +612,9 @@ def _reduce(record, key, measure, index, eeg, savetrials):
     return fields
 
 
-def _store_records(study, datasets, records, measures, components, design, savetrials, options, *, replace_images=False):
+def _store_records(
+    study, datasets, records, measures, components, design, savetrials, options, *, replace_images=False
+):
     ids = dataset_identities(study)
     selected = [list(record.values) for record in records]
     signature = _signature(options, datasets)
@@ -1165,7 +1167,7 @@ def _history_command(
     return build_python_call(("STUDY", "ALLEEG"), "std_precomp", "STUDY", "ALLEEG", chan_repr, **kwargs)
 
 
-def restore_measure(study, datasets, measure, components, requested=None):
+def restore_measure(study, datasets, measure, components, requested=None, *, savetrials=False):
     """Fill a missing cache from verified files only. Never run a transform on a miss."""
     if not datasets or len(study["datasetinfo"]) != len(datasets):
         return None
@@ -1194,7 +1196,7 @@ def restore_measure(study, datasets, measure, components, requested=None):
     if not components and any(record.values.keys() != ordered[0].values.keys() for record in ordered):
         raise ValueError("Channel measure files do not cover the same labels")
     options = [_effective_options(filetype, record.params, eeg) for record, eeg in zip(ordered, datasets, strict=True)]
-    _store_records(study, datasets, ordered, [measure], components, study["currentdesign"], True, options)
+    _store_records(study, datasets, ordered, [measure], components, study["currentdesign"], savetrials, options)
     return ordered
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from itertools import groupby
 import re
@@ -101,7 +102,7 @@ def measure_paths(study, measure, components, *, bids=None):
     for indices in grouped.values():
         info = infos[indices[0]]
         files = [Path(infos[i].get("filepath") or "") / (infos[i].get("filename") or "") for i in indices]
-        if not all(file.is_file() for file in files):
+        if len(set(files)) != len(files) or not all(file.is_file() for file in files):
             paths.append((None, indices))
             continue
         if measure == "topo":
@@ -121,10 +122,10 @@ def measure_paths(study, measure, components, *, bids=None):
                     raise ValueError(f"Ambiguous STUDY task for {path}")
                 if bids or task_path.is_file():
                     path = task_path
-        if len(set(files)) != len(files) or any(other == path for other, _ in paths):
-            raise ValueError(f"Ambiguous dataset identities for {path}")
         paths.append((path, indices))
-    return paths
+    # Multiple selections of one recording cannot share a unique trial block or scalp file.
+    counts = Counter(path for path, _ in paths)
+    return [(path if counts[path] == 1 else None, indices) for path, indices in paths]
 
 
 def _names(path):

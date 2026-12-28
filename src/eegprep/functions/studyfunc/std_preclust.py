@@ -8,6 +8,7 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import component_maps, python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence
+from eegprep.functions.studyfunc.std_precomp import restore_measure
 from eegprep.functions.studyfunc._study_utils import (
     axis_position,
     component_measure_axis,
@@ -42,8 +43,8 @@ def std_preclust(
 ) -> Any:
     """Build the PCA-reduced matrix used by ``pop_clust``.
 
-    Component ERP, spectrum, ERSP, and ITC inputs are read from the Phase 5b
-    cached component measure fields on ``STUDY.cluster[0]``. Scalp maps and
+    Component ERP, spectrum, ERSP, and ITC come from the parent cluster
+    or the saved measure files after reopening a STUDY. Scalp maps and
     dipoles can be read directly from loaded ICA and DIPFIT fields.
     """
     study, datasets = checked_study_and_datasets(STUDY, ALLEEG)
@@ -155,6 +156,9 @@ def _measure_matrix(
     if measure in COMPONENT_MEASURE_FIELDS:
         parent = (study.get("cluster") or [{}])[0]
         data_field = COMPONENT_MEASURE_FIELDS[measure][0]
+        if data_field not in parent:
+            restore_measure(study, datasets, measure, True)
+            parent = study["cluster"][0]
         if data_field not in parent:
             raise ValueError(
                 f"Precomputed component measure '{measure}' is missing; "

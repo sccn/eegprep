@@ -3647,3 +3647,67 @@ def test_measure_files_reject_unknown_deferred_step(tmp_path):
     std_savedat(path, payload)
     with pytest.raises(ValueError, match="Unsupported deferred"):
         std_readdata(study, datasets, channels=["FPz"], datatype="erpim")
+
+
+def test_measure_files_same_recording_two_conditions(tmp_path):
+    eeg = _saved_sample(tmp_path)
+    datasets = [pop_select(eeg, trial=list(range(start, start + 40))) for start in (1, 41)]
+    for data, condition in zip(datasets, ("A", "B"), strict=True):
+        data.update(condition=condition, filename=eeg["filename"], filepath=eeg["filepath"])
+    study, datasets = pop_study(None, datasets, name="two conditions")
+    for info in study["datasetinfo"]:
+        info["comps"] = [1, 3]
+    pop_chanplot_dialog_spec(study, datasets)
+    study, datasets = std_precomp(study, datasets, ["FPz"], erp="on")
+    _, [values], _, _ = std_readerp(study, datasets, channels=["FPz"])
+    np.testing.assert_allclose(values, [np.mean(data["data"][0], axis=-1, dtype=float) for data in datasets])
+    study, datasets = std_precomp(study, datasets, "components", erp="on", scalp="on")
+    assert np.asarray(study["cluster"][0]["erpdata"]).shape == (2, 2, 384)
+    np.testing.assert_allclose(study["cluster"][0]["topo"][1][1], eeg["icawinv"][:, 2])
+    assert {item.suffix for item in tmp_path.iterdir()} == {".set", ".fdt"}
+
+
+@pytest.mark.parametrize("measure", ["erp", "ersp"])
+def test_measure_files_reopen_preclust(tmp_path, measure):
+    study, datasets = pop_study(None, [_saved_sample(tmp_path)], name="preclustering")
+    study["datasetinfo"][0]["comps"] = [1, 3, 5]
+    study, datasets = std_precomp(study, datasets, "components", **{measure: "on"}, erspparams=_SMALL_GRID)
+    pop_savestudy(study, datasets, filename=tmp_path / "saved.study")
+    options = {"measure": measure, "npca": 2}
+    expected, _ = std_preclust(study, datasets, 1, options)
+    reopened, data = pop_loadstudy(tmp_path / "saved.study")
+    actual, _ = std_preclust(reopened, data, 1, options)
+    np.testing.assert_allclose(actual["etc"]["preclust"]["preclustdata"], expected["etc"]["preclust"]["preclustdata"])
+    assert measure + "datatrials" not in actual["cluster"][0]
+
+
+def test_measure_files_average_then_trial_design(tmp_path):
+    study, datasets = pop_study(None, [_saved_sample(tmp_path)], name="trial design")
+    study, _ = std_maketrialinfo(study, datasets)
+    study = std_makedesign(study, datasets, 1, variable1="position", values1=[1, 2])
+    computed, datasets = std_precomp(
+        study, datasets, ["FPz"], spec="on", specparams={"specmode": "fft"}, savetrials="on"
+    )
+    _, expected, *_ = std_specplot(computed, datasets, channels=["FPz"], noplot="on")
+    restored, _, *_ = std_readdata(study, datasets, channels=["FPz"], datatype="spec")
+    assert "specdatatrials" not in restored["changrp"][0]
+    _, actual, *_ = std_specplot(restored, datasets, channels=["FPz"], noplot="on")
+    np.testing.assert_allclose(actual, expected)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file permissions")
+@pytest.mark.parametrize("v6", [0, 1])
+def test_measure_files_permissions(tmp_path, v6):
+    path = tmp_path / "S01.daterp"
+    control = tmp_path / "control"
+    control.write_bytes(b"")
+    previous = EEG_OPTIONS["option_saveversion6"]
+    try:
+        EEG_OPTIONS["option_saveversion6"] = v6
+        std_savedat(path, {"chan1": np.arange(3)})
+        assert path.stat().st_mode == control.stat().st_mode
+        path.chmod(0o640)
+        std_savedat(path, {"chan1": np.arange(4)})
+        assert path.stat().st_mode & 0o777 == 0o640
+    finally:
+        EEG_OPTIONS["option_saveversion6"] = previous

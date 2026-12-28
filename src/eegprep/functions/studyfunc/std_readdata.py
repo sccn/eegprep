@@ -8,6 +8,7 @@ import numpy as np
 
 from eegprep.functions.popfunc._pop_utils import is_on
 from eegprep.functions.studyfunc.std_precomp import restore_measure
+from eegprep.functions.studyfunc._study_measure_cells import design_needs_trials
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import (
@@ -54,7 +55,7 @@ def std_readdata(
     ERP images use milliseconds and image line numbers.
     """
     study = ensure_study(STUDY)
-    _ = design
+    trial_design = design is not None and design_needs_trials(study, design)
     measure = _datatype(infotype or datatype)
     single = is_on(singletrials)
     field = MEASURE_DATA_FIELDS[measure]
@@ -68,6 +69,8 @@ def std_readdata(
                 targets = list(channels)
             elif study.get("changrp"):
                 targets = [group["name"] for group in _channel_groups(study, channels)]
+        if trial_design:
+            cached = [group for group in cached if measure + "datatrials" in group]
         if targets:
             names = {group["name"].lower() for group in cached}
             missing = any(label.lower() not in names for label in targets)
@@ -76,10 +79,11 @@ def std_readdata(
                 group.get("measureinfo", {}).get("file_rows", {}).get(measure, 0) > len(cached) for group in cached
             )
     else:
-        missing = field not in (study.get("cluster") or [{}])[0]
+        parent = (study.get("cluster") or [{}])[0]
+        missing = field not in parent or (trial_design and measure + "datatrials" not in parent)
     records = None
     if missing or single:
-        records = restore_measure(study, ALLEEG, measure, channels is None, targets)
+        records = restore_measure(study, ALLEEG, measure, channels is None, targets, savetrials=trial_design)
     if single and not records:
         raise ValueError("Single trials require the precomputed measure files")
     if channels is not None:

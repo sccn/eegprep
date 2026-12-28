@@ -12,9 +12,9 @@ STUDY, ALLEEG, com = pop_preclust(
 )
 ```
 
-Scalp-map features are read from loaded ICA maps. ERP, spectrum, ERSP, and ITC
-features must already be cached on the parent `STUDY["cluster"][0]` entry,
-normally by calling `pop_precomp(STUDY, ALLEEG, "components", ...)` for the
-requested measures.
+EEGPrep reads scalp maps from loaded ICA data. It reads ERP, spectrum, ERSP,
+and ITC features from the parent cluster or from saved component measure
+files after reopening a STUDY. If neither is available, run
+`pop_precomp(STUDY, ALLEEG, "components", ...)` for the requested measures.
 
 See also: POP_PRECOMP, STD_PRECLUST, POP_CLUST, POP_CLUSTEDIT

@@ -255,7 +255,9 @@ def _read_grouped(
     subject: Any,
 ) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
     if channels is not None:
-        study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels, plot_db=True)
+        study, raw, x_axis, y_axis = std_readdata(
+            study, alleeg, datatype=datatype, channels=channels, design=design, plot_db=True
+        )
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
         cache_lookup = {
             str(group.get("name") or "").lower(): group
@@ -278,6 +280,7 @@ def _read_grouped(
             datatype=datatype,
             clusters=cluster_index,
             components=None,
+            design=design,
             plot_db=True,
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")

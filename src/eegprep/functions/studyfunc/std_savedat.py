@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 import json
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
@@ -13,6 +13,7 @@ from scipy.io import savemat
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc._file_io import json_safe
+from eegprep.functions.popfunc.pop_saveset import _existing_mode
 from eegprep.functions.studyfunc.pop_savestudy import _mat5_too_large, _write_mat73_file
 
 
@@ -27,9 +28,9 @@ def std_savedat(tmpfile: str | Path, structure: Any) -> Path:
     if "datafile" not in payload and "datafiles" not in payload:
         payload["datafile"] = str(path.with_suffix(".set"))
     payload["date"] = date.today().strftime("%d-%b-%Y")
-    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        temporary = Path(stream.name)
-    try:
+    mode = _existing_mode(path)
+    with TemporaryDirectory(dir=path.parent) as directory:
+        temporary = Path(directory) / path.name
         v73 = _needs_v73(payload)
         if not v73:
             try:
@@ -40,9 +41,9 @@ def std_savedat(tmpfile: str | Path, structure: Any) -> Path:
                 v73 = True
         if v73:
             _write_mat73_file(temporary, payload)
+        if mode is not None:
+            temporary.chmod(mode)
         temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
     return path
 
 

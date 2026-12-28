@@ -21,7 +21,10 @@ one TIMEF file. Keep these files with the datasets when you move the STUDY.
 
 The STUDY file holds metadata. After reopening it, the readers and plots
 load the requested measures from disk. For unsaved datasets, measures stay
-in memory in STUDY.changrp or the parent component cluster.
+in memory in STUDY.changrp or the parent component cluster. This also
+applies to two conditions that use the same file in one subject and
+session. Save the selections as separate datasets to reuse their measures
+after reopening.
 
 ## The dialog
 

@@ -194,7 +194,14 @@ complex TIMEF trials. The ERSP reader returns linear power and the plots
 show baseline corrected dB. The ITC reader returns magnitude for averages
 and complex values for single trials. Use ``std_readfile(path, ["chan1"])``
 to inspect a raw variable. Both MATLAB v6 and v7.3 files are supported.
-Unsaved datasets keep results in memory only.
+Reading averages does not keep individual trials in memory. Plots load
+trials when a design factor varies within a dataset.
+
+Unsaved datasets keep results in memory only. The same applies when two
+conditions in one subject and session select trials from the same file.
+Save each selection as a separate dataset to reuse its measures after
+reopening. Scalp maps that share a file name in the same folder also stay
+in memory.
 
 Channel precomputation matches channels by label across datasets in the merged
 montage order from ``eeg_mergelocs``. Repeated channel labels raise an error.
@@ -646,8 +653,9 @@ Integration Notes
 =================
 
 Component ERP, spectrum, ERSP, and ITC arrays are cached on the parent
-``STUDY.cluster[0]`` entry. Preclustering reads those cached component arrays
-and can also build scalp-map features directly from loaded ICA maps. MATLAB
+``STUDY.cluster[0]`` entry. Preclustering reads the cached arrays or loads
+missing measures from the files after reopening a STUDY. It builds scalp
+features directly from loaded ICA maps. MATLAB
 parity checks focus on deterministic metadata and cluster structure; exact
 numeric clustering labels can differ because EEGPrep uses deterministic
 in-package k-means helpers rather than MATLAB's Statistics Toolbox.
