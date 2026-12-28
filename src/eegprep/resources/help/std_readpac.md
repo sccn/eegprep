@@ -15,10 +15,10 @@ By default, only a nonempty EEGPrep array in the first cluster's `pacdata`
 takes precedence. If `pacdata` is empty or contains EEGLAB cells, EEGPrep
 reads the file. The file reader preserves complex values and returns
 `data[0]` with shape
-`(pairs, frequencies, times)`, even for a single pair. Subjects follow
-`STUDY.subject` order. The amplitude component varies fastest. Use
-`onepersubj="on"` for one mean per subject. Use `timerange` in ms and
-`freqrange` in Hz to select samples.
+`(pairs, frequencies, times)`, even for a single pair or a single amplitude
+frequency. Subjects follow `STUDY.subject` order. The amplitude component
+varies fastest. Use `onepersubj="on"` for one mean per subject.
+Use `timerange` in ms and `freqrange` in Hz to select samples.
 
 Both clusters need `setinds` and `allinds` for a single condition and group.
 Each shared subject must use the same single dataset in both clusters.

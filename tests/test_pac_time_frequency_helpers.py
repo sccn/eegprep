@@ -158,9 +158,9 @@ def _pac_clusters(folder, *subjects):
     return study, datasets
 
 
-def _save_icapac(path, *, phase=10, offset=0, **pairs):
+def _save_icapac(path, *, phase=10, offset=0, freqs=(20, 26, 34, 40), **pairs):
     times = np.arange(-200, 1001, 50) + offset
-    freqs = np.array([20, 26, 34, 40])
+    freqs = np.asarray(freqs)
     parameters = np.array(["freqphase", phase, "method", "mi"], dtype=object)
     savemat(path, dict(times=times, freqs=freqs, parameters=parameters, **pairs), appendmat=False)
     return times, freqs
@@ -186,6 +186,30 @@ def test_std_readpac_reads_complex_icapac_pair_without_changing_study_or_file(tm
     np.testing.assert_array_equal(t, [0, 50, 100])
     np.testing.assert_array_equal(f, [26])
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("shape", [(25, 1), (1, 25)])
+def test_std_readpac_single_amplitude_frequency(tmp_path, shape):
+    study, datasets = _pac_clusters(tmp_path, "S1")
+    pair = np.arange(25, dtype=np.float32) + 2j
+    times, _ = _save_icapac(tmp_path / "S1.icapac", freqs=[20], comp1_2_pac=pair.reshape(shape))
+
+    _, data, t, f = std_readpac(study, datasets, clusters1=1, clusters2=2)
+    np.testing.assert_array_equal(data[0], pair[None, None, :])
+    np.testing.assert_array_equal(t, times)
+    np.testing.assert_array_equal(f, [20])
+
+    _, cropped, t, f = std_readpac(study, datasets, clusters1=1, clusters2=2, timerange=[0, 100])
+    np.testing.assert_array_equal(cropped[0], pair[None, None, 4:7])
+    np.testing.assert_array_equal(t, [0, 50, 100])
+    np.testing.assert_array_equal(f, [20])
+
+
+def test_std_readpac_rejects_misshapen_single_frequency_pair(tmp_path):
+    study, datasets = _pac_clusters(tmp_path, "S1")
+    _save_icapac(tmp_path / "S1.icapac", freqs=[20], comp1_2_pac=np.ones((5, 5)))
+    with pytest.raises(ValueError, match="comp1_2_pac does not match"):
+        std_readpac(study, datasets, clusters1=1, clusters2=2)
 
 
 @pytest.mark.parametrize("saved_phase", [1, 2])

@@ -428,6 +428,9 @@ def _read_icapac(eeg: dict[str, Any], components1: np.ndarray, components2: np.n
     values = []
     for name in pairs:
         matrix = np.asarray(saved[name])
+        # EEGLAB std_pac squeezes a single amplitude frequency into a time column.
+        if freqs.size == 1 and matrix.shape == (times.size, 1):
+            matrix = matrix.T
         if matrix.shape != (freqs.size, times.size):
             raise ValueError(f"{path}: {name} does not match the frequency and time axes")
         if matrix.dtype.names == ("real", "imag"):
