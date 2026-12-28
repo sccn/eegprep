@@ -1,0 +1,3 @@
+``std_erspplot`` now uses the times retained by ``timerange``
+to calculate the baseline of dB power ratios before statistics. An explicit
+baseline interval with no retained samples raises ``ValueError``.

@@ -28,8 +28,10 @@ from eegprep.functions.studyfunc._study_utils import (
     within_bounds,
 )
 from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
+from eegprep.functions.studyfunc.std_precomp import _power_to_db
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
+from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 
 
 LINE_MEASURES = {"erp", "spec"}
@@ -127,7 +129,7 @@ def std_measureplot(
         if averagemode not in {"rms", "ave"}:
             raise ValueError("averagemode must be 'rms' or 'ave'")
 
-    study, grouped, x_axis, y_axis, target_titles = _read_grouped(
+    study, grouped, x_axis, y_axis, target_titles, caches = _read_grouped(
         STUDY,
         ALLEEG,
         datatype,
@@ -138,10 +140,14 @@ def std_measureplot(
         subject=subject,
     )
     channel_names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype]) if channels is not None else None
+    original_times = x_axis.size
     grouped = [_apply_group_ranges(item, datatype, x_axis, y_axis, timerange, freqrange) for item in grouped]
     x_axis = _axis_subset(x_axis, timerange if datatype != "spec" else freqrange)
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
+
+    if datatype == "ersp" and x_axis.size < original_times and not is_on(parameters.get("subbaseline", "off")):
+        _rebaseline_ersp_cells(grouped, caches, x_axis)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
     statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
@@ -250,7 +256,7 @@ def _read_grouped(
     components: Any,
     design: int,
     subject: Any,
-) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
+) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str], list[dict[str, Any]]]:
     if channels is not None:
         study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
@@ -261,7 +267,7 @@ def _read_grouped(
         }
         caches = [cache_lookup[name.lower()] for name in names]
         grouped = group_channel_measures(study, raw, datatype, design=design, subject=subject, caches=caches)
-        return study, [grouped], x_axis, y_axis, [", ".join(names)]
+        return study, [grouped], x_axis, y_axis, [", ".join(names)], caches
 
     cluster_indices = _cluster_indices(study, clusters)
     grouped_targets = []
@@ -290,7 +296,7 @@ def _read_grouped(
             )
         )
         target_titles.append(str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))
-    return study, grouped_targets, x_axis, y_axis, target_titles
+    return study, grouped_targets, x_axis, y_axis, target_titles, [cluster_list(study)[0]]
 
 
 def _shared_axis(existing: np.ndarray, current: np.ndarray, name: str) -> np.ndarray:
@@ -300,6 +306,27 @@ def _shared_axis(existing: np.ndarray, current: np.ndarray, name: str) -> np.nda
     if existing.shape != current.shape or not np.allclose(existing, current):
         raise ValueError(f"selected targets do not share a common {name} axis")
     return existing
+
+
+def _rebaseline_ersp_cells(grouped: list[GroupedMeasure], caches: list[dict[str, Any]], times: np.ndarray) -> None:
+    cells = [cell for target in grouped for row in target.cells for cell in row if cell.size]
+    for index, cache in enumerate(caches):
+        params = cache.get("measureinfo", {}).get("erspparams")
+        if params is None:
+            raise ValueError("Missing ERSP baseline settings. Rerun std_precomp with ersp='on' and recompute='on'.")
+        baseline = np.asarray(params["baseline"], dtype=float).ravel()
+        if (
+            (baseline.size and np.isnan(baseline[0]))
+            or str(params.get("scale", "log")).lower() != "log"
+            or str(params.get("trialbase", "off")).lower() != "off"
+            or is_on(params.get("basenorm", "off"))
+        ):
+            continue
+        for cell in cells:
+            values = cell[:, :, index, :] if cell.ndim == 4 else cell
+            # The old divisor cancels when each case is divided by its retained mean power.
+            power, _, _ = newtimefbaseln(10 ** (values / 10), times, baseline=baseline, singletrials="off")
+            values[:] = _power_to_db(power)
 
 
 def _apply_group_ranges(
