@@ -1726,7 +1726,8 @@ def test_protected_samples_shared_by_cleaned_and_final_file_are_kept(tmp_path):
 
 
 @pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
-def test_epochs_are_not_saved_when_the_final_file_is_protected(tmp_path):
+@pytest.mark.parametrize("savemode", ["twofiles", "onefile"])
+def test_epochs_are_not_saved_when_the_final_file_is_protected(tmp_path, savemode):
     root = _create_60s_bids_dataset(tmp_path)
     options = dict(
         NumJobs=1,
@@ -1740,7 +1741,7 @@ def test_epochs_are_not_saved_when_the_final_file_is_protected(tmp_path):
     (clean_set, epoch_set, final_set) = (
         next((root / "derivatives").rglob(f"*{desc}*.set")) for desc in ("desc-cleaned", "desc-epoch", "desc-final")
     )
-    pop_saveset(pop_select(pop_loadset(str(clean_set)), time=[0, 30]), str(clean_set))
+    pop_saveset(pop_select(pop_loadset(str(clean_set)), time=[0, 30]), str(clean_set), savemode=savemode)
     epoch_set.unlink()
     with _read_denied(final_set.with_suffix(".fdt")):
         if os.name != "nt" and os.access(final_set.with_suffix(".fdt"), os.R_OK):
@@ -1748,6 +1749,7 @@ def test_epochs_are_not_saved_when_the_final_file_is_protected(tmp_path):
         (result,) = bids_preproc(str(root), SkipIfPresent=True, **options)
         assert result is None
     assert not epoch_set.exists()
+    assert pop_loadset(str(final_set))["trials"] == first["trials"]
 
     (retry,) = bids_preproc(str(root), SkipIfPresent=True, **options)
 

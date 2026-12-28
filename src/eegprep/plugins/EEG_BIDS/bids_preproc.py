@@ -178,11 +178,13 @@ def _derived_description(root: str, *, epoched: bool) -> dict:
 def _check_read_access(fpath: str, EEG: Optional[dict] = None) -> None:
     """Raise PermissionError if a stored .set file or its .fdt file cannot be opened.
 
-    With EEG, the .fdt file is checked only if saving EEG would replace it.
+    With EEG, the .fdt file matters only if saving EEG would replace it, or replace the .set file that describes it.
     """
     paths = [fpath]
     if EEG is None or _save_two_files(EEG, ''):
         paths.append(os.path.splitext(fpath)[0] + '.fdt')
+    else:
+        _check_removable(fpath)
     for path in paths:
         if os.path.exists(path):
             with open(path, 'rb'):
