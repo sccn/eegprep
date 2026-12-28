@@ -605,7 +605,10 @@
 <dl class="py function">
 <dt class="sig sig-object py" id="eegprep.std_rebuilddesign">
 <span class="sig-name descname"><span class="pre">std_rebuilddesign</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">STUDY</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ALLEEG</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">designind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_com</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.std_rebuilddesign" title="Link to this definition">#</a></dt>
-<dd><p>Refresh STUDY design variables after dataset metadata changes.</p>
+<dd><p>Keep selected levels still present in the STUDY after metadata changes.</p>
+<p>A single selected level is valid if the factor still varies across the
+STUDY. A blank text label counts as variation alongside a named level.
+Remove constant factors and those with no selected levels left.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

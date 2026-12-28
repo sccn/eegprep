@@ -629,6 +629,15 @@ saved under <code class="docutils literal notranslate"><span class="pre">derivat
 <span class="p">)</span>
 </pre></div>
 </div>
+<p>After editing metadata, call <code class="docutils literal notranslate"><span class="pre">STUDY</span> <span class="pre">=</span> <span class="pre">std_rebuilddesign(STUDY,</span> <span class="pre">ALLEEG)</span></code> to
+keep only the selected levels that still exist. For example, a design restricted
+to <code class="docutils literal notranslate"><span class="pre">pre</span></code> keeps that selection while the STUDY contains both <code class="docutils literal notranslate"><span class="pre">pre</span></code> and <code class="docutils literal notranslate"><span class="pre">post</span></code>.
+If every dataset is now <code class="docutils literal notranslate"><span class="pre">pre</span></code>, the rebuild removes the constant condition
+variable. If one dataset has condition <code class="docutils literal notranslate"><span class="pre">pre</span></code> and another has a blank condition,
+the rebuild keeps <code class="docutils literal notranslate"><span class="pre">pre</span></code>. Empty numeric entries do not count as distinct levels.
+The rebuild also removes a variable if none of its selected levels remain.
+You can also rebuild a reloaded <code class="docutils literal notranslate"><span class="pre">.study</span></code> file when epochs contain different
+numbers of events.</p>
 <p>EEGPrep saves a <code class="docutils literal notranslate"><span class="pre">.study</span></code> file in MATLAB v6 format and falls back to v7.3
 if the study exceeds the v6 size limit. To write JSON, pass
 <code class="docutils literal notranslate"><span class="pre">fileformat='json'</span></code> or use a <code class="docutils literal notranslate"><span class="pre">.json</span></code> filename. Resaving at the existing
