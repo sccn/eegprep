@@ -101,6 +101,10 @@ Build and inspect design variables:
        expanding=True,
    )
 
+``std_makedesign`` treats subjects as cases and omits ``subject`` from design
+variables. To restrict a design to one subject, pass ``subjselect=["S01"]``.
+The design stores the selection in ``design["cases"]["value"]``.
+
 After editing metadata, call ``STUDY = std_rebuilddesign(STUDY, ALLEEG)`` to
 keep only the selected levels that still exist. For example, a design restricted
 to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.

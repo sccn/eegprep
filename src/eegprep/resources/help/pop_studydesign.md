@@ -4,7 +4,7 @@ Create, edit, or select STUDY designs.
 
 Design variables are read from `STUDY.datasetinfo` and from per-trial
 `trialinfo` entries when available. Typical variables include `condition`,
-`group`, `session`, `run`, and `subject`.
+`group`, `session`, and `run`.
 
 In the design editor:
 

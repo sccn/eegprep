@@ -728,8 +728,10 @@ def test_reference_pop_clust(eeglab_backend, eeglab_sample_study, request):
 
 def test_std_selectdesign_scans_generated_designs_without_corrupting_component_membership():
     study, alleeg = _study_pair()
-    study = std_makedesign(study, alleeg, 2, variable1="subject", values1=["S01"], name="S01")
-    study = std_makedesign(study, alleeg, 3, variable1="subject", values1=["S02"], name="S02")
+    study = std_makedesign(study, alleeg, 2, subjselect=["S01"], name="S01")
+    study = std_makedesign(study, alleeg, 3, subjselect=["S02"], name="S02")
+    assert study["design"][1]["cases"]["value"] == ["S01"]
+    assert study["design"][2]["cases"]["value"] == ["S02"]
     study, alleeg = std_preclust(study, alleeg)
     original_pairs = (deepcopy(study["cluster"][0]["sets"]), deepcopy(study["cluster"][0]["comps"]))
 

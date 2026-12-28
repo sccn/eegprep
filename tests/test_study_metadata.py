@@ -9,6 +9,7 @@ from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
@@ -246,8 +247,6 @@ def test_std_editset_rmclust_and_nonempty_commands_clear_clusters():
 
 
 def test_std_editset_channel_locations_savedat_and_resave(tmp_path):
-    from eegprep.functions.popfunc.pop_loadset import pop_loadset
-
     has_locs = _eeg("has", subject="S01")
     no_locs = _eeg("none", subject="S02")
     no_locs["chanlocs"] = []
@@ -297,6 +296,56 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         std_makedesign(study, alleeg, 1, variable1="missing")
     with pytest.raises(ValueError, match="Cannot select"):
         std_selectdesign(study, alleeg, 3)
+
+
+def test_std_makedesign_keeps_subjects_as_cases():
+    sample = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    datasets = [pop_loadset(str(sample)) for _ in range(2)]
+    datasets[0]["subject"], datasets[1]["subject"] = "S01", "S02"
+    study, alleeg = pop_study(None, datasets, name="sub")
+    result, command = std_makedesign(study, alleeg, 1, variable1="subject", variable2="none", return_com=True)
+    design = result["design"][0]
+    assert design["variable"] == []
+    assert design["cases"] == {"label": "subject", "value": ["S01", "S02"]}
+
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == []
+
+
+@pytest.mark.parametrize(
+    "subjects, options",
+    [(["S01", "S02"], {"values1": ["S01"]}), (["S01", "S02"], {"vartype1": "continuous"}), (["S01"], {})],
+)
+def test_std_makedesign_omits_subject_without_filtering_cases(subjects, options):
+    datasets = [_eeg(subject, subject=subject) for subject in subjects]
+    study, alleeg = pop_study(None, datasets)
+    result = std_makedesign(study, alleeg, 1, variable1="subject", **options)
+    assert result["design"][0]["variable"] == []
+    assert result["design"][0]["cases"]["value"] == subjects
+
+
+def test_std_makedesign_validates_subject_vartype():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    with pytest.raises(ValueError, match="vartype"):
+        std_makedesign(study, alleeg, 1, variable1="subject", vartype1="invalid")
+
+
+@pytest.mark.parametrize("first, second", [("subject", "condition"), ("condition", "subject")])
+def test_std_makedesign_omits_subject_and_keeps_condition(first, second):
+    datasets = [_eeg("one", subject="S01", condition="pre"), _eeg("two", subject="S02", condition="post")]
+    study, alleeg = pop_study(None, datasets)
+    result = std_makedesign(study, alleeg, 1, variable1=first, variable2=second)
+    (variable,) = result["design"][0]["variable"]
+    assert variable["label"] == "condition"
+    assert variable["levelindex"] == [1, 2]
+
+
+def test_std_makedesign_default_omits_subject_when_only_subject_varies():
+    datasets = [_eeg("one", subject="S01", condition="pre"), _eeg("two", subject="S02", condition="pre")]
+    study, alleeg = pop_study(None, datasets)
+    assert study["design"][0]["variable"] == []
+    assert std_makedesign(study, alleeg, 1)["design"][0]["variable"] == []
 
 
 def test_std_makedesign_delfiles_off_preserves_cached_measures():

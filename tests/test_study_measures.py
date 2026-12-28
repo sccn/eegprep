@@ -2863,7 +2863,7 @@ def test_time_frequency_image_follows_averagemode(mode):
 @pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
 def test_study_time_frequency_plot_follows_averagemode(study_subjects, plotter):
     study, alleeg = pop_study(None, study_subjects, name="Subject average")
-    study = std_makedesign(study, alleeg, 1, variable1="subject", values1=[["S1", "S2", "S3"]])
+    study = std_makedesign(study, alleeg, 1, variable1="none", variable2="none")
     study, alleeg = std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=_SMALL_GRID)
 
     def plotted(study, **options):
@@ -2910,7 +2910,7 @@ def test_matlab_std_tfimage_matches_study_plot(eeglab_matlab_engine, datatype, m
         subject.update(setname=f"Set {index + 1}", subject=f"S{index + 1}")
         subjects.append(subject)
     study, alleeg = pop_study(None, subjects, name="tf")
-    study = std_makedesign(study, alleeg, 1, variable1="subject", values1=[["S1", "S2", "S3"]])
+    study = std_makedesign(study, alleeg, 1, variable1="none", variable2="none")
     channels = list(range(1, nchan + 1))
     params = {"cycles": [3, 0.8], "nfreqs": 8.0, "ntimesout": 20.0}
     study, alleeg = std_precomp(study, alleeg, channels, ersp="on", itc="on", erspparams=params)
