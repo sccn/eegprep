@@ -68,15 +68,15 @@ def _measure_cache_report(study: dict[str, Any], dataset_count: int) -> dict[str
 
 def _measure_planes(value: Any) -> list[np.ndarray]:
     try:
-        return [np.asarray(value, dtype=float)]
-    except ValueError:
+        return [np.asarray(value, dtype=complex)]
+    except (TypeError, ValueError):
         if isinstance(value, np.ndarray):
             items = value.reshape(-1, order="F")
         elif isinstance(value, (list, tuple)):
             items = value
         else:
             raise
-        return [np.asarray(item, dtype=float) for item in items]
+        return [plane for item in items for plane in _measure_planes(item)]
 
 
 __all__ = ["std_checkfiles"]

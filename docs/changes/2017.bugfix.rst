@@ -1,0 +1,2 @@
+``pop_loadstudy`` now opens EEGLAB v7.3 STUDY files with complex PAC values intact.
+It also loads these measures from v6 files without warnings or errors.
