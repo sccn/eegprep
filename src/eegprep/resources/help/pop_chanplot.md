@@ -35,3 +35,9 @@ Use `std_erpplot`, `std_specplot`, `std_erspplot`, and `std_itcplot` for direct
 script-level access to the same cached measure plotting helpers.
 
 When scripting, pass `plot='off'` to build the figure without opening a window; the default `plot='on'` displays it.
+
+ERSP colorbars show dB for baseline corrected power. With a NaN baseline,
+they show log power in squared signal units, such as 10*log10(µV²) for EEG.
+For MEG, the label uses the recorded unit of the selected sensors or ICA
+inputs. Mixed or unknown units appear as unit². ITC colorbars read ITC.
+Recompute older ERSP caches to save the baseline setting.

@@ -56,6 +56,7 @@ from eegprep.functions.timefreqfunc.newtimef import (
 )
 from eegprep.functions.timefreqfunc.newtimef import newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
+from eegprep.functions.timefreqfunc.newtimefpowerunit import newtimefpowerunit
 from eegprep.functions.timefreqfunc.rsadjust import rsadjust
 from eegprep.functions.timefreqfunc.rsfit import rsfit
 from eegprep.functions.timefreqfunc.rsget import rsget
@@ -1929,3 +1930,41 @@ def test_dftfilt_taper_half_sample_rounds_away_from_zero():
     exact = dftfilt(10, 1.0, 1.0, 1.0, 1.0)
     assert exact[2, 1] == 0
     assert exact[3, 1] != 0
+
+
+@pytest.mark.parametrize(
+    "scale,normalized,zscore", [("log", "dB", "10*log(std.)"), ("abs", "ratio to baseline", "std.")]
+)
+@pytest.mark.parametrize("trialbase", ["off", "on", "full"])
+@pytest.mark.parametrize("baseline", [None, 0, [], [-200, 0], [[-400, -200], [200, 400]], np.nan])
+def test_newtimef_power_unit(scale, normalized, zscore, trialbase, baseline):
+    params = dict(scale=scale, baseline=baseline, trialbase=trialbase)
+    for basenorm, expected in [("off", normalized), ("on", zscore)]:
+        params["basenorm"] = basenorm
+        for unit in [r"\muV", "T", "(T/m)", "unit"]:
+            label = expected
+            if baseline is np.nan and trialbase == "off":
+                label = unit + "^{2}"
+                if scale == "log":
+                    label = f"10*log10({label})"
+            assert newtimefpowerunit(params, unit) == label
+            if unit == r"\muV":
+                assert newtimefpowerunit(params) == label
+
+
+def test_newtimef_power_unit_colorbar(sample_epoch):
+    eeg = sample_epoch
+    fig = newtimef(
+        eeg["data"][0],
+        eeg["pnts"],
+        [eeg["xmin"] * 1000, eeg["xmax"] * 1000],
+        eeg["srate"],
+        0,
+        baseline=np.nan,
+        plot="on",
+    ).figure
+    assert fig is not None
+    try:
+        assert "ERSP(10*log10(µV²))" in [ax.get_title() for ax in fig.axes]
+    finally:
+        plt.close(fig)

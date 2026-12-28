@@ -326,6 +326,11 @@ def _merge_channel_groups(
     return list(merged.values())
 
 
+def _ersp_settings(params: dict[str, Any]) -> dict[str, Any]:
+    # _newtimef forwards only baseline for averaged STUDY power.
+    return {"baseline": deepcopy(params.get("baseline", 0)), "scale": "log", "basenorm": "off", "trialbase": "off"}
+
+
 def _precompute_channels(
     datasets: list[dict[str, Any]],
     chanorcomp: Any,
@@ -487,6 +492,7 @@ def _precompute_channels(
                     ),
                 )
             else:
+                entry["measureinfo"]["erspparams"] = _ersp_settings(erspparams)
                 entry["erspdata"] = tf["erspdata"]
                 entry["ersptimes"] = tf["times"]
                 entry["erspfreqs"] = tf["freqs"]
@@ -566,6 +572,8 @@ def _precompute_components(
         len(datasets),
     )
     same_components = _has_component_pairs(cached, pair_sets, pair_comps)
+    if same_components and "erspdata" in cached:
+        _carry(cluster["measureinfo"], cached.get("measureinfo", {}), ("erspparams",))
     if scalp:
         cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
@@ -626,6 +634,7 @@ def _precompute_components(
                 ("erspdata", "ersptimes", "erspfreqs", "erspbase", "erspdatatrials", "erspsubjinds", "ersptrialinfo"),
             )
         else:
+            cluster["measureinfo"]["erspparams"] = _ersp_settings(erspparams)
             cluster["erspdata"] = tf["erspdata"]
             cluster["ersptimes"] = tf["times"]
             cluster["erspfreqs"] = tf["freqs"]

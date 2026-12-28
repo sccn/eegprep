@@ -24,7 +24,7 @@ from eegprep.functions.timefreqfunc._bootstrap import (
 )
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimefitc import newtimefitc
-from eegprep.functions.timefreqfunc.newtimefpowerunit import newtimefpowerunit
+from eegprep.functions.timefreqfunc.newtimefpowerunit import format_power_unit_label, newtimefpowerunit
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
 from eegprep.functions.timefreqfunc.timefreq import as_channel_epoch_data, timefreq
 
@@ -380,7 +380,16 @@ def newtimef(
 
     figure = None
     if _is_on(plot):
-        unit = newtimefpowerunit({"scale": scale_mode, "baseline": opt.baseline, "basenorm": normalize_baseline})
+        unit = format_power_unit_label(
+            newtimefpowerunit(
+                {
+                    "scale": scale_mode,
+                    "baseline": opt.baseline,
+                    "basenorm": normalize_baseline,
+                    "trialbase": opt.trialbase,
+                }
+            )
+        )
         ersp_baseval = 1.0 if scale_mode == "abs" and normalize_baseline == "off" else 0.0
         limits = _numeric_vector(tlimits)
         epoch_data = as_channel_epoch_data(data, frames=int(frames))[0]

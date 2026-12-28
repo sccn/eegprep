@@ -1,0 +1,3 @@
+STUDY ERSP colorbars now show dB or the squared signal unit for raw log power.
+Each cluster has its own colorbar. ITC colorbars show ITC.
+Standalone ``newtimef`` labels now distinguish power from power density.

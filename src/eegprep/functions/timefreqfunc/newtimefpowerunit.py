@@ -7,24 +7,29 @@ from typing import Any
 import numpy as np
 
 
-def newtimefpowerunit(params: dict[str, Any] | None = None) -> str:
-    """Return the display unit implied by ``newtimef`` baseline settings."""
-    values = {} if params is None else dict(params)
-    baseline = np.asarray(values.get("baseline", 0), dtype=float).reshape(-1)
-    scale = str(values.get("scale", "log")).lower()
-    basenorm = str(values.get("basenorm", "off")).lower()
-    no_baseline = bool(baseline.size and np.isnan(baseline[0]))
-    if scale == "log":
-        if basenorm == "on":
-            return "10*log(std.)"
-        if no_baseline:
-            return "10*log10(uV^{2}/Hz)"
-        return "dB"
-    if basenorm == "on":
-        return "std."
-    if no_baseline:
-        return "uV^{2}/Hz"
-    return "% of baseline"
+def _raw_power(values: dict[str, Any]) -> bool:
+    baseline = values.get("baseline", 0)
+    if baseline is None:
+        return False
+    arr = np.asarray(baseline, dtype=float).ravel()
+    return arr.size == 1 and bool(np.isnan(arr[0])) and str(values.get("trialbase", "off")).lower() == "off"
+
+
+def newtimefpowerunit(params: dict[str, Any] | None = None, signalunit: str = r"\muV") -> str:
+    """Return the EEGLAB power label for the signal unit and baseline settings."""
+    values = params or {}
+    log = str(values.get("scale", "log")).lower() == "log"
+    if _raw_power(values):
+        power = f"{signalunit}^{{2}}"
+        return f"10*log10({power})" if log else power
+    if str(values.get("basenorm", "off")).lower() == "on":
+        return "10*log(std.)" if log else "std."
+    return "dB" if log else "ratio to baseline"
+
+
+def format_power_unit_label(label: str) -> str:
+    """Render the MATLAB power label as plain plot text."""
+    return label.replace(r"\mu", "µ").replace("^{2}", "²")
 
 
 __all__ = ["newtimefpowerunit"]
