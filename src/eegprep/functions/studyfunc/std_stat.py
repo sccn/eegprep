@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
-from eegprep.functions.statistics._shared import TwoWayEffects
+from eegprep.functions.statistics._shared import TwoWayEffects, normalize_method
 from eegprep.functions.statistics.statcond import StatcondResult, statcond
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS, EEGLAB_DEFAULTS
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -49,8 +53,10 @@ def std_stat(
 
     ``data`` is a rectangular ``condition x group`` grid. Each numeric cell
     stores observations on its last axis. Parametric, permutation, and
-    bootstrap methods are delegated to :func:`eegprep.statcond`; FDR correction
-    is applied across every sample in each returned effect.
+    bootstrap methods are delegated to :func:`eegprep.statcond`. Each map is
+    corrected separately with ``mcorrect="fdr"``, ``"bonferoni"`` or ``"holms"``.
+    Bonferroni and Holm count undefined tests and warn when too few
+    permutations or bootstrap samples are requested for the smallest threshold.
     """
     config = _statistics_options(options, kwargs)
     grid = _condition_grid(data)
@@ -101,14 +107,31 @@ def std_stat(
         ]
 
     mcorrect = str(config["eeglab"].get("mcorrect") or "none").lower()
-    if mcorrect not in {"none", "fdr"}:
-        raise NotImplementedError("STUDY statistics currently support mcorrect='none' or 'fdr'")
-    if mcorrect == "fdr":
-        pcond = [_fdr_adjust(values) for values in pcond]
-        pgroup = [_fdr_adjust(values) for values in pgroup]
-        pinter = [_fdr_adjust(values) for values in pinter]
-
     alpha = _alpha(config["eeglab"].get("alpha"))
+    adjustments = {"fdr": _fdr_adjust, "bonferoni": _bonferroni_adjust, "holms": _holm_adjust}
+    if mcorrect != "none":
+        if mcorrect not in adjustments:
+            raise ValueError("mcorrect must be 'none', 'fdr', 'bonferoni', or 'holms'")
+        maps = pcond or pgroup or pinter
+        if mcorrect in {"bonferoni", "holms"} and maps and alpha is not None and normalize_method(method) != "param":
+            ntests = maps[0].size
+            threshold = alpha[0] if isinstance(alpha, tuple) else alpha
+            minimum = int(np.floor(2 * ntests / threshold))
+            if naccu < minimum:
+                logger.warning(
+                    "std_stat: too few permutations (%d) for %s correction of %d tests at p<%g. "
+                    "Use at least %d permutations. With fewer, no two-sided test can pass.",
+                    naccu,
+                    mcorrect,
+                    ntests,
+                    threshold,
+                    minimum,
+                )
+        adjust = adjustments[mcorrect]
+        pcond = [adjust(values) for values in pcond]
+        pgroup = [adjust(values) for values in pgroup]
+        pinter = [adjust(values) for values in pinter]
+
     condmask = _masks(pcond, alpha)
     groupmask = _masks(pgroup, alpha)
     intermask = _masks(pinter, alpha)
@@ -168,6 +191,21 @@ def _statistics_options(options: dict[str, Any] | None, overrides: dict[str, Any
     if str(config.get("mode") or "eeglab").lower() != "eeglab":
         raise NotImplementedError("FieldTrip STUDY statistics require the external FieldTrip backend")
     return config
+
+
+def _bonferroni_adjust(values: np.ndarray) -> np.ndarray:
+    # EEGLAB counts undefined tests and leaves products above one uncapped.
+    return values * values.size
+
+
+def _holm_adjust(values: np.ndarray) -> np.ndarray:
+    # NaNs count toward the multipliers but sort last, as in std_stat.m.
+    flat = values.ravel()
+    order = np.argsort(flat)
+    scaled = flat[order] * np.arange(flat.size, 0, -1)
+    adjusted = np.empty_like(flat)
+    adjusted[order] = np.minimum(np.maximum.accumulate(scaled), 1.0)
+    return adjusted.reshape(values.shape)
 
 
 def _fdr_adjust(values: np.ndarray) -> np.ndarray:
