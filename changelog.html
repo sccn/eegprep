@@ -526,6 +526,9 @@ without a “Bad time range” error. (#1692)</p></li>
 <li><p>STUDY channel scalp maps now share one color scale and one color bar across
 conditions and groups. The maps use the exact limits you specify or the
 range of channel values before interpolation. (#1679)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pac</span></code> and <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> now raise an error when the amplitude and phase time
+grids differ after windowing and share fewer than 10 points. Identical grids
+can still have fewer than 10 points. (#1673)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now stops with an error, as EEGLAB does, when no remaining
 EEG file has the requested run, session, recording or task label. Previously,
 it ignored the filter and imported every remaining recording.

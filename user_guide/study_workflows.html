@@ -1090,6 +1090,11 @@ EEGPrep-owned <code class="docutils literal notranslate"><span class="pre">pacda
 <code class="docutils literal notranslate"><span class="pre">STUDY.changrp</span></code>. <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> slices those caches and <code class="docutils literal notranslate"><span class="pre">std_pacplot</span></code>
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.</p>
+<p>For <code class="docutils literal notranslate"><span class="pre">pac</span></code> and <code class="docutils literal notranslate"><span class="pre">std_pac</span></code>, the amplitude and phase time grids must share
+at least 10 points if they differ after applying <code class="docutils literal notranslate"><span class="pre">subwin</span></code>. Identical grids
+can be shorter. To request a common grid, pass times in milliseconds that
+both wavelets can use, for example <code class="docutils literal notranslate"><span class="pre">timesout=[8,</span> <span class="pre">16,</span> <span class="pre">24,</span> <span class="pre">32,</span> <span class="pre">40]</span></code>.
+A later <code class="docutils literal notranslate"><span class="pre">timerange</span></code> selection can contain fewer than 10 points.</p>
 <p>A second <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,
 or reorder datasets, it computes the PAC again and drops the old PAC of the
