@@ -1,0 +1,1 @@
+``pop_saveset`` now keeps the whole reference, type, unit and label text of each channel.
