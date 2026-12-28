@@ -562,6 +562,9 @@ def pop_load_frombids(
                             'type': ev_types,
                             'urevent': np.zeros_like(ev_lats),
                         }
+                        if EEG['trials'] > 1:
+                            # bids_importeventfile.m:66; an epoch column of the table replaces it (line 81).
+                            events_soa['epoch'] = np.floor((ev_lats - 0.5) / EEG['pnts']).astype(int) + 1
                         events_soa.update(ev_extra)
 
                         new_events = [
@@ -605,7 +608,8 @@ def pop_load_frombids(
                     if num_removed := num_events - len(EEG['event']):
                         warning(
                             f"Removed {num_removed} of {num_events} events after applying {fo.filename}: "
-                            f"outside the recording, or redundant boundaries."
+                            "they were outside the recording, had an invalid trial number, "
+                            "or were redundant boundaries."
                         )
 
                 except ExceptionUnlessDebug:

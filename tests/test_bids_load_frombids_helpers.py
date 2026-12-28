@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ import pytest
 import scipy.io
 
 from eegprep import pop_epoch, pop_load_frombids, pop_loadset, pop_saveset
+from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -219,6 +221,61 @@ def test_pop_load_frombids_onsets_match_matlab(bids_onset_recording, eeglab_matl
     np.testing.assert_array_equal(loaded, reference["latencies"].ravel())
     epochs, _ = pop_epoch(imported, ["x"], [0, 0.01])
     np.testing.assert_array_equal(epochs["data"], reference["data"])
+
+
+@pytest.fixture
+def epoched_bids_recording(tmp_path: Path) -> tuple[Path, Path]:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["trials"] = 2
+    eeg["pnts"] = 500
+    eeg["data"] = np.stack([eeg["data"][:, :500], eeg["data"][:, 500:1000]], axis=2)
+    eeg["event"] = np.array(
+        [
+            {"type": "A", "latency": 101, "epoch": 1, "duration": 0},
+            {"type": "B", "latency": 601, "epoch": 2, "duration": 0},
+        ]
+    )
+    eeg["epoch"] = np.array([{"condition": "red"}, {"condition": "blue"}])
+    return _save_bids_recording(tmp_path, eeg, EDF_SRATE)
+
+
+@pytest.mark.parametrize("mode", ["merge", "append"])
+def test_epoched_bids_export_order(epoched_bids_recording, tmp_path: Path, mode: str) -> None:
+    recording, events = epoched_bids_recording
+    events.write_text("onset\tduration\ttrial_type\n2\t0\tD\n")
+    eeg = pop_load_frombids(str(recording), bidsevent=mode, verbose=False)
+
+    samples = tmp_path / "samples.txt"
+    seconds = tmp_path / "events.tsv"
+    pop_expevents(eeg, samples)
+    _write_events_tsv(eeg, str(seconds))
+    with samples.open() as stream:
+        assert [float(row["latency"]) for row in csv.DictReader(stream, delimiter="\t")] == [101, 201, 601]
+    with seconds.open() as stream:
+        assert [float(row["onset"]) for row in csv.DictReader(stream, delimiter="\t")] == [1, 2, 6]
+    assert [trial["eventtype"] for trial in eeg["epoch"]] == [["A", "D"], ["B"]]
+    assert eeg["epoch"][0]["eventlatency"] == [1000, 2000]
+
+
+def test_epoched_bids_nearest_sample(epoched_bids_recording) -> None:
+    recording, events = epoched_bids_recording
+    events.write_text("onset\tduration\ttrial_type\n4.99\t0\tA\n4.995\t0\tB\n9.99\t0\tC\n")
+    eeg = pop_load_frombids(str(recording), verbose=False)
+    assert [(e["latency"], e["epoch"]) for e in eeg["event"]] == [(500, 1), (500.5, 2), (1000, 2)]
+    assert [trial["event"] for trial in eeg["epoch"]] == [[0], [1, 2]]
+
+
+def test_epoched_bids_replace_removes_stale_event_fields(epoched_bids_recording) -> None:
+    recording, events = epoched_bids_recording
+    original = pop_loadset(str(recording))
+    assert [trial["event"] for trial in original["epoch"]] == [[0], [1]]
+    events.write_text("onset\tduration\ttrial_type\n-1\t0\tX\n12\t0\tY\n")
+    eeg = pop_load_frombids(str(recording), verbose=False)
+
+    assert len(eeg["event"]) == 0
+    assert eeg["epoch"].tolist() == [{"condition": "red"}, {"condition": "blue"}]
+    assert [(e["type"], e["latency"]) for e in eeg["urevent"]] == [("X", -99), ("Y", 1201)]
+    np.testing.assert_array_equal(eeg["data"], original["data"])
 
 
 def test_pop_load_frombids_removes_events_outside_the_recording(tmp_path: Path) -> None:

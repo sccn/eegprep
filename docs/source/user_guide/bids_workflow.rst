@@ -211,11 +211,20 @@ If the events file provides a ``sample`` column, the loader uses it instead.
 When timing comes from ``onset``, the loader skips rows with a missing onset
 and keeps the recording's events if no usable onset remains.
 
+For an epoched recording, onsets count from the first sample of the first
+trial with the trials end to end. Each event belongs to the trial of its
+nearest sample, ``epoch = floor((latency - 0.5) / pnts) + 1``. For example,
+with 100 samples per trial, latency 100 stays in trial 1 and latency 100.6
+belongs to trial 2. An ``epoch`` column overrides the calculated trial.
+The loader removes events with invalid trial numbers.
+
 Events before the first sample or after the end of the recording (latencies
 outside ``0.5`` to ``pnts * trials + 1``) are removed with a warning when an
 events file is applied, while ``EEG["urevent"]`` keeps every row. With
 ``bidsevent="merge"`` or ``bidsevent="append"``, this consistency check also
-covers the recording's own events.
+covers the recording's own events. When the check removes all events,
+it clears event fields from each trial and keeps other fields such as
+condition labels.
 
 With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
 a table event unless an existing event has the same type and a latency

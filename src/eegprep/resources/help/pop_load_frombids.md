@@ -23,6 +23,12 @@ stays `common`. A BIDS `EEGReference` value is stored in
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+For an epoched recording, BIDS event onsets count from the first sample of the
+first trial with the trials end to end. Each event belongs to the trial of its
+nearest sample, `epoch = floor((latency - 0.5) / pnts) + 1`. An `epoch` column
+overrides the calculated trial. The loader removes events with invalid trial
+numbers.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

@@ -210,6 +210,15 @@ def _eventconsistency(EEG):
     return EEG
 
 
+def _epochs_without_events(EEG):
+    records = struct_records(EEG.get('epoch'))
+    if records is None or len(records) != EEG['trials']:
+        return np.array([], dtype=object)
+
+    epochs = [{key: value for key, value in record.items() if not key.startswith('event')} for record in records]
+    return np.asarray(epochs if any(epochs) else [], dtype=object)
+
+
 def _stringify_mixed_event_types(events, *, limit: int | None):
     """Turn a mix of text and numeric event types into text.
 
@@ -719,7 +728,12 @@ def eeg_checkset(EEG, *checks):
     # Handle optional check modes (matches MATLAB's eeg_checkset(EEG, 'mode') API)
     for check in checks:
         if isinstance(check, str) and check.lower() == 'eventconsistency':
+            had_events = not _array_is_empty(EEG.get('event'))
             EEG = _eventconsistency(EEG)
+            if had_events and _array_is_empty(EEG['event']):
+                EEG['eventdescription'] = np.array([], dtype=object)
+                if EEG['trials'] > 1:
+                    EEG['epoch'] = _epochs_without_events(EEG)
 
     _stringify_mixed_event_types(EEG.get('event'), limit=100)
 

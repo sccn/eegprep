@@ -2,4 +2,6 @@
 BIDS events file, removing events before the first sample or after the end of
 the recording with a warning while keeping all rows in ``EEG["urevent"]``. In
 ``merge`` and ``append`` modes, the check also covers the recording's own
-events.
+events. For epoched data, the loader assigns each new event to the trial
+of its nearest sample unless the table supplies a trial number. When the
+check removes every event, it clears stale trial links and keeps trial labels.
