@@ -1,0 +1,4 @@
+``bids_preproc`` no longer reuses derivatives produced from another file format
+when a recording exists in multiple formats such as ``.set`` and ``.edf``, and
+folder runs now process only the first listed format per recording with a
+warning naming the skipped files.

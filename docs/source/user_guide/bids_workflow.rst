@@ -320,6 +320,15 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+When a recording is present in more than one supported format (for example
+``.edf`` and ``.set`` with the same BIDS name), a folder run processes only
+the first format returned by ``bids_list_eeg_files`` and logs a warning
+naming the skipped files. Passing a single file path processes that format,
+and ``SkipIfPresent=True`` reuses existing derivatives only when they were
+created from that same file. Because all formats of a recording share the same
+derivative filenames, the last format processed replaces the files on disk.
+Pass a different ``OutputDir`` to keep derivatives for more than one format.
+
 Both folder calls and single recording calls write a derived
 ``dataset_description.json`` to ``OutputDir``. A folder call replaces any
 existing ``dataset_description.json``, while a single recording call keeps an
@@ -460,8 +469,9 @@ continues with the next recording. This repair keeps the existing
 ``desc-epoch`` file is then rebuilt as described in the next section. The
 repair does not replace a file that it has no permission to read, or a MATLAB
 v7.3 file that another program is writing. With ``ReturnData=False``,
-``bids_preproc`` skips matching outputs without reading them, so it cannot
-detect a damaged file.
+``bids_preproc`` skips matching outputs without reading them for recordings
+in a single format. When multiple formats exist, it reads the saved files
+to check which input produced them and rebuilds damaged files.
 
 Stale Derivative Results
 ------------------------

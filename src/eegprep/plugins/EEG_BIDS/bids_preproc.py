@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from bids import BIDSLayout
     from bids.layout import BIDSFile
 
+from ...functions.adminfunc.eeg_checkset import strict_mode as eeg_checkset_strict_mode
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
     ExceptionUnlessDebug,
@@ -33,6 +34,7 @@ from ...functions.miscfunc.misc import (
     num_jobs_from_reservation,
 )
 from ...functions.popfunc._file_io import json_safe
+from ...functions.popfunc.pop_loadset import pop_loadset
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
@@ -43,6 +45,7 @@ pop_rmbase_in_ms = True
 logger = logging.getLogger(__name__)
 
 _CACHED_STEPS_KEY = 'bids_preproc_steps'
+_SOURCE_FIELD = 'eegprep_source'
 
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
@@ -70,6 +73,51 @@ def _checked_outputdir(outputdir: str, root: str) -> str:
             "Pass OutputDir='eegprep' or another separate folder."
         )
     return destination
+
+
+def _other_formats(fn: str) -> List[str]:
+    stem, ext = os.path.splitext(fn)
+    return [stem + other_ext for other_ext in eeg_extensions if other_ext != ext and os.path.exists(stem + other_ext)]
+
+
+def _saved_from(fpath: str, fn: str) -> bool:
+    try:
+        with eeg_checkset_strict_mode(False):
+            saved = pop_loadset(fpath)
+    except PermissionError:
+        raise
+    except (OSError, ValueError) as e:
+        _check_read_access(fpath)
+        logger.warning(f"Failed to load existing derivative file {fpath}: {e}. Recomputing.")
+        return False
+    etc = saved.get('etc')
+    return isinstance(etc, dict) and etc.get(_SOURCE_FIELD) == os.path.basename(fn)
+
+
+def _select_one_format_per_recording(files: List[str]) -> List[str]:
+    existing_by_stem: Dict[str, List[str]] = {}
+    for fn in files:
+        if os.path.exists(fn):
+            stem = os.path.splitext(fn)[0]
+            existing_by_stem.setdefault(stem, []).append(fn)
+
+    selected: List[str] = []
+    for fn in files:
+        if not os.path.exists(fn):
+            selected.append(fn)
+            continue
+        group = existing_by_stem[os.path.splitext(fn)[0]]
+        if fn != group[0]:
+            continue
+        if len(group) > 1:
+            skipped = ', '.join(os.path.basename(other) for other in group[1:])
+            logger.warning(
+                f"Recording {os.path.splitext(fn)[0]} exists in multiple formats: "
+                f"processing {os.path.basename(fn)} and skipping {skipped}. "
+                "Call bids_preproc on a single file path to select another format."
+            )
+        selected.append(fn)
+    return selected
 
 
 def _applies_to_eeg(file: BIDSFile, root: str) -> bool:
@@ -360,7 +408,9 @@ def bids_preproc(
     Parameters
     ----------
     root : str
-        The root directory containing BIDS data or a single EEG file path.
+        The root directory containing BIDS data or a single EEG file path. When a
+        directory holds the same recording in multiple supported formats, only the
+        first listed format is processed and a warning names the skipped files.
 
     ApplyMetadata : bool
         Whether to apply metadata from BIDS sidecar files when loading raw EEG data.
@@ -398,10 +448,12 @@ def bids_preproc(
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
         a recording, its matching later files are removed and the requested
-        stages are rebuilt. With ReturnData=True, a damaged final output
-        triggers reprocessing. With ReturnData=False, skipped outputs are not
-        read or checked for damage. Regardless of SkipIfPresent, a write lock
-        on a later MATLAB v7.3 .set file stops removal and fails the recording.
+        stages are rebuilt. When multiple formats of a recording exist, only
+        results saved from the requested file are reused. With ReturnData=True,
+        a damaged final output triggers reprocessing. With ReturnData=False,
+        skipped outputs are read only to check the source for multiple formats.
+        Regardless of SkipIfPresent, a write lock on a later MATLAB v7.3 .set
+        file stops removal and fails the recording.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -597,11 +649,9 @@ def bids_preproc(
         eeg_runica,
         eeg_picard,
         iclabel,
-        pop_loadset,
         pop_resample,
         eeg_interp,
         pop_select,
-        eeg_checkset_strict_mode,
         pop_reref,
         eeg_icflag,
         pop_subcomp,
@@ -722,6 +772,25 @@ def bids_preproc(
         OutputDir = _checked_outputdir(OutputDir, source_root)
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
+        other_formats = _other_formats(fn)
+        reusable: Dict[str, bool] = {}
+
+        def can_reuse(fpath: str) -> bool:
+            if not SkipIfPresent or not os.path.exists(fpath):
+                return False
+            if not other_formats:
+                return True
+            if fpath in reusable:
+                return reusable[fpath]
+            same_source = _saved_from(fpath, fn)
+            if not same_source:
+                others = ', '.join(os.path.basename(p) for p in other_formats)
+                logger.warning(
+                    f"Existing derivative {fpath} is not recorded as created from {os.path.basename(fn)} "
+                    f"(other format present: {others}). Recomputing and replacing it."
+                )
+            reusable[fpath] = same_source
+            return same_source
 
         late_opts = {'WithInterp', 'EpochLimits', 'EpochEvents', 'EpochBaseline', 'CommonAverageReference'}
         ica_opts = {'WithICA', 'WithICLabel', 'ICAAlgorithm', 'AmicaArgs'}
@@ -832,9 +901,19 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
+        reuse_error = None
+        try:
+            skip_all = (
+                SkipIfPresent
+                and all(os.path.exists(p) for p in needed_files)
+                and all(can_reuse(p) for p in needed_files)
+            )
+        except PermissionError as e:
+            skip_all, reuse_error = False, e
+
         # whether only the _final.set file has to be written again
         repair_final = False
-        if SkipIfPresent and all(os.path.exists(fn) for fn in needed_files):
+        if skip_all:
             EEG = None
             last_file_readable = True
             if ReturnData:
@@ -856,6 +935,8 @@ def bids_preproc(
                 return EEG
 
         try:
+            if reuse_error is not None:
+                raise reuse_error
             # if we get here we need to process at least one stage
             EEG = None
 
@@ -964,7 +1045,7 @@ def bids_preproc(
                         report["ChannelSelection"] = {"Applied": False}
                     return EEG
 
-                if os.path.exists(fpath_cln) and SkipIfPresent:
+                if can_reuse(fpath_cln):
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
                         with eeg_checkset_strict_mode(False):
@@ -1042,7 +1123,7 @@ def bids_preproc(
                     old_chanlocs = EEG['chanlocs']
 
                     needs_recalc = True
-                    if os.path.exists(fpath_cln) and SkipIfPresent:
+                    if can_reuse(fpath_cln):
                         logger.info(f"Found {fpath_cln}, skipping cleaning stage.")
                         try:
                             EEG = pop_loadset(fpath_cln)
@@ -1097,6 +1178,8 @@ def bids_preproc(
                         }
 
                         _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
+                        if other_formats:
+                            EEG['etc'][_SOURCE_FIELD] = os.path.basename(fn)
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_cln)
@@ -1105,7 +1188,7 @@ def bids_preproc(
 
                 if WithICA:
                     ica_loaded = False
-                    if os.path.exists(fpath_picard) and SkipIfPresent:
+                    if can_reuse(fpath_picard):
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
                             EEG = pop_loadset(fpath_picard)
@@ -1117,7 +1200,7 @@ def bids_preproc(
                         except (OSError, ValueError) as e:
                             _check_read_access(fpath_picard)
                             logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
-                    elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and os.path.exists(fpath_iclabel):
+                    elif WithICLabel and MinimizeDiskUsage and can_reuse(fpath_iclabel):
                         try:
                             EEG = pop_loadset(fpath_iclabel)
                             logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
@@ -1155,7 +1238,7 @@ def bids_preproc(
 
                 if WithICLabel:
                     iclabel_loaded = False
-                    if os.path.exists(fpath_iclabel) and SkipIfPresent:
+                    if can_reuse(fpath_iclabel):
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
                             EEG = pop_loadset(fpath_iclabel)
@@ -1492,11 +1575,11 @@ def bids_preproc(
     elif os.path.isdir(root):
         OutputDir = _checked_outputdir(OutputDir, root)
         all_files = bids_list_eeg_files(root, subjects=Subjects, sessions=Sessions, runs=Runs, tasks=Tasks)
+        _copy_misc_root_files(root, OutputDir, exclude=all_files)
+        all_files = _select_one_format_per_recording(all_files)
         n_jobs = 1 if is_debug() else num_jobs_from_reservation(ReservePerJob)
         n_total = len(all_files)
         t0 = now()
-
-        _copy_misc_root_files(root, OutputDir, exclude=all_files)
 
         # rewrite the dataset_description.json file
         dataset_desc_path = os.path.join(root, 'dataset_description.json')
