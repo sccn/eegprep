@@ -715,8 +715,10 @@ def test_parity_saveset_v73_loads_in_eeglab(tmp_path):
 
 @pytest.mark.parametrize('version', ['6', '7.3'])
 @pytest.mark.parametrize('structured', [False, True])
-@pytest.mark.parametrize('with_originals', [False, True])
-def test_saveset_nodatchans_urchan(tmp_path, version, structured, with_originals):
+@pytest.mark.parametrize(
+    ('locations', 'keep_urchan'), [('data_only', False), ('with_originals', True), ('empty_row', True)]
+)
+def test_saveset_nodatchans_urchan(tmp_path, version, structured, locations, keep_urchan):
     eeg = eeg_emptyset()
     eeg.update(
         nbchan=2,
@@ -729,7 +731,9 @@ def test_saveset_nodatchans_urchan(tmp_path, version, structured, with_originals
         data=np.arange(16, dtype=np.float32).reshape(2, 8),
     )
     eeg['chanlocs'] = [{'labels': 'Cz', 'urchan': 0}, {'labels': 'Pz', 'urchan': 1}]
-    if with_originals:
+    if locations == 'empty_row':
+        eeg['chanlocs'] = np.empty((1, 0), dtype=[('labels', object)])
+    elif locations == 'with_originals':
         eeg['urchanlocs'] = [{'labels': label} for label in ('Cz', 'Pz', 'Nz')]
     fid = {'labels': 'Nz', 'type': 'FID', 'urchan': 2, 'X': 1.0, 'datachan': 0}
     nodatchans = np.array([tuple(fid.values())], dtype=[(key, object) for key in fid]) if structured else [fid]
@@ -742,14 +746,14 @@ def test_saveset_nodatchans_urchan(tmp_path, version, structured, with_originals
     if version == '6':
         saved = scipy.io.loadmat(path)['chaninfo']['nodatchans'][0, 0]
         assert saved['labels'][0, 0].item() == 'Nz'
-        assert ('urchan' in saved.dtype.names) == with_originals
+        assert ('urchan' in saved.dtype.names) == keep_urchan
     else:
         with h5py.File(path) as handle:
             group = handle['chaninfo/nodatchans']
             fields = [b''.join(entry).decode('ascii') for entry in group.attrs['MATLAB_fields']]
             assert ''.join(map(chr, group['labels'][()].ravel())) == 'Nz'
-            assert ('urchan' in group) == with_originals
-            assert ('urchan' in fields) == with_originals
+            assert ('urchan' in group) == keep_urchan
+            assert ('urchan' in fields) == keep_urchan
 
 
 if __name__ == '__main__':

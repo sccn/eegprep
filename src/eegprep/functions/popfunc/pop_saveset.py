@@ -574,7 +574,11 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
 
     # eeg_checkchanlocs.m:111 also removes urchan from the excluded channels.
     chaninfo = eeglab_dict['chaninfo']
-    if isinstance(chaninfo, dict) and is_matlab_empty(eeglab_dict['urchanlocs']) and len(eeglab_dict['chanlocs']) > 0:
+    if (
+        isinstance(chaninfo, dict)
+        and is_matlab_empty(eeglab_dict['urchanlocs'])
+        and not is_matlab_empty(eeglab_dict['chanlocs'])
+    ):
         nodatchans = chaninfo.get('nodatchans')
         if isinstance(nodatchans, np.ndarray) and 'urchan' in (nodatchans.dtype.names or ()):
             chaninfo['nodatchans'] = drop_fields(nodatchans, 'urchan', usemask=False)
