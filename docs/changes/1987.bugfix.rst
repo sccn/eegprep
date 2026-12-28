@@ -1,0 +1,3 @@
+When importing a study, ``pop_importbids`` now ignores copies inside subject
+and session folders, such as ``sub-01/old/eeg``. This keeps the original
+recording and its events together in memory and on disk.

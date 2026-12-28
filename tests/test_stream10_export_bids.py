@@ -369,26 +369,40 @@ def test_pop_writeeeg_warns_for_bdf_and_rejects_an_impossible_length(tmp_path, m
         pop_writeeeg(one, tmp_path / "nope.edf")
 
 
-@pytest.mark.parametrize("copy_folder", ["old", "zold"])
-def test_import_study_ignores_nested_subject_and_its_events(tmp_path, copy_folder):
+@pytest.mark.parametrize(
+    ("direct_folder", "copy_folder"),
+    [
+        ("sub-01/eeg", "old/sub-01/eeg"),
+        ("sub-01/eeg", "zold/sub-01/eeg"),
+        ("sub-01/eeg", "sub-01/old/eeg"),
+        ("sub-01/eeg", "sub-01/zold/eeg"),
+        ("sub-01/eeg", "sub-01/eeg/old"),
+        ("sub-01/eeg", "sub-01"),
+        ("sub-01/ses-1/eeg", "sub-01/ses-1/old/eeg"),
+        ("sub-01/ses-1/eeg", "sub-01/old/ses-1/eeg"),
+    ],
+)
+def test_import_study_ignores_nested_subject_and_its_events(tmp_path, direct_folder, copy_folder):
     root = tmp_path / "study"
-    root.mkdir()
+    (root / "sub-01").mkdir(parents=True)
     (root / "dataset_description.json").write_text('{"Name": "Study", "BIDSVersion": "1.8.0"}', encoding="utf-8")
     (root / "task-rest_eeg.json").write_text('{"TaskName": "shared"}', encoding="utf-8")
-    for folder, sample, event in [(root, 222, "direct"), (root / copy_folder, 112, "copy")]:
-        eeg_dir = folder / "sub-01" / "eeg"
-        eeg_dir.mkdir(parents=True)
+    (root / "sub-01/sub-01_task-rest_eeg.json").write_text('{"TaskName": "subject"}', encoding="utf-8")
+    prefix = "sub-01_ses-1" if "ses-1" in direct_folder else "sub-01"
+    for folder, sample, event in [(direct_folder, 222, "direct"), (copy_folder, 112, "copy")]:
+        eeg_dir = root / folder
+        eeg_dir.mkdir(parents=True, exist_ok=True)
         eeg = _eeg()
         eeg["data"][0, 0] = sample
-        pop_saveset(eeg, eeg_dir / "sub-01_task-rest_eeg.set")
-        (eeg_dir / "sub-01_task-rest_events.tsv").write_text(
+        pop_saveset(eeg, eeg_dir / f"{prefix}_task-rest_eeg.set")
+        (eeg_dir / f"{prefix}_task-rest_events.tsv").write_text(
             f"onset\tduration\tvalue\n0\t0\t{event}\n", encoding="utf-8"
         )
 
     output = tmp_path / "out"
     _, datasets = pop_importbids(root, outputdir=output)
     assert len(datasets) == 1
-    assert datasets[0]["etc"]["BIDS"]["TaskName"] == "shared"
+    assert datasets[0]["etc"]["BIDS"]["TaskName"] == "subject"
     saved = list(output.rglob("*.set"))
     assert len(saved) == 1
     for dataset in (datasets[0], pop_loadset(saved[0])):

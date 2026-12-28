@@ -107,10 +107,12 @@ row per subject. The export dialog records a command you can run again in
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
 ``(STUDY, ALLEEG)``. A single file still returns that dataset.
 
-When you import a study folder, ``pop_importbids`` reads recordings only from
-``sub-*`` folders directly inside it and uses shared sidecars at the study root.
-It ignores copies in other folders, such as ``old/sub-01``, along with their
-sidecars.
+When importing a study, EEGPrep looks for ``sub-*`` folders directly under
+the study root. Put each EEG recording directly in the ``eeg`` folder of
+its subject or session, such as ``sub-01/eeg`` or ``sub-01/ses-1/eeg``.
+EEGPrep ignores copies in folders such as ``old/sub-01`` and ``sub-01/old``
+along with their events. Shared sidecars at the study, subject and session
+levels still apply.
 
 The import field "Import only the following participant indices" takes
 1-based positions in ``participants.tsv`` (or in the sorted ``sub-*`` folders

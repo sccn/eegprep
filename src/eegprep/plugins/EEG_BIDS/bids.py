@@ -28,6 +28,14 @@ __all__ = [
 # Cache layouts by root and scope so a folder import cannot narrow other callers.
 layout_cache = {}
 
+# pop_importbids.m reads files directly in [ses*/]eeg, meg, ieeg or emg.
+# Keep shared JSON and TSV sidecars at the subject and session levels.
+_UNREAD_SUBJECT_PATHS = re.compile(
+    r"^[/\\]sub-[^/\\]+[/\\]"
+    r"(?!ses[^/\\]*$)"
+    r"(?!(?:ses[^/\\]*[/\\])?(?:[^/\\]+\.(?:json|tsv)|(?:eeg|meg|ieeg|emg)(?:[/\\][^/\\]+)?)$)"
+)
+
 # incomplete list of bids suffixes that may occur in an EEG/multimodal study
 # (should not be used for verification; authoritative list at:
 # https://github.com/bids-standard/bids-specification/blob/master/src/schema/objects/suffixes.yaml)
@@ -200,6 +208,7 @@ def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool 
                 if entry.is_file() and entry.name.endswith((".json", ".tsv")):
                     continue
                 ignore.append(re.compile(r"^[/\\]" + re.escape(entry.name) + "$"))
+            ignore.append(_UNREAD_SUBJECT_PATHS)
         layout = bids.BIDSLayout(
             bids_root,
             validate=False,
