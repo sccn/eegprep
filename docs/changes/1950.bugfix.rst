@@ -1,0 +1,1 @@
+ERSP and ITC scalp maps now display without statistics when a comparison has at most one subject per design cell.

@@ -25,6 +25,8 @@ from eegprep import (
     pop_statparams,
     pop_study,
     std_erpplot,
+    std_erspplot,
+    std_itcplot,
     std_precomp,
     std_stat,
 )
@@ -1042,6 +1044,60 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
                     }
                 )
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
+
+
+_MAP_OPTIONS = {"channels": [1, 2, 3, 4, 5, 6], "topotime": [0, 200], "topofreq": [8, 20], "return_stats": True}
+
+
+def _tf_map_study(single_subject=True):
+    study, alleeg = _factorial_study()
+    if single_subject:
+        study, alleeg = pop_study(None, [eeg for eeg in alleeg if eeg["subject"] == "C01"])
+    params = {"cycles": 0, "padratio": 4, "freqs": [8, 28], "nfreqs": 6, "freqscale": "linear", "timesout": 10}
+    return std_precomp(study, alleeg, _MAP_OPTIONS["channels"], ersp="on", itc="on", erspparams=params)
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize(
+    "single_subject, subject", [(True, None), (True, "C01"), (False, "C01"), (False, ["C01", "P01"])]
+)
+def test_tf_map_single_case_statistics(plot, single_subject, subject, caplog):
+    study, alleeg = _tf_map_study(single_subject)
+    options = dict(_MAP_OPTIONS, subject=subject, noplot="on")
+    expected = plot(study, alleeg, **options, condstats="off", groupstats="off")
+    caplog.clear()
+    comparison = {"groupstats": "on"} if isinstance(subject, list) else {"condstats": "on"}
+    result = plot(study, alleeg, **options, **comparison)
+
+    assert result[4:7] == ([], [], [])
+    assert caplog.messages == (["No statistics for single subject/component"] if subject == "C01" else [])
+    for actual_row, expected_row in zip(result[1], expected[1], strict=True):
+        for actual_cell, expected_cell in zip(actual_row, expected_row, strict=True):
+            np.testing.assert_array_equal(actual_cell, expected_cell)
+    np.testing.assert_array_equal(result[2], expected[2])
+    np.testing.assert_array_equal(result[3], expected[3])
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+def test_tf_map_single_case_panels(plot):
+    study, alleeg = _tf_map_study()
+    reference = plot(study, alleeg, **_MAP_OPTIONS, condstats="off")[-1]
+    try:
+        figure = plot(study, alleeg, **_MAP_OPTIONS, condstats="on")[-1]
+        try:
+            images = [image for axis in figure.axes for image in axis.images]
+            expected = [image for axis in reference.axes for image in axis.images]
+            assert len(images) == 2
+            for actual, baseline in zip(images, expected, strict=True):
+                np.testing.assert_array_equal(actual.get_array(), baseline.get_array())
+            stats = figure.eegprep_plot_metadata["statistics"]
+            assert stats.pgroup == stats.pcond == stats.pinter == []
+            assert stats.groupmask == stats.condmask == stats.intermask == []
+        finally:
+            plt.close(figure)
+    finally:
+        plt.close(reference)
 
 
 def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():

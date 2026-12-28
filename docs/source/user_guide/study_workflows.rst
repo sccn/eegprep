@@ -453,6 +453,12 @@ at least 2,840 permutations.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+When each design cell contains at most one subject, ``std_erspplot`` and
+``std_itcplot`` draw scalp maps of subject averages without statistical tests.
+With ``return_stats=True``, ``pgroup``, ``pcond`` and ``pinter`` are empty lists.
+If you request a comparison, a warning appears only when you explicitly
+select one subject with ``subject``.
+
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
