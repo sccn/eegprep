@@ -1,0 +1,1 @@
+``std_rebuilddesign`` now drops subjects who are no longer in the STUDY and selects all current subjects if none of the selected subjects remain.
