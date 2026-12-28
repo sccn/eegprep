@@ -621,6 +621,29 @@ def test_cached_run_restores_sidecars(sidecar_recording):
     assert json.loads(sidecar.read_text()) == a
 
 
+@pytest.mark.parametrize("step", ["pop_resample", "pop_epoch+pop_rmbase", "pop_epoch"])
+def test_cached_sidecar_keeps_recorded_steps(sidecar_recording, step):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    common.update(OutputDir=str(out), CommonAverageReference=False)
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+    if step == "pop_resample":
+        first, second = dict(SamplingRate=64), {}
+    elif step == "pop_epoch+pop_rmbase":
+        first, second = dict(EpochBaseline=[-0.2, 0], **epoch), epoch
+    else:
+        common["CommonAverageReference"] = True
+        first, second = epoch, {}
+
+    original = bids_preproc(str(src), **common, **first)
+    filters = json.loads(sidecar.read_text())["SoftwareFilters"]
+    assert step in filters
+    cached = bids_preproc(str(src), **common, **second)
+    np.testing.assert_array_equal(cached["data"], original["data"])
+    assert json.loads(sidecar.read_text())["SoftwareFilters"] == filters
+
+
 def test_cached_cleaned_sidecar_after_hashed_epochs(sidecar_recording):
     root, src, common = sidecar_recording
     out = root / "derivatives" / "hashed"
@@ -1290,16 +1313,19 @@ def test_single_recording_reuses_read_only_output(bids_recording, caplog):
     expected = pop_loadset(str(final))["data"]
     desc = out / "dataset_description.json"
     desc.unlink()
-    mode = out.stat().st_mode
+    modes = {path: path.stat().st_mode for path in (out, *out.rglob("*"))}
     try:
-        out.chmod(0o555)
+        for path, mode in modes.items():
+            path.chmod(mode & ~0o222)
         if os.access(out, os.W_OK):
             pytest.skip("Cannot enforce a read-only output directory")
         result = bids_preproc(str(recording), ReturnData=True, **options)
     finally:
-        out.chmod(mode)
+        for path, mode in modes.items():
+            path.chmod(mode)
 
     np.testing.assert_array_equal(result["data"], expected)
+    assert "sidecars" in caplog.text
     assert not desc.exists()
     assert str(desc) in caplog.text
 

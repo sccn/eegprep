@@ -330,8 +330,10 @@ def _write_sidecars(EEG, fn, OutputDir, report, SkippedStages, EpochBaseline):
         'Epoching': 'pop_epoch+pop_rmbase' if EpochBaseline is not None else 'pop_epoch',
         'CommonAverageReference': 'pop_reref',
     }
-    # Restore only the interpolation and epoching steps confirmed for this recording.
-    reset_filters = {'eeg_interp', 'pop_epoch', 'pop_epoch+pop_rmbase'}
+    # Older files may not record a requested step. Keep its sidecar entry in that case.
+    reset_filters = set()
+    if 'Epoching' in SkippedStages or 'Epoching' in filter_report:
+        reset_filters.update(('pop_epoch', 'pop_epoch+pop_rmbase'))
     for in_report, in_filters in filter_names.items():
         flt = filter_report.get(in_report)
         # Cached steps may have no usable report. Keep their existing sidecar entries.
@@ -977,7 +979,15 @@ def bids_preproc(
             else:
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
                 steps = _recorded_steps(EEG)
-                _write_sidecars(EEG, fn, OutputDir, steps or report, SkippedStages, EpochBaseline)
+                # Without hashes, the saved recording can include steps this call did not request.
+                skipped = set(SkippedStages).difference(steps)
+                baseline = steps.get('Epoching', {}).get('Baseline', EpochBaseline)
+                try:
+                    _write_sidecars(EEG, fn, OutputDir, steps or report, skipped, baseline)
+                except OSError as e:
+                    if not isinstance(e, PermissionError) and e.errno != errno.EROFS:
+                        raise
+                    logger.error(f"Failed to refresh sidecars for {fn}: {e}")
                 with _lock:
                     _n_skipped.value += 1
                 return EEG if ReturnData else None
