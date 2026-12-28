@@ -237,10 +237,18 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
-ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
-stops if any dataset has only one trial or is continuous. Disregard an ITC
-of 1 stored by an earlier version for such a dataset because a single trial
-cannot show consistency across trials.
+For component ERSP and ITC, a dataset with one epoch can come first
+if the next dataset for that subject and session has multiple epochs.
+Both must use the same sample rate, epoch limits, ICA decomposition and
+selected components. A lone or trailing single epoch raises an error.
+
+Cluster plots pool trials for each component within each design cell,
+subject, session and ICA decomposition. For example, combine conditions
+with ``values1=[["c1", "c2"]]`` in ``std_makedesign`` to pool their trials.
+Separate cells stay separate. An ITC of 1 from a cell with one epoch
+cannot show consistency across trials. Raw ``std_readdata`` rows stay
+separate by dataset. Recompute older caches with ``recompute="on"``
+to store trial counts and ITC phase.
 
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with

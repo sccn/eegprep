@@ -7,7 +7,17 @@ from copy import deepcopy
 import numpy as np
 import pytest
 
-from eegprep import pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
+from tests.test_study_measures import _singleton_study, _SINGLETON_GRID, _SAMPLE_EPOCHS
+from eegprep import (
+    pop_loadset,
+    pop_select,
+    pop_study,
+    std_erpplot,
+    std_erspplot,
+    std_itcplot,
+    std_precomp,
+    std_specplot,
+)
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
 
@@ -256,3 +266,25 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
     del study["changrp"][0]["speclogtrials"]
     with pytest.raises(ValueError, match="rerun std_precomp.*savetrials='on'.*recompute='on'"):
         std_specplot(study, alleeg, channels=[1], noplot="on")
+
+
+def test_component_singleton_trial_cells_match_selected_epochs():
+    study, datasets = _singleton_study()
+    for dataset, indices in zip(datasets, ([1], range(2, 14)), strict=True):
+        dataset["trialinfo"] = [{"parity": i % 2} for i in indices]
+    for info, dataset in zip(study["datasetinfo"], datasets, strict=True):
+        info["trialinfo"] = dataset["trialinfo"]
+    study = std_makedesign(study, datasets, 1, variable1="parity", values1=[1, 0])
+    options = dict(ersp="on", itc="on", savetrials="on", erspparams=_SINGLETON_GRID)
+    result = std_precomp(study, datasets, "components", **options)
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    for index, start in enumerate([1, 2]):
+        part = pop_select(eeg, trial=list(range(start, 14, 2)))
+        part.update(subject="S01", condition="c1")
+        control_study, selected = pop_study(None, [part], name="Selected")
+        control_study = std_makedesign(control_study, selected, 1, variable1="condition", values1=["c1"])
+        control = std_precomp(control_study, selected, "components", **options)
+        for plotter in (std_erspplot, std_itcplot):
+            actual = plotter(*result, clusters=1, noplot="on")[1][index]
+            expected = plotter(*control, clusters=1, noplot="on")[1][0]
+            np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-10)
