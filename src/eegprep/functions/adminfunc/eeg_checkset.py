@@ -275,11 +275,11 @@ def _matlab_num2str(value) -> str:
         value = value.decode("latin-1")
     if isinstance(value, str):
         return value
-    number = _real_number(value)
-    if number is None:
+    if not _event_type_is_number(value):
         if value is None or (isinstance(value, np.ndarray) and value.size == 0):
             return ""
         return str(value)
+    number = float(value)
     if math.isnan(number):
         return "NaN"
     if math.isinf(number):

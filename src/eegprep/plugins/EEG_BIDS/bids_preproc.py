@@ -218,6 +218,11 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
         print('\t'.join(columns), file=fp)
         for e in EEG['event']:
             ev_type = e['type']
+            if isinstance(ev_type, (float, np.floating)):
+                if np.isnan(ev_type):
+                    ev_type = 'n/a'
+                elif ev_type.is_integer():
+                    ev_type = int(ev_type)
             ev_time = (e['latency'] - 1) / srate
             ev_dur = (e.get('duration') or 0.0) / srate
             if np.isnan(ev_dur):

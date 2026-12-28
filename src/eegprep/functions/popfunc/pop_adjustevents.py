@@ -9,11 +9,11 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.event_utils import is_boundary_event
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
-from eegprep.functions.popfunc._event_utils import events_as_list
+from eegprep.functions.popfunc._event_utils import event_type_labels, events_as_list
 from eegprep.functions.popfunc._pop_utils import (
     format_history_value,
     parse_key_value_args,
@@ -215,18 +215,9 @@ def _has_boundary_event(events: list[dict[str, Any]]) -> bool:
     return any(is_boundary_event(event) for event in events)
 
 
-def _unique_event_types(events: list[dict[str, Any]]) -> list[Any]:
-    values: list[Any] = []
-    for event in events:
-        value = event.get("type")
-        if value not in values:
-            values.append(value)
-    return values
-
-
 def pop_adjustevents_dialog_spec(srate: float, event_types: Iterable[object] = ()) -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_adjustevents``."""
-    event_types = tuple(event_types)
+    event_types = event_type_labels(event_types)
     return DialogSpec(
         title="Adjust event latencies - pop_adjustevents()",
         function_name="pop_adjustevents",
@@ -301,7 +292,8 @@ def _run_gui(EEG: dict, renderer: Any | None = None) -> dict[str, Any] | None:
     from eegprep.functions.guifunc.inputgui import inputgui
 
     events = events_as_list(EEG.get("event", []))
-    spec = pop_adjustevents_dialog_spec(float(EEG.get("srate", 1.0)), _unique_event_types(events))
+    types = [event.get("type") for event in events]
+    spec = pop_adjustevents_dialog_spec(float(EEG.get("srate", 1.0)), types)
     result = inputgui(spec, renderer=renderer)
     if result is None:
         return None
@@ -312,7 +304,8 @@ def _run_gui(EEG: dict, renderer: Any | None = None) -> dict[str, Any] | None:
     if addms is None and addsamples is None:
         logger.info("Not enough parameters selected")
         return None
-    eventtypes = result.get("events", "")
+    by_label = {_matlab_num2str(value): value for value in types}
+    eventtypes = [by_label.get(token, token) for token in _normalize_eventtypes(result.get("events", ""))]
     force = "on" if result.get("force") else "off"
     return {"addms": addms, "addsamples": addsamples, "eventtypes": eventtypes, "force": force}
 

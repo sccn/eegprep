@@ -116,6 +116,7 @@ class TestEegChecksetTypeConversion(DebuggableTestCase):
 
     def test_num2str_precision(self):
         cases = (
+            (math.nan, 'NaN'),
             (math.pi, '3.1416'),
             (1234.5678, '1234.5678'),
             (0.5, '0.5'),

@@ -15,6 +15,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._event_utils import (
     event_description_rows,
     event_field_names,
+    event_type_labels,
     events_as_list,
     is_boundary_event,
     normalize_event_indices,
@@ -95,7 +96,7 @@ def pop_selectevent_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like ``pop_selectevent`` dialog spec."""
     events = events_as_list(EEG.get("event"))
     fields = _ordered_event_fields(events)
-    event_types = tuple(sorted({str(event.get("type")) for event in events if event.get("type") not in {None, ""}}))
+    event_types = event_type_labels((event.get("type") for event in events), sort_text=True)
     controls: list[ControlSpec] = [
         ControlSpec("text", "Field", font_weight="bold"),
         ControlSpec("spacer"),

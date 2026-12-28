@@ -652,6 +652,18 @@ class TestWriteEventsTsv(unittest.TestCase):
             self.assertEqual(float(row[1]), 0.0)
             self.assertEqual(row[2], e['type'])
 
+    def test_numeric_codes_and_missing_values_in_both_columns(self):
+        self.EEG["etc"]["event_column"] = "HED"
+        self.EEG["event"] = [
+            dict(event, type=code) for event, code in zip(self.EEG["event"], (1.0, np.nan, 2.0, 1.234567890123, "01"))
+        ]
+
+        _write_events_tsv(self.EEG, self.fpath)
+
+        header, rows = self._read_rows()
+        self.assertEqual(header[2:], ["trial_type", "HED"])
+        self.assertEqual([row[2:] for row in rows], [[v, v] for v in ("1", "n/a", "2", "1.234567890123", "01")])
+
     def test_first_and_last_sample_onsets(self):
         srate, pnts = self.EEG['srate'], self.EEG['pnts']
         first, last = dict(self.EEG['event'][0]), dict(self.EEG['event'][1])

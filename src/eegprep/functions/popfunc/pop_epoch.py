@@ -17,6 +17,7 @@ from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.popfunc._event_utils import event_type_labels
 from eegprep.functions.popfunc._pop_utils import (
     format_history_value,
     parse_key_value_args,
@@ -103,7 +104,7 @@ def pop_epoch(
 def pop_epoch_dialog_spec(EEG: dict[str, Any], *, multiple: bool = False) -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_epoch``."""
     epoch_limits = _default_epoch_limits(EEG)
-    event_types = tuple(_unique_event_types(_event_list(EEG.get("event"))))
+    event_types = event_type_labels(event.get("type") for event in _event_list(EEG.get("event")))
     setname = _text_field(EEG.get("setname", ""))
     newname = "" if multiple or not setname else f"{setname} epochs"
     return DialogSpec(
@@ -550,17 +551,6 @@ def _event_list(events: Any) -> list[dict[str, Any]]:
     if isinstance(events, dict):
         return [dict(events)]
     return [dict(event) for event in events]
-
-
-def _unique_event_types(events: list[dict[str, Any]]) -> list[str]:
-    values = []
-    seen = set()
-    for event in events:
-        text = _text_field(event.get("type", ""))
-        if text and text not in seen:
-            values.append(text)
-            seen.add(text)
-    return values
 
 
 def _text_field(value: Any) -> str:

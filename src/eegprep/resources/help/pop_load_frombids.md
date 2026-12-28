@@ -27,6 +27,7 @@ locations from known channel labels or a packaged montage resource.
 
 In a numeric event type column such as `value`, `n/a` becomes a numeric
 `NaN` in both `event` and `urevent`. The other codes stay numeric.
+Event lists show whole numbers without a decimal point and missing codes as `NaN`.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.

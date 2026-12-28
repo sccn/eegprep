@@ -227,7 +227,10 @@ When the selected event type column in ``events.tsv`` contains numeric codes,
 ``pop_load_frombids`` keeps the codes as numbers. For example, ``1``, ``n/a``,
 and ``2`` in the ``value`` column become ``1``, ``NaN``, and ``2`` in both
 ``EEG["event"]`` and ``EEG["urevent"]``. The event with the missing code
-keeps its original latency and duration.
+keeps its original latency and duration. Event lists show ``1``, ``2``, and
+``NaN``. Selecting code ``1`` in ``pop_rmdat`` also matches a stored ``1.0``.
+When ``bids_preproc`` writes derivative events, both ``trial_type`` and the
+optional ``HED`` column use ``1``, ``n/a``, and ``2`` in event order.
 
 ``pop_load_frombids`` converts each event ``onset`` in seconds to a latency
 of ``onset × sampling rate + 1``. An onset between samples keeps its fractional

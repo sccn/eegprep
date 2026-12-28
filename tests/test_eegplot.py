@@ -187,6 +187,11 @@ def test_visible_window_half_sample_rounds_away_from_zero() -> None:
     assert time_to_sample(1.25, model.data, model.state) == 3
 
 
+def test_numeric_event_labels_keep_latency_order():
+    events = normalize_events([{"type": code, "latency": i} for i, code in enumerate((1.0, np.nan, 2.0), 1)])
+    assert [event.type for event in events] == ["1", "NaN", "2"]
+
+
 def test_event_latency_conversion_uses_eeglab_one_based_samples() -> None:
     model = build_eegplot_model(
         np.zeros((1, 10)), srate=10, spacing=1, events=[{"type": "a", "latency": 1}], show=False

@@ -6,9 +6,10 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
-from eegprep.functions.popfunc._event_utils import events_as_list, is_boundary_event
+from eegprep.functions.popfunc._event_utils import event_type_labels, events_as_list, is_boundary_event
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_text_tokens
 from eegprep.functions.popfunc.pop_select import pop_select
 
@@ -50,9 +51,8 @@ def pop_rmdat(
 
 def pop_rmdat_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
     """Return the EEGLAB-like ``pop_rmdat`` dialog spec."""
-    event_types = tuple(
-        sorted({str(event.get("type")) for event in events_as_list(EEG.get("event")) if event.get("type")})
-    )
+    events = events_as_list(EEG.get("event"))
+    event_types = event_type_labels((event.get("type") for event in events), sort_text=True)
     return DialogSpec(
         title="Remove data portions around events - pop_rmdat()",
         function_name="pop_rmdat",
@@ -104,8 +104,12 @@ def _apply_rmdat_one(EEG: dict[str, Any], events: list[Any], timelims: list[floa
         raise ValueError("This function only works with continuous data")
     if not any("latency" in event for event in event_list):
         raise ValueError("Absent latency field in event array/structure: must name one of the fields 'latency'")
-    wanted = {str(event) for event in events}
-    selected = [index for index, event in enumerate(event_list) if not wanted or str(event.get("type", "")) in wanted]
+    wanted = {_matlab_num2str(event) for event in events}
+    selected = [
+        index
+        for index, event in enumerate(event_list)
+        if not wanted or _matlab_num2str(event.get("type", "")) in wanted
+    ]
     if not selected:
         return EEG
     windows = _event_windows(EEG, event_list, selected, timelims)

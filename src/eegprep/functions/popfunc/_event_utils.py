@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _event_type_is_number, _matlab_num2str
 from eegprep.functions.miscfunc.event_utils import is_boundary_event as _is_boundary
 from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.miscfunc.value_parsing import (
@@ -27,6 +28,15 @@ def events_as_list(events: Any) -> list[dict[str, Any]]:
     if isinstance(events, dict):
         return [dict(events)]
     return [dict(event) for event in events]
+
+
+def event_type_labels(types: Iterable[Any], *, sort_text: bool = False) -> tuple[str, ...]:
+    """List distinct event labels, sorting numeric codes before formatting as in pop_chansel."""
+    values = [value for value in types if value is not None and not (isinstance(value, str) and value == "")]
+    if all(_event_type_is_number(value) for value in values):
+        return tuple(_matlab_num2str(value) for value in np.unique(values))
+    labels = dict.fromkeys(_matlab_num2str(value) for value in values)
+    return tuple(sorted(labels) if sort_text else labels)
 
 
 def event_field_names(events: Any, *, include_urevent: bool = False) -> list[str]:

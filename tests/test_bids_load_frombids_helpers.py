@@ -13,6 +13,7 @@ import pytest
 import scipy.io
 
 from eegprep import pop_epoch, pop_load_frombids, pop_loadset, pop_saveset
+from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -337,6 +338,9 @@ def test_pop_load_frombids_keeps_numeric_types_with_missing_value(tmp_path: Path
         first, missing, last = (event["type"] for event in events)
         assert (first, last) == (1, 2)
         assert isinstance(missing, (float, np.floating)) and np.isnan(missing)
+
+    removed = pop_rmdat(eeg, [1], [-0.05, 0.05])
+    np.testing.assert_array_equal(removed["data"], np.delete(eeg["data"], np.s_[5:16], axis=1))
 
 
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
