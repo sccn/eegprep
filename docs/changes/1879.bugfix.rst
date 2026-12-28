@@ -1,0 +1,3 @@
+``pop_exportbids`` writes the unit of an edited event row as entered, with the
+prefix in front (``second``, ``millisecond``), matching EEGLAB. Enter ``s`` and
+``m`` to get symbols.

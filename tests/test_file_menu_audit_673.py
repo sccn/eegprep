@@ -2251,15 +2251,37 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     assert cells == ["s", "m", term]
     assert sidecar["onset"] == {"Description": "Event onset", "Units": "s"}
     assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
-    assert sidecar["duration"] == {"Units": "s"}
-    assert sidecar["delay"] == {"Units": "ms"}
-    assert sidecar["amplitude"] == {"Units": "uV"}
-    assert sidecar["rate"] == {"Units": "mHz"}
-    assert sidecar["jitter"] == {"Units": "ps"}
-    assert sidecar["warmth"] == {"Units": "oC"}
+    assert sidecar["duration"] == {"Units": "second"}
+    assert sidecar["delay"] == {"Units": "millisecond"}
+    assert sidecar["amplitude"] == {"Units": "microvolt"}
+    assert sidecar["rate"] == {"Units": "millihertz"}
+    assert sidecar["jitter"] == {"Units": "picosecond"}
+    assert sidecar["warmth"] == {"Units": "degree Celsius"}
     assert sidecar["rt"] == {"Units": "ms", "TermURL": term}
     for field in ("trial_type", "stim_file", "response_time"):
         assert sidecar[field]["EEGLABField"] == field
+
+
+def test_edited_onset_keeps_its_unit_name(tmp_path):
+    eeg = pop_loadset(SAMPLE)
+    pop_eventinfo(
+        eeg,
+        event_fields=[
+            {
+                "bids_field": "onset",
+                "LongName": "Event onset",
+                "Description": "mine",
+                "Units": "second",
+            }
+        ],
+    )
+    root = pop_exportbids(eeg, tmp_path / "bids", subject="01", task="test")
+    sidecar = json.loads(next(Path(root).rglob("*_events.json")).read_text())
+    assert sidecar["onset"] == {
+        "LongName": "Event onset",
+        "Description": "mine",
+        "Units": "second",
+    }
 
 
 @pytest.mark.gui
