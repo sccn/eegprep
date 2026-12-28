@@ -1,0 +1,2 @@
+Building or rebuilding a STUDY design no longer takes time proportional to the square of the trial count when each trial has a distinct value such as a reaction time stored as a Python float.
+The resulting designs are unchanged.
