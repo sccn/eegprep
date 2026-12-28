@@ -1,0 +1,2 @@
+``std_pac`` on a STUDY now gives a clear error when ``interp`` or
+``rmcomps`` is a nonempty array, such as loaded channel locations.

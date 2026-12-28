@@ -372,6 +372,17 @@ def test_std_pac_recomputes_cache_without_recorded_request(study_subjects):
     np.testing.assert_array_equal(study["changrp"][0]["pacdata"], original)
 
 
+@pytest.mark.parametrize(
+    ("option", "message"),
+    [("interp", "std_interp"), ("rmcomps", "ICA-component removal")],
+)
+def test_std_pac_study_names_unsupported_array_option(option, message):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    values = {"interp": eeg["chanlocs"], "rmcomps": np.array([1, 2])}
+    with pytest.raises(NotImplementedError, match=message):
+        std_pac({"datasetinfo": []}, [eeg], **{option: values[option]})
+
+
 def _coupled_trials(n_samples: int = 128):
     srate = 128
     times = np.arange(n_samples) / srate
