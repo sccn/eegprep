@@ -572,7 +572,10 @@
 <span class="sig-name descname"><span class="pre">eeg_getdatact</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">EEG</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_boundaries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.eeg_getdatact" title="Link to this definition">#</a></dt>
 <dd><p>Return selected channel data, component activity, or a backprojection.</p>
 <p>Channel, component, trial, and sample selectors are EEGLAB-facing 1-based
-indices. <code class="docutils literal notranslate"><span class="pre">icachansind</span></code> remains an internal 0-based EEGPrep field. By
+indices. <code class="docutils literal notranslate"><span class="pre">channel</span></code> returns each available channel once in ascending
+order, ignoring numbers beyond the channel count after any interpolation.
+An omitted or empty selection returns all channels.
+<code class="docutils literal notranslate"><span class="pre">icachansind</span></code> remains an internal 0-based EEGPrep field. By
 default the result has shape <code class="docutils literal notranslate"><span class="pre">(signals,</span> <span class="pre">samples,</span> <span class="pre">trials)</span></code>; pass
 <code class="docutils literal notranslate"><span class="pre">reshape=&quot;2d&quot;</span></code> to concatenate trials along the sample axis.
 A missing, empty, or <code class="docutils literal notranslate"><span class="pre">None</span></code> <code class="docutils literal notranslate"><span class="pre">icaact</span></code> is computed from the ICA
