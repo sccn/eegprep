@@ -695,9 +695,11 @@ layer, and EEGPrep does not provide multi-process write coordination for shared
 <section id="importing-mff-and-neuroscan-recordings">
 <h2>Importing MFF and Neuroscan recordings<a class="headerlink" href="#importing-mff-and-neuroscan-recordings" title="Link to this heading">#</a></h2>
 <p>For EGI MFF, select the <code class="docutils literal notranslate"><span class="pre">.mff</span></code> folder itself. Install the reader and XML
-support with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[mne]&quot;</span></code>. Events that share a latency stay
-in file order. Each track event keeps <code class="docutils literal notranslate"><span class="pre">begintime</span></code>, <code class="docutils literal notranslate"><span class="pre">classid</span></code> (<code class="docutils literal notranslate"><span class="pre">EVNT</span></code>
-when the file omits it), <code class="docutils literal notranslate"><span class="pre">relativebegintime</span></code>, <code class="docutils literal notranslate"><span class="pre">mffkeys</span></code> as
+support with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;eegprep[mne]&quot;</span></code>. EEGPrep loads the XML parser
+automatically for both direct and BIDS imports.</p>
+<p>Events that share a latency stay in file order. Each track event keeps
+<code class="docutils literal notranslate"><span class="pre">begintime</span></code>, <code class="docutils literal notranslate"><span class="pre">classid</span></code> (<code class="docutils literal notranslate"><span class="pre">EVNT</span></code> when the file omits it),
+<code class="docutils literal notranslate"><span class="pre">relativebegintime</span></code>, <code class="docutils literal notranslate"><span class="pre">mffkeys</span></code> as
 <code class="docutils literal notranslate"><span class="pre">[cel#:</span> <span class="pre">1,</span> <span class="pre">...]</span></code>, <code class="docutils literal notranslate"><span class="pre">mffkeysbackup</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, and <code class="docutils literal notranslate"><span class="pre">urevent</span></code>. A clock
 latency is the exact microsecond difference between the event <code class="docutils literal notranslate"><span class="pre">beginTime</span></code>
 and <code class="docutils literal notranslate"><span class="pre">info.xml</span></code> <code class="docutils literal notranslate"><span class="pre">recordTime</span></code>, times <code class="docutils literal notranslate"><span class="pre">srate</span></code>. EEGLAB’s <code class="docutils literal notranslate"><span class="pre">mff_decodetime</span></code>

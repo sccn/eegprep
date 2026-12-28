@@ -514,6 +514,8 @@ it cannot read, such as <code class="docutils literal notranslate"><span class="
 <code class="docutils literal notranslate"><span class="pre">estimate_units=True</span></code> estimates V, mV or uV for EEG channels that state no
 unit, from the spread of their signal within one second, and
 <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> records the factor applied to each channel. (#1714)</p></li>
+<li><p>Direct and automatic EGI <code class="docutils literal notranslate"><span class="pre">.mff</span></code> imports now load the XML parser even in a
+fresh Python process with MNE 1.12.1 and Pillow 13. (#1713)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code> now keeps all recorded samples across pauses in segmented
 MFF files with equal length epochs. A shorter category duration no longer
 prevents import or shifts later events. (#1707)</p></li>
