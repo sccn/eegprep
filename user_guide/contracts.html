@@ -568,6 +568,14 @@ negative values raise a <code class="docutils literal notranslate"><span class="
 while the dataset holds ICA weights. After the weights are removed, for
 example when re-referencing drops a channel of a partial decomposition, the
 old indices may remain and are ignored, as in EEGLAB.</p>
+<p>Each channel’s <code class="docutils literal notranslate"><span class="pre">urchan</span></code> index points to a record in <code class="docutils literal notranslate"><span class="pre">urchanlocs</span></code>. Indices
+start at zero in Python and one in SET files. When <code class="docutils literal notranslate"><span class="pre">urchanlocs</span></code> is empty,
+<code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> removes <code class="docutils literal notranslate"><span class="pre">urchan</span></code> from every channel. A populated table
+preserves the indices, even when the channel order differs.</p>
+<p>If <code class="docutils literal notranslate"><span class="pre">urchanlocs</span></code> is missing, the first check adds an empty table and keeps
+the indices. The next check removes them. A full <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> load removes
+them immediately. Loading metadata only (<code class="docutils literal notranslate"><span class="pre">loadmode=&quot;info&quot;</span></code>) or selecting
+channels keeps them until the next check.</p>
 <p>Channel locations can be normalized independently with
 <code class="docutils literal notranslate"><span class="pre">eeg_checkchanlocs</span></code>. It fills the standard location fields, converts
 compatible coordinate systems, moves fiducials and <code class="docutils literal notranslate"><span class="pre">IGNORE</span></code> entries to
