@@ -21,6 +21,11 @@ def _query_values(values):
     return [values] if isinstance(values, (str, int)) else values
 
 
+def _recording_has_entity(files, key):
+    # A sidecar file can have a label that no recording has.
+    return any(f.entities.get(key) is not None for f in files if f.path.endswith(eeg_extensions))
+
+
 def bids_list_eeg_files(
     root: str,
     subjects: Sequence[str | int] | str | int | np.ndarray = (),
@@ -85,10 +90,10 @@ def bids_list_eeg_files(
                         "'run-', or 'task-' prefixes. Use the raw identifiers instead."
                     )
             data_values = [f.entities.get(key, None) for f in eeg_files]
-            if all(v is None for v in data_values):
-                if not ignore_missing_entities or any(f.entities.get(key) is not None for f in all_files):
+            if not _recording_has_entity(eeg_files, key):
+                if not ignore_missing_entities or _recording_has_entity(all_files, key):
                     # Like pop_importbids.m, exclude files that lack the requested entity.
-                    # By default, do so only when another file in the dataset has it.
+                    # By default, do so only when another recording in the dataset has it.
                     eeg_files = []
                     continue
                 logger.info(f"Dataset at {root} does not contain any files with the key '{key}'; ignoring the filter.")
