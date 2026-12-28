@@ -295,6 +295,8 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
     assert "std_makedesign" in command
     with pytest.raises(ValueError, match="Unknown STUDY design variable"):
         std_makedesign(study, alleeg, 1, variable1="missing")
+    with pytest.raises(ValueError, match="Unknown STUDY design variable"):
+        std_makedesign(study, alleeg, 1, variable1="filename")
     with pytest.raises(ValueError, match="Cannot select"):
         std_selectdesign(study, alleeg, 3)
 
@@ -322,6 +324,29 @@ def test_std_makedesign_delfiles_off_preserves_cached_measures():
     )
     assert "erpdata" not in cleared["changrp"][0]
     assert "erptimes" not in cleared["changrp"][0]
+
+
+@pytest.mark.parametrize("label", ["condition", "group", "session", "load"])
+def test_std_makedesign_omits_empty_fields(label):
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01"), _eeg("two", subject="S02")])
+    study["datasetinfo"][0]["trialinfo"] = [{"load": ""}, {"load": []}]
+
+    result, command = std_makedesign(study, alleeg, 1, variable1=label, return_com=True)
+
+    assert result["design"][0]["variable"] == []
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == []
+
+
+def test_std_makedesign_keeps_condition_after_empty_group():
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", condition="pre"), _eeg("two", subject="S02", condition="post")]
+    )
+
+    result = std_makedesign(study, alleeg, 1, variable1="group", variable2="condition")
+
+    assert [variable["label"] for variable in result["design"][0]["variable"]] == ["condition"]
 
 
 def test_std_makedesign_accepts_numpy_subject_selection():
