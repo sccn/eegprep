@@ -312,7 +312,8 @@ Important processing options:
        can use substantial memory for large studies.
    * - ``MinimizeDiskUsage``
      - When ``WithICLabel=True``, the default (``True``) omits the separate ICA
-       file (``desc-picard``). Set ``MinimizeDiskUsage=False`` to keep it.
+       file (``desc-picard``). With this default, recomputing ICA removes any
+       existing ``desc-picard`` file. Set ``MinimizeDiskUsage=False`` to keep it.
        On a rerun, EEGPrep repeats ICA for each recording missing that file.
    * - ``NumJobs`` / ``ReservePerJob``
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
