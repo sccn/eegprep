@@ -970,7 +970,14 @@ def test_std_precomp_keeps_stored_channel_positions():
 def test_std_precomp_keeps_pac():
     study, alleeg = _study_pair()
     first, alleeg = std_pac(
-        study, alleeg, channels1=[1], channels2=[1], freqs=[20, 40], freqphase=[10], nfreqs=4, ntimesout=8
+        study,
+        alleeg,
+        channels1=[1],
+        channels2=[1],
+        freqs=[20, 40],
+        freqphase=[10],
+        nfreqs=4,
+        timesout=[230, 240, 250, 260],
     )
     second, _ = std_precomp(first, alleeg, [1], erp="on")
     group = second["changrp"][0]
@@ -1347,6 +1354,52 @@ def test_std_precomp_erpim_and_other_channel_measures_keep_each_other(other):
         assert set(selected["measureinfo"]["computed"]) == {"erpim", other}
 
 
+def test_std_precomp_erpim_subset():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg["subject"] = "S01"
+    first, alleeg = std_precomp({}, [eeg], ["Cz", "Pz"], erpim="on", recompute="on")
+    second, _ = std_precomp(first, alleeg, ["Cz"], erpim="on", recompute="on")
+    with pytest.raises(ValueError, match="Pz"):
+        std_readdata(second, datatype="erpim", channels=["Pz"])
+    assert [group["name"] for group in second["changrp"]] == ["Cz"]
+    _, [image], times, lines = std_readdata(second, datatype="erpim", channels="channels")
+    fresh, _ = std_precomp({}, [eeg], ["Cz"], erpim="on", recompute="on")
+    _, [expected], expected_times, expected_lines = std_readdata(fresh, datatype="erpim", channels=["Cz"])
+    np.testing.assert_array_equal(image, expected)
+    np.testing.assert_array_equal(times, expected_times)
+    np.testing.assert_array_equal(lines, expected_lines)
+
+
+def test_std_precomp_erpim_subset_keeps_erp_trials(study_subjects):
+    first, alleeg = std_precomp(
+        {}, study_subjects[:2], ["Cz", "Pz"], erp="on", erpim="on", savetrials="on", recompute="on"
+    )
+    before = deepcopy(first["changrp"][1])
+    second, _ = std_precomp(first, alleeg, ["Cz"], erpim="on", recompute="on", erpimparams={"nlines": 8})
+    assert first["changrp"][1] == before
+    assert [group["name"] for group in second["changrp"]] == ["Cz", "Pz"]
+    pz = second["changrp"][1]
+    assert pz.keys().isdisjoint({"erpimdata", "erpimtimes", "erpimtrials", "erpimevents"})
+    assert pz["measureinfo"]["computed"] == ["erp"]
+    assert pz["measureinfo"]["trial_cache"] == before["measureinfo"]["trial_cache"]
+    assert pz["erptrialinfo"] == before["erptrialinfo"]
+    np.testing.assert_array_equal(pz["erpdatatrials"], before["erpdatatrials"])
+    _, [erp], times, _ = std_readdata(second, datatype="erp", channels=["Pz"])
+    np.testing.assert_array_equal(erp, before["erpdata"])
+    np.testing.assert_array_equal(times, before["erptimes"])
+    _, [image], _, lines = std_readdata(second, datatype="erpim", channels="channels")
+    assert image.shape[:2] == (2, 8)
+    np.testing.assert_array_equal(lines, np.arange(1, 9))
+
+
+@pytest.mark.parametrize("options", [{"erpim": "on", "recompute": "off"}, {"erp": "on", "recompute": "on"}])
+def test_std_precomp_erpim_subset_keeps_unrequested_image(study_subjects, options):
+    first, alleeg = std_precomp({}, study_subjects[:2], ["Cz", "Pz"], erpim="on")
+    second, _ = std_precomp(first, alleeg, ["Cz"], **options)
+    _, [image], _, _ = std_readdata(second, datatype="erpim", channels=["Pz"])
+    np.testing.assert_array_equal(image, first["changrp"][1]["erpimdata"])
+
+
 @pytest.mark.parametrize(
     ("target", "options", "selection"),
     [([1], {}, {"channels": ["FPz"]}), ("components", {"allcomps": "on"}, {"clusters": 1})],
@@ -1548,6 +1601,31 @@ def test_std_precomp_ersp_rejects_a_zero_padratio():
     """newtimef.m lines 699 to 702."""
     with pytest.raises(ValueError, match="padratio must be an integer power of two"):
         _sample_ersp_group({"cycles": 0, "padratio": 0})
+
+
+@pytest.mark.parametrize(
+    ("trials", "selection", "measure"),
+    [
+        ([1], [1], "ersp"),
+        ([1], [1], "itc"),
+        ([1], "components", "ersp"),
+        ([1], "components", "itc"),
+        (None, [1], "itc"),
+        ([12, 12, 1], [1], "ersp"),
+    ],
+)
+def test_std_precomp_rejects_one_trial_for_ersp_or_itc(trials, selection, measure):
+    if trials is None:
+        datasets = [pop_loadset(str(_SAMPLE_CONTINUOUS))]
+    else:
+        eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+        datasets = [pop_select(eeg, trial=list(range(1, count + 1))) for count in trials]
+    for index, dataset in enumerate(datasets, start=1):
+        dataset["subject"] = f"S{index:02d}"
+    study, alleeg = pop_study(None, datasets, name="One trial")
+    params = {"nfreqs": 8, "ntimesout": 20, "baseline": np.nan}
+    with pytest.raises(ValueError, match="ERSP can only be computed when data trials are present"):
+        std_precomp(study, alleeg, selection, erspparams=params, **{measure: "on"})
 
 
 # MATLAB R2025b, EEGLAB 7620314bc: eegprep_test_std_ersp on _SAMPLE_EPOCHS cut to `pnts` samples from

@@ -15,6 +15,11 @@ dataset repeats a channel label, `std_pac` raises an error naming the channel
 and datasets. Run `std_interp` first or select channels present in every
 dataset.
 
+If the amplitude and phase time grids differ after applying `subwin`, they
+must share at least 10 points. Identical grids and later `timerange` selections
+can be shorter. To request a common grid, pass times in milliseconds that
+both wavelets can use, for example `timesout=[8, 16, 24, 32, 40]`.
+
 A stored STUDY PAC is reused only when it was computed from the same datasets
 in the same order. Otherwise it is computed again. Use `recompute='on'` after
 changing a dataset in memory under the same name.

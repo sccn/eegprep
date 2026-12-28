@@ -133,6 +133,11 @@ A plugin is a Python package with a manifest file. Copy
    as a new dataset, so the datasets already loaded are kept) or ``export``
    (EEGPrep asks where to save).
 
+   The path ``["File", "Import data"]`` puts the reader in
+   File > Import data > Using EEGPrep functions and plugins. A separator
+   marks the start of each plugin's group. Readers appear in the order
+   listed in the manifest.
+
 2. One help file per function, ``help/<function>.md``, inside the package.
 
 3. An entry point in ``pyproject.toml`` that names the manifest, and a
