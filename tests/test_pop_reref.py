@@ -1008,6 +1008,8 @@ class TestPopReref(DebuggableTestCase):
         if not self.matlab_available:
             self.skipTest("MATLAB not available")
         eeg = _six_channel_sample()
+        # Compare the reference matrix and mean subtraction at the same precision.
+        eeg["data"] = eeg["data"].astype(np.float64)
         for ref, expression in (
             ([2, 1], "[2 1]"),
             ([3, 1, 2], "[3 1 2]"),
