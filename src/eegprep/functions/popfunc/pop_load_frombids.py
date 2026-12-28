@@ -329,11 +329,12 @@ def pop_load_frombids(
                     warnings.simplefilter('ignore')
                     max_coord = np.nanmax(np.abs(coords))
                 if not np.isnan(max_coord):
+                    # All three limits represent the same length of 0.2 m.
                     if max_coord < 0.2:
                         coord_units = 'm'
-                    elif max_coord < 2:
-                        coord_units = 'cm'
                     elif max_coord < 20:
+                        coord_units = 'cm'
+                    elif max_coord < 200:
                         coord_units = 'mm'
                     else:
                         coord_units = ''
@@ -441,9 +442,10 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    # bids_writeeventfile.m:197 keeps fractional samples, so match before int truncation.
+                    # bids_importeventfile.m keeps the fraction of sample; rows without a sample are unchanged (#1494).
                     match_lats = ev_lats + 1
-                    ev_lats = ev_lats.astype(int)
+                    whole_lats = ev_lats.astype(int)
+                    ev_lats = np.where(np.isnan(ev_lats), whole_lats, ev_lats)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present

@@ -27,7 +27,7 @@ from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent, pop_chanevent_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_export import pop_export
-from eegprep.functions.popfunc.pop_fileio import pop_fileio
+from eegprep.functions.popfunc.pop_fileio import _read_recording, pop_fileio
 from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
@@ -41,6 +41,7 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard_dialog_spec
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     _README_TEMPLATE,
+    bids_exporter,
     pop_eventinfo,
     pop_participantinfo,
     pop_taskinfo,
@@ -1246,6 +1247,28 @@ def test_bids_wizard_keeps_a_task_on_every_file(tmp_path):
     assert not list(root.rglob("sub-*_events.json"))
 
 
+def test_bids_exporter_writes_continuous_mff(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml.ElementTree")
+    folder = shutil.copytree(Path(__file__).parent / "fixtures" / "testmff.mff", tmp_path / "continuous.mff")
+    (folder / "categories.xml").unlink()
+    # MNE 1.13 reads event keys with mffpy, which rejects text marked as integers.
+    events = folder / "Events_exported_from_EEGLAB_2.xml"
+    xml = events.read_text(encoding="utf-8")
+    for value in ("G2", "CorFing"):
+        xml = xml.replace(f'dataType="long">{value}<', f'dataType="string">{value}<')
+    events.write_text(xml, encoding="utf-8")
+    original = _read_recording(folder)
+    output = tmp_path / "bids"
+    bids_exporter(
+        output_dir=output,
+        entries=[{"file": str(folder), "subject": "01", "task": "rest"}],
+    )
+    reloaded = pop_loadset(output / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set")
+    np.testing.assert_array_equal(reloaded["data"].astype(np.float32), original["data"].astype(np.float32))
+    assert [c["labels"] for c in reloaded["chanlocs"]] == [c["labels"] for c in original["chanlocs"]]
+
+
 def test_export_uses_channel_type_and_prompts_for_power_line(tmp_path):
     from eegprep.plugins.EEG_BIDS.pop_exportbids import pop_exportbids
 
@@ -1675,6 +1698,60 @@ def test_real_testmff_matches_eeglab_epochs():
     first_value = float(np.asarray(first_latency).reshape(-1)[0])
     assert first_value == -2.042
     assert mne is not None
+
+
+@pytest.mark.parametrize(
+    ("name", "pause_us", "short_end"),
+    [
+        ("equalgap", 400_000, None),
+        ("catonly", 0, 2_400_000),
+        ("firstshort", 0, 1_200_000),
+        ("offgrid", 403_000, None),
+    ],
+)
+def test_segmented_mff_keeps_recorded_trials_and_events(tmp_path, name, pause_us, short_end):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = shutil.copytree(source, tmp_path / f"{name}.mff")
+    categories = folder / "categories.xml"
+    if pause_us:
+        for xml in (categories, folder / "epochs.xml"):
+            text = xml.read_text(encoding="utf-8")
+            text = text.replace("<beginTime>1200000", f"<beginTime>{1_200_000 + pause_us}")
+            text = text.replace("<endTime>2400000", f"<endTime>{2_400_000 + pause_us}")
+            text = text.replace(">1402002<", f">{1_402_002 + pause_us}<")
+            xml.write_text(text, encoding="utf-8")
+    else:
+        text = categories.read_text(encoding="utf-8")
+        text = text.replace(f"<endTime>{short_end}", f"<endTime>{short_end - 100_000}")
+        categories.write_text(text, encoding="utf-8")
+
+    original = pop_mffimport(source)
+    eeg = pop_mffimport(folder)
+    assert eeg["data"].shape == (257, 300, 2)
+    assert (eeg["srate"], eeg["pnts"], eeg["trials"]) == (250, 300, 2)
+    assert eeg["xmin"] == original["xmin"] == -0.202002
+    np.testing.assert_array_equal(eeg["data"], original["data"])
+    expected = [(e["type"], e["latency"], e["epoch"]) for e in original["event"]]
+    assert len(expected) == 10
+    assert [(e["type"], e["latency"], e["epoch"]) for e in eeg["event"]] == expected
+
+
+def test_segmented_mff_rejects_missing_category_segment(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = shutil.copytree(source, tmp_path / "missing.mff")
+    categories = folder / "categories.xml"
+    text = categories.read_text(encoding="utf-8")
+    categories.write_text(text[: text.index("<cat>")] + text.split("</cat>", 1)[1], encoding="utf-8")
+    with pytest.raises(ValueError, match="1 segment.*2 epochs"):
+        pop_mffimport(folder)
 
 
 def test_cluster_sets_round_trip_as_a_numeric_matrix(tmp_path):
