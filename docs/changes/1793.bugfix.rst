@@ -1,0 +1,2 @@
+``eeg_getdatact`` now returns channels in ascending order and skips repeated
+or unavailable channel numbers, including after interpolation.
