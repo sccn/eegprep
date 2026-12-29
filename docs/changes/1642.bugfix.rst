@@ -1,0 +1,2 @@
+``std_precomp`` now stops before computing channel or component ERSP or ITC
+if any dataset is continuous or contains only one epoch.

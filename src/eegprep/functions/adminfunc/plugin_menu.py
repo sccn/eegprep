@@ -72,7 +72,7 @@ OPTIONAL_READERS = {
             "antio>=0.5.0",
             "curryreader>=0.1.2",
             "defusedxml>=0.7.1",
-            "mffpy>=0.5.7",
+            "mffpy>=0.11",
             "neo",
             "pandas>=2.2",
             "pymef",
