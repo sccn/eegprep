@@ -118,6 +118,9 @@ Practical rules:
   export. The original event keeps its NaN, but the event imported back
   from MNE has the inferred trial number.
   ``pop_mergeset`` shifts the latency and keeps the NaN.
+  With ``clearevents="off"``, ``pop_importepoch`` keeps the event when you
+  import only latencies. Copying trial metadata to the event requires a
+  valid epoch number.
   ``pop_resample`` drops events with a NaN epoch.
   ``eeg_checkset`` removes events with an epoch below 1 or above ``EEG["trials"]``.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties

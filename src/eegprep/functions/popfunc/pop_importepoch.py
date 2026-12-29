@@ -126,8 +126,8 @@ def pop_importepoch(
         events = [{"epoch": trial} for trial in range(1, trials + 1)]
     other_fields = _other_fields(fields, latency_fields, duration_fields, type_field)
     for event in events:
-        epoch_index = int(event["epoch"]) - 1
         for field in other_fields:
+            epoch_index = int(event["epoch"]) - 1
             event["epoch" + field if field in {"type", "latency"} else field] = records[epoch_index][field]
 
     out["event"] = events

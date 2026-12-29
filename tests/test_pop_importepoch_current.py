@@ -8,6 +8,7 @@ import shutil
 import numpy as np
 import pytest
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.popfunc._file_io import eeg_from_data
 from eegprep.functions.popfunc.pop_importepoch import pop_importepoch
 from tests.eeglab_tests import eeglab_test
@@ -199,6 +200,23 @@ def test_current_pop_importepoch_option_cases(tmp_path: Path, case: int) -> None
     expected_durations = [0, 10, 0, 20, 0, 30] if case == 4 else [0, 0, 0, 0, 0, 0]
     assert [event["duration"] for event in events] == pytest.approx(expected_durations)
     assert all(output["urevent"][event["urevent"]]["latency"] == event["latency"] for event in events)
+
+
+def test_append_latencies_keeps_checked_nan_epoch() -> None:
+    eeg = eeg_from_data(np.zeros((1, 100, 3)), srate=100, xmin=-0.2)
+    eeg["event"] = [
+        {"type": "X", "latency": latency, "epoch": epoch, "duration": 0}
+        for latency, epoch in [(21, 1), (121, 2), (151, np.nan), (221, 3)]
+    ]
+    checked = eeg_checkset(eeg, "eventconsistency")
+
+    output = pop_importepoch(
+        checked, [[0.1], [0.2], [0.3]], ["rt"], latencyfields=["rt"], timeunit=1, clearevents="off"
+    )
+
+    events = output["event"]
+    assert [event["latency"] for event in events] == pytest.approx([21, 21, 31, 121, 121, 141, 221, 221, 251, 151])
+    np.testing.assert_array_equal([event["epoch"] for event in events], [1, 1, 1, 2, 2, 2, 3, 3, 3, np.nan])
 
 
 def test_current_pop_importepoch_single_trial_accepts_one_row() -> None:
