@@ -11,6 +11,39 @@ from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_select import pop_select
 
 
+@pytest.mark.parametrize('options', [(), ('eventconsistency',)])
+@pytest.mark.parametrize(
+    'events, plain_count, checked_count',
+    [
+        ([{'latency': 10}], 0, 0),
+        ([], 1, 1),
+        ([{'latency': 500}], 0, 1),
+        ([{'latency': 10, 'urevent': 0}, {'latency': 20}], 1, 1),
+        ([{'latency': 10, 'urevent': None}], 1, 1),
+    ],
+)
+def test_urevent_depends_on_remaining_event_fields(events, plain_count, checked_count, options, caplog):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=2,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100, 2), np.float32),
+        event=[{'type': 'a', 'epoch': 1, **event} for event in events],
+        urevent=[{'type': 'a', 'latency': 500}],
+    )
+
+    result = eeg_checkset(eeg, *options)
+
+    expected = checked_count if options else plain_count
+    assert len(result['urevent']) == expected
+    warning = 'Inconsistency between urevent (backup) and event structures, removing urevent structure'
+    assert caplog.messages.count(warning) == (1 if expected == 0 else 0)
+
+
 class TestEventconsistencyOperations:
     """Unit tests for _eventconsistency helper."""
 
@@ -209,6 +242,32 @@ class TestEventconsistencyOperations:
         result = eeg_checkset(EEG, 'eventconsistency')
         # NaN event should have been removed
         assert len(result['event']) == 1
+
+    @pytest.mark.parametrize(
+        ('epochs', 'expected_latencies'),
+        [
+            ([2], []),
+            ([0], []),
+            ([1], [10]),
+            ([None], [10]),
+            ([np.nan], [10]),
+            ([2, 1], [20]),
+        ],
+    )
+    def test_single_trial_event_epochs(self, epochs, expected_latencies):
+        EEG = eeg_emptyset()
+        EEG.update(nbchan=1, pnts=100, trials=1, srate=100, xmin=0, xmax=0.99, data=np.zeros((1, 100), np.float32))
+        EEG['event'] = []
+        for latency, epoch in zip((10, 20), epochs):
+            event = {'type': 'stim', 'latency': latency}
+            if epoch is not None:
+                event['epoch'] = epoch
+            EEG['event'].append(event)
+
+        result = eeg_checkset(EEG, 'eventconsistency')
+
+        assert list(result['event']) == [{'type': 'stim', 'latency': lat} for lat in expected_latencies]
+        assert len(result['epoch']) == 0
 
     def test_duration_is_filled_on_every_event_when_any_event_has_one(self):
         # EEGLAB eeg_checkset.m:564-577 (d0963be9): isfield is true for the
