@@ -1479,13 +1479,13 @@ def test_pop_load_frombids_matches_channel_names_made_of_digits(
         np.testing.assert_allclose(xyz, [[77, 32, 19], [77, -32, 19]])
 
 
-_CAPTRAK = {
-    "EEGCoordinateSystem": "CapTrak",
-    "EEGCoordinateUnits": "m",
+_FRAME = {"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}
+_LANDMARKS = {
     "AnatomicalLandmarkCoordinateSystem": "CapTrak",
     "AnatomicalLandmarkCoordinateUnits": "m",
     "AnatomicalLandmarkCoordinates": {"NAS": [0, 0.092, 0], "LPA": [-0.076, 0, 0], "RPA": [0.076, 0, 0]},
 }
+_CAPTRAK = {**_FRAME, **_LANDMARKS}
 _OTHER = {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}
 
 
@@ -1520,6 +1520,16 @@ def _load_captrak(root: Path, files: dict, *, session: bool = False, space: bool
         ("sub-01/sub-01_coordsystem.json", {}, False, False),
         ("sub-01/sub-01_coordsystem.json", {}, True, False),
         ("coordsystem.json", {}, False, False),
+        ("sub-01/eeg/sub-01_space-CapTrak_coordsystem.json", {}, False, False),
+        ("sub-01/eeg/sub-01_task-rest_coordsystem.json", {}, False, False),
+        (
+            "sub-01/eeg/sub-01_task-rest_coordsystem.json",
+            {"sub-01/eeg/sub-01_task-motor_coordsystem.json": _OTHER},
+            False,
+            False,
+        ),
+        ("sub-01/eeg/sub-01_space-EEGLAB_coordsystem.json", {}, False, True),
+        ("sub-01/sub-01_space-CapTrak_coordsystem.json", {}, False, False),
         ("sub-01/eeg/sub-01_coordsystem.json", {"sub-01/sub-01_coordsystem.json": _OTHER}, False, False),
         ("sub-01/sub-01_space-CapTrak_coordsystem.json", {"sub-01/sub-01_coordsystem.json": _OTHER}, False, True),
         ("sub-01/sub-01_coordsystem.json", {"sub-01/sub-01_space-Aligned_coordsystem.json": _OTHER}, False, True),
@@ -1536,11 +1546,40 @@ def test_inherited_coordsystem(tmp_path, source, extra, session, space):
         np.testing.assert_array_equal([c[field] for c in eeg["chanlocs"]], [c[field] for c in control["chanlocs"]])
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "sub-01/eeg/sub-01_coordsystem.json",
+        "sub-01/ses-01/sub-01_ses-01_coordsystem.json",
+        "sub-01/eeg/sub-01_task-rest_coordsystem.json",
+    ],
+)
+def test_coordsystem_inherits_missing_keys(tmp_path, source):
+    control, _ = _load_captrak(tmp_path / "control", {"sub-01/eeg/sub-01_coordsystem.json": _CAPTRAK})
+    files = {"sub-01/sub-01_coordsystem.json": _FRAME, source: _LANDMARKS}
+    eeg, report = _load_captrak(tmp_path / "case", files, session="ses-01" in source)
+    assert report["CoordsystemFrom"] == os.path.normpath(source)
+    assert report["CoordUnitsWereGuessed"] is False
+    assert eeg["etc"]["BIDSCoordsystem"] == _CAPTRAK
+    for field in ("X", "Y", "Z"):
+        np.testing.assert_array_equal([c[field] for c in eeg["chanlocs"]], [c[field] for c in control["chanlocs"]])
+
+
+def test_coordsystem_tie_uses_only_the_first_file(tmp_path):
+    first = "sub-01/eeg/sub-01_space-A_coordsystem.json"
+    files = {first: _FRAME, "sub-01/eeg/sub-01_space-B_coordsystem.json": _LANDMARKS}
+    eeg, report = _load_captrak(tmp_path, files)
+    assert report["CoordsystemFrom"] == os.path.normpath(first)
+    assert eeg["etc"]["BIDSCoordsystem"] == _FRAME
+    assert sum("Found multiple BIDS coordsystem files" in w for w in report["Warnings"]) == 1
+
+
 def test_inherited_coordsystem_excludes_siblings_and_unmatched_entities(tmp_path):
     files = {
         "sub-01/ieeg/sub-01_coordsystem.json": _CAPTRAK,
         "sub-01/emg/sub-01_coordsystem.json": _CAPTRAK,
         "sub-01/sub-01_acq-other_coordsystem.json": _CAPTRAK,
+        "sub-01/eeg/sub-01_acq-other_coordsystem.json": _CAPTRAK,
     }
     eeg, report = _load_captrak(tmp_path, files)
     assert "CoordsystemFrom" not in report

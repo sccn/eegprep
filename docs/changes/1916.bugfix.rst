@@ -1,2 +1,2 @@
-BIDS imports now read coordinate systems, units and landmarks from matching
-parent folders when the electrode table has no local coordinate file.
+BIDS imports now inherit coordinate systems, units and landmarks from matching
+parent folders. Local coordinate files override only the fields they supply.

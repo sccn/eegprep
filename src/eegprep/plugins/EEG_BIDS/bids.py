@@ -20,7 +20,7 @@ __all__ = [
     'gen_derived_fpath',
     'layout_for_fpath',
     'layout_get_lenient',
-    'closest_bids_files',
+    'coordsystem_for_electrodes',
     'metadata_for_bids_file',
     'query_for_adjacent_fpath',
 ]
@@ -207,13 +207,20 @@ def _inherited_bids_files(
     *,
     suffix: str,
     extension: str,
+    recording_entities: Dict[str, Any] | None = None,
 ) -> list[tuple[int, int, str, Any]]:
     target = os.path.abspath(filename)
     data_entities = layout.parse_file_entities(target)
+    # Shared electrode tables can omit the recording's task and run.
+    if recording_entities is not None:
+        for key in ('task', 'run'):
+            if key in recording_entities:
+                data_entities.setdefault(key, recording_entities[key])
     data_dir = os.path.dirname(target)
     root = os.path.abspath(str(layout.root))
     recording_label = _desc_label(target)
     ranked: list[tuple[int, int, str, Any]] = []
+    local_fallback = []
     for candidate in layout.get(extension=extension, suffix=suffix, return_type='object'):
         path = os.path.abspath(candidate.path)
         directory = os.path.dirname(path)
@@ -221,31 +228,40 @@ def _inherited_bids_files(
             continue
         if _desc_label(path) not in (None, recording_label):
             continue
-        entities = {
-            key: value for key, value in candidate.entities.items() if key not in ('suffix', 'extension', 'desc')
+        unmatched = {
+            key
+            for key, value in candidate.entities.items()
+            if key not in ('suffix', 'extension', 'desc') and data_entities.get(key) != value
         }
-        if any(data_entities.get(key) != value for key, value in entities.items()):
+        if suffix == 'coordsystem' and 'space' not in data_entities:
+            unmatched.discard('space')
+        # Only the old local lookup tolerated a conflicting space as a last resort.
+        if unmatched and not (suffix == 'coordsystem' and directory == data_dir and unmatched == {'space'}):
             continue
+        matches = local_fallback if unmatched else ranked
         relative = os.path.relpath(directory, root)
         depth = 0 if relative == '.' else len(relative.split(os.sep))
-        ranked.append((depth, _filename_entity_count(path), path, candidate))
-    ranked.sort(key=lambda item: item[:3])
-    return ranked
+        matches.append((depth, _filename_entity_count(path), path, candidate))
+    return sorted(ranked or local_fallback, key=lambda item: item[:3])
 
 
-def closest_bids_files(
-    layout: bids.BIDSLayout,
-    filename: str,
-    *,
-    suffix: str,
-    extension: str,
-) -> list:
-    """Return all matches tied for the closest folder and most filename entities."""
-    ranked = _inherited_bids_files(layout, filename, suffix=suffix, extension=extension)
+def coordsystem_for_electrodes(
+    layout: bids.BIDSLayout, filename: str, recording_entities: Dict[str, Any]
+) -> tuple[list, Dict[str, Any]]:
+    """Return the closest coordinate files and inherited metadata for the first match."""
+    ranked = _inherited_bids_files(
+        layout, filename, suffix='coordsystem', extension='.json', recording_entities=recording_entities
+    )
     if not ranked:
-        return []
+        return [], {}
     best = ranked[-1][:2]
-    return [candidate for depth, count, _path, candidate in ranked if (depth, count) == best]
+    closest = [candidate for depth, count, _path, candidate in ranked if (depth, count) == best]
+    metadata = {}
+    for depth, count, path, _ in ranked:
+        metadata.update(read_bids_json(path))
+        if (depth, count) == best:
+            break
+    return closest, metadata
 
 
 def metadata_for_bids_file(
