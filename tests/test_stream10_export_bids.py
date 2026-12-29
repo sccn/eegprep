@@ -42,6 +42,53 @@ from eegprep.plugins.EEG_BIDS.pop_exportbids import (
 )
 from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids, pop_importbids_dialog_spec
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
+from tests.fixtures import SAMPLE_DATASET_PATH
+
+
+# EEG-BIDS ea4df87b, pop_eventinfo(EEG, [], 'default') on eeglab_data.set.
+EEGLAB_EVENT_METADATA = {
+    "duration": {
+        "LongName": "Event duration",
+        "Description": "Duration of the event (measured from onset) in seconds",
+        "Units": "second",
+    },
+    "sample": {
+        "LongName": "Sample",
+        "Description": "Onset of the event according to the sampling scheme of the recorded modality",
+    },
+    "trial_type": {
+        "LongName": "Event categorization",
+        "Description": (
+            'Primary categorisation of each trial to identify them as instances of the experimental conditions.'
+        ),
+    },
+    "response_time": {
+        "LongName": "Response time",
+        "Description": "Response time measued in seconds.",
+        "Units": "second",
+    },
+    "stim_file": {
+        "LongName": "Stimulus file location",
+        "Description": (
+            'Represents the location of the stimulus file (image, video, sound etc.) presented at the given '
+            'onset time. They should be stored in the /stimuli folder (under the root folder of the '
+            'dataset; with optional subfolders). The values under the stim_file column correspond to a path '
+            'relative to "/stimuli".'
+        ),
+    },
+    "onset": {
+        "LongName": "Event onset",
+        "Description": (
+            'Onset (in seconds) of the event measured from the beginning of the acquisition of the first '
+            'volume in the corresponding task imaging data file'
+        ),
+        "Units": "second",
+    },
+    "value": {
+        "LongName": "Event marker",
+        "Description": "Marker value associated with the event",
+    },
+}
 
 
 class _Renderer:
@@ -437,6 +484,12 @@ def test_imported_bids_dataset_can_be_saved(tmp_path):
     assert loaded["data"].shape == imported["data"].shape
 
 
+def test_pop_exportbids_default_event_metadata(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    root = Path(pop_exportbids(eeg, tmp_path / "out", subject="01", task="test"))
+    assert json.loads((root / "task-test_events.json").read_text()) == EEGLAB_EVENT_METADATA
+
+
 def test_pop_exportbids_writes_required_sidecars_and_value_column(tmp_path):
     eeg = _eeg(events=[{"type": 1.0, "latency": 6.0, "duration": 0.0, "trial_type": "oddball"}])
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="oddball"))
@@ -497,6 +550,49 @@ def test_pop_exportbids_writes_required_sidecars_and_value_column(tmp_path):
     assert Path(exported, "dataset_description.json").exists()
 
 
+def test_pop_exportbids_keeps_fractional_sample_values(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", subject="01", task="test"))
+    events_tsv = root / "sub-01" / "eeg" / "sub-01_task-test_events.tsv"
+    with events_tsv.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    assert len(rows) == 154
+    assert [row["sample"] for row in rows[:3]] == ["128.0087", "217.0087", "266.5481"]
+    sidecar = json.loads((root / "task-test_events.json").read_text(encoding="utf-8"))
+    assert sidecar["sample"] == EEGLAB_EVENT_METADATA["sample"]
+
+
+def test_reference_pop_exportbids_sample_column(eeglab_matlab_engine, tmp_path):
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_writeeventfile", "EEG-BIDS")
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", subject="01", task="test"))
+    python_tsv = root / "sub-01" / "eeg" / "sub-01_task-test_events.tsv"
+
+    matlab_stem = tmp_path / "matlab_sub-01_task-test"
+    matlab_tsv = tmp_path / "matlab_sub-01_task-test_events.tsv"
+    sample_dir_matlab = str(SAMPLE_DATASET_PATH.parent).replace("\\", "/").replace("'", "''")
+    stem_matlab = str(matlab_stem).replace("\\", "/").replace("'", "''")
+    tsv_matlab = str(matlab_tsv).replace("\\", "/").replace("'", "''")
+
+    # bids_writeeventfile.m:68 declares omitsample's default as {'off'} instead of 'off'.
+    eeglab_matlab_engine.eval(
+        "clear EEG; "
+        f"EEG = pop_loadset('filename', '{SAMPLE_DATASET_PATH.name}', 'filepath', '{sample_dir_matlab}'); "
+        f"bids_writeeventfile(EEG, '{stem_matlab}', 'omitsample', 'off'); "
+        f"if ~isfile('{tsv_matlab}'), error('bids_writeeventfile did not write events.tsv'); end; "
+        "clear EEG;",
+        nargout=0,
+    )
+
+    with python_tsv.open(encoding="utf-8", newline="") as stream:
+        python_samples = [row["sample"] for row in csv.DictReader(stream, delimiter="\t")]
+    with matlab_tsv.open(encoding="utf-8", newline="") as stream:
+        matlab_samples = [row["sample"] for row in csv.DictReader(stream, delimiter="\t")]
+
+    assert len(python_samples) == 154
+    assert python_samples == matlab_samples
+
+
 def test_pop_exportbids_uses_each_dataset_subject(tmp_path):
     first = _eeg()
     second = _eeg()
@@ -515,6 +611,53 @@ def test_pop_exportbids_uses_each_dataset_subject(tmp_path):
     assert (study_root / "sub-S01").is_dir()
     assert (study_root / "sub-S02").is_dir()
     assert _participant_ids(study_root) == ["sub-S01", "sub-S02"]
+
+
+@pytest.mark.parametrize(
+    ("recordings", "expected"),
+    [
+        (
+            [("S01", 2, 3, "rest"), ("S02", 2, 3, "rest")],
+            ["sub-S01/eeg/sub-S01_task-rest_eeg.set", "sub-S02/eeg/sub-S02_task-rest_eeg.set"],
+        ),
+        (
+            [("S01", 1, 1, "a"), ("S01", 1, 1, "b")],
+            ["sub-S01/eeg/sub-S01_task-a_eeg.set", "sub-S01/eeg/sub-S01_task-b_eeg.set"],
+        ),
+        (
+            [("S01", 1, 1, "rest"), ("S01", 2, 1, "rest"), ("S02", 1, 1, "rest")],
+            [
+                "sub-S01/ses-01/eeg/sub-S01_ses-01_task-rest_eeg.set",
+                "sub-S01/ses-02/eeg/sub-S01_ses-02_task-rest_eeg.set",
+                "sub-S02/ses-01/eeg/sub-S02_ses-01_task-rest_eeg.set",
+            ],
+        ),
+        (
+            [("S1", "", "", "rest"), ("S1", "", "", "rest"), ("S2", "", "", "rest")],
+            [
+                "sub-S1/ses-01/eeg/sub-S1_ses-01_task-rest_eeg.set",
+                "sub-S1/ses-02/eeg/sub-S1_ses-02_task-rest_eeg.set",
+                "sub-S2/ses-01/eeg/sub-S2_ses-01_task-rest_eeg.set",
+            ],
+        ),
+        (
+            [("S1", 1, 1, "rest"), ("S1", "", "", "rest")],
+            [
+                "sub-S1/ses-01/eeg/sub-S1_ses-01_task-rest_eeg.set",
+                "sub-S1/ses-02/eeg/sub-S1_ses-02_task-rest_eeg.set",
+            ],
+        ),
+    ],
+)
+def test_export_bids_session_and_run_labels(tmp_path, recordings, expected):
+    datasets = []
+    for subject, session, run, task in recordings:
+        eeg = _eeg()
+        eeg.update(subject=subject, session=session, run=run, task=task)
+        datasets.append(eeg)
+
+    root = Path(pop_exportbids(datasets, tmp_path / "bids"))
+    assert sorted(path.relative_to(root).as_posix() for path in root.rglob("*_eeg.set")) == expected
 
 
 def test_pop_exportbids_createids_keeps_one_id_per_subject(tmp_path):
@@ -668,6 +811,59 @@ def test_import_dialog_subject_history_replays_the_same_participants(tmp_path):
         pop_importbids(root, subjects=[0])
     with pytest.raises(ValueError, match="pop_importbids: participant index 3"):
         pop_importbids(root, subjects=[3])
+
+
+def test_unlabelled_bids_round_trip(tmp_path):
+    root = tmp_path / "bids"
+    folder = root / "sub-02" / "eeg"
+    folder.mkdir(parents=True)
+    (root / "dataset_description.json").write_text('{"Name": "Rest", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    pop_saveset(_eeg(), folder / "sub-02_task-rest_eeg.set")
+
+    study, alleeg = pop_importbids(root, outputdir=tmp_path / "out")
+    for records in (alleeg, study["datasetinfo"]):
+        assert [(row["session"], row["run"]) for row in records] == [(1, 1)]
+
+    exported = Path(pop_exportbids(alleeg, tmp_path / "export", study=study))
+    assert len(list((exported / "sub-02" / "eeg").glob("*_eeg.set"))) == 1
+    for path in exported.rglob("*"):
+        assert "ses-" not in path.name and "_run-" not in path.name
+
+
+def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Sessions", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    expected = {}
+    for session, label in [(1, "post"), (2, "pre")]:
+        folder = root / "sub-01" / f"ses-{label}" / "eeg"
+        folder.mkdir(parents=True)
+        for run in (1, 2):
+            name = f"sub-01_ses-{label}_task-rest_run-{run}_eeg.set"
+            pop_saveset(_eeg(), folder / name)
+            expected[name] = (session, run)
+    plain = Path("sub-02/eeg/sub-02_task-rest_eeg.set")
+    (root / plain).parent.mkdir(parents=True)
+    pop_saveset(_eeg(), root / plain)
+
+    output = tmp_path / "out"
+    study, alleeg = pop_importbids(root, outputdir=output)
+    for records in (alleeg, study["datasetinfo"]):
+        pairs = {row["filename"]: (row["session"], row["run"]) for row in records}
+        assert pairs == {**expected, plain.name: (1, 1)}
+    assert {path.relative_to(output) for path in output.rglob("*.set")} == {
+        path.relative_to(root) for path in root.rglob("*.set")
+    }
+    recording = Path("sub-01/ses-pre/eeg/sub-01_ses-pre_task-rest_run-2_eeg.set")
+    saved = pop_loadset(output / recording)
+    assert (saved["session"], saved["run"]) == (2, 2)
+
+    _, selected = pop_importbids(root, sessions=["pre"], outputdir=tmp_path / "filtered")
+    assert {row["filename"]: row["session"] for row in selected} == {name: 2 for name in expected if "ses-pre" in name}
+
+    monkeypatch.chdir(root / recording.parent)
+    single = pop_importbids(recording.name)
+    assert (single["session"], single["run"]) == (2, 2)
 
 
 @pytest.fixture
