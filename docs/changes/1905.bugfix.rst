@@ -1,2 +1,2 @@
-Building or rebuilding a STUDY design no longer takes time proportional to the square of the trial count when each trial has a distinct value such as a reaction time stored as a Python float.
-The resulting designs are unchanged.
+Building or rebuilding a STUDY design is faster when trials have distinct reaction times, even if some responses are missing.
+Empty trial values mixed with NumPy integers no longer cause an ambiguous truth value error.

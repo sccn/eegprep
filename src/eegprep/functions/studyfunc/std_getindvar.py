@@ -16,8 +16,8 @@ from eegprep.functions.studyfunc._study_utils import (
 
 
 DATASETINFO_EXCLUDE = RESERVED_VARIABLE_FIELDS | {"ncomps", "subject"}
-# Types for which equal values have equal hashes.
 HASHED_VALUE_TYPES = (str, int, float, np.integer)
+MAX_EXACT_FLOAT_INTEGER = 2**53
 
 
 def std_getindvar(
@@ -103,22 +103,29 @@ def _trial_values_and_subjects(
     values: list[Any] = []
     holders: list[list[int]] = []
     hashed: dict[Any, int] = {}
+    has_float = False
+    has_large_integer = False
     for info_index, rows in enumerate(rows_by_info):
         for row in rows:
             value = row.get(label)
-            if value is None or (isinstance(value, str) and value == ""):
+            if _empty_value(value):
                 continue
-            if not isinstance(value, HASHED_VALUE_TYPES):
-                # A Python float may equal two distinct NumPy levels. Compare against
-                # every level for mixed precision and array or list fields.
-                levels = _unique_values(row.get(label) for rows in rows_by_info for row in rows if label in row)
+            if isinstance(value, float):
+                has_float = True
+            elif isinstance(value, (int, np.integer)) and abs(int(value)) > MAX_EXACT_FLOAT_INTEGER:
+                has_large_integer = True
+            # NumPy can round large integers during float comparisons, so equal
+            # values may hash differently. Mixed precision can also match multiple levels.
+            if not isinstance(value, HASHED_VALUE_TYPES) or (has_float and has_large_integer):
+                observed = [[r[label] for r in trials if not _empty_value(r.get(label))] for trials in rows_by_info]
+                levels = _unique_values(item for items in observed for item in items)
                 if len(levels) <= 1:
                     return levels, []
                 return levels, [
                     _unique_values(
                         info.get("subject")
-                        for info, trials in zip(infos, rows_by_info, strict=True)
-                        if any(equal_value(trial.get(label), level) for trial in trials)
+                        for info, items in zip(infos, observed, strict=True)
+                        if any(equal_value(item, level) for item in items)
                     )
                     for level in levels
                 ]

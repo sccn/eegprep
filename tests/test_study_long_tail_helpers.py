@@ -257,6 +257,7 @@ def test_std_getindvar_distinct_reaction_times_avoid_pairwise_comparisons():
             for i in range(4)
         ]
     }
+    study["datasetinfo"][0]["trialinfo"].extend([{"rt": []}, {"rt": np.array([])}])
     CountingFloat.comparisons = 0
     factors, values, subjects, paired = std_getindvar(study, mode="trialinfo")
     assert CountingFloat.comparisons < 4000
@@ -302,3 +303,17 @@ def test_std_getindvar_mixed_numeric_levels_and_repeated_nan():
     _, _, subjects, paired = std_getindvar(study, mode="trialinfo")
     assert subjects == [[["S1", "S2"], ["S0", "S2"]]]
     assert paired == ["off"]
+
+
+@pytest.mark.parametrize("integer", [2, 2**53 + 1])
+def test_std_getindvar_skips_empty_values_with_numpy_integers(integer):
+    rows = [{"rt": value} for value in (1.0, [], np.int64(integer), 0.5)]
+    study = {"datasetinfo": [{"subject": "S1", "trialinfo": rows}]}
+    assert std_getindvar(study, mode="trialinfo") == (["rt"], [[0.5, 1.0, integer]], [[["S1"], ["S1"], ["S1"]]], ["on"])
+
+
+@pytest.mark.parametrize("stamps", [(np.int64(1700000000000000001), 1.7e18), (np.float64(1.7e18), 1700000000000000001)])
+def test_std_getindvar_equal_timestamps_do_not_form_two_levels(stamps):
+    rows = [{"stamp": stamp} for stamp in stamps]
+    study = {"datasetinfo": [{"subject": "S1", "trialinfo": rows}]}
+    assert std_getindvar(study, mode="trialinfo") == ([], [], [], [])
