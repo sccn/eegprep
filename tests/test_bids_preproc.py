@@ -1551,7 +1551,9 @@ def test_rerun_keeps_ica_type_of_file_without_step_record(bids_recording, with_r
     expected = {"Type": "PICARD"}
     reports = set(out.rglob("*_desc-report*_eeg.json"))
     (sidecar,) = set(out.rglob("*_eeg.json")) - reports
-    assert json.loads(sidecar.read_text(encoding="utf-8"))["SoftwareFilters"]["eeg_runica"] == expected
+    sidecar_data = json.loads(sidecar.read_text(encoding="utf-8"))
+    assert sidecar_data["RecordingType"] == "epoched"  # the second run finished
+    assert sidecar_data["SoftwareFilters"]["eeg_runica"] == expected
     assert len(reports) == with_report
     for report in reports:
         assert json.loads(report.read_text(encoding="utf-8"))["ICA"] == {**expected, "Applied": True}
