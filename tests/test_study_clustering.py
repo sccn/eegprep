@@ -942,11 +942,14 @@ def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans(
     assert shared_cluster_components(two_row_shared) == [(2, "Cls 1", 3, "Cls 2", [(1, 3), (2, 3)])]
 
 
-@pytest.mark.parametrize(("mode", "count"), [("together", 1), ("apart", 5)])
-def test_std_topoplot_color_limits_are_symmetric(mode, count):
+@pytest.mark.parametrize(
+    ("mode", "components", "count"), [("together", None, 1), ("apart", None, 5), ("together", [4, 1], 2)]
+)
+def test_std_topoplot_color_limits_are_symmetric(mode, components, count):
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
-    _, figure = std_topoplot(study, alleeg, clusters=1, components=[1, 2, 3, 4], mode=mode)
+    study["cluster"].append({"name": "Cls 2", "comps": [1, 2, 3, 4], "sets": [[1] * 4]})
+    _, figure = std_topoplot(study, alleeg, clusters=2, components=components, mode=mode)
     try:
         images = [image for axis in figure.axes for image in axis.images]
         assert len(images) == count
