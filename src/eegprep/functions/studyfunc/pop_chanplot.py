@@ -240,7 +240,7 @@ def _plot_channel_measure(
         unitcolor = None
         if measure in {"ersp", "itc"}:
             info = groups[0].get("measureinfo") or {}
-            numbers = info.get("datasets") or range(1, len(_study["datasetinfo"]) + 1)
+            numbers = range(1, len(_study["datasetinfo"]) + 1)
             unitcolor = _timefreq_colorbar_title(measure, _study, datasets, numbers, labels, info.get("erspparams"))
         fig = plot_measure_data(
             data,

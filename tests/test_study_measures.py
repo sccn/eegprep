@@ -3385,6 +3385,22 @@ def test_power_unit_pop_chanplot(power_study, mode, measure, title):
         plt.close(fig)
 
 
+def test_power_unit_pop_chanplot_after_dataset_removal(study_subjects):
+    datasets = _sensor_units(study_subjects, units=("fT", "T", "T"))
+    study, datasets = pop_study(None, datasets)
+    study, datasets = std_precomp(study, datasets, ["Cz"], ersp="on", erspparams={**_SMALL_GRID, "baseline": np.nan})
+    datasets, _ = pop_delset(datasets, 1)
+    study, datasets = std_checkset(study, datasets)
+
+    _, _, fig = pop_chanplot(
+        study, datasets, channels=[1], measure="ersp", mode="channels", plot="off", return_com=True
+    )
+    try:
+        assert fig.axes[-1].get_title() == "10*log10(T²)"
+    finally:
+        plt.close(fig)
+
+
 @pytest.mark.parametrize("trialbase", ["on", "full"])
 def test_power_unit_scale(power_study, trialbase):
     study, datasets = power_study
