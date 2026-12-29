@@ -1,0 +1,3 @@
+``pop_load_frombids`` now keeps the decimals of a BIDS ``sample`` column when
+storing event ``latency`` as ``sample + 1``, so ``128.0087`` loads as
+``129.0087`` instead of ``129``.

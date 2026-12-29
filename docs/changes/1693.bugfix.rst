@@ -1,0 +1,3 @@
+``statcond`` now prints the design and test name by default, including the
+Type III method for unpaired two-way ANOVA. Set ``verbose="off"`` to
+silence these messages, for example in a loop.

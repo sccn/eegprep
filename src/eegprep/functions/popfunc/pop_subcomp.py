@@ -34,8 +34,9 @@ def pop_subcomp(
 
     Component indices are 1-based to match EEGLAB. Passing ``components=None``
     or ``components=[]`` removes components already flagged in
-    ``EEG["reject"]["gcompreject"]``. ``keepcomp=1`` keeps the supplied
-    components and removes all others.
+    ``EEG["reject"]["gcompreject"]``. A nonempty vector of false flags
+    rebuilds the data from all components. ``keepcomp=1`` keeps the
+    supplied components and removes all others.
     """
     if EEG is None:
         return (None, "") if return_com else None
@@ -123,7 +124,10 @@ def _remove_components(EEG: dict, components: Any, keepcomp: int | bool) -> tupl
     output = copy.deepcopy(EEG)
     n_comps = int(np.asarray(output["icaweights"]).shape[0])
     remove_components = _components_to_remove(output, components, keepcomp, n_comps)
-    if not remove_components:
+    if remove_components is None:
+        retained_all = _is_on(keepcomp) and _normalize_components(components) is not None
+        reason = "all components retained" if retained_all else "No components specified"
+        logger.warning("%s, no rejection performed", reason)
         return output, False
 
     zero_based = np.asarray([component - 1 for component in remove_components], dtype=int)
@@ -200,19 +204,20 @@ def _selected_chanlocs(EEG: dict, indices: np.ndarray) -> list[Any]:
     return [copy.deepcopy(chanlocs[int(index)]) for index in indices if 0 <= int(index) < len(chanlocs)]
 
 
-def _components_to_remove(EEG: dict, components: Any, keepcomp: int | bool, n_comps: int) -> list[int]:
+def _components_to_remove(EEG: dict, components: Any, keepcomp: int | bool, n_comps: int) -> list[int] | None:
     parsed = _normalize_components(components)
     if parsed is None:
-        parsed = _flagged_components(EEG)
-    elif _is_on(keepcomp):
-        parsed = [component for component in range(1, n_comps + 1) if component not in set(parsed)]
+        # pop_subcomp.m:159-165,174 projects all components when flags exist but none are set.
+        flags = _component_flags(EEG)
+        if flags.size == 0:
+            return None
+        parsed = (np.flatnonzero(flags) + 1).tolist()
+    else:
+        if _is_on(keepcomp):
+            parsed = [component for component in range(1, n_comps + 1) if component not in set(parsed)]
         if not parsed:
-            logger.warning("all components retained, no rejection performed")
-            return []
-    if not parsed:
-        logger.warning("No components specified, no rejection performed")
-        return []
-    if min(parsed) < 1 or max(parsed) > n_comps:
+            return None
+    if parsed and (min(parsed) < 1 or max(parsed) > n_comps):
         raise ValueError("Component index out of range")
     return _unique_preserve_order(parsed)
 
@@ -254,11 +259,14 @@ def _parse_component_token(value: str) -> list[int]:
     return list(range(start, stop + (1 if step > 0 else -1), step))
 
 
-def _flagged_components(EEG: dict) -> list[int]:
+def _component_flags(EEG: dict) -> np.ndarray:
     reject = EEG.get("reject")
     flags = reject.get("gcompreject", []) if isinstance(reject, dict) else []
-    flags = np.asarray(flags, dtype=bool).ravel()
-    return [index + 1 for index, flag in enumerate(flags) if flag]
+    return np.asarray(flags, dtype=bool).ravel()
+
+
+def _flagged_components(EEG: dict) -> list[int]:
+    return (np.flatnonzero(_component_flags(EEG)) + 1).tolist()
 
 
 def _default_component_text(EEG: dict | list[dict]) -> str:
