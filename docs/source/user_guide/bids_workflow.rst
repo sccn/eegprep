@@ -203,7 +203,9 @@ Common loading options:
        ``value`` is the default. ``trial_type`` is the next fallback when
        ``value`` is absent, and you can name either column explicitly.
        For each candidate, EEGPrep uses an exact header first, then a unique
-       header that differs only in case.
+       header that differs only in case. Numeric event codes keep their
+       value, including zero. If another column supplies the labels, EEGPrep
+       saves a spare ``type`` column as ``trial_type`` unless that field already exists.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.

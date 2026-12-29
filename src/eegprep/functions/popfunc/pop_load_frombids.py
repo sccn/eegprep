@@ -492,7 +492,7 @@ def pop_load_frombids(
 
                 # set of column names that we've already carried over into the
                 # event data structure
-                used_columns = list(event_timing_columns)
+                used_columns = set(event_timing_columns)
 
                 if eventtype:
                     # restrict to the specified event type only
@@ -507,7 +507,10 @@ def pop_load_frombids(
                     ev_types = events[column].to_numpy()
                     report['EventSourceColumn'] = column
                     EEG['etc']['event_column'] = column
-                    used_columns.append(column)
+                    # bids_importeventfile.m:55 preserves a spare type as trial_type before assigning labels.
+                    if column != 'type' and 'type' in events and 'trial_type' not in events:
+                        events = events.rename(columns={'type': 'trial_type'})
+                    used_columns.update((column, 'type'))
                     break
                 else:
                     warning(
@@ -520,10 +523,9 @@ def pop_load_frombids(
                     )
                     ev_types = np.full_like(ev_lats, '', dtype=object)
 
-                ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
+                ev_types = [_event_type_text(typ) for typ in ev_types]
 
-                # this does not in
-                extra_columns = sorted(set(events.columns) - set(used_columns))
+                extra_columns = sorted(set(events.columns) - used_columns)
                 ev_extra = {col: events[col].to_numpy() for col in extra_columns}
 
                 for col in list(ev_extra):

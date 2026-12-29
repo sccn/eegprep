@@ -367,6 +367,7 @@ _EVENT_TYPE_CASES = [
         "Trial_Type",
         "label",
         ["a", "b"],
+        ["D", "E"],
     ),
     (
         "onset\tduration\ttrial_type\tValue\n0.015\t0.015\tX\tD\n0.065\t0\tY\tE\n",
@@ -374,6 +375,23 @@ _EVENT_TYPE_CASES = [
         "Value",
         "trial_type",
         ["X", "Y"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tValue\ttype\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        None,
+        "Value",
+        "trial_type",
+        ["X", "Y"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tValue\ttrial_type\n0\t0\t0\tX\n1\t0\t1\tY\n",
+        None,
+        "Value",
+        "trial_type",
+        ["X", "Y"],
+        [0, 1],
     ),
     (
         "onset\tduration\ttrial_type\tTrial_Type\n0.015\t0.015\tD\tX\n0.065\t0\tE\tY\n",
@@ -381,19 +399,21 @@ _EVENT_TYPE_CASES = [
         "trial_type",
         "Trial_Type",
         ["X", "Y"],
+        ["D", "E"],
     ),
 ]
+_EVENT_TYPE_IDS = ["explicit", "default", "spare-type", "zero", "exact"]
 
 
-@pytest.mark.parametrize(
-    "contents,eventtype,column,extra,values", _EVENT_TYPE_CASES, ids=["explicit", "default", "exact"]
-)
-def test_pop_load_frombids_event_type_header_case(tmp_path: Path, contents, eventtype, column, extra, values) -> None:
+@pytest.mark.parametrize("contents,eventtype,column,extra,values,types", _EVENT_TYPE_CASES, ids=_EVENT_TYPE_IDS)
+def test_pop_load_frombids_event_type_header_case(
+    tmp_path: Path, contents, eventtype, column, extra, values, types
+) -> None:
     recording = _write_edf_bids_dataset(tmp_path)
     recording.with_name("sub-01_task-x_events.tsv").write_text(contents)
     eeg, report = pop_load_frombids(str(recording), eventtype=eventtype, verbose=False, return_report=True)
     for key in ("event", "urevent"):
-        assert [event["type"] for event in eeg[key]] == ["D", "E"]
+        assert [event["type"] for event in eeg[key]] == types
         assert all(column not in event for event in eeg[key])
         assert [event[extra] for event in eeg[key]] == values
     assert eeg["etc"]["event_column"] == report["EventSourceColumn"] == column
@@ -401,10 +421,10 @@ def test_pop_load_frombids_event_type_header_case(tmp_path: Path, contents, even
 
 # EEGLAB cannot resolve two headers differing only in case.
 @pytest.mark.parametrize(
-    "contents,eventtype,column", [case[:3] for case in _EVENT_TYPE_CASES[:2]], ids=["explicit", "default"]
+    "contents,eventtype,column,extra", [case[:4] for case in _EVENT_TYPE_CASES[:-1]], ids=_EVENT_TYPE_IDS[:-1]
 )
 def test_event_type_header_case_matches_matlab(
-    tmp_path: Path, eeglab_matlab_engine, contents, eventtype, column
+    tmp_path: Path, eeglab_matlab_engine, contents, eventtype, column, extra
 ) -> None:
     skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
     recording = _write_edf_bids_dataset(tmp_path)
@@ -425,6 +445,7 @@ def test_event_type_header_case_matches_matlab(
     reference = scipy.io.loadmat(output, simplify_cells=True)
     for key in ("event", "urevent"):
         assert [e["type"] for e in eeg[key]] == [e["type"] for e in reference[key]]
+        assert [e[extra] for e in eeg[key]] == [e[extra] for e in reference[key]]
         assert [column in e for e in eeg[key]] == [column in e for e in reference[key]]
 
 
