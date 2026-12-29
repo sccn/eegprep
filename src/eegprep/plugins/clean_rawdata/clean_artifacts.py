@@ -196,7 +196,10 @@ def clean_artifacts(
         BurstRejection on it holds the kept samples from before ASR.
         It is the same object as EEG when the window stage is off.
     removed_channels : ndarray of bool
-        Mask indicating which channels were removed during cleaning.
+        One entry per channel in HP order. True marks channels removed by
+        this call's channel cleaning step. The cumulative keep mask in
+        ``EEG['etc']['clean_channel_mask']``, when present, also accounts for
+        flat channels and removals from earlier calls.
     """
     #                Basic argument sanity / aliases
     if availableRAM_GB is not None and not np.isnan(availableRAM_GB):
@@ -276,7 +279,7 @@ def clean_artifacts(
             # clean_channels(EEG,chancorr_crit,line_crit,[],channel_crit_maxbad_time, num_samples)
             # MATLAB passes [] for window_len (uses default 5) and doesn't pass subset_size (uses default 0.25)
             # Python: not passing window_len uses default 5, and we pass subset_size explicitly (default 0.25)
-            EEG = clean_channels(
+            EEG, diagnostics = clean_channels(
                 EEG,
                 corr_threshold=chancorr_crit,
                 noise_threshold=line_crit,
@@ -284,12 +287,10 @@ def clean_artifacts(
                 max_broken_time=float(ChannelCriterionMaxBadTime),
                 num_samples=int(NumSamples),
                 subset_size=SubsetSize,  # Default 0.25, matches MATLAB default when not passed
+                return_diagnostics=True,
             )
-            # clean_channels only writes clean_channel_mask when it removes channels;
-            # an absent mask means nothing was removed, so keep the all-False default.
-            mask = EEG.get('etc', {}).get('clean_channel_mask')
-            if mask is not None:
-                removed_channels = ~mask
+            removed_channels = diagnostics['removed_channels']
+            del diagnostics
         except ValueError as e:
             # Only the missing-channel-locations case warrants the no-locs fallback;
             # any other ValueError is a genuine failure and must propagate.
