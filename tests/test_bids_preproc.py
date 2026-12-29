@@ -3,6 +3,7 @@ Test suite for bids_preproc.py
 """
 
 import csv
+import errno
 import importlib
 import json
 import logging
@@ -326,6 +327,34 @@ def test_hashed_metadata_of_cleaned_file_is_removed_when_another_option_set_rewr
     for suffix in METADATA_SUFFIXES:
         assert not list(out.glob(f'*desc-cleaned*_{suffix}'))
         assert any(out.glob(f'*desc-final*_{suffix}'))
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='Windows has no POSIX file permissions')
+@pytest.mark.parametrize('use_hashes', [False, True])
+def test_forced_rerun_replaces_cleaned_file_in_place(tmp_path, monkeypatch, use_hashes):
+    recording, out, options = _preproc_dataset(tmp_path)
+    options.update(UseHashes=use_hashes, SkipIfPresent=False)
+    bids_preproc(recording, **options)
+    pair = sorted(out.glob('*desc-cleaned*.fdt')) + sorted(out.glob('*desc-cleaned*.set'))
+    assert len(pair) == 2
+    for path in pair:
+        path.chmod(0o600)
+
+    bids_preproc(recording, **options)
+    assert [path.stat().st_mode & 0o777 for path in pair] == [0o600, 0o600]
+
+    def outputs():
+        return {path: path.read_bytes() for path in out.iterdir() if 'desc-report' not in path.name}
+
+    def disk_full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+
+    before = outputs()
+    monkeypatch.setattr('scipy.io.savemat', disk_full)
+    bids_preproc(recording, **options)
+    (report,) = out.glob('*desc-report*_eeg.json')
+    assert 'No space left on device' in json.loads(report.read_text())['Errors'][-1]['Message']
+    assert outputs() == before
 
 
 def test_hashed_folder_preserves_raw_metadata_without_plain_copies(tmp_path):

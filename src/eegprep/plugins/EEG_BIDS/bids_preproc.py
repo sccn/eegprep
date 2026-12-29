@@ -952,21 +952,24 @@ def bids_preproc(
                         except Exception as e:
                             logger.error(f"Failed to save stage {stage_num} ({stage_name}): {e}")
 
+                def hashed_metadata(fpath):
+                    """List the metadata files that belong to this recording only."""
+                    stem = os.path.splitext(fpath)[0].removesuffix('_eeg')
+                    return [stem + ending for ending in _METADATA_ENDINGS] if UseHashes else []
+
+                def remove_files(*paths):
+                    for path in paths:
+                        if os.path.exists(path):
+                            logger.info(f"Removing {path} because an earlier stage was recomputed.")
+                            os.remove(path)
+
                 def drop_stale(*fpaths):
                     # Check every file before the first removal so a lock leaves all later files intact.
                     for fpath in fpaths:
                         _check_not_open_for_writing(fpath)
                     for fpath in fpaths:
-                        stem = os.path.splitext(fpath)[0]
                         # The .fdt can be left alone if an earlier removal failed halfway.
-                        paths = [fpath, stem + '.fdt']
-                        if UseHashes:
-                            # Hashed metadata files belong to this recording only.
-                            paths += [stem.removesuffix('_eeg') + ending for ending in _METADATA_ENDINGS]
-                        for path in paths:
-                            if os.path.exists(path):
-                                logger.info(f"Removing {path} because an earlier stage was recomputed.")
-                                os.remove(path)
+                        remove_files(fpath, os.path.splitext(fpath)[0] + '.fdt', *hashed_metadata(fpath))
 
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
@@ -1151,8 +1154,11 @@ def bids_preproc(
 
                         _record_steps(EEG, report, ('Import', 'ChannelSelection', 'Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
-                        drop_stale(fpath_cln, fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
+                        _check_not_open_for_writing(fpath_cln)
+                        drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
+                        # The save replaces the cleaned files in place, which keeps them if it fails.
                         pop_saveset(EEG, fpath_cln)
+                        remove_files(*hashed_metadata(fpath_cln))
                         StagesToGo.remove('CleanArtifacts')
                         save_stage(EEG, 8, 'window')
 
