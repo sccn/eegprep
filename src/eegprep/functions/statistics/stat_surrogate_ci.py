@@ -19,7 +19,7 @@ def stat_surrogate_ci(distribution: Any, alpha: float = 0.05, tail: str = "both"
         tail: ``"upper"``, ``"lower"``, ``"one"``, or ``"both"``.
     """
 
-    values = as_numeric_array(distribution, "distribution")
+    values = as_numeric_array(distribution, "distribution", require_finite=False)
     if values.ndim < 1:
         raise ValueError("distribution must have a surrogate axis")
     alpha_value = float(alpha)

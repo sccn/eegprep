@@ -52,6 +52,8 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     loadmode : {"all", "info"} or int or sequence of int, optional
         Load all data, metadata without sample data, or selected channels.
         Channel numbers are 1-based, as in EEGLAB.
+    verbose : {"on", "off"}, optional
+        Log the file path at INFO level before loading it (default "on").
     return_com : bool, optional
         Also return the history command that reloads the same file.
 
@@ -76,6 +78,9 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
         if not file_path:
             return (None, "") if return_com else None
     file_path, loadmode, verbose, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
+    # pop_loadset.m lines 127-129.
+    if verbose is None or is_on(verbose):
+        logger.info("pop_loadset(): loading file %s ...", file_path)
     info_only = loadmode == "info"
     channel_selection = loadmode if isinstance(loadmode, list) else []
 
@@ -148,6 +153,10 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
 
     ur_indices_to_zero_based(EEG)
 
+    # A full load runs eeg_checkset twice in pop_loadset.m:250-256. The first check
+    # supplies missing urchanlocs, so the second sees an empty table.
+    if loadmode in (None, "all"):
+        EEG.setdefault("urchanlocs", [])
     EEG = eeg_checkset(EEG)
     if channel_selection:
         _select_loaded_channels(EEG, channel_selection)
