@@ -1,0 +1,6 @@
+``bids_preproc`` with ``FinalDesc`` and ``WithPicard=True`` now gives the final
+label to the file that holds the ICA, as ``WithICA=True, ICAAlgorithm='picard'``
+does. Before, the final label went to the cleaned file and the ICA was in the
+``desc-picard`` file. In an output folder written before this fix, delete these
+two files or run once with ``SkipIfPresent=False``: the old file with the final
+label holds no ICA and would be reused as it is.

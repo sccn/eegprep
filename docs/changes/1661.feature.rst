@@ -1,0 +1,3 @@
+``std_stat`` now supports Bonferroni (``mcorrect="bonferoni"``) and Holm
+(``mcorrect="holms"``) corrections and warns when the permutation or
+bootstrap count is too low for the chosen threshold.

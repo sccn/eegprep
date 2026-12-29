@@ -147,7 +147,10 @@ the limits. Cancelling the menu discards its changes.
      - Python ``channel``, ``nochannel``, and ``rmchannel`` use zero-based
        indices from ``0`` through ``EEG['nbchan'] - 1``. Subtract 1 from
        EEGLAB channel numbers before passing them to Python, or use labels
-       such as ``channel=['Cz', 'Pz']``. The GUI uses one-based numbers
+       such as ``channel=['Cz', 'Pz']``. Digit strings are labels too.
+       For example, ``rmchannel=["5"]`` removes the channel labeled ``"5"``,
+       while ``rmchannel=[5]`` removes the sixth channel.
+       The GUI uses one-based numbers
        from ``1`` through ``EEG['nbchan']``. After cropping channels, use
        the current dataset's channel count. Python range errors report
        the invalid indices, current count, and both valid ranges. GUI
@@ -761,6 +764,11 @@ With no selector, choose the reader for the file extension. EGI Simple Binary
 Both ranges include sample 5. For Neuroscan EEG, ``pop_loadeeg`` creates
 time-locking and reaction-time events. The former reader stored each sweep
 field as a separate event.
+
+When all trials in a segmented MFF recording have the same length,
+``pop_mffimport`` uses ``epochs.xml`` to locate each trial and adjust event
+times. Pauses between trials add no zeros and remove no recorded samples.
+``categories.xml`` supplies the trial labels and time locking events.
 
 A continuous MFF recording that was paused is imported as EEGLAB imports it.
 The gap between two ``epochs.xml`` epochs is removed, and a ``boundary`` event
