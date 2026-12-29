@@ -53,10 +53,10 @@ def std_readfile(filename: str | Path, variables: list[str] | None = None) -> di
 
 
 @dataclass
-class Measure:
-    """Trial matrices for one dataset, keyed by channel label or 1-based IC."""
+class Measure[T]:
+    """Trial matrices or reduced fields for one dataset, keyed by channel label or 1-based IC."""
 
-    values: dict[str | int, np.ndarray]
+    values: dict[str | int, T]
     axes: dict[str, np.ndarray]
     params: dict[str, Any]
     trialinfo: list[dict[str, Any]]
@@ -110,7 +110,7 @@ def measure_paths(study, measure, components, *, bids=None):
         else:
             base = str(info["subject"])
             if len(set(sessions)) > 1:
-                base += "_ses-" + sessions[indices[0]].zfill(2)[-2:]
+                base += "_ses-" + sessions[indices[0]].zfill(2)
             extension = (".ica" if components else ".dat") + measure
             task = study.get("task")
             if not base or any(char in base + (task or "") for char in ("/", "\\")):
@@ -353,6 +353,8 @@ def save_measures(path, infos, records, measure, components):
     }
     if not components:
         payload["labels"] = _study_for_mat(keys)
+        # std_readfile.m checks unmarked files against the original channel order.
+        payload["chanorder"] = 1.0
     if measure != "timef":
         params = {
             "components" if components else "channels": keys,

@@ -172,7 +172,9 @@ For saved datasets, ``std_precomp`` writes trials beside the first dataset
 of each subject and session. For example, ``S01.daterp`` holds channel ERPs
 and ``S01.icaspec`` holds component spectra. The endings are ``erp``,
 ``spec``, ``timef`` and ``erpim``. A STUDY with several sessions uses names
-such as ``S01_ses-02.daterp``. Pass ``bids="on"`` to append the task name.
+such as ``S01_ses-02.daterp`` or ``S01_ses-post.daterp``. A single character
+gets a leading zero. Longer session names are kept in full. Pass
+``bids="on"`` to append the task name.
 Component scalp grids use the dataset name, for example ``run1.icatopo``.
 
 Keep these files with the datasets when moving a STUDY. The MATLAB and JSON
@@ -240,7 +242,9 @@ For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
 also remove components from clusters 2 and 3, counting each component once.
 EEGPrep then fills missing requested channels by spherical interpolation
-when ``interp='on'``. The dialog enables interpolation by default. Scripts
+when ``interp='on'``. Interpolation uses the merged electrode positions for
+both the missing channels and the channels used to estimate them.
+The dialog enables interpolation by default. Scripts
 default to off. The original datasets stay unchanged.
 
 ``specparams`` selects the spectrum with ``specmode``. Without it, or with

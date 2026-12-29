@@ -83,7 +83,9 @@ def std_readdata(
         missing = field not in parent or (trial_design and measure + "datatrials" not in parent)
     records = None
     if missing or single:
-        records = restore_measure(study, ALLEEG, measure, channels is None, targets, savetrials=trial_design)
+        records = restore_measure(
+            study, ALLEEG, measure, channels is None, targets, savetrials=trial_design, singletrials=single
+        )
     if single and not records:
         raise ValueError("Single trials require the precomputed measure files")
     if channels is not None:

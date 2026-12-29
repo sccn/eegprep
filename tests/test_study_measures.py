@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tracemalloc
 
 import matplotlib
 
@@ -3283,6 +3284,47 @@ def test_measure_files_reuse_and_baseline(tmp_path):
     assert not np.allclose(reused["changrp"][0]["erpdata"], corrected["changrp"][0]["erpdata"])
 
 
+@pytest.mark.parametrize("sessions", [("pre", "post"), (101, 201)])
+def test_measure_files_long_sessions(tmp_path, sessions):
+    datasets = []
+    for i, session in enumerate(sessions):
+        eeg = _saved_sample(tmp_path)
+        eeg.update(session=session, filename=f"run{i}.set")
+        eeg["data"] *= i + 1
+        pop_saveset(eeg, str(tmp_path / eeg["filename"]))
+        datasets.append(eeg)
+    study, datasets = pop_study(None, datasets, name="sessions")
+    cached, _ = std_precomp(study, datasets, ["F3"], erp="on")
+    for session in sessions:
+        assert (tmp_path / f"S01_ses-{session}.daterp").is_file()
+    _, [values], _, _ = std_readdata(study, datasets, channels=["F3"])
+    np.testing.assert_array_equal(values, cached["changrp"][0]["erpdata"])
+
+
+def test_measure_files_average_peak_memory(tmp_path):
+    datasets = [_saved_sample(tmp_path / str(i), f"S{i:02d}") for i in range(4)]
+    peaks = []
+    for count in (1, 4):
+        study, data = pop_study(None, datasets[:count], name="memory")
+        row = []
+        for operation in (std_precomp, std_readdata):
+            tracemalloc.start()
+            try:
+                if operation is std_precomp:
+                    operation(study, data, ["FPz", "F3"], ersp="on", recompute="on")
+                else:
+                    operation(study, data, channels=["FPz", "F3"], datatype="ersp")
+                row.append(tracemalloc.get_traced_memory()[1])
+            finally:
+                tracemalloc.stop()
+        peaks.append(row)
+    # Three more subjects need room for averages, not three more complex trial arrays.
+    trials = std_readfile(tmp_path / "0" / "S00.dattimef", ["chan1", "chan2"])
+    size = sum(value.nbytes for value in trials.values())
+    for first, multiple in zip(*peaks, strict=True):
+        assert multiple - first < 2 * size
+
+
 def test_measure_files_pooled_interleaved(tmp_path):
     datasets = []
     for i, (name, session) in enumerate([("B", 1), ("A", 1), ("B", 1), ("B", 2)]):
@@ -3325,6 +3367,11 @@ def test_measure_files_roundtrip(tmp_path, version):
     finally:
         EEG_OPTIONS["option_saveversion6"] = previous
     assert h5py.is_hdf5(tmp_path / "S01.dattimef") == (version == "v73")
+    for suffix in ("erp", "spec", "timef", "erpim"):
+        meta = std_readfile(tmp_path / f"S01.dat{suffix}", ["chanorder", "labels"])
+        assert np.asarray(meta["chanorder"]).item() == 1
+        assert list(meta["labels"]) == ["FPz", "F3"]
+        assert not std_readfile(tmp_path / f"S01.ica{suffix}", ["chanorder"])
     assert (tmp_path / _SAMPLE_EPOCHS.with_suffix(".icatopo").name).exists()
     pop_savestudy(study, datasets, filename=tmp_path / "saved.study")
     moved = tmp_path / "moved"

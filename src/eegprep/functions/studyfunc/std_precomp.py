@@ -214,7 +214,8 @@ def std_precomp(
     }
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
     sources = {}
-    for filetype in dict.fromkeys(_filetype(name) for name in computed):
+    filetypes = list(dict.fromkeys(_filetype(name) for name in computed))
+    for filetype in filetypes:
         measures = [name for name in computed if _filetype(name) == filetype]
         options = []
         for i, eeg in enumerate(datasets):
@@ -233,51 +234,60 @@ def std_precomp(
             )
         ):
             continue
-        records = {}
-        for path, indices in paths:
-            infos = [study["datasetinfo"][i] for i in indices]
-            if path is not None and path.is_file() and not force:
-                try:
-                    loaded = read_measures(
-                        path, infos, [datasets[i] for i in indices], filetype, components, selected[indices[0]]
-                    )
-                    if all(
-                        _compatible(record, options[i], datasets[i], filetype, selected[i])
-                        for i, record in zip(indices, loaded, strict=True)
-                    ):
-                        records.update(zip(indices, loaded, strict=True))
-                        continue
-                except (KeyError, ValueError, OSError) as exc:
-                    logger.info("std_precomp: recomputing %s (%s)", path, exc)
-            for i in indices:
-                eeg = datasets[i]
-                if components:
-                    _log_component_dataset(measures[0], i, datasets)
-                if filetype != "topo" and i not in sources:
-                    if components:
-                        sources[i] = component_activations(eeg)
-                    else:
-                        sources[i] = _channel_data(eeg, montage, selected[i], interp, removed[i])
-                records[i] = _compute_record(
-                    eeg,
-                    study["datasetinfo"][i],
-                    filetype,
-                    selected[i],
-                    components,
-                    sources.get(i),
-                    options[i],
-                    image_params,
-                    i,
-                    save_grid=path is not None,
-                )
-            if path is not None:
-                save_measures(path, infos, [records[i] for i in indices], filetype, components)
         if filetype == "timef" and len(measures) == 1 and any(path for path, _ in paths):
             # Both averages describe the same complex trials, even if only one was requested.
             sibling = "itc" if measures[0] == "ersp" else "ersp"
             cached = study["cluster"][:1] if components else study["changrp"]
             if any(sibling + "data" in entry for entry in cached):
                 measures.append(sibling)
+        records = {}
+        for path, indices in paths:
+            batch = []
+            infos = [study["datasetinfo"][i] for i in indices]
+            if path is not None and path.is_file() and not force:
+                try:
+                    batch = read_measures(
+                        path, infos, [datasets[i] for i in indices], filetype, components, selected[indices[0]]
+                    )
+                    if not all(
+                        _compatible(record, options[i], datasets[i], filetype, selected[i])
+                        for i, record in zip(indices, batch, strict=True)
+                    ):
+                        batch = []
+                except (KeyError, ValueError, OSError) as exc:
+                    batch = []
+                    logger.info("std_precomp: recomputing %s (%s)", path, exc)
+            if not batch:
+                for i in indices:
+                    eeg = datasets[i]
+                    if components:
+                        _log_component_dataset(measures[0], i, datasets)
+                    if filetype != "topo" and i not in sources:
+                        if components:
+                            sources[i] = component_activations(eeg)
+                        else:
+                            sources[i] = _channel_data(eeg, montage, selected[i], interp, removed[i])
+                    batch.append(
+                        _compute_record(
+                            eeg,
+                            study["datasetinfo"][i],
+                            filetype,
+                            selected[i],
+                            components,
+                            sources.get(i),
+                            options[i],
+                            image_params,
+                            i,
+                            save_grid=path is not None,
+                        )
+                    )
+                if path is not None:
+                    save_measures(path, infos, batch, filetype, components)
+            for i, record in zip(indices, batch, strict=True):
+                records[i] = _reduce_record(record, measures, i, datasets[i], is_on(savetrials))
+                if filetype == filetypes[-1]:
+                    sources.pop(i, None)
+            del record, batch
         _store_records(
             study,
             datasets,
@@ -612,6 +622,14 @@ def _reduce(record, key, measure, index, eeg, savetrials):
     return fields
 
 
+def _reduce_record(record, measures, index, eeg, savetrials):
+    # Reduce both TIMEF measures before releasing this subject/session's complex trials.
+    values = {
+        key: {name: _reduce(record, key, name, index, eeg, savetrials) for name in measures} for key in record.values
+    }
+    return Measure(values, record.axes, record.params, record.trialinfo if savetrials else [], record.labels)
+
+
 def _store_records(
     study, datasets, records, measures, components, design, savetrials, options, *, replace_images=False
 ):
@@ -672,13 +690,7 @@ def _store_records(
                 for record in records[1:]:
                     _check_axis(values, record.axes[name], measure + " " + name)
                 group[("topo" if measure == "scalp" else measure) + name] = values.tolist()
-            cells = [
-                [
-                    _reduce(record, key, measure, i, datasets[i], savetrials) if key in record.values else {}
-                    for key in keys
-                ]
-                for i, record in enumerate(records)
-            ]
+            cells = [[record.values.get(key, {}).get(measure, {}) for key in keys] for record in records]
             prototype = next(cell for row in cells for cell in row if cell)
             for field, example in prototype.items():
                 if field == "erpimevents":
@@ -1167,7 +1179,7 @@ def _history_command(
     return build_python_call(("STUDY", "ALLEEG"), "std_precomp", "STUDY", "ALLEEG", chan_repr, **kwargs)
 
 
-def restore_measure(study, datasets, measure, components, requested=None, *, savetrials=False):
+def restore_measure(study, datasets, measure, components, requested=None, *, savetrials=False, singletrials=False):
     """Fill a missing cache from verified files only. Never run a transform on a miss."""
     if not datasets or len(study["datasetinfo"]) != len(datasets):
         return None
@@ -1177,6 +1189,7 @@ def restore_measure(study, datasets, measure, components, requested=None, *, sav
     if not any(path and path.is_file() for path, _ in paths):
         return None
     records = {}
+    trials = {}
     for path, indices in paths:
         if path is None or not path.is_file():
             raise ValueError(f"Missing {measure} file for dataset {indices[0] + 1}. Run std_precomp again.")
@@ -1191,13 +1204,17 @@ def restore_measure(study, datasets, measure, components, requested=None, *, sav
             loaded = read_measures(path, infos, [datasets[i] for i in indices], filetype, components, selection)
         except (KeyError, OSError, ValueError) as exc:
             raise ValueError(f"Cannot read {measure} from {path}: {exc}. Run std_precomp again.") from exc
-        records.update(zip(indices, loaded, strict=True))
+        for i, record in zip(indices, loaded, strict=True):
+            records[i] = _reduce_record(record, [measure], i, datasets[i], savetrials)
+            if singletrials:
+                trials[i] = record
+        del record, loaded
     ordered = [records[i] for i in range(len(datasets))]
     if not components and any(record.values.keys() != ordered[0].values.keys() for record in ordered):
         raise ValueError("Channel measure files do not cover the same labels")
     options = [_effective_options(filetype, record.params, eeg) for record, eeg in zip(ordered, datasets, strict=True)]
     _store_records(study, datasets, ordered, [measure], components, study["currentdesign"], savetrials, options)
-    return ordered
+    return [trials[i] for i in range(len(datasets))] if singletrials else None
 
 
 __all__ = ["std_precomp"]
