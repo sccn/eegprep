@@ -1,0 +1,5 @@
+``pop_importbids`` now stops with an error, as EEGLAB does, when no remaining
+EEG file has the requested run, session, recording or task label. Previously,
+it ignored the filter and imported every remaining recording.
+``bids_list_eeg_files`` still ignores missing entities by default. Set
+``ignore_missing_entities=False`` to return an empty list instead.
