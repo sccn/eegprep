@@ -709,6 +709,11 @@ run label that is not a number now raises <code class="docutils literal notransl
 instead of returning an empty list. (#1543)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report now has its ICLabel section when the ICLabel file
 is loaded from a saved file, not only when it is computed. (#1542)</p></li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report no longer says that resampling was off when the
+loaded cleaned file was resampled by an earlier run. The report and the sidecar
+now follow the steps stored in the loaded file, not the options of the current
+run. Cleaned files written by older versions do not store these steps. To
+refresh them, delete them or run once with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1541)</p></li>
 <li><p>On continuous data without events, or when the first event type is not text,
 <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of one sample and subtracts that sample
 from each selected channel, matching EEGLAB. Previously it failed with an
@@ -854,6 +859,10 @@ the recording is reported as failed. (#1457)</p></li>
 short or a git-annex pointer file whose content was not fetched, with a
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> that names the file and says how to recover. The original error is
 kept as the cause. (#1448)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now loads the electrode positions of a recording that has
+an <code class="docutils literal notranslate"><span class="pre">_electrodes.tsv</span></code> file and no <code class="docutils literal notranslate"><span class="pre">_channels.tsv</span></code> file, where it stopped with
+<code class="docutils literal notranslate"><span class="pre">UnboundLocalError</span></code>. Its messages about electrode positions now name the
+electrodes file. (#1447)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now writes its report and sidecar when an option is a NumPy scalar or array, for example <code class="docutils literal notranslate"><span class="pre">SamplingRate=np.int64(100)</span></code>. It used to stop with a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. (#1446)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now rebuilds a saved ICA dataset when its external samples
 are missing and preserves embedded samples even if the header still names
