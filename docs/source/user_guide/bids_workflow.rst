@@ -369,9 +369,14 @@ Older output folders may still contain unlabelled sidecars that apply to
 every stage. Use a new output folder or remove those old sidecars from the
 output and run once with ``SkipIfPresent=False``.
 
-With ``FinalDesc=""`` and an unlabelled input, the last SET and its sidecars
-have no stage label. Earlier stages can inherit fields missing from their
-own sidecars, such as ``EpochLength`` from an epoched final recording.
+With ``FinalDesc=""`` and an unlabelled input, the last enabled stage among
+cleaning, ICA, ICLabel and epoching has no stage label on its SET or sidecars.
+For example, if you epoch the data, the unlabelled SET contains the epochs
+before average referencing. With the default ``CommonAverageReference=True``,
+open the separate ``desc-final`` SET for the average reference.
+
+Other stages can inherit fields missing from their own sidecars. For example,
+the cleaned recording can inherit ``EpochLength`` from the unlabelled epochs.
 
 If two recordings would share an output path, ``bids_preproc`` raises a
 ``ValueError`` naming both inputs and the path before processing them.
