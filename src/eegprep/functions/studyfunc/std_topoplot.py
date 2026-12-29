@@ -8,6 +8,7 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.sigprocfunc.topoplot import topoplot
@@ -135,7 +136,7 @@ def _plot_centroids(records: list[dict[str, Any]], datasets: list[dict[str, Any]
     rows, columns = _grid(len(records))
     fig = _figure(figure, rows, columns)
     axes = _axes(fig, rows, columns)
-    chanlocs = list(datasets[0].get("chanlocs") or [])
+    chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     for axis, record in zip(axes.flat, records):
         _draw_topography(axis, record["centroid"], chanlocs, plotrad)
         axis.set_title(f"{record['name']} ({record['maps'].shape[0]} ICs)")
@@ -151,7 +152,7 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
     rows, columns = _grid(count)
     fig = _figure(figure, rows, columns)
     axes = _axes(fig, rows, columns)
-    chanlocs = list(datasets[0].get("chanlocs") or [])
+    chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     position = 0
     for record in records:
         _draw_topography(axes.flat[position], record["centroid"], chanlocs, plotrad)
@@ -175,7 +176,10 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
 def _draw_topography(axis: Any, values: np.ndarray, chanlocs: list[dict[str, Any]], plotrad: float) -> None:
     if len(chanlocs) != values.size:
         raise ValueError("component scalp-map length does not match ALLEEG channel locations")
-    topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)
+    grid = topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)[1]
+    # EEGLAB's toporeplot uses the exact grid peak without topoplot's 5% margin.
+    limit = np.nanmax(np.abs(grid))
+    axis.images[0].set_clim(-limit, limit)
 
 
 def _cluster_indices(study: dict[str, Any], clusters: Any) -> list[int]:

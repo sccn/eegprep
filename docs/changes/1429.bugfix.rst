@@ -1,0 +1,5 @@
+``pop_load_frombids``, ``root_for_fpath`` and ``gen_derived_fpath`` now accept
+relative recording paths without raising ``IndexError`` or directing output
+to ``/derivatives`` at the root of the file system. For relative inputs,
+``root_for_fpath`` returns an absolute dataset path and ``gen_derived_fpath``
+returns an absolute path with the default output directory.

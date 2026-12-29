@@ -1,0 +1,4 @@
+``pop_load_frombids`` now stores the reference name from the ``reference``
+column of ``channels.tsv`` in ``chanlocs[i]['ref']``. Previously, it stored
+the row number of the reference channel and ignored references such as
+``Cz`` or ``average`` when they were absent from the recorded channels.

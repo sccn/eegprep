@@ -26,7 +26,7 @@ from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
 from eegprep.utils.testing import DebuggableTestCase
 
-from tests.fixtures import create_test_eeg as _create_test_eeg
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg as _create_test_eeg
 from tests.fuzz.catalog import freeze_params
 from tests.fuzz.harness import EEGSpec, FuzzCase, data_sha256, materialize_eeg
 
@@ -61,6 +61,27 @@ class TestCleanArtifactsChannelSelection(DebuggableTestCase):
         # Should have only the specified channels
         self.assertEqual(EEG['nbchan'], len(channels_to_include))
 
+    def test_digit_label_selection_before_restoration(self):
+        eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+        for row, loc in enumerate(eeg["chanlocs"], start=1):
+            loc["labels"] = str(row)
+
+        for option in ("Channels", "Channels_ignore"):
+            with self.subTest(option=option):
+                _, hp, _, _ = clean_artifacts(
+                    eeg,
+                    **{option: ["5"]},
+                    ChannelCriterion="off",
+                    LineNoiseCriterion="off",
+                    BurstCriterion="off",
+                    WindowCriterion="off",
+                    Highpass="off",
+                    FlatlineCriterion="off",
+                )
+                rows = [4] if option == "Channels" else [i for i in range(32) if i != 4]
+                self.assertEqual([loc["labels"] for loc in hp["chanlocs"]], [str(i + 1) for i in rows])
+                np.testing.assert_array_equal(hp["data"], eeg["data"][rows])
+
 
 class TestCleanArtifactsHpSnapshot(DebuggableTestCase):
     """Regression test for the high-pass snapshot point-in-time contract."""
@@ -86,6 +107,34 @@ class TestCleanArtifactsHpSnapshot(DebuggableTestCase):
         # the same etc object or carry the later mask.
         self.assertIsNot(HP['etc'], EEG['etc'])
         self.assertNotIn('clean_sample_mask', HP['etc'])
+
+
+def test_removed_channels_indexes_only_this_channel_cleaning_step():
+    """EEGLAB 7620314bc, clean_rawdata 3a1e36a. Positions count from one."""
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg["data"][4] = 3  # F4 is removed before the HP snapshot.
+
+    def check(recording, hp_count, removed_positions, cumulative_positions):
+        cleaned, hp, _, removed = clean_artifacts(recording, BurstCriterion="off", WindowCriterion="off")
+        assert hp["nbchan"] == hp_count
+        assert removed.shape == (hp_count,)
+        assert removed.dtype == bool
+        np.testing.assert_array_equal(np.flatnonzero(removed) + 1, removed_positions)
+        hp_labels = np.array([channel["labels"] for channel in hp["chanlocs"]])
+        assert hp_labels[~removed].tolist() == [channel["labels"] for channel in cleaned["chanlocs"]]
+
+        keep = cleaned["etc"]["clean_channel_mask"]
+        assert keep.shape == (32,)
+        assert keep.dtype == bool
+        np.testing.assert_array_equal(np.flatnonzero(~keep) + 1, cumulative_positions)
+        assert cleaned["nbchan"] == keep.sum()
+        return cleaned
+
+    first = check(eeg, 31, [2, 14], [2, 5, 15])
+    check(first, 29, [], [2, 5, 15])
+    labels = [channel["labels"] for channel in first["chanlocs"]]
+    first["data"][labels.index("FC6")] = np.random.default_rng(1).normal(0, 50, first["pnts"])
+    check(first, 29, [8], [2, 5, 10, 15])
 
 
 def _low_rate_eeg():
@@ -477,10 +526,15 @@ def test_burst_rejection_that_flags_every_sample_returns_an_empty_dataset(window
     assert diagnostics is None
 
 
-def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_error():
+def _burst_recording():
     spec = EEGSpec(tuple(range(4)), 0, 3000, 1, -1, 0, 0)
     eeg = materialize_eeg(FuzzCase("clean_asr", spec, ()))
     eeg["data"][:, 1000:1100] *= 40
+    return eeg
+
+
+def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_error():
+    eeg = _burst_recording()
     _, repaired = clean_asr(eeg, ref_tolerances=(-np.inf, 5.5), return_mask=True)
     kept = ~repaired
     edges = np.flatnonzero(np.diff(np.r_[False, kept, False]))
@@ -498,6 +552,25 @@ def test_burst_rejection_uses_clean_asr_mask_and_skips_cleanly_on_calibration_er
     skipped = pop_clean_rawdata(short, gui=False, **options)
     np.testing.assert_array_equal(skipped["data"], short["data"])
     np.testing.assert_array_equal(skipped["etc"]["clean_sample_mask"], np.ones(44, dtype=bool))
+
+
+@pytest.mark.parametrize("value", ["off", "OFF"])
+def test_burst_rejection_off_string_repairs_like_false(value):
+    eeg = _burst_recording()
+    expected, *_ = clean_artifacts(eeg, **_artifact_options(BurstRejection=False, WindowCriterion="off"))
+    cleaned, *_ = clean_artifacts(eeg, **_artifact_options(BurstRejection=value, WindowCriterion="off"))
+    assert expected["data"].shape == (4, 3000)
+    np.testing.assert_array_equal(cleaned["data"], expected["data"])
+    assert "clean_sample_mask" not in cleaned.get("etc", {})
+
+
+def test_unknown_burst_rejection_value_raises():
+    eeg = _burst_recording()
+    options = _artifact_options(BurstRejection="yes", WindowCriterion="off")
+    with pytest.raises(ValueError, match="BurstRejection"):
+        clean_artifacts(eeg, **options)
+    with pytest.raises(ValueError, match="BurstRejection"):
+        pop_clean_rawdata(eeg, gui=False, **options)
 
 
 def test_burst_rejection_returns_the_burst_stage_dataset_as_bur():
