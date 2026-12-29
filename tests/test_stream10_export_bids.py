@@ -809,6 +809,18 @@ def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
     _, selected = pop_importbids(root, sessions=["pre"], outputdir=tmp_path / "filtered")
     assert {row["filename"]: row["session"] for row in selected} == {name: 2 for name in expected if "ses-pre" in name}
 
+    full = pop_importbids(root / recording)
+    reference = (full["session"], full["run"])
+    assert reference == (2, 2)
+
+    session_dir = root / recording.parent.parent
+    (session_dir / "anat").mkdir()
+    monkeypatch.chdir(session_dir / "anat")
+    sibling = pop_importbids(f"../eeg/{recording.name}")
+    monkeypatch.chdir(session_dir)
+    nested = pop_importbids(f"eeg/../eeg/{recording.name}")
+    assert [(eeg["session"], eeg["run"]) for eeg in (sibling, nested)] == [reference, reference]
+
     monkeypatch.chdir(root / recording.parent)
     single = pop_importbids(recording.name)
     assert (single["session"], single["run"]) == (2, 2)
