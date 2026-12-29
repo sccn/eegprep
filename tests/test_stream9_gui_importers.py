@@ -339,6 +339,7 @@ def test_f8_import_menu_keeps_pinned_labels_and_order():
     menus = eeglab_menus(all_menus=True)
     file_menu = next(item for item in menus if item.label == 'File')
     imported = next(item for item in file_menu.children if item.label == 'Import data')
+    assert [item.separator for item in imported.children] == [False, True, False, False]
     native = imported.children[0]
     labels = [item.label for item in native.children if item.action]
     assert labels[:3] == [

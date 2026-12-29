@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from packaging.version import Version
 
 import eegprep
 from eegprep.extras import (
@@ -89,7 +90,7 @@ def test_base_install_keeps_plotting_and_edf_and_moves_heavy_libraries() -> None
     assert set(STILL_REQUIRED) <= base
     assert {"oct2py", "mne", "pybids", "python-picard", "neo"}.isdisjoint(base)
     assert _requirement_names(extras["eeglab"]) == {"oct2py"}
-    assert _requirement_names(extras["mne"]) == {"mne", "defusedxml"}
+    assert _requirement_names(extras["mne"]) == {"mne", "defusedxml", "mffpy"}
     assert "biosig" not in base and _requirement_names(extras["biosig"]) == {"biosig"}
     assert _requirement_names(extras["pybids"]) == {"pybids"}
     assert _requirement_names(extras["picard"]) == {"python-picard"}
@@ -157,6 +158,55 @@ def test_mff_import_names_the_xml_dependency_and_its_extra(monkeypatch, tmp_path
     assert 'pip install "eegprep[full]"' in str(caught.value)
     assert isinstance(caught.value.__cause__, ImportError)
     assert caught.value.__cause__.name == 'defusedxml'
+
+
+@pytest.mark.parametrize("module, reader", [("pop_mffimport", "pop_mffimport"), ("pop_fileio", "_read_recording")])
+def test_mff_import_without_preloaded_xml_parser(module, reader):
+    mne = pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    if Version(mne.__version__) >= Version("1.13"):
+        pytest.importorskip("mffpy")
+
+    code = textwrap.dedent(
+        f"""
+        import sys
+        from eegprep.functions.popfunc.{module} import {reader}
+        import PIL.Image
+        import defusedxml
+
+        # Pillow 12 preloads the parser, masking the failure seen with Pillow 13.
+        sys.modules.pop("defusedxml.ElementTree", None)
+        vars(defusedxml).pop("ElementTree", None)
+        eeg = {reader}("tests/fixtures/testmff.mff")
+        assert eeg["data"].size > 0
+        assert len(eeg["event"]) > 0
+        """
+    )
+    subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=REPO_ROOT,
+        env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")},
+        timeout=180,
+        check=True,
+    )
+
+
+def test_mff_import_names_mffpy_and_its_extra_on_mne_1_13(monkeypatch):
+    mne = pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    recording = REPO_ROOT / "tests" / "fixtures" / "testmff.mff"
+    monkeypatch.setitem(sys.modules, "mffpy", None)
+    if Version(mne.__version__) < Version("1.13"):
+        eeg = pop_mffimport(recording)
+        assert eeg["data"].shape == (257, 300, 2)
+        monkeypatch.setattr(mne, "__version__", "1.13.0")
+
+    with pytest.raises(ImportError, match="pop_mffimport needs mffpy") as caught:
+        pop_mffimport(recording)
+    assert 'pip install "eegprep[mne]"' in str(caught.value)
+    assert 'pip install "eegprep[full]"' in str(caught.value)
+    assert isinstance(caught.value.__cause__, ImportError)
+    assert caught.value.__cause__.name == "mffpy"
 
 
 def _catches_import_error(handler: ast.ExceptHandler) -> bool:
@@ -391,7 +441,7 @@ def test_each_missing_extra_names_the_function_the_extra_and_the_install_command
         assert isinstance(caught.value.__cause__, ImportError)
 
 
-@pytest.mark.parametrize('library', ['mne', 'defusedxml'])
+@pytest.mark.parametrize("library", ["mne", "defusedxml", "mffpy"])
 def test_a_broken_dependency_is_not_reported_as_a_missing_extra(monkeypatch, library) -> None:
     def broken(name: str):
         raise ImportError("No module named 'numpy'", name="numpy")

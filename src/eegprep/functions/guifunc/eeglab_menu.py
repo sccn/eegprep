@@ -51,7 +51,7 @@ def eeglab_core_menus() -> tuple[MenuItemSpec, ...]:
                             menu_item("From EGI .RAW file", action="pop_readegi"),
                         ],
                     ),
-                    menu_item("Using the BIOSIG interface", action="pop_biosig"),
+                    menu_item("Using the BIOSIG interface", action="pop_biosig", separator=True),
                     menu_item("Using the MNE-IO interface", action="pop_mneio"),
                     menu_item("Troubleshooting data formats...", action="help:troubleshooting_data_formats"),
                 ],
