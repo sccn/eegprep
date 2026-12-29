@@ -198,6 +198,12 @@ def test_text_reference_channel_order(ref):
     assert [c["ref"] for c in out["chanlocs"]] == ["FPz EOG1"] * 4
 
 
+@pytest.mark.parametrize("ref", ["3 1 2", ["3", "1", "2"]])
+def test_numeric_text_reference_history(ref):
+    _, command = pop_reref(_six_channel_sample(), ref, return_com=True)
+    assert command == "EEG = pop_reref( EEG, [1 2 3]);"
+
+
 def test_reref_reference_channel_order():
     eeg = _six_channel_sample()
     for _, locs, removed, _ in (

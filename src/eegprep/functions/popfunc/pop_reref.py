@@ -760,7 +760,13 @@ def _current_reference(EEG: dict) -> str:
 
 
 def _history_command(ref: Any, options: dict[str, Any]) -> str:
-    parts = [_format_channel_history_value([] if ref is _UNSET or ref is None else ref)]
+    if ref is _UNSET or ref is None:
+        ref = []
+    values = _normalise_channel_values(ref)
+    # A numeric vector replays in the order recorded, while text resolves in channel order.
+    if len(values) > 1 and any(isinstance(v, str) for v in values) and all(_is_channel_number(v) for v in values):
+        ref = sorted({int(v) for v in values})
+    parts = [_format_channel_history_value(ref)]
     for key, value in options.items():
         parts.append(_format_reref_history_value(key))
         if key in {"exclude", "interpchan"}:
