@@ -11,7 +11,7 @@ import numpy as np
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
-from eegprep.functions.studyfunc.std_precomp import _power_to_db
+from eegprep.functions.studyfunc.std_precomp import _power_to_db, _trial_average_db
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 
 
@@ -63,6 +63,7 @@ def group_channel_measures(
         component_cases=False,
         ersp_caches=caches if datatype == "ersp" and not common_baseline else None,
         cache_positions=positions,
+        logtrials={cache.get("speclogtrials") for cache in caches or []},
         trial_values=trial_values,
         trialinfo=trialinfo,
     )
@@ -148,6 +149,7 @@ def group_component_measures(
         component_cases=True,
         ersp_caches=[cache] if datatype == "ersp" and not common_baseline else None,
         cache_positions=[stored_pairs],
+        logtrials={cache.get("speclogtrials")},
         case_labels=case_labels,
         trial_values=trial_values,
         trialinfo=trialinfo,
@@ -165,6 +167,7 @@ def _group_cases(
     component_cases: bool,
     ersp_caches: list[dict[str, Any]] | None,
     cache_positions: Sequence[np.ndarray | list[tuple[int, int]] | None],
+    logtrials: set[str | None],
     case_labels: list[str] | None = None,
     trial_values: list[np.ndarray | None],
     trialinfo: list[list[dict[str, Any]]],
@@ -212,7 +215,9 @@ def _group_cases(
                     value = _ersp_cell(cases, trial_values, ersp_caches, cache_positions)
                 else:
                     values = [
-                        raw[pos] if mask is None else _aggregate_trials(trial_values[pos][..., mask], datatype)
+                        raw[pos]
+                        if mask is None
+                        else _aggregate_trials(trial_values[pos][..., mask], datatype, logtrials)
                         for pos, mask in cases
                     ]
                     value = values[0] if len(values) == 1 else np.nanmean(values, axis=0)
@@ -316,8 +321,16 @@ def _ersp_cell(
     return channels[0] if len(channels) == 1 else np.stack(channels)
 
 
-def _aggregate_trials(values: np.ndarray, datatype: str) -> np.ndarray:
-    if datatype in {"spec", "ersp"}:
+def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | None]) -> np.ndarray:
+    if datatype == "spec":
+        if None in logtrials:
+            raise ValueError(
+                "Spectrum trials lack logtrials, rerun std_precomp with savetrials='on' and recompute='on'."
+            )
+        if len(logtrials) != 1:
+            raise ValueError("selected channel caches must have matching logtrials settings")
+        return _trial_average_db(values, {"logtrials": next(iter(logtrials))})
+    if datatype == "ersp":
         return _power_to_db(np.nanmean(values, axis=-1))
     if datatype == "itc":
         return np.abs(np.nanmean(np.exp(1j * values), axis=-1))
