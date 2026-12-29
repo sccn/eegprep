@@ -35,7 +35,7 @@ from ...functions.miscfunc.misc import (
 )
 from ...functions.popfunc._file_io import json_safe
 from ...functions.popfunc.pop_loadset import _is_numeric_data, pop_loadset
-from .bids import checked_root_for_fpath, layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
+from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -652,7 +652,7 @@ def bids_preproc(
         pop_subcomp,
     )
     from eegprep.functions.popfunc.eeg_amica import eeg_amica
-    from .bids import gen_derived_fpath
+    from .bids import checked_root_for_fpath, gen_derived_fpath
 
     def hash_suffix(ignore: Optional[set] = None, *, prefix='#') -> str:
         """Get a hash for all options that affect results minus the ones listed in ignore.
