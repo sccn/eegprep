@@ -92,12 +92,9 @@ permutation inference are available. Multiple-comparison options are ``none``,
 correction; ``bonferoni`` and ``holms`` remain accepted migration spellings.
 
 As in FieldTrip, Bonferroni, Holm, and FDR leave the reported pointwise
-``pvalue`` unchanged and apply their correction to ``mask``. These corrections
-and the standalone ``fdr`` function count undefined tests (NaN) in the total
-number of comparisons but never mark them as significant.
-
-Monte Carlo probabilities use a plus-one estimate, so finite randomization runs
-cannot report zero probability. Max-statistic correction returns family-wise
+``pvalue`` unchanged and apply their correction to ``mask``. Monte Carlo
+probabilities use a plus-one estimate, so finite randomization runs cannot
+report zero probability. Max-statistic correction returns family-wise
 corrected probabilities and masks; two-condition tests use absolute t values
 for conventional two-sided inference. This fulfills the EEGLAB wrapper's
 documented two-tailed output contract directly; FieldTrip's internal
@@ -107,6 +104,9 @@ with a halved alpha threshold.
 With ``mcorrect="fdr"``, ``statcondfieldtrip`` uses FieldTrip's Benjamini-Yekutieli
 correction. It is stricter than the default Benjamini-Hochberg correction in
 ``eegprep.fdr``.
+
+Bonferroni, Holm, FDR and the standalone ``fdr`` function count undefined tests
+(NaN) in the number of comparisons but never mark them as significant.
 
 Paired one-way and two-way ANOVA are rejected because the maintained EEGLAB
 test disables those FieldTrip paths. Use ``statcond`` for the supported paired
