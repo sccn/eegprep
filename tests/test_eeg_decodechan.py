@@ -4,6 +4,7 @@ import numpy as np
 
 # Bring in the function under test
 from eegprep import eeg_decodechan
+from eegprep.functions.popfunc.eeg_chaninds import eeg_chaninds
 from tests.eeglab_tests import eeglab_test
 
 
@@ -27,6 +28,20 @@ class TestEEGDecodeChan(unittest.TestCase):
         inds, labs = eeg_decodechan(self.chanlocs, ["Pz", 0])
         self.assertEqual(inds, [0, 2])
         self.assertEqual(labs, ["Fz", "Pz"])
+
+    def test_digit_labels_in_sequences_and_cells(self):
+        locs = [{"labels": label} for label in ("Fz", "5", "Pz", "Cz", "05", "Oz")]
+        for labels in (["5", "05"], np.array([["5", "05"]], dtype=object)):
+            self.assertEqual(eeg_decodechan(locs, labels), ([1, 4], ["5", "05"]))
+        self.assertEqual(eeg_decodechan(locs, ["5", np.int64(0)]), ([0, 1], ["Fz", "5"]))
+        self.assertEqual(eeg_chaninds({"chanlocs": locs}, ["5"]), [1])
+        self.assertEqual(eeg_decodechan(locs, "5 0"), ([0, 5], ["Fz", "Oz"]))
+
+    def test_missing_digit_label_is_not_an_index(self):
+        locs = self.chanlocs + [{"labels": "05"}, {"labels": "Oz"}]
+        with self.assertRaisesRegex(ValueError, "Channel '5' not found"):
+            eeg_decodechan(locs, ["5"])
+        self.assertEqual(eeg_decodechan(locs, ["5"], ignoremissing=True), ([], []))
 
     def test_ignoremissing_true_skips_missing(self):
         inds, labs = eeg_decodechan(self.chanlocs, ["Fpz", "cz"], ignoremissing=True)

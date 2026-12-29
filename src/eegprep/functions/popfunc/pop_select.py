@@ -108,8 +108,9 @@ def pop_select(EEG, *args, gui=None, renderer=None, return_com=False, **kwargs):
     EEGLAB. On continuous data, ``point`` includes both endpoints.
 
     Numeric ``channel``, ``nochannel``, and ``rmchannel`` arguments use
-    zero-based Python indices. The GUI uses one-based channel numbers.
-    Channel labels can be used in either interface.
+    zero-based Python indices. For example, ``channel=[5]`` selects the sixth
+    channel. Strings match labels, so ``channel=["5"]`` selects the channel
+    labeled ``"5"``. The GUI uses one-based channel numbers.
 
     With ``sorttrial='off'``, a repeated trial is kept at its first position.
     ``trial=[5, 4, 3, 2, 1, 5]`` stays ``[5, 4, 3, 2, 1]``. EEGLAB
