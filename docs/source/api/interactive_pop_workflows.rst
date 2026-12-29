@@ -200,6 +200,12 @@ For example, P4, C4, C4 becomes C4, P4, while P4, C4 stays in that order.
 If two recorded channels share a label, passing the dataset's own locations
 preserves both channels and their original order.
 
+When a location list contains exactly the dataset's channel labels, once each,
+``pop_interp`` and ``eeg_interp`` follow the list order and keep each channel's
+recorded position and samples. If the list also contains channels missing from
+the dataset, both functions use the supplied positions for the full montage
+and interpolate only the missing channels.
+
 .. autosummary::
    :toctree: generated/
 

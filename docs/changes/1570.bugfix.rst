@@ -1,0 +1,5 @@
+On a BIDS dataset whose ``DatasetType`` is ``"derivative"``,
+``pop_load_frombids`` and ``layout_for_fpath`` again parse derivative entities
+such as ``desc`` into ``EEG["etc"]["BIDS"]`` while keeping entity patterns
+anchored below the dataset root, and ``pop_load_frombids`` prefers sidecars
+with the same ``desc`` before falling back to shared sidecars.
