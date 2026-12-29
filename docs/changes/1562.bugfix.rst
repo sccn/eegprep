@@ -1,0 +1,3 @@
+``bids_preproc`` now copies the ``channels``, ``events`` and ``electrodes``
+files of other modalities, such as ``ieeg``, ``meg`` or ``beh``, unchanged into
+the derivatives.
