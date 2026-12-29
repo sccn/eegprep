@@ -1,0 +1,5 @@
+With ``ReturnData=True``, ``bids_preproc`` now rebuilds a truncated
+``desc-final`` file and returns the remaining recordings instead of
+stopping the run. This repair keeps the ``desc-epoch`` file, and does not
+replace a file that it has no permission to read or a MATLAB v7.3 file that
+another program is writing.
