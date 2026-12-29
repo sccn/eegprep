@@ -86,14 +86,13 @@ def _cluster_maps(
         maps = maps[~np.isnan(maps).all(axis=1)]
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
-    member_count = maps.shape[0]
     positions = _member_positions(components, maps.shape[0])
     maps = maps[positions]
     aligned, polarity = _align_polarity(maps)
     sets = sets_array(cluster.get("sets")).astype(int)
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     name = str(cluster.get("name") or f"Cluster {cluster_index}")
-    title = None if positions.size != member_count else f"{name} ({np.unique(sets[0]).size} Ss, {comps.size} ICs)"
+    title = None if len(aligned) != sets.shape[1] else f"{name} ({np.unique(sets[0]).size} Ss, {comps.size} ICs)"
     labels = []
     for position in positions.tolist():
         if cluster_index == 1 or position >= comps.size or sets.size == 0:

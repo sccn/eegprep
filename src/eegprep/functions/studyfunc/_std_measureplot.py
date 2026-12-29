@@ -181,8 +181,6 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
-            factor_count=len(_design_variables(study, design)),
-            subject=subject,
             channel_names=channel_names,
             topotime=parameters.get("topotime"),
             topofreq=parameters.get("topofreq"),
@@ -193,6 +191,8 @@ def std_measureplot(
             plotstderr=is_on(plotstderr),
             caxis=caxis if caxis is not None else _measure_limits(parameters, datatype),
             topoplotopt=topoplotopt,
+            factor_count=len(_design_variables(study, design)),
+            subject=subject,
         )
     output_data = grouped[-1].output()
     output_statistics = statistics[-1]
@@ -696,12 +696,12 @@ def _plot_channel_topographies(
     columns = len(grouped.groups)
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
-    subjects = _subject_values(subject)
-    subject_name = next(iter(subjects)) if len(subjects) == 1 else None
     topo_kwargs = _topoplot_options(topoplotopt)
     show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
     images = []
     lower, upper = np.inf, -np.inf
+    subjects = _subject_values(subject)
+    subject_name = next(iter(subjects)) if len(subjects) == 1 else None
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             values = _topography_values(
