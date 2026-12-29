@@ -656,6 +656,25 @@ Running that command again rebuilds the same study.
 that name, or those names joined by a comma and a space. <code class="docutils literal notranslate"><span class="pre">tasks</span></code> is another
 name for <code class="docutils literal notranslate"><span class="pre">bidstask</span></code> that selects the same files and sets the same study task,
 and <code class="docutils literal notranslate"><span class="pre">bidstask</span></code> is used when both are given.</p>
+<p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> sets <code class="docutils literal notranslate"><span class="pre">EEG[&quot;session&quot;]</span></code> to the position of the session
+folder among all of the participant’s <code class="docutils literal notranslate"><span class="pre">ses-*</span></code> folders, sorted by name
+and numbered from 1. It reads <code class="docutils literal notranslate"><span class="pre">EEG[&quot;run&quot;]</span></code> from the filename. Both
+numbers appear in <code class="docutils literal notranslate"><span class="pre">STUDY[&quot;datasetinfo&quot;]</span></code>. The original session label
+stays in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;BIDS&quot;][&quot;session&quot;]</span></code>. Derivatives keep the source
+layout, either <code class="docutils literal notranslate"><span class="pre">sub-XX/ses-YY/eeg</span></code> or <code class="docutils literal notranslate"><span class="pre">sub-XX/eeg</span></code>.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">ses-post</span></code> and <code class="docutils literal notranslate"><span class="pre">ses-pre</span></code>, selecting only <code class="docutils literal notranslate"><span class="pre">sessions=[&quot;pre&quot;]</span></code> still
+gives session 2. EEGLAB numbers sessions after filtering, so it gives
+session 1.</p>
+<p>Like EEGLAB, EEGPrep assigns session 1 when there is no session folder
+and run 1 when there is no run label. These defaults replace any values
+stored in the file.</p>
+<p><code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> writes the <code class="docutils literal notranslate"><span class="pre">ses-</span></code> folder and label only if at least one
+subject has multiple sessions. It writes the <code class="docutils literal notranslate"><span class="pre">run-</span></code> label only if at
+least one subject has multiple runs. Each rule applies to the whole study.
+For example, if every subject has only <code class="docutils literal notranslate"><span class="pre">ses-02</span></code> and <code class="docutils literal notranslate"><span class="pre">run-03</span></code>, the export
+omits both labels.</p>
+<p>A blank session becomes the position of the dataset among those of its
+subject, numbered from 1, and a blank run becomes 1.</p>
 <p>This export is useful for learning EEGPrep’s BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.</p>
 </section>

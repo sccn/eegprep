@@ -678,8 +678,10 @@ working.</p>
 <p>Each dataset is filed under <code class="docutils literal notranslate"><span class="pre">EEG['subject']</span></code>, or the matching
 <code class="docutils literal notranslate"><span class="pre">STUDY.datasetinfo</span></code> subject when that field is empty. A single dataset
 with neither set uses <code class="docutils literal notranslate"><span class="pre">subject</span></code>. <code class="docutils literal notranslate"><span class="pre">createids</span></code> replaces the unique
-subjects with <code class="docutils literal notranslate"><span class="pre">sub-001</span></code>, <code class="docutils literal notranslate"><span class="pre">sub-002</span></code>, and so on. Session and run come
-from the dataset when they are set.</p>
+subjects with <code class="docutils literal notranslate"><span class="pre">sub-001</span></code>, <code class="docutils literal notranslate"><span class="pre">sub-002</span></code>, and so on. A blank session becomes
+the position of the dataset among those of its subject, and a blank run
+becomes 1. Session labels appear only if at least one subject has multiple
+sessions. The same rule applies independently to runs.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
