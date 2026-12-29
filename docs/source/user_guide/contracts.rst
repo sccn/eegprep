@@ -38,6 +38,16 @@ list of uniquely labeled channels, it updates the numeric DIPFIT indices
 to keep the same electrodes in the same selection order. When it restores
 missing channels, it leaves the DIPFIT indices unchanged.
 
+Each channel's ``urchan`` index points to a record in ``urchanlocs``. Indices
+start at zero in Python and one in SET files. When ``urchanlocs`` is empty,
+``eeg_checkset`` removes ``urchan`` from every channel. A populated table
+preserves the indices, even when the channel order differs.
+
+If ``urchanlocs`` is missing, the first check adds an empty table and keeps
+the indices. The next check removes them. A full ``pop_loadset`` load removes
+them immediately. Loading metadata only (``loadmode="info"``) or selecting
+channels keeps them until the next check.
+
 Channel locations can be normalized independently with
 ``eeg_checkchanlocs``. It fills the standard location fields, converts
 compatible coordinate systems, moves fiducials and ``IGNORE`` entries to
@@ -52,6 +62,13 @@ arguments are 1-based at the public API boundary, while stored
 column-major order for EEGLAB-compatible numerical workflows. A missing
 ``icaact``, an empty ``icaact``, and ``icaact`` set to ``None`` all compute
 component activity from ``icaweights``, ``icasphere``, and the channel data.
+
+In ``eeg_getdatact``, omit ``channel`` or pass an empty list to select all
+channels. Otherwise, use positive channel numbers. The function returns
+each available channel once in ascending order and ignores numbers beyond
+the channel count after any interpolation. For example, on five channels,
+``channel=[7, 5, 2, 5]`` returns rows 2 and 5, and ``channel=[7]`` returns
+zero rows with the original sample and trial dimensions.
 
 ``event`` entries keep EEGLAB-facing ``latency`` values and, when available,
 ``urevent`` pointers back to ``urevent`` entries. ``urevent`` is the
