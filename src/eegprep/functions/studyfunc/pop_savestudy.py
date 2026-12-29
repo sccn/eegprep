@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from copy import deepcopy
 import errno
-import os
 from pathlib import Path
 from typing import Any
 
