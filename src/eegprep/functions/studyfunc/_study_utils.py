@@ -68,6 +68,7 @@ STUDY_DATA_FIELDS = (
     "topoy",
     "topoall",
     "topopol",
+    "topokey",
     "dipoles",
 )
 MEASURE_DATA_FIELDS = {"erp": "erpdata", "spec": "specdata", "ersp": "erspdata", "itc": "itcdata", "erpim": "erpimdata"}
