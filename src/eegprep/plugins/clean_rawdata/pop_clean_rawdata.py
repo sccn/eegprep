@@ -17,6 +17,7 @@ from eegprep.functions.popfunc._pop_utils import (
     parse_text_tokens,
 )
 from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
+from eegprep.plugins.clean_rawdata.private.options import burst_rejection_is_on
 from eegprep.plugins.clean_rawdata.vis_artifacts import vis_artifacts
 
 logger = logging.getLogger(__name__)
@@ -383,15 +384,9 @@ def _normalise_options(options):
     for key, value in options.items():
         canonical = _OPTION_ALIASES.get(str(key).lower(), key)
         if canonical == "BurstRejection":
-            value = _as_bool(value)
+            value = burst_rejection_is_on(value)
         normalised[canonical] = value
     return normalised
-
-
-def _as_bool(value):
-    if isinstance(value, str):
-        return value.lower() == "on"
-    return bool(value)
 
 
 def _parse_numeric_text(text):
@@ -413,6 +408,9 @@ def _history_command(options):
         return "EEG = pop_clean_rawdata(EEG);"
     parts = []
     for key, value in options.items():
+        # clean_artifacts.m line 267 runs Riemannian ASR for any word other than 'Euclidian'.
+        if key == "Distance" and str(value).strip().lower() in ("euclidean", "euclidian"):
+            value = "Euclidian"
         parts.extend([_clean_rawdata_history_value(key), _clean_rawdata_history_value(value)])
     return f"EEG = pop_clean_rawdata(EEG, {', '.join(parts)});"
 

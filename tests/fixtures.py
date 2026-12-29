@@ -5,10 +5,13 @@ across different test modules.
 """
 
 import asyncio
+from contextlib import contextmanager
 import importlib.util
 import os
 from pathlib import Path
 import shlex
+import subprocess
+import sys
 import unittest
 
 import numpy as np
@@ -311,3 +314,21 @@ def questdlg2_button(dialog, label: str):
         if button.text().replace("&&", "&").lower() == target:
             return button
     raise AssertionError(f"questdlg2 button {label!r} not found")
+
+
+@contextmanager
+def dataset_open_in_another_process(path):
+    """Hold a MATLAB v7.3 file open for writing in a second process, which marks the file before closing it."""
+    code = (
+        "import sys, h5py\n"
+        "with h5py.File(sys.argv[1], 'r+') as file:\n"
+        "    print('open', flush=True)\n"
+        "    sys.stdin.readline()\n"
+        "    file.attrs['edited'] = 1\n"
+    )
+    command = [sys.executable, "-c", code, str(path)]
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as writer:
+        assert writer.stdout.readline().strip() == "open"
+        yield
+        writer.communicate("\n")
+    assert writer.returncode == 0

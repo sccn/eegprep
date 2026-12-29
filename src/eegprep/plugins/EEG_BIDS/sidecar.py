@@ -34,14 +34,25 @@ def read_bids_text(path: str | Path) -> str:
     return decode_bids_text(file_path.read_bytes(), suffix=suffix)
 
 
-def read_bids_table(path: str | Path, *, dtype: dict[str, type] | None = None) -> pd.DataFrame:
+def read_bids_table(
+    path: str | Path, *, text_columns: tuple[str, ...] = (), dtype: dict[str, type] | None = None
+) -> pd.DataFrame:
     """Return a BIDS TSV as a table.
 
-    ``n/a`` is missing data. The file is decoded with :func:`decode_bids_text`.
+    The file is decoded with :func:`decode_bids_text`. Columns in
+    ``text_columns`` preserve strings such as ``01`` and ``n/a`` as written.
+    Absent columns are ignored. In other columns, ``n/a`` is missing data.
+    ``dtype`` sets the type of columns in which ``n/a`` stays missing data.
     """
     import pandas as pd
 
-    return pd.read_csv(StringIO(read_bids_text(path)), sep="\t", na_values="n/a", dtype=dtype)
+    return pd.read_csv(
+        StringIO(read_bids_text(path)),
+        sep="\t",
+        na_values="n/a",
+        dtype=dtype,
+        converters=dict.fromkeys(text_columns, str),
+    )
 
 
 def read_bids_json(path: str | Path) -> dict[str, Any]:

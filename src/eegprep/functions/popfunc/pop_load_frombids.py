@@ -176,7 +176,7 @@ def pop_load_frombids(
     if verbose:
         logger.info(f"Loading EEG data from {filename}...")
     basename = os.path.basename(filename)
-    EEG, Fs, times_sec, raw_report = load_raw_eeg_file(filename, dtype=dtype)
+    EEG, Fs, raw_report = load_raw_eeg_file(filename, dtype=dtype)
     if not isinstance(EEG.get("etc"), dict):
         EEG["etc"] = {}
     report.update(raw_report)
@@ -202,13 +202,13 @@ def pop_load_frombids(
         bids = import_optional_dependency("bids", feature="pop_load_frombids")
         layout: bids.BIDSLayout = layout_for_fpath(filename)
 
-        query_entities = {**layout.parse_file_entities(filename), 'suffix': 'channels', 'extension': '.tsv'}
+        query_entities = query_for_adjacent_fpath(filename, suffix='channels', extension='.tsv')
         # retrieve the list of all such files
         channel_file_list = layout_get_lenient(
             layout,
             **query_entities,
             return_type='object',
-            tolerate_missing=('task', 'run'),
+            tolerate_missing=('desc', 'task', 'run'),
             expect_one=True,
         )
         if len(channel_file_list) > 1:
@@ -217,17 +217,17 @@ def pop_load_frombids(
                 f"{', '.join([fo.filename for fo in channel_file_list])}. "
                 f"Using the first one only."
             )
+        orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
         for fo in channel_file_list:
             if verbose:
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
             report['ChanlocsFrom'] = os.path.relpath(fo.path, root)
-            chans = read_bids_table(fo.path)
+            chans = read_bids_table(fo.path, text_columns=('name', 'reference'))
 
             # this is used to override the type (e.g. 'EEG', 'EOG', 'ECG', etc.) and the ref (if present)
             notfound = []
             notype = False
             has_ref = 'reference' in chans.columns
-            orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
             for ch in chans.iloc:
                 lab = ch['name']
                 if lab not in orig_labels:
@@ -242,16 +242,11 @@ def pop_load_frombids(
                 else:
                     EEG['chanlocs'][idx]['type'] = typ
 
-                # update the reference, if present
                 if has_ref:
-                    try:
-                        ref_idx = orig_labels.index(ch['reference'])
-                    except ValueError:
-                        # perhaps best to just leave it as is since the EEG file
-                        # might have it set already
-                        pass
-                    else:
-                        EEG['chanlocs'][idx]['ref'] = ref_idx
+                    ref = ch['reference']
+                    # A missing reference can be NaN or the literal text 'n/a'.
+                    if isinstance(ref, str) and ref.strip() not in ('', 'n/a'):
+                        EEG['chanlocs'][idx]['ref'] = ref.strip()
             if notfound:
                 nf = [str(n) for n in notfound]
                 warning(
@@ -268,7 +263,7 @@ def pop_load_frombids(
             layout,
             **query_entities,
             return_type='object',
-            tolerate_missing=('task', 'run'),
+            tolerate_missing=('desc', 'task', 'run'),
             expect_one=True,
         )
         if len(elec_file_list) > 1:
@@ -280,16 +275,16 @@ def pop_load_frombids(
             elec_file_list = elec_file_list[:1]
         for elec_fo in elec_file_list:
             if verbose:
-                logger.info(f"  applying BIDS electrode locations from {fo.filename}...")
+                logger.info(f"  applying BIDS electrode locations from {elec_fo.filename}...")
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
-            elecs = read_bids_table(elec_fo.path)
+            elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
             query_entities = query_for_adjacent_fpath(elec_fo.path, suffix='coordsystem', extension='.json')
             coordsystem_file_list = layout_get_lenient(
                 layout,
                 **query_entities,
                 return_type='object',
-                tolerate_missing=('task', 'run', 'space'),
+                tolerate_missing=('desc', 'task', 'run', 'space'),
                 expect_one=True,
             )
             if len(coordsystem_file_list) > 1:
@@ -304,7 +299,7 @@ def pop_load_frombids(
                 coord_system = 'ALS' if ext == '.set' else 'RAS'
                 coord_units = 'guess'
                 warning(
-                    f"Found no BIDS coordsystem files for {fo.filename}; your "
+                    f"Found no BIDS coordsystem files for {elec_fo.filename}; your "
                     f"dataset is not fully BIDS-compliant. Assuming coordinate "
                     f"system {coord_system!r} and guessing units from the data."
                 )
@@ -334,11 +329,12 @@ def pop_load_frombids(
                     warnings.simplefilter('ignore')
                     max_coord = np.nanmax(np.abs(coords))
                 if not np.isnan(max_coord):
+                    # All three limits represent the same length of 0.2 m.
                     if max_coord < 0.2:
                         coord_units = 'm'
-                    elif max_coord < 2:
-                        coord_units = 'cm'
                     elif max_coord < 20:
+                        coord_units = 'cm'
+                    elif max_coord < 200:
                         coord_units = 'mm'
                     else:
                         coord_units = ''
@@ -352,7 +348,7 @@ def pop_load_frombids(
 
             if coord_units == '':
                 warning(
-                    f"Coordinate units for {fo.filename} could not be inferred "
+                    f"Coordinate units for {elec_fo.filename} could not be inferred "
                     f"or were invalid; not overriding channel locations."
                 )
             elif coord_system is None:
@@ -412,12 +408,12 @@ def pop_load_frombids(
                     rec['radius'] = polar_radius[k]
                 if notfound:
                     warning(
-                        f"Electrodes {','.join(notfound)} from BIDS file {fo.filename} "
+                        f"Electrodes {','.join(notfound)} from BIDS file {elec_fo.filename} "
                         f"not found in EEG data structure; skipping."
                     )
                 if num_updated:
                     logger.info(
-                        f"Updated {num_updated} channel locations from BIDS file {fo.filename} "
+                        f"Updated {num_updated} channel locations from BIDS file {elec_fo.filename} "
                         f"into the EEG data structure."
                     )
                     report['NumUpdatedChanlocs'] = num_updated
@@ -430,12 +426,15 @@ def pop_load_frombids(
         query_entities = query_for_adjacent_fpath(filename, suffix='events', extension='.tsv')
         try:
             # retrieve the list of all such files
-            events_file_list = layout.get(**query_entities, return_type='object')
+            events_file_list = layout_get_lenient(
+                layout, **query_entities, return_type='object', tolerate_missing=('desc',)
+            )
             for fo in events_file_list:
                 if verbose:
                     logger.info(f"  applying BIDS events from {fo.filename}...")
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
-                events = read_bids_table(fo.path)
+                # Parsing onset text directly avoids rounding below a sample boundary before epoching.
+                events = read_bids_table(fo.path, dtype={'onset': str})
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
@@ -445,26 +444,22 @@ def pop_load_frombids(
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
                     missing = np.isnan(ev_lats)
                     if missing.any():
-                        # Parsing onset text directly avoids rounding below a sample boundary before epoching.
-                        onset_events = read_bids_table(fo.path, dtype={'onset': str})
                         # bids_importeventfile.m:64,71-73: a row without a sample keeps onset*srate.
-                        ev_lats = np.where(missing, onset_events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
+                        ev_lats = np.where(missing, events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
                         valid = ~np.isnan(ev_lats)
                         if not valid.all():
                             # eeg_checkset.m eventconsistency removes events with NaN latency.
                             events = events.loc[valid]
                             ev_lats = ev_lats[valid]
+                    # bids_importeventfile.m keeps the fraction of sample.
                     match_lats = ev_lats + 1
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
                     try:
+                        # eeg_checkset.m eventconsistency removes events with missing latencies.
+                        events = events.dropna(subset=['onset'])
                         onsets = events['onset'].to_numpy(dtype=float)
-                        if np.all(np.isnan(onsets)):
-                            raise ValueError(f"onset column in {fo.filename} is all NaN; cannot proceed.")
-                        report['EventTimingSource'] = 'onset'
-                        ev_lats = np.searchsorted(times_sec, onsets)
-                        match_lats = onsets * Fs + 1
                     except (KeyError, ValueError):
                         raise ValueError(
                             f"Your BIDS file {fo.filename} does not contain "
@@ -475,6 +470,12 @@ def pop_load_frombids(
                             f"when using pop_load_frombids, or equivalently "
                             f"ApplyEvents=False when using  bids_preproc()."
                         )
+                    if onsets.size == 0:
+                        raise ValueError(f"onset column in {fo.filename} has no usable onset; cannot proceed.")
+                    report['EventTimingSource'] = 'onset'
+                    # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
+                    ev_lats = onsets * Fs
+                    match_lats = ev_lats + 1
                 # convert to 1-based indexes for MATLAB compat
                 ev_lats = ev_lats + 1
 
@@ -482,7 +483,7 @@ def pop_load_frombids(
                     durations = events['duration'].to_numpy(dtype=float)
                 except KeyError:
                     # fall back to zero duration
-                    durations = np.zeros_like(onsets, dtype=float)
+                    durations = np.zeros(len(ev_lats), dtype=float)
                 # bids_importeventfile.m:68 stores duration*srate, including 0 and NaN.
                 ev_durs = Fs * durations
 
@@ -541,7 +542,7 @@ def pop_load_frombids(
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
                             orig_lats = [event['latency'] for event in orig_events]
-                            # Exporters round sample and onset values, so compare unrounded latencies within half a sample.
+                            # Converting seconds back to samples can put a duplicate on either side of its latency.
                             starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
                             stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
                             keep = [

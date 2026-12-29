@@ -1,0 +1,2 @@
+``pop_loadset`` now names the unreadable ``.set`` file and suggests how to recover
+when the MAT header is incomplete or the file is a git-annex pointer.

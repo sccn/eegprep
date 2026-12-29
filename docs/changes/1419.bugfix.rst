@@ -1,0 +1,4 @@
+``bids_preproc`` now accepts one recording given by a relative path, for
+example its bare file name from inside the ``eeg`` folder. It stopped with
+``IndexError`` before, or aimed the output at ``/derivatives`` when the path
+started at the dataset root.
