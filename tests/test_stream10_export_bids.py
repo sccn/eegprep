@@ -1053,7 +1053,7 @@ def test_import_history_writes_one_label_as_a_cell(filtered_bids_root, tmp_path,
     for value in (label, [label]):
         out = tmp_path / "out"
         _study, alleeg, command = pop_importbids(filtered_bids_root, outputdir=out, return_com=True, **{key: value})
-        assert _imported_subjects(alleeg) == ["01"]
+        assert _imported_subjects(alleeg) == ["sub-01"]
         shutil.rmtree(out)
         commands.append(command)
     assert f"'{key}', {{'{label}'}}" in commands[0]
@@ -1063,10 +1063,10 @@ def test_import_history_writes_one_label_as_a_cell(filtered_bids_root, tmp_path,
 @pytest.mark.parametrize(
     ("options", "recorded", "subject"),
     [
-        ({"recordings": 0}, "'recordings', {'aux'}", "02"),
-        ({"sessions": 0}, "'sessions', {'mid'}", "02"),
-        ({"tasks": 0}, "'bidstask', {'nback'}", "03"),
-        ({"subjects": ["01", "03"], "recordings": 0}, "'recordings', {'head'}", "01"),
+        ({"recordings": 0}, "'recordings', {'aux'}", "sub-02"),
+        ({"sessions": 0}, "'sessions', {'mid'}", "sub-02"),
+        ({"tasks": 0}, "'bidstask', {'nback'}", "sub-03"),
+        ({"subjects": ["01", "03"], "recordings": 0}, "'recordings', {'head'}", "sub-01"),
     ],
 )
 def test_import_history_names_a_label_selected_by_number(filtered_bids_root, tmp_path, options, recorded, subject):
