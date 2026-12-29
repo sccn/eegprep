@@ -18,6 +18,7 @@ from eegprep.functions.miscfunc.matlab_inputs import (
 )
 from eegprep.functions.miscfunc.misc import matlab_mtimes, round_mat
 from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._event_utils import event_field_names
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules, normalize_icachansind
 
 logger = logging.getLogger(__name__)
@@ -750,6 +751,15 @@ def eeg_checkset(EEG, *checks):
         records = struct_records(event)
         if records is not None:
             EEG['event'] = np.asarray([dict(item) for item in records], dtype=object)
+
+    # eeg_checkset.m:892-895 keeps urevent if the optional checks removed every event.
+    if (
+        not _array_is_empty(EEG['urevent'])
+        and not _array_is_empty(EEG['event'])
+        and 'urevent' not in event_field_names(EEG['event'], include_urevent=True)
+    ):
+        logger.warning('Inconsistency between urevent (backup) and event structures, removing urevent structure')
+        EEG['urevent'] = np.array([])
 
     # Build epoch structure from events (for epoched data)
     # This matches MATLAB's eeg_checkset behavior (lines 611-670 in eeg_checkset.m)
