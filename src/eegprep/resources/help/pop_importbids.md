@@ -29,7 +29,9 @@ an error that names `pop_importbids` and shows the valid range. The history
 command records the numbers, for example `'subjects', [1 2]`. A folder import
 records `[STUDY ALLEEG] = pop_importbids(...)` and does not pass
 `return_study`. It includes the selected recordings, task, sessions, and
-runs. Running that command again rebuilds the same study. Passing
+runs. Options given as arguments are recorded too, except `dtype`,
+`numeric_null`, `verbose`, and `return_report`. A session, task, or recording
+chosen by number is recorded by name. Running that command again rebuilds the same study. Passing
 `subjects=[1, 2]` to `pop_importbids` uses those same 1-based indices, so the
 recorded command imports the same participants. For subjects, sessions, runs,
 tasks and recordings, a NumPy array selects the same files as a list with
@@ -40,6 +42,9 @@ absent. `bidstask` accepts one task name or a list of task names. The study
 task is that name, or those names joined by a comma and a space. `tasks` is
 another name for `bidstask` that selects the same files and sets the same
 study task, and `bidstask` is used when both are given.
+
+If a filter matches no file, the import stops with an error before writing
+anything, even when no file has the requested entity.
 
 `EEG["session"]` numbers each participant's `ses-*` folders by name
 from 1. A `sessions` filter limits the count to selected folders. A task
@@ -54,9 +59,10 @@ Separate imports of one session each both get session 1. Use
 `EEG["etc"]["BIDS"]["session"]` to tell them apart. For the same
 participant, `pop_runica(..., concatcond="on")` would combine them for ICA.
 
-If the session folder or run label is absent, EEGPrep keeps the
-corresponding field unchanged. EEGLAB sets it to 1. Leaving an empty
-field empty avoids adding a label on export.
+Like EEGLAB, EEGPrep assigns session 1 when there is no session folder
+and run 1 when there is no run label. These defaults replace any values
+stored in the file. Export omits the session label if every subject has
+one session. The same rule applies independently to runs.
 
 EDF and BDF files are decoded by EEGPrep itself, with the calibration and
 events of `pop_biosig`, and need no optional library. The records of an EDF+D or BDF+D

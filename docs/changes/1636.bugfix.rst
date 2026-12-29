@@ -1,7 +1,6 @@
 ``pop_importbids`` now records the session folder's position and the run
 number from the filename in EEG and STUDY datasetinfo. It numbers each
-participant's selected session folders by name from 1 and keeps existing
-values for missing labels. EEGLAB defaults to 1.
+participant's selected session folders by name from 1.
 The original label stays in ``EEG["etc"]["BIDS"]["session"]``.
 Derivatives now follow ``sub-XX/ses-YY/eeg`` when a session folder exists.
 Importing again leaves older files in ``sub-XX/eeg``. With
