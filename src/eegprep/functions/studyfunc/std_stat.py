@@ -66,7 +66,6 @@ def std_stat(
     """
     config = _statistics_options(options, kwargs)
     grid = _condition_grid(data)
-    alpha = _alpha(config["eeglab"].get("alpha"))
     if not _enabled(config.get("condstats")) and not _enabled(config.get("groupstats")):
         result = StudyStatistics(
             [],
@@ -75,12 +74,13 @@ def std_stat(
             [],
             [],
             [],
-            alpha,
+            _alpha(config["eeglab"].get("alpha")),
             str(config["eeglab"].get("method") or "param").lower(),
             str(config["eeglab"].get("mcorrect") or "none").lower(),
         )
         return result if return_result else result.output()
     method = str(config["eeglab"]["method"] or "param").lower()
+    alpha = _alpha(config["eeglab"].get("alpha"))
     naccu = config["eeglab"]["naccu"]
     if naccu is None or np.asarray(naccu).size == 0:
         naccu = _auto_naccu(alpha)
