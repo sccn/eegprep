@@ -116,6 +116,20 @@ class TestLabelsAndUnits:
 
         assert mixed.unit((0, 1)) is None
         assert mixed.unit((0,)) == "uV"
+        assert mixed.units((1, 0)) == ("degC", "uV")
+
+    @pytest.mark.parametrize("missing", [{}, {"unit": ""}, {"unit": None}])
+    def test_a_channel_with_no_unit_reads_as_empty_and_not_as_the_word_none(self, missing: dict) -> None:
+        metadata = GroupMetadata.from_attributes(
+            {
+                "modality": "EEG",
+                "channels": [{"label": "E1", "row_index": 0, **missing}, {"label": "E2", "row_index": 1, **missing}],
+            },
+            name=GROUP_NAME,
+        )
+
+        assert metadata.units((0, 1, 999)) == ("", "", "")
+        assert metadata.unit((0, 1)) is None
 
     @pytest.mark.parametrize(
         "missing",
