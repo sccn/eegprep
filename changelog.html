@@ -641,6 +641,9 @@ have no <code class="docutils literal notranslate"><span class="pre">urchan</spa
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps later stage files and reports the recording as
 failed if another program holds a write lock on a MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file
 that would otherwise be removed. (#1612)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> now writes the BIDS <code class="docutils literal notranslate"><span class="pre">sample</span></code> column as <code class="docutils literal notranslate"><span class="pre">latency</span> <span class="pre">-</span> <span class="pre">1</span></code>
+with decimals formatted as MATLAB <code class="docutils literal notranslate"><span class="pre">num2str</span></code> writes them instead of rounding
+to whole samples, and describes <code class="docutils literal notranslate"><span class="pre">sample</span></code> as zero based in <code class="docutils literal notranslate"><span class="pre">events.json</span></code>. (#1608)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now writes a derived <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> to
 <code class="docutils literal notranslate"><span class="pre">OutputDir</span></code> when called on a single recording, matching the folder call. It
 leaves an existing <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> unchanged and writes none when
