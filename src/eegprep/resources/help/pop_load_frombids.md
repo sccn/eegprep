@@ -25,16 +25,16 @@ only when it has the recording's full `desc-` label, hash included, or no
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+BIDS electrode positions are converted to EEGLAB's ALS frame
+by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
+A frame with no orientation there, such as `Other`, leaves the positions unapplied
+and adds a warning to the import report.
+
 A recognized type name in a channel label overrides the type in
 `channels.tsv`, regardless of case. For example, `EOG1` is imported as
 `EOG` even when listed as `EEG`. Selecting only EEG channels excludes it.
 When the loader looks up missing positions, it ignores the first hyphen and
 the text after it, so `Fp1-EOG1` stays `EEG`. EGI recordings are an exception.
-
-BIDS electrode positions are converted to EEGLAB's ALS frame
-by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
-A frame with no orientation there, such as `Other`, leaves the positions unapplied
-and adds a warning to the import report.
 
 On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
 derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers

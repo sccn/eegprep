@@ -403,6 +403,32 @@ def test_numpy_name_options_match_lists(tmp_path, events, modalities, numpy_even
     assert run(numpy_options, numpy_events, numpy_modalities) == (report, filenames)
 
 
+def test_eeg_selection_keeps_channel_referenced_to_eog(bids_recording):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    # The file has no positions, so the import looks them up from the labels.
+    eeg["chanlocs"] = [{"labels": channel["labels"], "type": "EEG"} for channel in eeg["chanlocs"]]
+    eeg["chanlocs"][0]["labels"] = "Fp1-EOG1"
+    pop_saveset(eeg, str(recording))
+
+    result = bids_preproc(
+        str(recording),
+        OutputDir=str(ds / "derivatives" / "eegprep"),
+        NumJobs=1,
+        OnlyModalities=["EEG"],
+        ReturnData=True,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    assert result["nbchan"] == 30
+    assert result["chanlocs"][0]["labels"].startswith("Fp1")
+
+
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")
 class TestBidsPreproc(DebuggableTestCase):
     """Basic test cases for clean_artifacts function."""
@@ -1653,32 +1679,6 @@ def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
     # MaxMem and availableRAM_GB set the number of ASR blocks, which changes the cleaned data.
     assert len(recordings(MaxMem=128)) == 4
     assert len(recordings(availableRAM_GB=1.0)) == 6
-
-
-def test_eeg_selection_keeps_channel_referenced_to_eog(bids_recording):
-    ds, recording = bids_recording
-    eeg = pop_loadset(str(recording))
-    # The file has no positions, so the import looks them up from the labels.
-    eeg["chanlocs"] = [{"labels": channel["labels"], "type": "EEG"} for channel in eeg["chanlocs"]]
-    eeg["chanlocs"][0]["labels"] = "Fp1-EOG1"
-    pop_saveset(eeg, str(recording))
-
-    result = bids_preproc(
-        str(recording),
-        OutputDir=str(ds / "derivatives" / "eegprep"),
-        NumJobs=1,
-        OnlyModalities=["EEG"],
-        ReturnData=True,
-        Highpass="off",
-        FlatlineCriterion="off",
-        ChannelCriterion="off",
-        LineNoiseCriterion="off",
-        BurstCriterion="off",
-        WindowCriterion="off",
-    )
-
-    assert result["nbchan"] == 30
-    assert result["chanlocs"][0]["labels"].startswith("Fp1")
 
 
 def test_only_modalities_without_match_warns(bids_recording, caplog):

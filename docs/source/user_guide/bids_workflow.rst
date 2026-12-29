@@ -232,6 +232,11 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
+A channel with no electrode coordinates, including a channel missing from
+``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
+``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
+Saving the dataset and loading it again keeps those empty values.
+
 A recognized type name in a channel label overrides the type in
 ``channels.tsv``, regardless of case. For example, ``EOG1`` is imported as
 ``EOG`` even when listed as ``EEG``. This means that ``bids_preproc`` with
@@ -240,11 +245,6 @@ A recognized type name in a channel label overrides the type in
 When the loader looks up missing positions, it ignores the first hyphen and the
 text after it, so ``Fp1-EOG1`` stays ``EEG``. With existing positions, with lookup
 disabled, or for EGI recordings, the full label counts and ``Fp1-EOG1`` becomes ``EOG``.
-
-A channel with no electrode coordinates, including a channel missing from
-``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
-``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
-Saving the dataset and loading it again keeps those empty values.
 
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
 When no unit is given, EEGPrep uses the largest absolute coordinate to guess
