@@ -239,6 +239,17 @@ def test_pop_rmbase_names_a_non_dataset():
         pop_rmbase(np.zeros((2, 10)))
 
 
+def test_pop_rmbase_boundary_counts_repeated_points_once():
+    eeg = pop_loadset("sample_data/eeglab_data.set")
+    eeg["event"] = [{"type": "boundary", "latency": 2000.5}]
+
+    expected = pop_rmbase(eeg, [], [1, 2, 3])
+    out, com = pop_rmbase(eeg, [], [1, 1, 2, 3], return_com=True)
+
+    np.testing.assert_array_equal(out["data"], expected["data"])
+    assert com == "EEG = pop_rmbase( EEG, [],[1 1 2:3] );"
+
+
 def test_pop_rmbase_continuous_boundary_partial_pointrange_only_changes_selected_samples():
     eeg = create_test_eeg(n_channels=2, n_samples=100, srate=100.0, n_trials=1)
     eeg["data"] = np.vstack([np.arange(100, dtype=float), np.arange(100, dtype=float) + 100.0])

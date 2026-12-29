@@ -508,9 +508,11 @@ Use ``pop_epoch`` and ``pop_rmbase`` for ERP-style workflows:
    EEG, com_epoch = pop_epoch(EEG, ["square"], [-1, 2], return_com=True)
    EEG, com_base = pop_rmbase(EEG, [-200, 0], return_com=True)
 
-For continuous or epoched data, you can specify baseline samples by number,
-starting at 1. In ``pop_rmbase(EEG, [], [6, 2, 2, 4])``, sample 2 contributes
-twice to the mean. The command history keeps the points in the order you entered them.
+You can specify baseline samples by number, starting at 1. In
+``pop_rmbase(EEG, [], [6, 2, 2, 4])``, sample 2 contributes twice to the mean
+for epochs and for continuous data without boundary events. When a boundary
+event splits a continuous recording, each selected sample counts once in
+its segment's mean. The command history keeps the original order and repeats.
 
 GUI paths: ``Tools > Extract epochs`` and ``Tools > Remove epoch baseline``.
 

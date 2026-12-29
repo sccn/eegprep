@@ -248,7 +248,7 @@ def _remove_continuous_baseline(
     for start, stop in zip(segment_bounds[:-1], segment_bounds[1:]):
         if stop <= start:
             continue
-        segment_baseline = baseline_indices[(baseline_indices >= start) & (baseline_indices < stop)]
+        segment_baseline = np.unique(baseline_indices[(baseline_indices >= start) & (baseline_indices < stop)])
         if segment_baseline.size == 0:
             continue
         # Intentionally diverge from pop_rmbase.m's offset-boundary bug: MATLAB

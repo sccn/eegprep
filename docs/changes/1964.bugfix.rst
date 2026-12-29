@@ -1,1 +1,1 @@
-``pop_rmbase`` now counts each occurrence of a repeated baseline sample and preserves the sample order in command history.
+``pop_rmbase`` now counts repeated baseline samples each time they occur in epochs and continuous data without boundary events. When boundary events split a recording, each selected sample counts once per segment. Command history preserves the original order and repeats.
