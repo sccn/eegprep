@@ -131,6 +131,37 @@ def test_mff_import_names_the_xml_dependency_and_its_extra(monkeypatch, tmp_path
     assert caught.value.__cause__.name == 'defusedxml'
 
 
+@pytest.mark.parametrize("module, reader", [("pop_mffimport", "pop_mffimport"), ("pop_fileio", "_read_recording")])
+def test_mff_import_without_preloaded_xml_parser(module, reader):
+    mne = pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    if Version(mne.__version__) >= Version("1.13"):
+        pytest.importorskip("mffpy")
+
+    code = textwrap.dedent(
+        f"""
+        import sys
+        from eegprep.functions.popfunc.{module} import {reader}
+        import PIL.Image
+        import defusedxml
+
+        # Pillow 12 preloads the parser, masking the failure seen with Pillow 13.
+        sys.modules.pop("defusedxml.ElementTree", None)
+        vars(defusedxml).pop("ElementTree", None)
+        eeg = {reader}("tests/fixtures/testmff.mff")
+        assert eeg["data"].size > 0
+        assert len(eeg["event"]) > 0
+        """
+    )
+    subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=REPO_ROOT,
+        env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")},
+        timeout=180,
+        check=True,
+    )
+
+
 def test_mff_import_names_mffpy_and_its_extra_on_mne_1_13(monkeypatch):
     mne = pytest.importorskip("mne")
     pytest.importorskip("defusedxml")

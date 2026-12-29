@@ -1,0 +1,3 @@
+``pop_mffimport`` now keeps all recorded samples across pauses in segmented
+MFF files with equal length epochs. A shorter category duration no longer
+prevents import or shifts later events.
