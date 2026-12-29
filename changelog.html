@@ -514,6 +514,8 @@ voltage is still refused. (#1972)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps optional MATLAB v7.3 stage files that another
 program has open for writing. It logs the file path and continues processing
 the recording. (#1837)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> now centers the color scale of each cluster and component
+scalp map on zero. (#1823)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_select</span></code> now matches channel labels made of digits, including leading
 zeros. For example, <code class="docutils literal notranslate"><span class="pre">rmchannel=[&quot;5&quot;]</span></code> removes the channel labeled <code class="docutils literal notranslate"><span class="pre">&quot;5&quot;</span></code>.
 The numeric index <code class="docutils literal notranslate"><span class="pre">rmchannel=[5]</span></code> still removes the sixth channel. (#1803)</p></li>
@@ -524,6 +526,8 @@ the highpass output (HP), excluding flat channels and channels removed
 on earlier calls. (#1791)</p></li>
 <li><p>Parametric <code class="docutils literal notranslate"><span class="pre">statcond</span></code> tests with <code class="docutils literal notranslate"><span class="pre">alpha</span></code> now return a significance mask
 without a confidence interval instead of raising an error. (#1789)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> now warn and draw the images without
+significance masks when a requested comparison has only one case per cell. (#1771)</p></li>
 <li><p>The console now records <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> once per dataset
 in <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>, including when replaying a File menu import. (#1745)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_rebuilddesign</span></code> now keeps only selected levels still present in the STUDY
@@ -673,6 +677,8 @@ that line in EEGLAB runs Euclidean ASR instead of Riemannian ASR. (#1544)</p></l
 dataset have no run, so <code class="docutils literal notranslate"><span class="pre">2</span></code>, <code class="docutils literal notranslate"><span class="pre">'2'</span></code> and <code class="docutils literal notranslate"><span class="pre">'02'</span></code> select the same files. A
 run label that is not a number now raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> in that case too
 instead of returning an empty list. (#1543)</p></li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report now has its ICLabel section when the ICLabel file
+is loaded from a saved file, not only when it is computed. (#1542)</p></li>
 <li><p>On continuous data without events, or when the first event type is not text,
 <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of one sample and subtracts that sample
 from each selected channel, matching EEGLAB. Previously it failed with an
