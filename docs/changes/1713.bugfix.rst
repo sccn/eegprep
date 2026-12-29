@@ -1,0 +1,2 @@
+Direct and automatic EGI ``.mff`` imports now load the XML parser even in a
+fresh Python process with MNE 1.12.1 and Pillow 13.
