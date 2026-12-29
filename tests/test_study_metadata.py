@@ -8,6 +8,7 @@ from scipy.io.matlab._mio5 import MatFile5Writer, VarWriter5
 from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
+from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
@@ -17,6 +18,7 @@ from eegprep.functions.studyfunc.pop_importgroupvar import pop_importgroupvar
 from eegprep.functions.studyfunc.pop_listfactors import pop_listfactors
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_builddesignmat import std_builddesignmat
+from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
@@ -667,6 +669,110 @@ def test_design_variable_helpers_build_factors_and_matrices():
     np.testing.assert_array_equal(catflag, np.asarray([True, True, False, False]))
 
 
+def test_rebuild_keeps_selected_condition_until_it_is_constant():
+    study, alleeg = pop_study(
+        None, [_eeg("pre", subject="S01", condition="pre"), _eeg("post", subject="S01", condition="post")]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["pre"])
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    variable = rebuilt["design"][0]["variable"][0]
+    assert variable["value"] == ["pre"]
+    assert variable["levelindex"] == [1]
+
+    rebuilt["datasetinfo"][1]["condition"] = "pre"
+    assert std_rebuilddesign(rebuilt, alleeg)["design"][0]["variable"] == []
+
+
+@pytest.mark.parametrize(("label", "level"), [("group", "patient"), ("condition", "pre")])
+def test_rebuild_keeps_selected_text_when_another_dataset_is_unlabelled(label, level):
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01", **{label: level}), _eeg("two", subject="S02")])
+    study = std_makedesign(study, alleeg, 1, variable1=label)
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert [(var["label"], var["value"]) for var in rebuilt["design"][0]["variable"]] == [(label, [level])]
+
+    rebuilt["datasetinfo"][0][label] = "other"
+    assert std_rebuilddesign(rebuilt, alleeg)["design"][0]["variable"] == []
+
+
+def test_rebuild_distinguishes_blank_trial_text_from_empty_numbers():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    study["datasetinfo"][0]["trialinfo"] = [{"cue": "square", "code": 1}, {"cue": "circle", "code": 2}]
+    study = std_makedesign(study, alleeg, 1, variable1="cue", variable2="code")
+    study["datasetinfo"][0]["trialinfo"][1] = {"cue": "", "code": []}
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert [(var["label"], var["value"]) for var in rebuilt["design"][0]["variable"]] == [("cue", ["square"])]
+
+
+def test_rebuild_drops_missing_group_selection_only_in_requested_design():
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", group="control"), _eeg("two", subject="S02", group="patient")]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="group", values1=["control"])
+    study = std_makedesign(study, alleeg, 2, variable1="group", values1=["patient"])
+    rebuilt = std_rebuilddesign(study, alleeg, designind=1)
+    assert rebuilt["design"][0]["variable"][0]["value"] == ["control"]
+
+    rebuilt["datasetinfo"][0]["group"] = "other"
+    updated = std_rebuilddesign(rebuilt, alleeg, designind=1)
+    assert updated["design"][0]["variable"] == []
+    assert updated["design"][1] == study["design"][1]
+    assert updated["currentdesign"] == 2
+
+
+def test_rebuild_keeps_condition_after_reload_with_variable_length_trial_events(epochs, tmp_path):
+    study, alleeg = pop_study(None, [dict(epochs, subject="S01", condition=c) for c in ("pre", "post")])
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["pre"])
+    # Older STUDY files store all event positions for each epoch.
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"eventposition": epoch["eventposition"]} for epoch in epochs["epoch"]]
+    pop_savestudy(study, alleeg, filename="epochs.study", filepath=tmp_path)
+    loaded, _ = pop_loadstudy("epochs.study", filepath=tmp_path, load_datasets="off")
+
+    rebuilt = std_rebuilddesign(loaded, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == ["pre"]
+
+
+def test_rebuild_preserves_trial_code_order_after_reload(tmp_path):
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    study["datasetinfo"][0]["trialinfo"] = [{"code": code} for code in (1, 2, 3)]
+    study = std_makedesign(study, alleeg, 1, variable1="code", values1=[3, 1])
+    pop_savestudy(study, alleeg, filename="codes.study", filepath=tmp_path)
+    loaded, _ = pop_loadstudy("codes.study", filepath=tmp_path, load_datasets="off")
+
+    rebuilt = std_rebuilddesign(loaded, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == [3, 1]
+    rebuilt["datasetinfo"][0]["trialinfo"] = [{"code": 2}, {"code": 3}]
+    updated = std_rebuilddesign(rebuilt, alleeg)
+    variable = updated["design"][0]["variable"][0]
+    assert variable["value"] == [3]
+    assert variable["levelindex"] == [1]
+
+
+def test_rebuild_filters_members_of_combined_levels():
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", condition="target"), _eeg("two", subject="S01", condition="standard")]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=[["target", "standard"], ["standard"]])
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == [["standard", "target"], ["standard"]]
+
+    study["datasetinfo"][1]["condition"] = "oddball"
+    updated = std_rebuilddesign(study, alleeg)
+    assert updated["design"][0]["variable"][0]["value"] == [["target"]]
+
+
+def test_rebuild_keeps_continuous_regressor_without_explicit_levels():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01"), _eeg("two", subject="S02")])
+    study = pop_importgroupvar(study, 1, variable="age", values=[26, 45], vartype="continuous")
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    matrix, labels, _ = std_builddesignmat(rebuilt["design"][0], rebuilt["datasetinfo"])
+    np.testing.assert_array_equal(matrix[:, labels.index("age")], [26, 45])
+
+
 def test_import_save_and_rebuild_independent_variables():
     study, alleeg = pop_study(
         None,
@@ -693,7 +799,8 @@ def test_import_save_and_rebuild_independent_variables():
     assert "pop_importgroupvar" in import_command
     assert saved["etc"]["eegprep"]["independent_variables"]
     assert "std_saveindvar" in save_command
-    assert "oddball" in rebuilt["design"][0]["variable"][0]["value"]
+    condition = next(var for var in rebuilt["design"][0]["variable"] if var["label"] == "condition")
+    assert condition["value"] == ["target"]
     assert "std_rebuilddesign" in rebuild_command
     assert std_findgroupvars(imported) == ["condition", "group", "age_group"]
 
@@ -729,6 +836,81 @@ def test_std_checkset_drops_the_datasetinfo_row_of_a_deleted_dataset():
     rows = [(info["index"], info["setname"], info["subject"], info["condition"]) for info in checked["datasetinfo"]]
     assert rows == [(1, "one", "S01", "a"), (2, "three", "S03", "c")]
     assert [eeg["setname"] for eeg in datasets] == ["one", "three"]
+
+
+def test_std_checkset_matches_rows_after_direct_alleeg_delete_and_append():
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="a"),
+            _eeg("two", subject="S02", condition="b"),
+            _eeg("three", subject="S03", condition="c"),
+        ],
+        name="DirectDelete",
+    )
+    trimmed = list(alleeg)
+    del trimmed[0]
+
+    checked, datasets = std_checkset(study, trimmed)
+
+    rows = [(info["index"], info["filename"], info["subject"], info["condition"]) for info in checked["datasetinfo"]]
+    assert rows == [(1, "two.set", "S02", "b"), (2, "three.set", "S03", "c")]
+    assert checked["subject"] == ["S02", "S03"]
+    assert checked["condition"] == ["b", "c"]
+    assert [eeg["filename"] for eeg in datasets] == ["two.set", "three.set"]
+
+    grown = list(alleeg)
+    del grown[0]
+    grown.append(_eeg("four", subject="S04", condition="d"))
+
+    checked_grown, grown_datasets = std_checkset(study, grown)
+
+    grown_rows = [
+        (info["index"], info["filename"], info["subject"], info["condition"]) for info in checked_grown["datasetinfo"]
+    ]
+    assert grown_rows == [
+        (1, "two.set", "S02", "b"),
+        (2, "three.set", "S03", "c"),
+        (3, "four.set", "S04", "d"),
+    ]
+    assert checked_grown["subject"] == ["S02", "S03", "S04"]
+    assert checked_grown["condition"] == ["b", "c", "d"]
+    assert [eeg["filename"] for eeg in grown_datasets] == ["two.set", "three.set", "four.set"]
+
+
+def test_std_checkset_raises_on_ambiguous_unsaved_datasets_after_direct_delete():
+    sets = []
+    for subject, condition in (("S01", "a"), ("S02", "b"), ("S03", "c")):
+        eeg = _eeg("same", subject=subject, condition=condition)
+        eeg["filename"] = ""
+        sets.append(eeg)
+    study, alleeg = pop_study(None, sets, name="Ambiguous")
+    del alleeg[0]
+
+    with pytest.raises(ValueError, match="same"):
+        std_checkset(study, alleeg)
+
+
+def test_std_checkset_keeps_row_metadata_when_a_file_is_renamed():
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="a"),
+            _eeg("two", subject="S02", condition="b"),
+            _eeg("three", subject="S03", condition="c"),
+        ],
+        name="Rename",
+    )
+    alleeg[0] = {**alleeg[0], "filename": "one_renamed.set", "subject": "", "condition": ""}
+
+    checked, _datasets = std_checkset(study, alleeg)
+
+    rows = [(info["index"], info["filename"], info["subject"], info["condition"]) for info in checked["datasetinfo"]]
+    assert rows == [
+        (1, "one_renamed.set", "S01", "a"),
+        (2, "two.set", "S02", "b"),
+        (3, "three.set", "S03", "c"),
+    ]
 
 
 def test_pop_study_edit_keeps_metadata_with_its_dataset_after_a_delete():
@@ -771,6 +953,33 @@ def test_pop_savestudy_after_a_delete_writes_each_dataset_with_its_own_metadata(
     assert rows == [(1, "one", "S01"), (2, "three", "S03")]
 
 
+def test_pop_savestudy_without_alleeg_after_session_delete_roundtrips_saved_datasets(tmp_path):
+    saved_sets = [
+        pop_saveset(
+            _eeg(f"Set {i}", subject=f"S{i}", condition=f"c{i}"),
+            filename=f"S{i}.set",
+            filepath=str(tmp_path),
+        )
+        for i in (1, 2, 3)
+    ]
+    study, alleeg = pop_study(None, saved_sets, name="SavedDelete")
+    session = EEGPrepSession()
+    session.set_study(study, alleeg)
+
+    session.delete_indices([1])
+
+    assert session.STUDY["subject"] == ["S2", "S3"]
+    assert std_checkconsist(session.STUDY, "uniform", "condition") == 1
+    assert std_findgroupvars(session.STUDY) == ["condition"]
+
+    pop_savestudy(session.STUDY, filename="after_delete.study", filepath=tmp_path)
+    reloaded, reloaded_alleeg = pop_loadstudy("after_delete.study", filepath=tmp_path)
+
+    rows = [(info["index"], info["filename"], info["subject"], info["condition"]) for info in reloaded["datasetinfo"]]
+    assert rows == [(1, "S2.set", "S2", "c2"), (2, "S3.set", "S3", "c3")]
+    assert [eeg["subject"] for eeg in reloaded_alleeg] == ["S2", "S3"]
+
+
 def test_loaded_cluster_sets_keep_one_column_per_component():
     study = _normalize_loaded_study(
         {
@@ -795,3 +1004,22 @@ def test_loaded_cluster_sets_keep_one_column_per_component():
     one_column = np.asarray(study["cluster"][1]["sets"])
     assert one_column.shape == (2, 1)
     assert one_column.shape[1] == np.asarray(study["cluster"][1]["comps"]).size
+
+
+@pytest.mark.parametrize(
+    ("first_kwargs", "second_kwargs", "expected_variables"),
+    [
+        ({"session": 1}, {"session": 2}, []),
+        ({"group": "control"}, {"group": "patient"}, ["group"]),
+        ({"condition": "standard"}, {"condition": "target"}, ["condition"]),
+    ],
+)
+def test_pop_study_default_design_uses_only_condition_and_group(first_kwargs, second_kwargs, expected_variables):
+    datasets = [
+        _eeg("one", subject="S01", **first_kwargs),
+        _eeg("two", subject="S01", **second_kwargs),
+    ]
+
+    study, _alleeg = pop_study(None, datasets, name="Defaults")
+
+    assert [variable["label"] for variable in study["design"][0]["variable"]] == expected_variables
