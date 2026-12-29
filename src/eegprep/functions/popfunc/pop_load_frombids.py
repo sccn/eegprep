@@ -118,12 +118,6 @@ def pop_load_frombids(
           caution.
         * ``False``/``None``: do not load events from BIDS; keep those from the
           EEG file.
-
-        ``EEG["urevent"]`` keeps imported rows in ``events.tsv`` order, after
-        the recording's events in ``"merge"`` and ``"append"`` modes.
-        ``EEG["event"]`` is sorted by latency, with ties in their original order.
-        Each ``event["urevent"]`` points to the original row, counting from
-        0 in EEGPrep and 1 in EEGLAB.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
         types; if not set, will be inferred heuristically.
@@ -156,6 +150,11 @@ def pop_load_frombids(
     -------
     EEG : dict
         A dictionary containing the EEG data and metadata.
+        After an event import, ``EEG["urevent"]`` keeps the rows in
+        ``events.tsv`` order, after the recording's events in ``"merge"``
+        and ``"append"`` modes. ``EEG["event"]`` is sorted by latency, with
+        ties in their original order. Each ``event["urevent"]`` points to the
+        original row, counting from 0 in EEGPrep and 1 in EEGLAB.
     Report : dict, optional
         optionally the import report to return, if desired.
     """
