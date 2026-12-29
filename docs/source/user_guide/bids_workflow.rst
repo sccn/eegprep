@@ -103,8 +103,9 @@ when some are absent from ``events.tsv``. The default unit for ``onset``,
 
 Accepting the dialog leaves untouched defaults in place. Each saved row in
 ``EEG["etc"]["bids"]["event"]`` replaces the defaults for that field. Export
-uses unit symbols for edited rows, such as ``s`` for second and ``ms`` for
-millisecond.
+writes its unit as entered, with the prefix in front, such as ``second`` or
+``millisecond``. BIDS recommends unit symbols. To write them, enter ``s`` as the
+unit and ``m`` as the prefix.
 
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
 memory. The File menu imports BIDS but does not export it. From a script or
