@@ -53,31 +53,34 @@ bids_suffixes = (
 
 
 def root_for_fpath(fn: str) -> str:
-    """Get the root directory of a BIDS dataset from a file path within it."""
+    """Return the absolute path of the dataset folder containing dataset_description.json.
+
+    Without that file, paths under derivatives/ resolve to the folder above the last derivatives/ directory.
+    """
     normpath = os.path.abspath(fn)
     pathparts = normpath.split(os.sep)
     # strip off the filename portion, if any
     if not os.path.isdir(normpath):
         pathparts = pathparts[:-1]
     folder = os.sep.join(pathparts)
-    # a dataset folder can itself be named like a modality, session or subject
-    if not os.path.isfile(os.path.join(folder, 'dataset_description.json')):
-        # strip modality
-        if pathparts[-1] == 'eeg':
-            pathparts = pathparts[:-1]
-        # strip session, if present
-        if pathparts[-1].startswith('ses-'):
-            pathparts = pathparts[:-1]
-        # strip subject, if present
-        if pathparts[-1].startswith('sub-'):
-            pathparts = pathparts[:-1]
-    # check if we have a 'derivatives' folder still further upstream
+    # strip modality
+    if pathparts[-1] == 'eeg':
+        pathparts = pathparts[:-1]
+    # strip session, if present
+    if pathparts[-1].startswith('ses-'):
+        pathparts = pathparts[:-1]
+    # strip subject, if present
+    if pathparts[-1].startswith('sub-'):
+        pathparts = pathparts[:-1]
+    candidate = os.sep.join(pathparts)
+    # the folder comes first: a dataset can itself be named like a modality, session or subject
+    for root in (folder, candidate):
+        if os.path.isfile(os.path.join(root, 'dataset_description.json')):
+            return root
     if 'derivatives' in pathparts:
         last = len(pathparts) - 1 - pathparts[::-1].index('derivatives')
-        bids_root = os.sep.join(pathparts[:last])
-    else:
-        bids_root = os.sep.join(pathparts)
-    return bids_root
+        return os.sep.join(pathparts[:last])
+    return candidate
 
 
 def query_for_adjacent_fpath(fn: str, *, layout: bids.BIDSLayout | None = None, **overrides) -> Dict[str, Any]:
@@ -160,7 +163,7 @@ def gen_derived_fpath(
 
 
 def _root_anchored_config(config_path: str, root: str) -> dict:
-    """Return pybids' 'bids' configuration with entity patterns that start below root."""
+    """Return a pybids configuration with entity patterns that start below root."""
     with open(config_path) as f:
         config = json.load(f)
     # pybids searches each pattern in the absolute path and keeps the first match,
@@ -185,6 +188,11 @@ def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool 
     try:
         return layout_cache[key]
     except KeyError:
+        _, description = bids.layout.validation.validate_root(bids_root, validate=False)
+        names = ['bids']
+        if description and description.get('DatasetType') == 'derivative':
+            names.append('derivatives')
+        config_paths = bids.config.get_option('config_paths')
         ignore = None
         if direct_subjects_only:
             # PyBIDS matches root-relative paths with a leading separator. Keep shared sidecars at the root.
@@ -198,7 +206,7 @@ def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool 
         layout = bids.BIDSLayout(
             bids_root,
             validate=False,
-            config=[_root_anchored_config(bids.config.get_option('config_paths')['bids'], bids_root)],
+            config=[_root_anchored_config(config_paths[name], bids_root) for name in names],
             indexer=bids.BIDSLayoutIndexer(index_metadata=False, ignore=ignore),
         )
         layout_cache[key] = layout
