@@ -1,0 +1,4 @@
+The ``pop_reref`` dialog now shows the same current reference every time when
+several references are equally common: the first in sorted order, as EEGLAB
+does. Empty references are shown as ``unknown`` only after this choice, so they
+no longer add to the count of a reference named ``unknown``.

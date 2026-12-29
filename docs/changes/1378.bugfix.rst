@@ -1,0 +1,7 @@
+``eeg_getepochevent`` now checks event types in the order you list them.
+This can change how ``pop_erpimage`` sorts trials when several types match
+in the same epoch. For example, listing ``rt`` before ``square`` selects the
+response latency even when the stimulus came first.
+In scripts, ``pop_eventstat`` ignores repeated types with the same spelling.
+For numeric event type 1, ``[1, 1]`` counts each event once, while
+``[1, 1.0]`` counts it twice.

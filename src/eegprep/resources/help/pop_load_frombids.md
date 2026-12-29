@@ -15,9 +15,13 @@ EEG, report = pop_load_frombids(
 
 Supported data files include EEGLAB `.set`, EDF, BDF, and BrainVision `.vhdr`
 files. BrainVision headers, including vectorized binary data, are read with
-`pop_loadbv`. Channel references from the header stay on each channel, and the
-dataset reference stays `common`. A BIDS `EEGReference` value is stored in
-`EEG["etc"]["BIDS"]`. `bidsevent` can be `"replace"`,
+`pop_loadbv`. Each channel uses the text in the `reference` column of
+`channels.tsv` unless the column is absent or the cell is blank or `n/a`,
+in which case it keeps the reference from the file. The dataset reference
+stays `common`. A BIDS `EEGReference` value is stored in
+`EEG["etc"]["BIDS"]`. An `_eeg.json` sidecar applies to `EEG["etc"]["BIDS"]`
+only when it has the recording's full `desc-` label, hash included, or no
+`desc-` label. `bidsevent` can be `"replace"`,
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
@@ -26,14 +30,17 @@ For events and channels, EEGPrep first looks for a TSV with the same
 uses a shared TSV without a label. A recording without a label uses only
 shared TSVs.
 
+For continuous recordings, onsets retain fractional sample latencies.
 Set `bidsevent=False` to keep the recording's events. Epoched recordings
-always keep their own events. The report names the events TSV when EEGPrep
-skips it for an epoched recording.
+always keep their own events. The report names the skipped events TSV.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
+
+On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
+derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]`.
 
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.

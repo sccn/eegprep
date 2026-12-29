@@ -159,8 +159,18 @@ Use ``clean_artifacts`` when you need lower-level state outputs:
        WindowCriterion=0.25,
    )
 
-``clean_artifacts`` returns four values. Scripts that only need the cleaned EEG
-should use the first value or call ``pop_clean_rawdata``.
+``clean_artifacts`` returns four values. Before final window removal,
+``burst_state`` holds the data repaired by ASR when ``BurstRejection=False`` and
+the retained samples from before ASR when ``BurstRejection=True``.
+Scripts that only need the cleaned EEG should use the first value or call
+``pop_clean_rawdata``.
+
+``removed_channels`` has one Boolean per channel in ``highpass_state`` (HP)
+order. A true value marks a channel removed by the channel cleaning step
+in this call. Flat channels and channels removed on earlier calls are
+already absent from HP. To see which original channels remain, use
+``clean_eeg["etc"]["clean_channel_mask"]`` when present. In that cumulative
+mask, true means kept.
 
 ``clean_drifts`` and the channel cleaners can replace the samples of the
 dataset passed in. They compute in float64 and return float32 samples when the

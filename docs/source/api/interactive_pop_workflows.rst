@@ -193,6 +193,12 @@ array indices. An average reference with every channel excluded leaves the
 dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 ``EEG.ref`` as average and removes ICA without changing the samples.
 
+When a location list contains exactly the dataset's channel labels, once each,
+``pop_interp`` and ``eeg_interp`` follow the list order and keep each channel's
+recorded position and samples. If the list also contains channels missing from
+the dataset, both functions use the supplied positions for the full montage
+and interpolate only the missing channels.
+
 .. autosummary::
    :toctree: generated/
 
@@ -272,6 +278,9 @@ Plotting and Review
 and then any ``erpimage`` option),
 sorts the trials by event values with ``eeg_getepochevent``,
 and returns the ``erpimage`` result described under :ref:`erpimage_api`.
+Within each epoch, ``eeg_getepochevent`` checks types in the order you list them,
+keeps recording order within each type, and uses the first matching latency
+or the last matching value of another field.
 Unlike ``erpimage``, it draws the ERP trace, a colorbar and a scalp map by default.
 Its ``lastcom=`` keyword reopens the dialog with an earlier history command,
 as the ``Plot`` menu does.

@@ -91,7 +91,7 @@ def event_values(EEG: dict[str, Any], eventfield: str, *, type: Any = None, latr
     Latency and duration come back in milliseconds, the same conversion
     ``eeg_getepochevent`` applies.
     """
-    requested_types = [] if _is_empty(type) else list(_type_set(type))
+    requested_types = _type_list(type)
     bounds = numeric_vector(latrange)
     timewin = bounds.tolist() if bounds.size == 2 else [-np.inf, np.inf]
     _epoch_values, grouped = eeg_getepochevent(EEG, requested_types, timewin, eventfield)
@@ -119,21 +119,23 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> dict[str, A
     }
 
 
-def _type_set(value: Any) -> set[str]:
+def _type_list(value: Any) -> list[str]:
     if _is_empty(value):
-        return set()
+        return []
     if isinstance(value, str):
-        return {part.strip().strip("'\"") for part in value.replace(",", " ").split() if part.strip()}
-    if isinstance(value, (list, tuple, set, np.ndarray)):
-        return {str(item).strip().strip("'\"") for item in np.asarray(list(value), dtype=object).ravel().tolist()}
-    return {str(value)}
+        items = value.replace(",", " ").split()
+    elif isinstance(value, (list, tuple, set, np.ndarray)):
+        items = np.asarray(list(value), dtype=object).ravel().tolist()
+    else:
+        return [str(value)]
+    return list(dict.fromkeys(str(item).strip().strip("'\"") for item in items))
 
 
 def _parse_type_text(value: Any) -> Any:
     text = str(value or "").strip()
     if not text:
         return []
-    return sorted(_type_set(text))
+    return sorted(_type_list(text))
 
 
 __all__ = ["event_values", "pop_eventstat", "pop_eventstat_dialog_spec"]

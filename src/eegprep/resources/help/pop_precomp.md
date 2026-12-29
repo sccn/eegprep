@@ -34,7 +34,8 @@ in each dataset and components in the selected clusters. Each component is
 removed once. Spherical interpolation then fills missing channels using the
 remaining signals and electrode locations. This box is checked by default.
 The datasets stay unchanged. Check "Overwrite cached measures" after changing these settings
-to replace cached measures.
+to replace cached measures. EEGPrep detects changes in dataset names, metadata
+or order automatically, but you must also check this box if only the data changed in memory.
 
 Checking a measure enables its parameter box, its "..." button and, for the
 power spectrum and for ERSPs and ITCs, its "Test" button.
@@ -81,6 +82,10 @@ Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
 - the parameter text of a checked measure cannot be read
 - ERPs, ERSPs or ITCs are checked and a dataset has only one trial
 
+If any dataset has only one trial, a scripted call to `std_precomp` with
+`ersp="on"` or `itc="on"` also stops with the message
+"The data is continuous for one of the dataset. ERSP can only be computed when data trials are present".
+
 The power spectrum of a dataset with only one trial (continuous data) is
 computed on 1 s epochs, one every 0.5 s, as in EEGLAB. For such a STUDY the
 dialog proposes `'specmode', 'psd'`, the Welch spectrum.
@@ -95,6 +100,8 @@ It counts a component shared by several selected clusters only once.
   and the smoothing width in trials with `erpimparams`. Both default to 10.
 - EEGLAB warns about single-trial datasets when the measure box is clicked.
   EEGPrep checks on Ok, with the other checks above.
+- For ERSP and ITC, EEGLAB counts trials across all datasets from the same
+  subject and session. EEGPrep requires at least two trials in each dataset.
 - EEGLAB says that ERSP plus ITC requires disk space. EEGPrep writes no measure
   file, so it shows no such notice.
 - When a continuous dataset leaves a single 1 s epoch, EEGLAB computes its

@@ -1,0 +1,1 @@
+``bids_preproc`` now marks the step that failed as ``Error`` in the recording report when earlier steps were loaded from cached files or no channels needed interpolation.

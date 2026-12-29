@@ -134,12 +134,25 @@ planned, reviewed, and rerun.
    eegprep pipeline run preprocess.yaml --json
    eegprep batch run sub-01.set sub-02.set --pipeline preprocess.yaml --output-dir derivatives/eegprep --json
 
+``eegprep batch run`` fills in ``input.path`` for each input file, and sets
+``output.directory`` when ``--output-dir`` is given. If an ``input`` or
+``output`` section is present in the pipeline file, it must be a YAML mapping
+or the command stops with ``CONFIG_SCHEMA_ERROR``.
+
 Pipeline transform steps use the same defaults as the matching direct CLI
 commands. In particular, ``clean`` defaults to ASR burst correction with
 ``burst_criterion: 20`` and leaves flatline, channel, line-noise, window, and
 high-pass cleaning criteria off unless the YAML config sets them explicitly.
+Set ``burst_rejection`` to ``true`` or ``'on'`` to reject bursts, or to ``false``,
+``'off'`` or ``null`` to repair them. ``pipeline validate`` rejects other values.
 Set ``highpass`` as a two-value transition band, for example
 ``highpass: [0.25, 0.75]``.
+
+For ``minphase``, ``usefftfilt``, ``keep_ref`` (or ``keepref``), ``refica``,
+``deterministic``, ``reorder``, and ``output.overwrite``, use ``true``, ``false``,
+``'on'``, ``'off'`` (any case), or ``null`` to use the default. The default is
+on for ``refica``, ``deterministic``, and ``reorder`` and off for the others.
+``refica`` also accepts ``'backwardcomp'`` and ``'remove'``.
 
 Manifest Portability And Migration
 ==================================

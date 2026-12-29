@@ -12,6 +12,7 @@ import scipy.io
 
 from eegprep.extras import import_optional_dependency, missing_matlab_message
 from eegprep.functions.adminfunc.pymat import py2mat
+from eegprep.plugins.clean_rawdata.private.options import burst_rejection_is_on
 from ..popfunc.pop_loadset import pop_loadset
 from ..popfunc.pop_saveset import pop_saveset
 
@@ -632,8 +633,9 @@ def clean_artifacts(
         Flatline criterion.
     BurstCriterion : bool or str, optional
         Burst criterion.
-    BurstRejection : bool or str, optional
-        Burst rejection.
+    BurstRejection : bool or 'on'/'off' or None, optional
+        True or 'on' rejects burst segments. False (default), 'off' or None
+        repairs them with ASR. Other values raise ValueError.
     WindowCriterion : float, optional
         Window criterion.
     Highpass : list or str, optional
@@ -646,6 +648,7 @@ def clean_artifacts(
     dict
         Cleaned EEG data.
     """
+    BurstRejection = 'on' if burst_rejection_is_on(BurstRejection) else 'off'
     eeglab = get_eeglab(auto_file_roundtrip=False, feature="eeglab_clean_artifacts")
 
     if _matlab_false_or_off(ChannelCriterion):
@@ -662,11 +665,6 @@ def clean_artifacts(
 
     if _matlab_false_or_off(Highpass):
         Highpass = 'off'
-
-    if _matlab_false_or_off(BurstRejection):
-        BurstRejection = 'off'
-    else:
-        BurstRejection = 'on'
 
     with tempfile.TemporaryDirectory(prefix="eegprep_clean_artifacts_") as workdir:
         input_path = Path(workdir) / "input.set"
