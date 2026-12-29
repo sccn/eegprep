@@ -1,0 +1,5 @@
+For designs that group trials within a dataset, ``std_specplot`` now honors
+``logtrials`` for channels and components. By default, FFT spectra average
+the decibels of individual trials. If your STUDY has spectrum trials saved
+with an earlier version, rerun ``std_precomp`` with ``savetrials="on"`` and
+``recompute="on"`` before plotting these designs.
