@@ -511,6 +511,9 @@ estimated, for example a flat marker channel typed EEG. That channel keeps its
 values, and <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> gives it the factor <code class="docutils literal notranslate"><span class="pre">None</span></code> and the source
 <code class="docutils literal notranslate"><span class="pre">estimate_refused</span></code>. A recording in which no EEG or untyped channel states a
 voltage is still refused. (#1972)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_rmalldatafields</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_savestudy</span></code> now remove a cluster’s
+<code class="docutils literal notranslate"><span class="pre">topokey</span></code> with its scalp maps, matching EEGLAB. (#1874)</p></li>
+<li><p>Restored the separator between the plugins submenu and the BIOSIG interface in <strong>File &gt; Import data</strong>. (#1873)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now warns and clears original event records when events remain but none has a <code class="docutils literal notranslate"><span class="pre">urevent</span></code> field. (#1861)</p></li>
 <li><p>Unpaired one way ANOVA (<code class="docutils literal notranslate"><span class="pre">anova1_cell</span></code> and <code class="docutils literal notranslate"><span class="pre">statcond(...,</span> <span class="pre">paired=&quot;off&quot;)</span></code>)
 with unequal group sizes now keeps its precision when complex observations are
