@@ -1052,7 +1052,7 @@ def _component_time_frequency(
 
 def _ersp_settings(params: dict[str, Any]) -> dict[str, Any]:
     return {
-        "baseline": params.get("baseline", 0),
+        "baseline": deepcopy(params.get("baseline", 0)),
         **{key: params[key] for key in ("scale", "basenorm", "trialbase") if key in params},
     }
 

@@ -266,7 +266,7 @@ def _timerange_study(target, baseline):
     study, alleeg = pop_study(None, [eeg], name="Time range")
     study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["c1"])
     study["datasetinfo"][0]["comps"] = [1, 2]
-    params = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 20, "baseline": baseline}
+    params = ["cycles", 0, "nfreqs", 8, "freqs", [5, 20], "timesout", 20, "baseline", baseline]
     return std_precomp(study, alleeg, target, ersp="on", erspparams=params)
 
 
@@ -277,6 +277,16 @@ def test_ersp_timerange_per_case(target, baseline):
     _, cells, times, freqs, _ = std_erspplot(study, alleeg, timerange=[100, 600], freqrange=[8, 16], noplot="on")
     assert len(times) == 4 and 0 < len(freqs) < 8
     np.testing.assert_allclose(np.mean(10 ** (cells[0] / 10), axis=1), 1, atol=1e-12, rtol=0)
+
+
+def test_ersp_timerange_preserves_precomputed_baseline():
+    baseline = [-400, -100]
+    study, alleeg = _timerange_study(["Cz"], baseline)
+    args = dict(channels=["Cz"], timerange=[-250, 600], noplot="on")
+    before = std_erspplot(study, alleeg, **args)[1][0].copy()
+    baseline[:] = [100, 500]
+    after = std_erspplot(study, alleeg, **args)[1][0]
+    np.testing.assert_array_equal(after, before)
 
 
 def test_ersp_timerange_empty_baseline():
