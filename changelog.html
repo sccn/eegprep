@@ -753,6 +753,10 @@ events embedded in the data file. (#1496)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of exactly one sample on epoched data
 and subtracts that sample from each epoch, as EEGLAB does. Before, it stopped
 with an <code class="docutils literal notranslate"><span class="pre">rmbase()</span></code> frame index error. (#1493)</p></li>
+<li><p>A <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report started in a run that loads the cleaned file from a
+saved file now lists the import and channel selection steps. Cleaned files
+written by older versions do not store these steps. To refresh them, delete
+them or run once with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1488)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now hashes its options after defaults
 and aliases are resolved. A default written out (<code class="docutils literal notranslate"><span class="pre">ApplyEvents=False</span></code>), an alias
 (<code class="docutils literal notranslate"><span class="pre">bidsevent=True</span></code> for <code class="docutils literal notranslate"><span class="pre">ApplyEvents=True</span></code>) and <code class="docutils literal notranslate"><span class="pre">WithPicard=True</span></code> against
