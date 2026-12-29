@@ -342,6 +342,28 @@ def test_ersp_shared_baseline(double_precision):
         np.testing.assert_allclose(cell[..., 0], mean / base, rtol=0, atol=1e-9)
 
 
+@pytest.mark.parametrize("subbaseline", ["off", "on"])
+@pytest.mark.parametrize(
+    ("initial", "updated"),
+    [
+        ({"scale": "log"}, {"scale": "abs"}),
+        ({"scale": "abs"}, {"basenorm": "on"}),
+        ({"scale": "abs"}, {"scale": "abs", "baseline": np.nan}),
+    ],
+)
+def test_ersp_rejects_mixed_channel_units(initial, updated, subbaseline):
+    study, runs = _position_runs([9], initial)
+    params = dict(cycles=0, nfreqs=4, timesout=10, **updated)
+    study, runs = std_precomp(study, runs, ["Pz"], ersp="on", savetrials="on", recompute="on", erspparams=params)
+    with pytest.raises(ValueError, match='units.*std_precomp.*recompute="on"'):
+        std_erspplot(study, runs, channels=["Cz", "Pz"], subbaseline=subbaseline, noplot="on")
+
+
+def test_ersp_rejects_invalid_scale():
+    with pytest.raises(ValueError, match="scale must be 'log' or 'abs'"):
+        _position_runs([9], {"scale": "dB"})
+
+
 @pytest.mark.parametrize("missing", ["erspparams", "unit", "legacy"])
 def test_ersp_rejects_old_trials(missing):
     study, runs = _position_runs([9], {})

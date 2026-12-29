@@ -473,10 +473,12 @@ For a trial design, ``std_erspplot`` pools each subject's selected channel
 trials across recordings. Cluster members remain separate. By default,
 each cell uses its own baseline. Set ``subbaseline="on"`` to share a baseline
 across cells for the same subject or component. With ``trialbase="full"``,
-each trial is normalized over the full epoch first. Use ``scale="abs"``
-for ratios instead of decibels, or ``basenorm="on"`` for z scores.
+each trial is normalized over the full epoch first. Use ``scale="log"``
+for decibels, ``scale="abs"`` for ratios, or ``basenorm="on"`` for z scores.
 Disabling the baseline with ``baseline=np.nan`` and leaving ``trialbase``
-off gives raw power on the requested scale.
+off gives raw power on the requested scale. If the selected channels have
+different output units, rerun ``std_precomp`` for them together with
+``ersp="on"``, ``savetrials="on"`` and ``recompute="on"``.
 
 ITC uses circular averaging of the phases in ``itcdatatrials``,
 stored in radians. These EEGPrep-owned cache fields remain

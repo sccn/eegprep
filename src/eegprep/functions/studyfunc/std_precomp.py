@@ -1062,9 +1062,12 @@ def _component_time_frequency(
 
 
 def _ersp_settings(params: dict[str, Any]) -> dict[str, Any]:
+    scale = str(params.get("scale", "log")).lower()
+    if scale not in {"log", "abs"}:
+        raise ValueError("scale must be 'log' or 'abs'")
     return {
         "baseline": params.get("baseline", 0),
-        "scale": str(params.get("scale", "log")).lower(),
+        "scale": scale,
         "basenorm": str(params.get("basenorm", "off")).lower(),
         "trialbase": str(params.get("trialbase", "off")).lower(),
     }

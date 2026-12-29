@@ -306,16 +306,25 @@ def _ersp_cell(
         if trials is None:
             raise ValueError("Trial-level ERSP requires std_precomp with savetrials='on'")
         selected.append(trials if mask is None else trials[..., mask])
-    mean = np.nanmean(np.concatenate(selected, axis=-1), axis=-1)
-    channels = mean[None] if len(caches) == 1 else mean
-    for channel, cache in zip(channels, caches, strict=True):
+    output_units = set()
+    for cache in caches:
         info = cache.get("measureinfo", {})
         params = info.get("erspparams")
         unit = info.get("trial_cache", {}).get("erspdatatrials")
         if not isinstance(params, dict) or unit in (None, "linear baseline-corrected power"):
             raise ValueError('Outdated ERSP trials. Rerun std_precomp with recompute="on" and savetrials="on".')
-        if not common_baseline:
-            channel[:] = ersp_average(channel, cache["ersptimes"], params)
+        raw = _raw_power(params)
+        output_units.add((_ersp_scale(params), raw, not raw and params["basenorm"] == "on"))
+    if len(output_units) > 1:
+        raise ValueError(
+            'Mixed ERSP units. Rerun std_precomp for these channels together with recompute="on" and savetrials="on".'
+        )
+
+    mean = np.nanmean(np.concatenate(selected, axis=-1), axis=-1)
+    if not common_baseline:
+        channels = mean[None] if len(caches) == 1 else mean
+        for channel, cache in zip(channels, caches, strict=True):
+            channel[:] = ersp_average(channel, cache["ersptimes"], cache["measureinfo"]["erspparams"])
     return mean
 
 
