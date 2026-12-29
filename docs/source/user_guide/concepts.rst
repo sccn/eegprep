@@ -110,11 +110,14 @@ Practical rules:
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
   An empty event list leaves the original records unchanged.
-* Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
-  it and removes ``event[i]["epoch"]``, as EEGLAB does.
 * ``eeg_checkset`` keeps one ``eventdescription`` entry per event field, cuts
   extra entries, pads missing ones with ``""``, and empties
   ``eventdescription`` when the dataset has no events.
+* Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
+  it and removes ``event[i]["epoch"]``, as EEGLAB does.
+  The optional ``eeg_checkset(EEG, "eventconsistency")`` check first
+  removes events whose epoch is below or above 1. Events with epoch 1,
+  a missing epoch or NaN pass this check.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
