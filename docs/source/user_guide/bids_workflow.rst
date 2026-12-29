@@ -271,16 +271,16 @@ BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
 
+On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
+``"derivative"``, ``pop_load_frombids`` stores derivative entities such as
+``desc`` in ``EEG["etc"]["BIDS"]`` and prefers sidecars with the same ``desc``
+before falling back to shared sidecars.
+
 ``pop_load_frombids`` keeps extra columns from ``events.tsv`` even when
 every entry is ``n/a``. For example, if all response times are ``n/a``,
 each event has a ``response_time`` of ``NaN`` in both ``EEG["event"]``
 and ``EEG["urevent"]``. In an epoched recording, an explicit ``n/a`` in
 the ``epoch`` column leaves that event unassigned to any trial.
-
-On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
-``"derivative"``, ``pop_load_frombids`` stores derivative entities such as
-``desc`` in ``EEG["etc"]["BIDS"]`` and prefers sidecars with the same ``desc``
-before falling back to shared sidecars.
 
 Preprocess a BIDS Dataset
 =========================
