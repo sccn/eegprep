@@ -360,33 +360,6 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
     ]
 
 
-@pytest.mark.parametrize(
-    ("mode", "embedded", "middle_row", "expected"),
-    [
-        ("replace", ("0", "z"), "", [(11, "0"), (81, "2")]),
-        ("replace", ("0", "z"), "0.3\t0\tn/a\n", [(11, "0"), (31, ""), (81, "2")]),
-        ("merge", (0, 9), "", [(11, "0"), (81, "2"), (151, "9")]),
-    ],
-)
-def test_pop_load_frombids_keeps_zero_event_type(tmp_path: Path, mode, embedded, middle_row, expected) -> None:
-    edf_path = _write_edf_bids_dataset(tmp_path)
-    eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
-    eeg["event"] = np.array(
-        [{"type": code, "latency": sample, "duration": 0} for code, sample in zip(embedded, (11, 151))], dtype=object
-    )
-    eeg["urevent"] = []
-    edf_path.unlink()
-    set_path = edf_path.with_suffix(".set")
-    pop_saveset(eeg, str(set_path))
-    (set_path.parent / "sub-01_task-x_events.tsv").write_text(
-        f"onset\tduration\tvalue\n0.1\t0\t0\n{middle_row}0.8\t0\t2\n"
-    )
-
-    loaded = pop_load_frombids(str(set_path), bidsevent=mode, verbose=False)
-
-    assert sorted((float(e["latency"]), _event_token(e["type"])) for e in loaded["event"]) == expected
-
-
 def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
     from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -1309,6 +1282,33 @@ def _event_token(value: object) -> str:
             return str(int(number))
         return str(number)
     return str(value).strip()
+
+
+@pytest.mark.parametrize(
+    ("mode", "embedded", "middle_row", "expected"),
+    [
+        ("replace", ("0", "z"), "", [(11, "0"), (81, "2")]),
+        ("replace", ("0", "z"), "0.3\t0\tn/a\n", [(11, "0"), (31, ""), (81, "2")]),
+        ("merge", (0, 9), "", [(11, "0"), (81, "2"), (151, "9")]),
+    ],
+)
+def test_pop_load_frombids_keeps_zero_event_type(tmp_path: Path, mode, embedded, middle_row, expected) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    eeg = pop_load_frombids(str(edf_path), bidsevent=False, verbose=False)
+    eeg["event"] = np.array(
+        [{"type": code, "latency": sample, "duration": 0} for code, sample in zip(embedded, (11, 151))], dtype=object
+    )
+    eeg["urevent"] = []
+    edf_path.unlink()
+    set_path = edf_path.with_suffix(".set")
+    pop_saveset(eeg, str(set_path))
+    (set_path.parent / "sub-01_task-x_events.tsv").write_text(
+        f"onset\tduration\tvalue\n0.1\t0\t0\n{middle_row}0.8\t0\t2\n"
+    )
+
+    loaded = pop_load_frombids(str(set_path), bidsevent=mode, verbose=False)
+
+    assert sorted((float(e["latency"]), _event_token(e["type"])) for e in loaded["event"]) == expected
 
 
 def test_openneuro_edf_import_matches_matlab_pop_importbids(eeglab_matlab_engine, tmp_path: Path) -> None:
