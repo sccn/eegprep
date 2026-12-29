@@ -37,7 +37,7 @@ def std_readdata(
     channels: Any = None,
     clusters: Any = None,
     components: Any = None,
-    design: int | None = None,
+    design: int | float | None = None,
     timerange: Any = None,
     freqrange: Any = None,
     subject: Any = None,
@@ -49,7 +49,8 @@ def std_readdata(
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
     Rows follow the subject order of ``design`` (1-based, defaulting to the
-    current design). Unlisted subjects follow in alphabetical order. A subject
+    current design). Unlisted subjects follow in alphabetical order. Use
+    ``design=np.nan`` to read all subjects in alphabetical order. A subject
     filter preserves this order, as well as dataset and cluster member order
     within each subject. Uncached datasets raise until ``std_precomp`` runs again.
     """

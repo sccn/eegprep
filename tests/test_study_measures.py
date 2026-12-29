@@ -750,6 +750,7 @@ def test_subject_order_in_design_cells(fresh_reordered_reader_study):
     for target, expected in (({"channels": [1]}, channels), ({"clusters": 1}, parent), ({"clusters": 2}, child)):
         np.testing.assert_array_equal(std_readerp(study, **target)[1][0], expected[::-1])
         np.testing.assert_array_equal(std_readerp(study, design=1, **target)[1][0], expected)
+        np.testing.assert_array_equal(std_readdata(study, design=np.nan, **target)[1][0], expected)
         _, cells, *_ = std_erpplot(study, alleeg, noplot="on", **target)
         np.testing.assert_array_equal(cells[0], np.reshape(expected[::-1], (-1, channels.shape[-1])).T)
     _, member, *_ = std_erpplot(study, alleeg, clusters=2, comps=[1], noplot="on")

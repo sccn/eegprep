@@ -200,8 +200,9 @@ each current dataset to its stored row by subject, condition, group, session
 and run. ``std_readdata`` and wrappers such as ``std_readerp`` follow the
 current design's subject order unless you specify another ``design``.
 By default, subjects are alphabetical. Setting ``subjselect=["S2", "S1"]``
-in ``std_makedesign`` puts S2 first. A reader's ``subject`` filter keeps
-the design order. Unlisted subjects follow in alphabetical order.
+in ``std_makedesign`` puts S2 first. Unlisted subjects follow in alphabetical
+order. To read all subjects alphabetically regardless of the current design,
+pass ``design=np.nan`` to the reader. A ``subject`` filter preserves the chosen order.
 Datasets and cluster members within a subject keep their relative order.
 
 STUDY measure plots use the same subject order within each design cell.
