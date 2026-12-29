@@ -180,8 +180,9 @@ def _component_members(
         positions = range(len(columns))
     else:
         sets = sets_array(child.get("sets"))
+        # std_substudy pads removed datasets with zero, EEGLAB with NaN.
         columns = [
-            [(int(dataset), int(comp)) for dataset in sets[:, i] if np.isfinite(dataset)]
+            [(int(dataset), int(comp)) for dataset in sets[:, i] if np.isfinite(dataset) and dataset != 0]
             for i, comp in enumerate(child["comps"])
         ]
         positions = _cluster_member_positions(components, len(columns))
@@ -338,7 +339,8 @@ def _pool_component_stored(
         for key, default in (("scale", "log"), ("basenorm", "off"), ("trialbase", "off")):
             if params.get(key, default) != default:
                 raise ValueError(f"Pooling ERSP requires {key}={default!r}")
-        if not np.isnan(params.get("baseline", 0)).all():
+        baseline = np.asarray(params.get("baseline", 0), dtype=float).reshape(-1)
+        if not (baseline.size and np.isnan(baseline[0])):
             if "erspbase" not in cache:
                 raise ValueError(missing)
             # Undo each dataset's baseline division before pooling linear power.

@@ -51,6 +51,7 @@ from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_specplot import std_specplot
 from eegprep.functions.studyfunc.std_stat import StudyStatistics
+from eegprep.functions.studyfunc.std_substudy import std_substudy
 from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes, std_preclust
 from eegprep.functions.studyfunc.std_readdata import (
     std_readdata,
@@ -3226,6 +3227,7 @@ def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
 
 
 _COMP_PLOTS = (std_specplot, std_erspplot, std_itcplot)
+_COMP_TF_GRID = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10}
 
 
 def _comp_split(split=True, variable="condition", mode="fft", log="on", baseline=0):
@@ -3247,7 +3249,7 @@ def _comp_split(split=True, variable="condition", mode="fft", log="on", baseline
     study, alleeg = std_precomp(
         study, alleeg, "components", spec="on", savetrials=save, specparams={"specmode": mode, "logtrials": log}
     )
-    params = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10}
+    params = _COMP_TF_GRID.copy()
     if baseline != 0:
         params["baseline"] = baseline
     return std_precomp(study, alleeg, "components", ersp="on", itc="on", savetrials=save, erspparams=params)
@@ -3309,6 +3311,36 @@ def test_pooled_component_clusters(double_precision):
         reverse["datasetinfo"].reverse()
         reverse, rev = std_checkset(reverse, alleeg[::-1])
         np.testing.assert_allclose(plot(reverse, rev, clusters=1, noplot="on")[1][0], expected, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("keep", [1, 2])
+def test_pooled_component_substudy(double_precision, keep):
+    study, alleeg = _comp_split()
+    study["cluster"].append({"sets": [[1, 1], [2, 2]], "comps": [1, 2]})
+    subset, datasets = std_substudy(study, alleeg, dataset=[keep])
+    subset, datasets = std_precomp(
+        subset,
+        datasets,
+        "components",
+        spec="on",
+        ersp="on",
+        itc="on",
+        specparams={"specmode": "fft", "logtrials": "on"},
+        erspparams=_COMP_TF_GRID,
+    )
+    for plot, field in ((std_specplot, "specdata"), (std_erspplot, "erspdata"), (std_itcplot, "itcdata")):
+        expected = np.asarray(study["cluster"][0][field])[keep - 1, :2]
+        actual = plot(subset, datasets, clusters=2, noplot="on")[1][0]
+        np.testing.assert_array_equal(actual, np.moveaxis(expected, 0, -1))
+
+
+@pytest.mark.parametrize("baseline", [[], None])
+def test_pooled_component_ersp_baseline(double_precision, baseline):
+    split = _comp_split(baseline=baseline)
+    whole = _comp_split(False, baseline=baseline)
+    actual = std_erspplot(*split, clusters=1, noplot="on")[1][0]
+    expected = std_erspplot(*whole, clusters=1, noplot="on")[1][0]
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
 
 
 def test_pooled_component_missing_metadata():

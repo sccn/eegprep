@@ -212,11 +212,14 @@ Within each design cell, ``std_specplot``, ``std_erspplot`` and ``std_itcplot``
 count a component once across datasets from the same subject that share an
 ICA decomposition. Two conditions with 17 and 20 trials contribute one case
 with 37 trials when the design combines them. Separate conditions keep their
-own trials. The raw measure readers still return one row per dataset.
+own trials. After ``std_substudy``, cluster plots use only the retained
+datasets. The raw measure readers still return one row per dataset.
 
 Spectrum pooling follows ``logtrials``. For ERSP with a baseline, EEGPrep
 uses ``erspbase`` to recover power, then divides the pooled power by the
-pooled baseline. ITC uses ``itcangle`` to combine phase vectors before taking
+pooled baseline. In ``erspparams``, an empty baseline list uses the default
+baseline. Use ``None`` or ``np.nan`` to disable baseline correction.
+ITC uses ``itcangle`` to combine phase vectors before taking
 their magnitude. For variables that vary within a dataset, use
 ``savetrials="on"`` to pool the selected trials. If older caches lack the
 required information, rerun ``std_precomp`` with ``recompute="on"``.
