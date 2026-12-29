@@ -243,6 +243,32 @@ class TestEventconsistencyOperations:
         # NaN event should have been removed
         assert len(result['event']) == 1
 
+    @pytest.mark.parametrize(
+        ('epochs', 'expected_latencies'),
+        [
+            ([2], []),
+            ([0], []),
+            ([1], [10]),
+            ([None], [10]),
+            ([np.nan], [10]),
+            ([2, 1], [20]),
+        ],
+    )
+    def test_single_trial_event_epochs(self, epochs, expected_latencies):
+        EEG = eeg_emptyset()
+        EEG.update(nbchan=1, pnts=100, trials=1, srate=100, xmin=0, xmax=0.99, data=np.zeros((1, 100), np.float32))
+        EEG['event'] = []
+        for latency, epoch in zip((10, 20), epochs):
+            event = {'type': 'stim', 'latency': latency}
+            if epoch is not None:
+                event['epoch'] = epoch
+            EEG['event'].append(event)
+
+        result = eeg_checkset(EEG, 'eventconsistency')
+
+        assert list(result['event']) == [{'type': 'stim', 'latency': lat} for lat in expected_latencies]
+        assert len(result['epoch']) == 0
+
     def test_duration_is_filled_on_every_event_when_any_event_has_one(self):
         # EEGLAB eeg_checkset.m:564-577 (d0963be9): isfield is true for the
         # whole struct array, then isempty durations become 0.
