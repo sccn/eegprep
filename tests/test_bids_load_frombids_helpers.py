@@ -322,6 +322,47 @@ def test_pop_load_frombids_merge_matches_set_events_with_roundoff(tmp_path: Path
     assert report["NumEventsFromBids"] == 1
 
 
+@pytest.mark.parametrize(
+    ("embedded", "rows", "expected", "added"),
+    [
+        pytest.param(
+            [("B", 15), ("A", 1)],
+            "0\t0\tA\n0.05\t0\tB\n0.14\t0\tB\n",
+            [("A", 1), ("B", 6), ("B", 15)],
+            1,
+            id="not_in_order",
+        ),
+        pytest.param(
+            [("B", 15), ("C", np.nan), ("A", 1)],
+            "0\t0\tA\n0.14\t0\tB\n",
+            [("B", 15), ("C", np.nan), ("A", 1)],
+            0,
+            id="missing_latency",
+        ),
+        pytest.param(
+            [("A", 1), ("X", 15), ("B", 15)], "0.14\t0\tB\n", [("A", 1), ("X", 15), ("B", 15)], 0, id="shared_latency"
+        ),
+        pytest.param(
+            [("A", 1), ("B", 15)], "0.13\t0\tB\n0.14\t0\tB\n", [("A", 1), ("B", 14), ("B", 15)], 1, id="next_sample"
+        ),
+    ],
+)
+def test_pop_load_frombids_merge_matches_type_and_latency(
+    tmp_path: Path, embedded: list[tuple[str, float]], rows: str, expected: list[tuple[str, float]], added: int
+) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, 100)
+    events.write_text("onset\tduration\ttrial_type\n" + rows)
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+
+    assert [(e["type"], e["latency"]) for e in merged["event"]] == [
+        (kind, pytest.approx(lat, nan_ok=True)) for kind, lat in expected
+    ]
+    assert report["NumEventsFromBids"] == added
+
+
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
