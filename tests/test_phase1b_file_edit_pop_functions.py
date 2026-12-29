@@ -1722,7 +1722,7 @@ def test_chanedit_empty_template_and_browse(tmp_path):
                 assert widgets["filename"].text().endswith("standard_1005.elc")
                 QTimer.singleShot(20, choose)
                 widgets["browse"].click()
-                assert widgets["filename"].text() == str(path)
+                assert widgets["filename"].text() == path.as_posix()
                 return dict(opened_dialog_values(spec), filename=widgets["filename"].text())
             finally:
                 dialog.close()
