@@ -250,6 +250,16 @@ cannot show consistency across trials. Raw ``std_readdata`` rows stay
 separate by dataset. Recompute older caches with ``recompute="on"``
 to store trial counts and ITC phase.
 
+When a cluster plot pools datasets or selects trials within a dataset,
+a missing ITC value in any contributing trial leaves that frequency and
+time bin missing. For ERSP, use ``scale="log"`` and ``basenorm="off"``.
+The default ``trialbase="off"`` uses a shared baseline for the cell and
+is required when pooling whole datasets. Designs that select trials
+also support ``trialbase="on"`` with ``savetrials="on"``. Each selected
+trial then uses its own baseline before averaging.
+These plots raise an error for ``trialbase="full"``, ``scale="abs"`` or
+``basenorm="on"`` when pooling ERSP or selecting trials.
+
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.

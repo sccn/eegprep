@@ -3228,11 +3228,11 @@ def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}
 
 
-def _singleton_study(split=True, folder=None, eeg=None):
+def _singleton_study(split_at=1, folder=None, eeg=None):
     if eeg is None:
         eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     datasets = []
-    epochs = ([1], range(2, 14)) if split else (range(1, 14),)
+    epochs = (range(1, split_at + 1), range(split_at + 1, 14)) if split_at else (range(1, 14),)
     for k, trials in enumerate(epochs, start=1):
         part = pop_select(eeg, trial=list(trials))
         part.update(subject="S01", session=1, run=k, condition=f"c{k}", filename=f"c{k}.set")
@@ -3244,7 +3244,7 @@ def _singleton_study(split=True, folder=None, eeg=None):
             part = pop_loadset(path)
         datasets.append(part)
     study, alleeg = pop_study(None, datasets, name="Singleton")
-    levels = [["c1", "c2"]] if split else ["c1"]
+    levels = [["c1", "c2"]] if split_at else ["c1"]
     study = std_makedesign(study, alleeg, 1, variable1="condition", values1=levels)
     return study, alleeg
 
@@ -3258,7 +3258,7 @@ def test_component_singleton_matches_whole(tmp_path, measures, savetrials):
     limits = [(e["xmin"], e["xmax"]) for e in datasets]
     result = std_precomp(study, datasets, "components", **options)
     assert [(e["xmin"], e["xmax"]) for e in result[1]] == limits
-    whole = std_precomp(*_singleton_study(False), "components", **options)
+    whole = std_precomp(*_singleton_study(split_at=None), "components", **options)
     cache = result[0]["cluster"][0]
     for name in measures:
         plotter = std_erspplot if name == "ersp" else std_itcplot
@@ -3275,6 +3275,36 @@ def test_component_singleton_matches_whole(tmp_path, measures, savetrials):
             assert np.concatenate(blocks, axis=-1).shape == (8, 20, 13)
         else:
             assert name + "datatrials" not in cache
+
+
+@pytest.mark.parametrize("savetrials", ["on", "off"])
+def test_component_itc_preserves_missing_bins_across_datasets(savetrials):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg["data"][:, 245, 0] = np.nan
+    eeg["icaact"] = []
+    params = {**_SINGLETON_GRID, "freqs": [4, 64]}
+    cells = []
+    for split_at in (None, 5):
+        study, datasets = _singleton_study(split_at=split_at, eeg=eeg)
+        result = std_precomp(study, datasets, "components", itc="on", savetrials=savetrials, erspparams=params)
+        cells.append(std_itcplot(*result, clusters=1, noplot="on")[1][0])
+    assert np.isnan(cells[0]).sum() == 1024
+    np.testing.assert_allclose(cells[1], cells[0], rtol=0, atol=1e-10)
+
+
+def test_component_itc_missing_sample_only_affects_selected_trials():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg["data"][:, 245, 0] = np.nan
+    eeg["icaact"] = []
+    study, datasets = _singleton_study(split_at=5, eeg=eeg)
+    for info, dataset, indices in zip(study["datasetinfo"], datasets, (range(1, 6), range(6, 14)), strict=True):
+        info["trialinfo"] = dataset["trialinfo"] = [{"parity": i % 2} for i in indices]
+    study = std_makedesign(study, datasets, 1, variable1="parity", values1=[1, 0])
+    params = {**_SINGLETON_GRID, "freqs": [4, 64]}
+    result = std_precomp(study, datasets, "components", itc="on", savetrials="on", erspparams=params)
+    odd, even = std_itcplot(*result, clusters=1, noplot="on")[1]
+    assert np.isnan(odd).sum() == 1024
+    assert np.isfinite(even).all()
 
 
 @pytest.mark.parametrize("case", ["reverse", "lone", "subject", "session", "ica", "selection", "srate", "pnts", "xmin"])

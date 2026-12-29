@@ -267,12 +267,16 @@ def _component_tf_mean(
     if datatype == "ersp":
         if params is None:
             raise ValueError(missing)
-        for key, default in (("scale", "log"), ("basenorm", "off"), ("trialbase", "off")):
+        for key, default in (("scale", "log"), ("basenorm", "off")):
             if str(params.get(key, default)).lower() != default:
                 raise ValueError(f'Pooling ERSP requires {key}="{default}". Rerun std_precomp with recompute="on".')
+        trialbase = str(params.get("trialbase", "off")).lower()
+        if trialbase != "off" and not (masked and trialbase == "on"):
+            raise ValueError('Pooling ERSP requires trialbase="off". Rerun std_precomp with recompute="on".')
         baseline = params.get("baseline", 0)
         limits = np.asarray(baseline, dtype=float).ravel()
-        normalize = not (limits.size and np.isnan(limits[0]))
+        # With trialbase on, each cached trial already has its own baseline correction.
+        normalize = trialbase == "off" and not (limits.size and np.isnan(limits[0]))
 
     values = []
     weights = []
@@ -287,7 +291,7 @@ def _component_tf_mean(
                 raise ValueError("Pooling trial cells requires std_precomp with savetrials='on'")
             selected = block if mask is None else block[..., mask]
             weights.append(selected.shape[-1])
-            value = np.nanmean(np.exp(1j * selected) if datatype == "itc" else selected, axis=-1)
+            value = np.mean(np.exp(1j * selected), axis=-1) if datatype == "itc" else np.nanmean(selected, axis=-1)
         else:
             weights.append(counts[row])
             if datatype == "itc":
@@ -303,9 +307,9 @@ def _component_tf_mean(
             base = np.asarray(cache["erspbase"][row][col]).reshape(-1, 1)
             reference = np.maximum(10.0 ** (base / 10.0), np.finfo(float).tiny)
             value = value * reference
-            references.append(np.where(np.isnan(value), np.nan, reference))
+            references.append(reference)
         values.append(value)
-    mean = np.ma.average(np.ma.masked_invalid(values), axis=0, weights=weights).filled(np.nan)
+    mean = np.average(values, axis=0, weights=weights)
     if datatype == "itc":
         return np.abs(mean)
     if references:
@@ -313,7 +317,7 @@ def _component_tf_mean(
             corrected, _, _ = newtimefbaseln(mean[..., None], cache["ersptimes"], baseline=baseline, singletrials="off")
             mean = corrected[..., 0]
         else:
-            mean /= np.ma.average(np.ma.masked_invalid(references), axis=0, weights=weights).filled(np.nan)
+            mean /= np.average(references, axis=0, weights=weights)
     return _power_to_db(mean)
 
 
