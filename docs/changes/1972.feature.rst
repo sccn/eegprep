@@ -1,0 +1,6 @@
+``eegprep_lean.to_eeg(..., estimate_units=True)`` no longer refuses a recording
+whose EEG states its unit because the unit of another channel cannot be
+estimated, for example a flat marker channel typed EEG. That channel keeps its
+values, and ``etc["nemar"]["units"]`` gives it the factor ``None`` and the source
+``estimate_refused``. A recording in which no EEG or untyped channel states a
+voltage is still refused.
