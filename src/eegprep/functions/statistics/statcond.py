@@ -117,8 +117,10 @@ def statcond(
         tail: Empirical-tail mode for supplied or computed surrogates.
         axis: Axis in each condition array that stores cases.
         rng: Optional NumPy generator or seed for the Python resampling stream.
-        alpha: Optional threshold for confidence intervals and masks. ``threshold``
-            is the legacy alias. ``NaN`` means unset.
+        alpha: Significance threshold. The ``mask`` is true where p-values are
+            below ``alpha``. Parametric tests omit the confidence interval
+            (``ci``). Resampling or supplied surrogates provide both ``mask``
+            and ``ci``. ``threshold`` is the legacy alias. ``NaN`` means unset.
         surrog: Precomputed surrogate statistic array.
         stats: Observed statistic to pair with ``surrog``.
         return_resampling_array: Return surrogate condition grids instead of
@@ -126,7 +128,8 @@ def statcond(
         arraycomp: ``True``/``"on"`` batches all resamples. ``False``/``"off"``
             computes one resample at a time and, with
             ``return_resampling_array=True``, returns one grid as in EEGLAB.
-        verbose: ``"on"`` logs the selected design. The default is ``"off"``.
+        verbose: ``"on"`` (default) prints the design and test name to standard
+            output. Set ``"off"`` to silence these messages.
         structoutput: Accepted for EEGLAB calls. The Python return is still a
             :class:`StatcondResult`; a single MATLAB output is the struct.
         cluster: ``"on"`` replaces pointwise permutation p-values with cluster
@@ -167,14 +170,6 @@ def statcond(
 
     grid = condition_grid(data, axis=axis, min_cases=1)
     paired_flag_value = paired_flag(grid, paired)
-    if verbose:
-        logger.info(
-            "statcond %s x %s, paired=%s, method=%s",
-            len(grid),
-            len(grid[0]),
-            "on" if paired_flag_value else "off",
-            method_name,
-        )
     if return_resampling_array:
         if method_name == "param":
             raise ValueError("return_resampling_array requires 'perm' or 'bootstrap'")
@@ -204,6 +199,17 @@ def statcond(
         surrogate_stat = surrog
         pvalue = _surrogate_pvalues(surrogate_stat, observed_stat, tail)
     else:
+        if verbose:
+            print(
+                _design_text(
+                    len(grid),
+                    len(grid[0]),
+                    paired=paired_flag_value,
+                    forceanova=forceanova,
+                    method=method_name,
+                    naccu=naccu,
+                )
+            )
         observed_stat, observed_df, statistic_kind = _compute_statistic(
             grid,
             paired=paired_flag_value,
@@ -245,9 +251,8 @@ def statcond(
     ci = None
     mask = None
     if alpha is not None:
-        if surrogate_stat is None:
-            raise ValueError("alpha confidence intervals require a nonparametric method or supplied surrogates")
-        ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
+        if surrogate_stat is not None:
+            ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
         mask = effect_map(pvalue, lambda value: value < alpha)
 
     feature_shape = grid[0][0].shape[:-1]
@@ -268,6 +273,29 @@ def statcond(
         forceanova=forceanova,
         arraycomp=arraycomp_flag_value,
     )
+
+
+def _design_text(rows: int, columns: int, *, paired: bool, forceanova: bool, method: str, naccu: int) -> str:
+    # statcond.m:300-328, but report the ANOVA actually run when forceanova is on.
+    pairing = "paired" if paired else "unpaired"
+    statistic = "F"
+    if rows > 1:
+        test = (
+            "2-way repeated measure ANOVA"
+            if paired
+            else "2-way ANOVA for independent groups (Type III, equivalent to Matlab anovan)"
+        )
+    elif columns > 2 or forceanova:
+        test = "1-way repeated measure ANOVA" if paired else "1-way ANOVA (equivalent to Matlab anova1)"
+    else:
+        statistic = "T"
+        test = f"{pairing} t-test"
+
+    text = f"{rows} x {columns}, {pairing} data, computing {statistic} values\nUsing {test}"
+    if method != "param":
+        label = "Bootstraps" if method == "bootstrap" else "Permutations"
+        text += f"\n{label} (of {naccu}):"
+    return text
 
 
 def _compute_statistic(
@@ -529,7 +557,7 @@ def _statcond_options(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> dict[
         "stats": options.get("stats"),
         "return_resampling_array": return_resampling,
         "arraycomp": _arraycomp_flag(options.get("arraycomp", True)),
-        "verbose": _on_off(options.get("verbose", False), "verbose"),
+        "verbose": _on_off(options.get("verbose", True), "verbose"),
         "structoutput": _on_off(options.get("structoutput", False), "structoutput"),
         "cluster": _on_off(options.get("cluster", False), "cluster"),
     }
@@ -649,6 +677,7 @@ def _package_result(
         payload["t" if kind == "t" else "f"] = matlab_stat
         if ci is not None:
             payload["ci"] = _matlab_ci(ci, feature_shape, paired_flag_value, ci_dtype)
+        if mask is not None:
             payload["mask"] = _matlab_statistic_value(mask, feature_shape, bool, paired_flag_value)
         matlab_stat = payload
         matlab_primary = payload

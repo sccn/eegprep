@@ -57,8 +57,15 @@ and ``matlab_surrogate`` keep that unpaired cell order. Paired two-way cells
 stay in row, column, interaction order.
 
 ``statcond`` accepts the same options as keywords or as positional name/value
-pairs. ``mode`` selects the method when it is non-empty. ``verbose`` defaults
-to off. Unpaired ``variance`` defaults to Welch's inhomogenous formula,
+pairs. ``mode`` selects the method when it is non-empty.
+
+By default (``verbose="on"``), ``statcond`` prints the design, pairing and
+statistic (T or F) on the first line of standard output. The second line
+names the test. Permutation and bootstrap tests add the resampling count
+on a third line. Set ``verbose="off"`` to silence these messages. Supplying
+``surrog`` or requesting ``return_resampling_array=True`` also skips them.
+
+Unpaired ``variance`` defaults to Welch's inhomogenous formula,
 matching EEGLAB ``statcond`` ``finputcheck``. ``ttest2_cell`` itself still
 defaults to equal variance. ``cluster="on"`` replaces one-way permutation
 p-values with cluster-extent results. The cluster-forming threshold uses the
@@ -71,6 +78,10 @@ t or F degrees of freedom of the test. EEGLAB's ``statcond.m`` lines 470 and
 ``rng('default')`` Twister. The Python ``samples`` stream is the ``rng``
 argument. ``structoutput="on"`` puts the EEGLAB struct in the single MATLAB
 output; the Python return value remains a ``StatcondResult``.
+With ``alpha`` set, parametric tests return a significance ``mask`` where
+``pval < alpha``, and resampling or supplied surrogates also give a confidence
+interval (``ci``). For two factors, the ``mask`` cells follow the order of
+the ``pval`` cells.
 
 FieldTrip-style inference
 -------------------------
@@ -96,6 +107,11 @@ for conventional two-sided inference. This fulfills the EEGLAB wrapper's
 documented two-tailed output contract directly; FieldTrip's internal
 ``correcttail='alpha'`` representation instead pairs a one-tail probability
 with a halved alpha threshold.
+
+With ``mcorrect="fdr"``, ``statcondfieldtrip`` uses FieldTrip's Benjamini-Yekutieli
+correction. It is stricter than the default Benjamini-Hochberg correction in
+``eegprep.fdr``. Undefined tests count toward the number of comparisons but
+are never marked significant.
 
 Paired one-way and two-way ANOVA are rejected because the maintained EEGLAB
 test disables those FieldTrip paths. Use ``statcond`` for the supported paired
@@ -135,6 +151,12 @@ explicitly unsupported.
 
 Multiple Comparisons and Surrogates
 ===================================
+
+``stat_surrogate_pvals`` counts the observation and near ties in each tail,
+giving ``(count + 1) / (n + 1)`` for ``n`` surrogates and doubling the smaller
+tail probability up to a maximum of 1 for a two sided test.
+A NaN observation gives NaN for that test alone, while a NaN surrogate
+stays in the denominator and counts in neither tail.
 
 .. autosummary::
    :toctree: generated/
