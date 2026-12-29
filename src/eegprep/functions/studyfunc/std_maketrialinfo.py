@@ -19,6 +19,7 @@ def std_maketrialinfo(
 ) -> tuple[dict[str, Any], list[list[dict[str, Any]]]]:
     """Populate STUDY and EEG trial information from each time-locking event."""
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
+    alltrialinfo: list[list[dict[str, Any]]] = []
     # A blank alone cannot identify a text field. Numeric measurements can also be blank.
     event_lists = [_event_rows(eeg.get("event")) for eeg in datasets]
     text_fields = {
@@ -28,7 +29,6 @@ def std_maketrialinfo(
         for key, value in event.items()
         if isinstance(value, str) and value
     }
-    alltrialinfo: list[list[dict[str, Any]]] = []
     for index, eeg in enumerate(datasets):
         rows = _trialinfo_from_events(eeg, event_lists[index], text_fields)
         if not rows:
