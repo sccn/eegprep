@@ -10,8 +10,14 @@ import numpy as np
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
+from eegprep.functions.studyfunc.std_precomp import (
+    _ersp_scale,
+    _raw_power,
+    _trial_average_db,
+    ersp_average,
+    needs_ersp_mean,
+)
 from eegprep.functions.timefreqfunc.newtimef import _power_to_output
-from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 
 
 @dataclass(frozen=True)
@@ -249,45 +255,19 @@ def _has_dataset_value(value: Any) -> bool:
     return value is not None and not (isinstance(value, str) and value == "")
 
 
-def _raw_power(params: dict[str, Any]) -> bool:
-    # std_erspplot.m zscorescale leaves raw power in the requested units.
-    baseline = np.asarray(params.get("baseline", 0), dtype=float).ravel()
-    disabled = baseline.size and np.isnan(baseline[0])
-    return bool(disabled and params.get("trialbase", "off") == "off")
-
-
-def ersp_trial_unit(params: dict[str, Any]) -> str:
-    """Report the units of saved trials before any logarithmic conversion."""
-    if _raw_power(params):
-        return "linear power"
-    return "signed z scores" if params.get("basenorm") == "on" else "linear baseline-corrected power"
-
-
-def _ersp_scale(params: dict[str, Any]) -> str:
-    if params.get("basenorm") == "on" and not _raw_power(params):
-        return "abs"
-    return params.get("scale", "log")
-
-
-def ersp_average(power: np.ndarray, times: Any, params: dict[str, Any]) -> np.ndarray:
-    """Apply the STUDY baseline to a frequency by time mean, then convert units."""
-    corrected, _, _ = newtimefbaseln(
-        power[..., None],
-        times,
-        singletrials="off",
-        baseline=params["baseline"],
-        basenorm=params["basenorm"],
-        trialbase=params["trialbase"],
-    )
-    return _power_to_output(corrected[..., 0], _ersp_scale(params))
-
-
 def _aggregate_trials(values: np.ndarray, datatype: str, caches: list[dict[str, Any]]) -> np.ndarray:
+    if datatype == "spec":
+        logtrials = {cache.get("speclogtrials") for cache in caches}
+        if None in logtrials:
+            raise ValueError(
+                "Spectrum trials lack logtrials, rerun std_precomp with savetrials='on' and recompute='on'."
+            )
+        if len(logtrials) != 1:
+            raise ValueError("selected channel caches must have matching logtrials settings")
+        return _trial_average_db(values, {"logtrials": next(iter(logtrials))})
     if datatype == "itc":
         return np.abs(np.nanmean(np.exp(1j * values), axis=-1))
     mean = np.nanmean(values, axis=-1)
-    if datatype == "spec":
-        return _power_to_output(mean, "log")
     if datatype == "ersp":
         scales = [_ersp_scale(cache["measureinfo"].get("erspparams", {})) for cache in caches]
         if len(scales) == 1:
@@ -350,11 +330,6 @@ def _pool_stored(study: dict[str, Any], values: np.ndarray, positions: list[int]
     power = 10.0 ** ((values + base) / 10.0)
     reference = np.where(np.isnan(power), np.nan, 10.0 ** (base / 10.0))
     return _power_to_output(_weighted_mean(power, weights) / _weighted_mean(reference, weights), "log")
-
-
-def needs_ersp_mean(params: dict[str, Any]) -> bool:
-    """Keep power before cell correction for nondefault channel ERSPs."""
-    return params["scale"] != "log" or params["basenorm"] != "off" or params["trialbase"] != "off"
 
 
 def _weighted_mean(values: np.ndarray, weights: list[int]) -> np.ndarray:
