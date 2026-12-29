@@ -645,6 +645,7 @@ def test_pop_chanedit_does_not_invent_a_missing_spherical_radius():
 
 def test_pop_chanedit_lookup_keeps_urchan_zero_based(tmp_path):
     eeg = _eeg()
+    eeg["urchanlocs"] = deepcopy(eeg["chanlocs"])
     loc_file = tmp_path / "locs.sfp"
     loc_file.write_text("Cz 0 0 1\nPz 0 -1 0\n")
 
