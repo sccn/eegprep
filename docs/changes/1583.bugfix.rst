@@ -1,5 +1,4 @@
 ``bids_preproc`` no longer returns the result of an earlier call that used
 other stages. With ``SkipIfPresent=True``, it compares the stages recorded in
 each file (cleaning, ICA, ICLabel, epoching) with the requested ones, and
-computes the file again when they differ. Two stages saved under the same label
-in one call now raise ``ValueError``, unless ``UseHashes=True``.
+computes the file again when they differ.

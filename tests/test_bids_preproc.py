@@ -746,15 +746,19 @@ def test_output_of_an_earlier_run_as_input_is_cleaned_once(sidecar_recording):
     assert cleaned.stat().st_mtime_ns == before
 
 
-def test_two_saved_stages_with_one_label_are_rejected(sidecar_recording):
+def test_epochs_saved_under_the_cleaned_label_are_computed_again(sidecar_recording):
     root, src, common = sidecar_recording
-    out = root / "derivatives" / "a"
+    kw = dict(FinalDesc="desc-cleaned", CommonAverageReference=False, **common)
+    fresh = bids_preproc(str(src), OutputDir=str(root / "derivatives" / "fresh"), **_EPOCHS, **kw)
+    out = str(root / "derivatives" / "a")
 
-    for given in (src, root):
-        with pytest.raises(ValueError, match="desc-cleaned"):
-            bids_preproc(str(given), OutputDir=str(out), FinalDesc="desc-cleaned", **_ICA, **common)
+    cleaned = bids_preproc(str(src), OutputDir=out, **kw)
+    for _ in range(2):
+        epochs = bids_preproc(str(src), OutputDir=out, **_EPOCHS, **kw)
+        np.testing.assert_allclose(epochs["data"], fresh["data"], rtol=0, atol=1e-3)
+    again = bids_preproc(str(src), OutputDir=out, **kw)
 
-    assert not out.exists()
+    np.testing.assert_allclose(again["data"], cleaned["data"], rtol=0, atol=1e-3)
 
 
 def test_iclabel_can_use_the_label_of_the_unsaved_ica_file(sidecar_recording):

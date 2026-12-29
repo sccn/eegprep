@@ -596,7 +596,8 @@ def bids_preproc(
         Optional desc- label for the final output file. If None (default), uses the last
         stage name from StageNames. If empty string '', the output file has no desc- label
         (e.g., sub-01_task-rest_eeg.set instead of sub-01_task-rest_desc-cleaned_eeg.set).
-        Two stages saved in the same call cannot share a label when UseHashes=False.
+        If it names an earlier stage of the same call, the later stage replaces that
+        file, and the next run computes both again unless UseHashes=True.
     ReportDir : str or None
         Optional directory for report JSON files. If None (default), reports are saved
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there
@@ -765,12 +766,6 @@ def bids_preproc(
         WithICA = True
     stage_saved = (True, WithICA and not (WithICLabel and MinimizeDiskUsage), WithICLabel, EpochEvents is not None)
     saved_stages = [stage for stage, saved in zip(_FILE_STAGES, stage_saved) if saved]
-    saved_labels = [label for label, saved in zip(StageNames, stage_saved) if saved]
-    if not UseHashes and len(set(saved_labels)) < len(saved_labels):
-        raise ValueError(
-            f"bids_preproc: two stages would be saved under the same label ({', '.join(saved_labels)}). "
-            "Choose another FinalDesc or StageNames, or set UseHashes=True."
-        )
     # the hash reads the options as resolved above; kwargs stays as typed for the folder run
     hash_options = {
         **kwargs,
