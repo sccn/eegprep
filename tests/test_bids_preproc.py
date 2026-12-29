@@ -1558,14 +1558,17 @@ def test_coordsystem_file_of_another_acquisition_is_not_used(bids_recording):
 @pytest.mark.parametrize(
     "subject_frame, expected_frame",
     [
-        pytest.param({}, ("CapTrak", "m"), id="inherited"),
-        pytest.param({"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}, ("CapTrak", "m"), id="repeated"),
+        pytest.param({}, ("CapTrak", "m", "RAS"), id="inherited"),
+        pytest.param(
+            {"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}, ("CapTrak", "m", "RAS"), id="repeated"
+        ),
+        pytest.param({"EEGCoordinateSystem": "CTF", "EEGCoordinateUnits": "cm"}, ("CTF", "cm", None), id="eeg"),
         pytest.param(
             {"AnatomicalLandmarkCoordinateSystem": "CTF", "AnatomicalLandmarkCoordinateUnits": "cm"},
-            ("CTF", "cm"),
+            ("CTF", "cm", None),
             id="landmarks",
         ),
-        pytest.param({"MEGCoordinateSystem": "CTF", "MEGCoordinateUnits": "cm"}, ("CTF", "cm"), id="meg"),
+        pytest.param({"MEGCoordinateSystem": "CTF", "MEGCoordinateUnits": "cm"}, ("CTF", "cm", None), id="meg"),
     ],
 )
 def test_subject_landmarks_override_those_of_the_dataset(bids_recording, subject_frame, expected_frame):
@@ -1590,8 +1593,8 @@ def test_subject_landmarks_override_those_of_the_dataset(bids_recording, subject
     written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
     fields = json.loads(written.read_text(encoding="utf-8"))
     assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
-    frame = (fields["AnatomicalLandmarkCoordinateSystem"], fields["AnatomicalLandmarkCoordinateUnits"])
-    assert frame == expected_frame
+    parts = ("System", "Units", "SystemDescription")
+    assert tuple(fields.get(f"AnatomicalLandmarkCoordinate{part}") for part in parts) == expected_frame
     assert fields["IntendedFor"] == CAPTRAK["IntendedFor"]
 
 
@@ -1690,6 +1693,32 @@ def test_coordsystem_file_of_another_space_is_not_used(bids_recording, coordsyst
     assert fields.get("AnatomicalLandmarkCoordinateSystem") == (expected and "CapTrak")
     kept = {f"{folder}/sub-01_space-Aligned_coordsystem.json": OTHER} if "_space-Aligned" in coordsystems else {}
     assert found == kept
+
+
+def test_coordsystem_file_of_another_space_than_the_electrodes_is_not_used(bids_recording):
+    ds, recording = bids_recording
+    (ds / "sub-01/sub-01_space-Aligned_coordsystem.json").write_text(json.dumps(ALIGNED), encoding="utf-8")
+    chanlocs = pop_loadset(str(recording))["chanlocs"]
+    channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(channels, encoding="utf-8")
+    rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    recording.with_name("sub-01_space-CapTrak_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    fields = json.loads(written.read_text(encoding="utf-8"))
+    assert set(fields) == {"EEGCoordinateSystem", "EEGCoordinateUnits", "EEGCoordinateSystemDescription"}
 
 
 def test_coordsystem_file_of_another_run_only_fills_in(bids_recording):

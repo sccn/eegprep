@@ -132,12 +132,22 @@ def coordsystem_applies(file: Any, recording: str, entities: Dict[str, Any]) -> 
     )
 
 
+def _overlay(fields: Dict[str, Any], closer: Dict[str, Any]) -> Dict[str, Any]:
+    """Return the fields updated with those of a closer file. A description only stays with its own system."""
+    outdated = {
+        f'{field}Description'
+        for field, system in closer.items()
+        if field.endswith('CoordinateSystem') and field in fields and fields[field] != system
+    }
+    return {field: value for field, value in fields.items() if field not in outdated} | closer
+
+
 def _merge_coordsystems(files: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     """Merge the fields of ``coordsystem.json`` files, closest last, with an explicit frame for the landmarks."""
     merged: Dict[str, Any] = {}
     given_in: Dict[str, tuple] = {}
     for fields in files:
-        merged.update(fields)
+        merged = _overlay(merged, fields)
         given_in.update({kind: (fields, dict(merged)) for kind in _LANDMARKS if f'{kind}Coordinates' in fields})
     declared = set(merged)
     result = dict(merged)
@@ -160,11 +170,12 @@ def _merge_coordsystems(files: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _fill_in(fields: Dict[str, Any], added: Dict[str, Any]) -> Dict[str, Any]:
-    """Add the fields that are missing. Landmarks and their frame always come from the same side."""
+    """Add the fields that are missing. A frame, and landmarks with their frame, always come from the same side."""
     own = tuple(kind for kind in _LANDMARKS if f'{kind}Coordinates' in fields)
+    own += tuple(f'{modality}Coordinate' for modality in _MODALITIES if gives_frame(fields, modality))
     new = tuple(f'{kind}Coordinate' for kind in _LANDMARKS if f'{kind}Coordinates' in added and kind not in own)
     kept = {field: value for field, value in fields.items() if not field.startswith(new)}
-    return {field: value for field, value in added.items() if not field.startswith(own)} | kept
+    return _overlay({field: value for field, value in added.items() if not field.startswith(own)}, kept)
 
 
 def _space(files: Sequence[Any]) -> str:
@@ -205,9 +216,7 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, A
         query = query_for_adjacent_fpath(electrodes[0].path, suffix='coordsystem', extension='.json')
         applied = layout_get_lenient(layout, **query, **lenient, tolerate_missing=(*tolerated, 'space'))[:1]
 
-    space = entities.get('space', '')
-    if not space and any(_space([file]) in ('', _space(electrodes)) for file, _ in inherited):
-        space = _space(electrodes)
+    space = entities.get('space') or _space(electrodes)
     if not space and applied and applied[0].path in [file.path for file, _ in inherited]:
         space = _space(applied)
     labelled = [
@@ -215,7 +224,7 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, A
         for file, fields in inherited
         if _space([file]) and (file.entities.get('datatype') == 'eeg' or gives_frame(fields, 'EEG'))
     ]
-    other = space or (min(labelled)[1] if labelled else _space(electrodes) or _space(applied))
+    other = space or (min(labelled)[1] if labelled else _space(applied))
 
     if loaded and applied:
         if _desc_label(applied[0].path) in (None, _desc_label(recording)) and _space(applied) in ('', other):
