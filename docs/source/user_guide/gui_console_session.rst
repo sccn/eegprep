@@ -288,8 +288,9 @@ the command creates a new dataset with its own single import entry.
 For EEGLAB ``.set`` files, use File > Load existing dataset.
 
 For Neuroscan, run ``pip install eeglab_neuroscanio`` or use File > Manage
-EEGPrep extensions. The plugin adds CNT and EEG entries directly under
-File > Import data. Select a file to open the import options. Help opens
+EEGPrep extensions. The plugin adds CNT and EEG entries under
+File > Import data > Using EEGPrep functions and plugins.
+Select a file to open the import options. Help opens
 the plugin's reader documentation. Cancel leaves the session unchanged.
 After import, the dataset history contains one copy of the reader command.
 

@@ -47,8 +47,8 @@ use ``pop_loadset``, which supports metadata-only and 1-based channel loading
 through ``loadmode``. ``pop_fileio`` reports that FieldTrip File-IO is unavailable.
 
 For Neuroscan files, run ``pip install eeglab_neuroscanio``. Under File >
-Import data, choose From Neuroscan .CNT file (``pop_loadcnt``) or From
-Neuroscan .EEG file (``pop_loadeeg``).
+Import data > Using EEGPrep functions and plugins, choose From Neuroscan .CNT
+file (``pop_loadcnt``) or From Neuroscan .EEG file (``pop_loadeeg``).
 
 The :ref:`binary_recording_validation` compare BrainVision, EGI, ERPSS
 and BDF readers and the GDF writer with MATLAB on recorded data (#484 and
