@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from eegprep.functions.popfunc._file_io import write_json
 from eegprep.functions.popfunc._mat73 import _mat73_header
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_saveset import _existing_mode, _private_temporary, pop_saveset
 from eegprep.functions.studyfunc._study_utils import build_matlab_call, ensure_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
@@ -127,7 +128,14 @@ def _write_study(path: Path, study: dict[str, Any], fileformat: str | None, *, s
 def _overwrite(path: Path, temporary: Path, write: Callable[[Path], None]) -> None:
     """Replace the study by rename, or copy a complete file into it if the folder refuses."""
     try:
+        mode = _existing_mode(path)
+        if mode is None:
+            temporary.unlink(missing_ok=True)
+        else:
+            temporary = Path(_private_temporary(path))
         write(temporary)
+        if mode is not None:
+            os.chmod(temporary, mode)
         temporary.replace(path)
     except PermissionError:
         if not path.is_file():
@@ -163,7 +171,6 @@ def _write_study_v73(path: Path, study: Any) -> None:
 
 
 def _save_mat73(target: Path, study: Any) -> None:
-    target.unlink(missing_ok=True)
     writer = _Mat73Writer()
     with h5py.File(target, "w", userblock_size=512) as handle:
         _write_mat73_value(handle, "STUDY", study, handle, writer)
