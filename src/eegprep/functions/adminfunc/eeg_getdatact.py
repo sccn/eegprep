@@ -25,11 +25,11 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     indices. ``channel`` returns each available channel once in ascending
     order, ignoring numbers beyond the channel count after any interpolation.
     An omitted or empty selection returns all channels.
+    With ``interp``, rows follow the requested locations in order, and
+    ``channel`` selects positions in that list.
     ``icachansind`` remains an internal 0-based EEGPrep field. By
     default the result has shape ``(signals, samples, trials)``; pass
     ``reshape="2d"`` to concatenate trials along the sample axis.
-    With ``interp``, rows follow the requested locations in order, and
-    ``channel`` selects positions in that list.
     A missing, empty, or ``None`` ``icaact`` is computed from the ICA
     weights and sphere.
 

@@ -393,6 +393,9 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         by_label = {loc['labels']: loc for loc in current_locs}
         new_chanlocs = [by_label[label] for label in new_labels]
 
+    if new_set < current_set:
+        return EEG, []
+
     overlap = current_set.intersection(new_set)
 
     # No overlap - append new channels
@@ -417,64 +420,61 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
         return EEG, bad_idx
 
-    if new_set < current_set:
-        return EEG, []
+    # Reorder recorded channels and fill any missing channels.
+    else:
+        # eeg_interp.m puts unlisted dataset channels before the requested locations.
+        new_chanlocs = [loc for loc in current_locs if loc['labels'] not in new_set] + new_chanlocs
+        new_labels = [ch['labels'] for ch in new_chanlocs]
+        old_to_new_idx = {}
+        for i, label in enumerate(current_labels):
+            new_idx = new_labels.index(label)
+            old_to_new_idx[i] = new_idx
 
-    # eeg_interp.m puts unlisted dataset channels before the requested locations.
-    kept = [loc for loc in current_locs if loc['labels'] not in new_set]
-    new_chanlocs = kept + new_chanlocs
-    new_labels = [loc['labels'] for loc in new_chanlocs]
+        original_shape = EEG['data'].shape
+        if len(original_shape) == 3:  # epoched data
+            new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype)
+            for old_idx, new_idx in old_to_new_idx.items():
+                new_data[new_idx, :, :] = EEG['data'][old_idx, :, :]
+        else:  # continuous data
+            new_data = np.zeros((len(new_chanlocs), original_shape[1]), dtype=data_dtype)
+            for old_idx, new_idx in old_to_new_idx.items():
+                new_data[new_idx, :] = EEG['data'][old_idx, :]
 
-    old_to_new_idx = {}
-    for i, label in enumerate(current_labels):
-        new_idx = new_labels.index(label)
-        old_to_new_idx[i] = new_idx
+        EEG['data'] = new_data
+        EEG['chanlocs'] = new_chanlocs.copy()
+        EEG['nbchan'] = len(new_chanlocs)
 
-    original_shape = EEG['data'].shape
-    if len(original_shape) == 3:  # epoched data
-        new_data = np.zeros((len(new_chanlocs), original_shape[1], original_shape[2]), dtype=data_dtype)
-        for old_idx, new_idx in old_to_new_idx.items():
-            new_data[new_idx, :, :] = EEG['data'][old_idx, :, :]
-    else:  # continuous data
-        new_data = np.zeros((len(new_chanlocs), original_shape[1]), dtype=data_dtype)
-        for old_idx, new_idx in old_to_new_idx.items():
-            new_data[new_idx, :] = EEG['data'][old_idx, :]
+        # Handle ICA channel indices update (equivalent to MATLAB lines 174-189)
+        if EEG.get('icasphere') is not None and hasattr(EEG['icasphere'], '__len__') and len(EEG['icasphere']) > 0:
+            if (
+                EEG.get('icachansind') is not None
+                and hasattr(EEG['icachansind'], '__len__')
+                and len(EEG['icachansind']) > 0
+            ):
+                if hasattr(EEG['icachansind'], 'tolist'):
+                    icachansind = EEG['icachansind'].tolist()
+                else:
+                    icachansind = list(EEG['icachansind'])
 
-    EEG['data'] = new_data
-    EEG['chanlocs'] = new_chanlocs.copy()
-    EEG['nbchan'] = len(new_chanlocs)
+                # Create sort index equivalent to MATLAB's [~, sorti] = sort(neworder)
+                # This maps from old position to new position in the sorted order
+                updated_icachansind = []
+                for old_ica_idx in icachansind:
+                    if old_ica_idx in old_to_new_idx:
+                        new_pos = old_to_new_idx[old_ica_idx]
+                        updated_icachansind.append(new_pos)
 
-    # Handle ICA channel indices update (equivalent to MATLAB lines 174-189)
-    if EEG.get('icasphere') is not None and hasattr(EEG['icasphere'], '__len__') and len(EEG['icasphere']) > 0:
-        if (
-            EEG.get('icachansind') is not None
-            and hasattr(EEG['icachansind'], '__len__')
-            and len(EEG['icachansind']) > 0
-        ):
-            if hasattr(EEG['icachansind'], 'tolist'):
-                icachansind = EEG['icachansind'].tolist()
-            else:
-                icachansind = list(EEG['icachansind'])
+                EEG['icachansind'] = updated_icachansind
 
-            # Create sort index equivalent to MATLAB's [~, sorti] = sort(neworder)
-            # This maps from old position to new position in the sorted order
-            updated_icachansind = []
-            for old_ica_idx in icachansind:
-                if old_ica_idx in old_to_new_idx:
-                    new_pos = old_to_new_idx[old_ica_idx]
-                    updated_icachansind.append(new_pos)
+                if 'chaninfo' not in EEG:
+                    EEG['chaninfo'] = {}
+                EEG['chaninfo']['icachansind'] = updated_icachansind
 
-            EEG['icachansind'] = updated_icachansind
+        # Bad indices are all positions that don't have existing data
+        existing_new_indices = set(old_to_new_idx.values())
+        bad_idx = [i for i in range(len(new_chanlocs)) if i not in existing_new_indices]
 
-            if 'chaninfo' not in EEG:
-                EEG['chaninfo'] = {}
-            EEG['chaninfo']['icachansind'] = updated_icachansind
-
-    # Bad indices are all positions that don't have existing data
-    existing_new_indices = set(old_to_new_idx.values())
-    bad_idx = [i for i in range(len(new_chanlocs)) if i not in existing_new_indices]
-
-    return EEG, bad_idx
+        return EEG, bad_idx
 
 
 def spheric_spline(xelec, yelec, zelec, xbad, ybad, zbad, values, params, dtype='float32'):
