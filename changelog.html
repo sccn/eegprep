@@ -815,6 +815,9 @@ short or a git-annex pointer file whose content was not fetched, with a
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> that names the file and says how to recover. The original error is
 kept as the cause. (#1448)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now writes its report and sidecar when an option is a NumPy scalar or array, for example <code class="docutils literal notranslate"><span class="pre">SamplingRate=np.int64(100)</span></code>. It used to stop with a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. (#1446)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now rebuilds a saved ICA dataset when its external samples
+are missing and preserves embedded samples even if the header still names
+an old <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> file. (#1438)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now repeats cleaning when a saved cleaned file is damaged or
 incomplete, for example after an interrupted write. Previously, the recording
 failed on every run until the user deleted the damaged file. A cleaned file

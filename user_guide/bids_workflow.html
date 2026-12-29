@@ -979,8 +979,9 @@ continues with the next recording. This repair keeps the existing
 <code class="docutils literal notranslate"><span class="pre">desc-epoch</span></code> file is then rebuilt as described in the next section. The
 repair does not replace a file that it has no permission to read, or a MATLAB
 v7.3 file that another program is writing. With <code class="docutils literal notranslate"><span class="pre">ReturnData=False</span></code>,
-<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> skips matching outputs without reading them, so it cannot
-detect a damaged file.</p>
+<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> checks the header and that the sample file exists, and repairs
+the <code class="docutils literal notranslate"><span class="pre">desc-final</span></code> file in the same way. It does not read the samples, so it
+cannot detect damaged ones.</p>
 </section>
 <section id="stale-derivative-results">
 <h3>Stale Derivative Results<a class="headerlink" href="#stale-derivative-results" title="Link to this heading">#</a></h3>
@@ -988,6 +989,9 @@ detect a damaged file.</p>
 changing preprocessing parameters, either remove the old derivative folder, set
 <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>, or enable <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code> so parameter changes are
 reflected in intermediate file names.</p>
+<p>The next run rebuilds a stage if its header is truncated or its external
+samples are missing. If a <code class="docutils literal notranslate"><span class="pre">.set</span></code> file stores its own samples, the pipeline
+reuses it even when the header still names an old <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> file.</p>
 <p>When cleaning, ICA or ICLabel runs again for a recording, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code>
 removes its matching files for later stages and rebuilds the stages you
 requested. For example, if you delete the <code class="docutils literal notranslate"><span class="pre">desc-cleaned</span></code> files, the next run
