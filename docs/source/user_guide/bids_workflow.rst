@@ -258,8 +258,12 @@ latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
 If the events file provides a ``sample`` column, the loader uses it instead and
 stores each event's ``latency`` as ``sample + 1``, keeping decimals so
 ``128.0087`` loads as ``129.0087``.
-When timing comes from ``onset``, the loader skips rows with a missing onset
-and keeps the recording's events if no usable onset remains.
+When timing comes from ``onset``, the loader skips rows with a missing onset.
+If the table has only a header or no usable rows, the default
+``"replace"`` mode removes the recording's events and warns if it removes
+any. The original events in ``urevent`` remain available.
+In ``"merge"`` and ``"append"`` modes the table adds nothing.
+Use ``bidsevent=False`` to ignore the table and keep the recording's events.
 
 With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
 a table event unless an existing event has the same type and a latency

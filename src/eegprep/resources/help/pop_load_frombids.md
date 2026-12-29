@@ -24,7 +24,11 @@ only when it has the recording's full `desc-` label, hash included, or no
 `desc-` label. The task label from the BIDS file name is stored in
 `EEG["task"]`, and for a folder import with `pop_importbids` also in
 `STUDY["datasetinfo"]`. `bidsevent` can be `"replace"`,
-`"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
+`"merge"`, `"append"`, or disabled.
+If the table has no usable rows, `"replace"` warns when it clears stored
+events, while `"merge"` and `"append"` add nothing.
+
+`infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
