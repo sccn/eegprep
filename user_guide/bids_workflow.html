@@ -774,7 +774,11 @@ before falling back to shared sidecars.</p>
 <section id="preprocess-a-bids-dataset">
 <h2>Preprocess a BIDS Dataset<a class="headerlink" href="#preprocess-a-bids-dataset" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> can process one EEG file or every supported file under a BIDS
-root. Use capitalized option names for the current EEGPrep API:</p>
+root.</p>
+<p>The dataset root is the folder that holds <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>.
+<code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> treats a dataset stored under another dataset’s <code class="docutils literal notranslate"><span class="pre">derivatives/</span></code>
+folder as a separate dataset.</p>
+<p>Use capitalized option names for the current EEGPrep API:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">bids_preproc</span>
 
 <span class="n">bids_preproc</span><span class="p">(</span>
@@ -811,7 +815,10 @@ trailing separator, goes under <code class="docutils literal notranslate"><span 
 <code class="docutils literal notranslate"><span class="pre">derivatives/</span></code> start at the dataset root. Other relative paths, including
 <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">..</span></code> and <code class="docutils literal notranslate"><span class="pre">./eegprep</span></code>, start in the current working directory.
 Windows accepts both slash styles. Absolute paths are used as given.
-To protect raw files, EEGPrep rejects the dataset root as a destination.</p></td>
+To protect raw files, EEGPrep rejects the input dataset root as a
+destination. It also rejects a folder if its <code class="docutils literal notranslate"><span class="pre">derivatives/</span></code> directory
+is or contains the input dataset, even without a
+<code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Subjects</span></code> / <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> / <code class="docutils literal notranslate"><span class="pre">Runs</span></code> / <code class="docutils literal notranslate"><span class="pre">Tasks</span></code></p></td>
 <td><p>Filter which BIDS files are processed.</p></td>
@@ -914,8 +921,9 @@ files. Set <code class="docutils literal notranslate"><span class="pre">SkipIfPr
 <section id="load-derivatives">
 <h2>Load Derivatives<a class="headerlink" href="#load-derivatives" title="Link to this heading">#</a></h2>
 <p>Derivative files written as EEGLAB <code class="docutils literal notranslate"><span class="pre">.set</span></code> files can be loaded directly with
-<code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code>. When the derivative folder also contains BIDS sidecars, use
-<code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> plus <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code>:</p>
+<code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code>. To load the derivative folder’s BIDS sidecars, the folder
+needs its own <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>, which <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> writes.
+Use <code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> plus <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code>:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">bids_list_eeg_files</span><span class="p">,</span> <span class="n">pop_load_frombids</span>
 
 <span class="n">derivative_files</span> <span class="o">=</span> <span class="n">bids_list_eeg_files</span><span class="p">(</span><span class="s2">&quot;/path/to/bids-root/derivatives/eegprep&quot;</span><span class="p">)</span>
