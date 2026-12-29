@@ -19,12 +19,14 @@ import numpy as np
 import pytest
 from scipy.fft import fft
 from scipy.signal import detrend
-from scipy.stats import ttest_rel
+from scipy.stats import f, ttest_rel
 
 from eegprep import (
     pop_statparams,
     pop_study,
     std_erpplot,
+    std_erspplot,
+    std_itcplot,
     std_precomp,
     std_stat,
 )
@@ -1044,6 +1046,122 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
 
 
+_SINGLE_SUBJECT_MESSAGE = "No statistics possible for single subject STUDY"
+
+
+def _tf_study(*, single_subject=True):
+    study, alleeg = _factorial_study()
+    if single_subject:
+        study, alleeg = pop_study(None, [eeg for eeg in alleeg if eeg["subject"] == "C01"])
+    params = {"cycles": 0, "padratio": 4, "freqs": [8, 28], "nfreqs": 6, "freqscale": "linear", "timesout": 10}
+    return std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=params)
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize("maskdata", ["on", "off"])
+@pytest.mark.parametrize("display", [{}, {"plotsubjects": "on"}, {"mode": "apart"}])
+def test_single_subject_tf_keeps_cells_and_axes_without_statistics(plot, maskdata, display, caplog):
+    study, alleeg = _tf_study()
+    options = dict(channels=[1], maskdata=maskdata, threshold=0.05, return_stats=True, noplot="on", **display)
+    expected = plot(study, alleeg, condstats="off", **options)
+    caplog.clear()
+    _, cells, times, freqs, pgroup, pcond, pinter, _, command = plot(
+        study, alleeg, condstats="on", return_com=True, **options
+    )
+    assert caplog.messages == [_SINGLE_SUBJECT_MESSAGE]
+    assert caplog.records[0].levelname == "WARNING"
+    assert "condstats='on'" in command
+    assert (pgroup, pcond, pinter) == ([], [], [])
+    assert len(cells) == 2
+    np.testing.assert_array_equal(cells, expected[1])
+    np.testing.assert_array_equal(times, expected[2])
+    np.testing.assert_array_equal(freqs, expected[3])
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize("subject", ["C01", ["C01"]])
+@pytest.mark.parametrize("single_subject", [True, False])
+def test_single_subject_tf_warns_for_selected_subject(plot, subject, single_subject, caplog):
+    study, alleeg = _tf_study(single_subject=single_subject)
+    options = dict(channels=[1], subject=subject, return_stats=True, noplot="on")
+    caplog.clear()
+    expected = plot(study, alleeg, condstats="off", **options)
+    assert not caplog.messages
+    result = plot(study, alleeg, condstats="on", **options)
+    assert caplog.messages == ["No statistics for single subject/component"]
+    assert result[4:7] == ([], [], [])
+    np.testing.assert_equal(result[1:4], expected[1:4])
+
+
+def test_single_subject_tf_respects_stored_statistics_and_explicit_override(caplog):
+    study, alleeg = _tf_study()
+    study = pop_statparams(study, condstats="on", threshold=0.05)
+    options = dict(channels=[1], return_stats=True, noplot="on")
+    caplog.clear()
+    result = std_erspplot(study, alleeg, **options)
+    assert caplog.messages == [_SINGLE_SUBJECT_MESSAGE]
+    assert result[4:7] == ([], [], [])
+    caplog.clear()
+    quiet = std_erspplot(result[0], alleeg, condstats="off", **options)
+    assert not caplog.messages
+    assert quiet[0]["etc"]["statistics"]["condstats"] == "on"
+    assert quiet[4:7] == ([], [], [])
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+def test_single_subject_tf_per_group_preserves_full_design_statistics(plot, caplog):
+    study, alleeg = _tf_study(single_subject=False)
+    options = dict(channels=[1], groupstats="on", return_stats=True, noplot="on")
+    original = plot(study, alleeg, condstats="on", **options)
+    for condstats in ("off", "on"):
+        caplog.clear()
+        result = plot(study, alleeg, subject=["C01", "P01"], condstats=condstats, **options)
+        assert caplog.messages == [_SINGLE_SUBJECT_MESSAGE]
+        assert result[4:7] == ([], [], [])
+        study = result[0]
+    caplog.clear()
+    full = plot(study, alleeg, condstats="on", **options)
+    assert [len(effect) for effect in full[4:7]] == [2, 2, 3]
+    for actual, expected in zip(full[4:7], original[4:7]):
+        np.testing.assert_array_equal(actual, expected)
+    first = full[3][0]
+    narrow = plot(study, alleeg, condstats="on", freqrange=[first, first], **options)
+    assert len(narrow[3]) == 1
+    assert [len(effect) for effect in narrow[4:7]] == [2, 2, 3]
+    assert not caplog.messages
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize("maskdata", ["on", "off"])
+@pytest.mark.parametrize("plotsubjects", ["off", "on"])
+def test_single_subject_tf_draws_both_unmasked_images(plot, maskdata, plotsubjects):
+    study, alleeg = _tf_study()
+    options = dict(channels=[1], maskdata=maskdata, threshold=0.05, plotsubjects=plotsubjects)
+    reference = plot(study, alleeg, condstats="off", **options)[-1]
+    try:
+        figure = plot(study, alleeg, condstats="on", **options)[-1]
+        try:
+            figure.canvas.draw()
+            reference.canvas.draw()
+            stats = figure.eegprep_plot_metadata["statistics"]
+            assert (stats.pgroup, stats.pcond, stats.pinter) == ([], [], [])
+            assert (stats.groupmask, stats.condmask, stats.intermask) == ([], [], [])
+            panels = [ax for ax in figure.axes if ax.get_label() != "<colorbar>"]
+            expected = [ax for ax in reference.axes if ax.get_label() != "<colorbar>"]
+            assert len(panels) == len(expected) == 2
+            for axis, baseline in zip(panels, expected):
+                assert axis.get_title() == baseline.get_title()
+                (mesh,) = axis.collections
+                assert not axis.lines
+                assert not np.ma.is_masked(mesh.get_array())
+                np.testing.assert_array_equal(mesh.get_array(), baseline.collections[0].get_array())
+        finally:
+            plt.close(figure)
+    finally:
+        plt.close(reference)
+
+
 @pytest.fixture
 def permutation_conditions():
     rng = np.random.default_rng(1660)
@@ -1102,6 +1220,69 @@ def test_std_stat_fdr_preserves_undefined_samples_and_graded_thresholds():
         threshold=[pvalue / 2, min(pvalue * 2, 1.0)],
     )
     np.testing.assert_array_equal(masks[0], [0.0, 1.0])
+
+
+@pytest.mark.parametrize(
+    ("target", "correction", "adjusted", "mask"),
+    [
+        ([0.2, 0.022, 0.02, 0.012, 0.001], "bonferoni", [1, 0.11, 0.1, 0.06, 0.005], [0, 0, 0, 0, 1]),
+        ([0.2, 0.022, 0.02, 0.012, 0.001], "holms", [0.2, 0.06, 0.06, 0.048, 0.005], [0, 0, 0, 1, 1]),
+        ([0.03, np.nan, 0.01], "bonferoni", [0.09, np.nan, 0.03], [0, 0, 1]),
+        ([0.03, np.nan, 0.01], "holms", [0.06, np.nan, 0.03], [0, 0, 1]),
+        ([0.8, 0.6], "bonferoni", [1.6, 1.2], [0, 0]),
+        ([0.8, 0.6], "holms", [1, 1], [0, 0]),
+    ],
+)
+def test_std_stat_corrected_values_and_masks(target, correction, adjusted, mask):
+    residual = np.arange(12, dtype=float)
+    residual = (residual - residual.mean()) / residual.std(ddof=1)
+    # A squared paired t statistic follows F(1, 11) for 12 pairs.
+    offsets = np.sqrt(f.isf(target, 1, 11) / 12)
+    second = residual + offsets[:, None]
+    second[np.isnan(target)] = 0
+    data = [np.zeros_like(second), second]
+    options = dict(condstats="on", paired=["on", "off"], method="param", mcorrect=correction)
+
+    pcond, _, _ = std_stat(data, **options)
+    np.testing.assert_allclose(pcond[0], adjusted, rtol=1e-10)
+    masks, _, _ = std_stat(data, alpha=0.05, **options)
+    np.testing.assert_array_equal(masks[0], mask)
+
+
+@pytest.mark.parametrize(
+    ("method", "correction", "naccu", "alpha", "warns"),
+    [
+        ("perm", "bonferoni", 199, 0.05, True),
+        ("perm", "holms", 199, 0.05, True),
+        ("bootstrap", "holms", 100, 0.05, True),
+        ("perm", "bonferoni", 200, 0.05, False),
+        ("perm", "holms", 200, 0.05, False),
+        ("perm", "bonferoni", [], 0.05, False),
+        ("perm", "fdr", 100, 0.05, False),
+        ("parametric", "bonferoni", 100, 0.05, False),
+        ("perm", "bonferoni", 100, np.nan, False),
+        ("permutation", "holms", 199, [0.1, 0.05], True),
+    ],
+)
+def test_std_stat_warns_for_too_few_permutations(epochs, caplog, method, correction, naccu, alpha, warns):
+    data = epochs["data"][:5, 0, :20]
+    std_stat(
+        [data[:, :10], data[:, 10:]],
+        condstats="on",
+        method=method,
+        mcorrect=correction,
+        naccu=naccu,
+        alpha=alpha,
+    )
+    assert ("too few permutations" in caplog.text) == warns
+    if warns:
+        assert "at least 200 permutations" in caplog.text
+
+
+def test_std_stat_rejects_unknown_correction(epochs):
+    data = epochs["data"][:5, 0, :20]
+    with pytest.raises(ValueError, match="none.*fdr.*bonferoni.*holms"):
+        std_stat([data[:, :10], data[:, 10:]], condstats="on", mcorrect="unknown")
 
 
 @pytest.mark.gui
