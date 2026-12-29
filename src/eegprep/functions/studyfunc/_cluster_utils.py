@@ -131,6 +131,14 @@ def sets_array(value: Any) -> np.ndarray:
     return array
 
 
+def cluster_dataset_columns(cluster: dict[str, Any]) -> list[list[int]]:
+    """List each component's dataset IDs in stored order, omitting NaN padding."""
+    sets = sets_array(cluster["sets"])
+    if sets.shape[1] != len(cluster["comps"]):
+        raise ValueError("STUDY.cluster sets and comps lengths do not match")
+    return [column[np.isfinite(column)].astype(int).tolist() for column in sets.T]
+
+
 def shared_cluster_components(
     study: dict[str, Any],
 ) -> list[tuple[int, str, int, str, list[tuple[int, int]]]]:

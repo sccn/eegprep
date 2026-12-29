@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
-from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
+from eegprep.functions.studyfunc._cluster_utils import cluster_dataset_columns, cluster_list
 from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
 from eegprep.functions.studyfunc.std_precomp import _trial_average_db
 
@@ -110,24 +110,30 @@ def group_component_measures(
                 trialinfo.append(trial_rows)
     else:
         cluster = clusters[cluster_index - 1]
-        sets = sets_array(cluster.get("sets"))[0]
-        comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
-        positions = _cluster_member_positions(components, comps.size)
-        rows = [values[position] for position in positions]
-        dataset_ids = [int(sets[position]) for position in positions]
-        case_labels = [_component_label(study, int(sets[position]), int(comps[position])) for position in positions]
+        columns = cluster_dataset_columns(cluster)
+        positions = _cluster_member_positions(components, len(columns))
+        # Child selections index columns, but std_readdata returns one row per dataset in each column.
+        offsets = np.cumsum([0, *(len(column) for column in columns)])
+        rows = []
+        dataset_ids = []
+        case_labels = []
         trial_values = []
         trialinfo = []
         for position in positions.tolist():
-            dataset_position = _axis_position(dataset_axis, int(sets[position]), "dataset")
-            component_position = _axis_position(component_axis, int(comps[position]), "component")
-            stored_dataset_position = int(aligned.dataset_positions[dataset_position])
+            component = cluster["comps"][position]
+            component_position = _axis_position(component_axis, component, "component")
             stored_component_position = int(aligned.comp_positions[component_position])
-            trial_value, trial_rows = _component_trial_case(
-                cache, datatype, stored_dataset_position, stored_component_position
-            )
-            trial_values.append(trial_value)
-            trialinfo.append(trial_rows)
+            for row, dataset_id in enumerate(columns[position], start=offsets[position]):
+                rows.append(values[row])
+                dataset_ids.append(dataset_id)
+                case_labels.append(_component_label(study, dataset_id, component))
+                dataset_position = _axis_position(dataset_axis, dataset_id, "dataset")
+                stored_dataset_position = int(aligned.dataset_positions[dataset_position])
+                trial_value, trial_rows = _component_trial_case(
+                    cache, datatype, stored_dataset_position, stored_component_position
+                )
+                trial_values.append(trial_value)
+                trialinfo.append(trial_rows)
     if not rows:
         raise ValueError("Selected STUDY cluster contains no cached components")
     return _group_cases(

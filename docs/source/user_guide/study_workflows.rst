@@ -272,6 +272,12 @@ select the required components in every contributing dataset and rerun
 It combines ERSP power before baseline correction and averages complex
 ITC values before taking the magnitude.
 
+For a child cluster, ``std_readdata`` returns one row for each dataset and
+component pair. It reads each column of ``sets`` from top to bottom, skipping
+NaNs, before moving to the next column. ERP, spectrum, ERSP and ITC plots
+place each recording in its design cell. Since the recordings share a
+scalp map, ``std_readtopo`` returns one map per column.
+
 When you request all channels, readers and plots use only those with the
 requested measure. If you name a channel that lacks it, the error identifies
 that channel. Channels computed with different options can have different
