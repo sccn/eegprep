@@ -278,6 +278,8 @@ regardless of case. For example, ``Sample`` values of 3 and 9 give
 ``latency`` and ``sample`` values of 4 and 10 in both ``event`` and ``urevent``.
 To use the same column for event types, pass its original name, such as
 ``eventtype="Sample"``. The types remain 3 and 9.
+A ``Sample`` column that holds text, such as stimulus names, stays an ordinary
+event field, and the onsets give the latencies.
 
 On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
 ``"derivative"``, ``pop_load_frombids`` stores derivative entities such as

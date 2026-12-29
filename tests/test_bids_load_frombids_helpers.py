@@ -407,6 +407,15 @@ def test_pop_load_frombids_sample_as_eventtype(tmp_path: Path) -> None:
         assert [event["type"] for event in imported[field]] == [3, 9]
 
 
+def test_pop_load_frombids_text_sample_column_stays_a_field(tmp_path: Path) -> None:
+    edf_path, _ = _write_sample_field_dataset(tmp_path, ("face", "house"), "Sample")
+    imported, report = pop_load_frombids(str(edf_path), return_report=True, verbose=False)
+
+    assert report["EventTimingSource"] == "onset"
+    for field in ("event", "urevent"):
+        assert [event["Sample"] for event in imported[field]] == ["face", "house"]
+
+
 @pytest.mark.parametrize(("header", "sample_e"), [("sample", "n/a"), *((header, "9") for header in SAMPLE_HEADERS)])
 def test_sample_field_matches_matlab_bids_importeventfile(
     eeglab_matlab_engine, tmp_path: Path, header: str, sample_e: str

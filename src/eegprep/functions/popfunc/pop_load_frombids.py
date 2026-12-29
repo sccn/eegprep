@@ -433,7 +433,12 @@ def pop_load_frombids(
                 # Parsing onset text directly avoids rounding below a sample boundary before epoching.
                 events = read_bids_table(fo.path, dtype={'onset': str})
 
-                sample_columns = [col for col in events.columns if col.lower() == 'sample']
+                # Text under another spelling, such as stimulus names in ``Sample``, is an ordinary event field.
+                sample_columns = [
+                    col
+                    for col in events.columns
+                    if col == 'sample' or (col.lower() == 'sample' and events[col].dtype.kind in 'iuf')
+                ]
                 # Keep the exact lookup for ambiguous headers and the original name for eventtype.
                 sample_column = sample_columns[0] if len(sample_columns) == 1 else 'sample'
 
