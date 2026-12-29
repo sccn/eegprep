@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import os
 from pathlib import Path
 from typing import Any
@@ -184,6 +185,39 @@ def test_statcond_unpaired_default_matches_explicit_inhomogenous_variance():
     assert not np.allclose(default.stat, pooled.stat)
 
 
+def _nearly_constant_complex_cases() -> list[tuple[str, list[np.ndarray]]]:
+    x = [np.array([v], dtype=float) for v in ([-2, 2], [2, 6] * 2, [-2, 2] * 3)]
+    eps = np.finfo(float).eps
+    same_phase = [phase * (1 + eps * v) for phase, v in zip((1 + 1j,) * 3, x, strict=True)]
+    mixed_phases = [phase * (1 + eps * v) for phase, v in zip((1 + 1j, 1 - 1j, -1 + 1j), x, strict=True)]
+    cases = [
+        ("same_phase_forward", same_phase),
+        ("same_phase_reversed", [v[:, ::-1] for v in same_phase]),
+    ]
+    for order in itertools.permutations(range(3)):
+        cases.append((f"mixed_phases_{''.join(map(str, order))}", [mixed_phases[i] for i in order]))
+    return cases
+
+
+@pytest.mark.parametrize(
+    ("case_id", "groups"), _nearly_constant_complex_cases(), ids=lambda item: item if isinstance(item, str) else None
+)
+def test_unpaired_anova_preserves_nearly_constant_complex_precision(case_id, groups):
+    f_values, df = anova1_cell(groups)
+    scalar_f, scalar_df = anova1_cell([group[0] for group in groups])
+    result = statcond(groups, paired="off", verbose="off")
+
+    assert df == (2, 9)
+    assert scalar_df == (2, 9)
+    assert isinstance(scalar_f, np.float64)
+    assert scalar_f.shape == ()
+    assert result.df == (2, 9)
+    npt.assert_allclose(f_values, [4.0], rtol=1e-12, atol=0)
+    npt.assert_allclose(scalar_f, 4.0, rtol=1e-12, atol=0)
+    npt.assert_allclose(result.stat, [4.0], rtol=1e-12, atol=0)
+    npt.assert_allclose(result.pvalue, [0.05715722641719018], rtol=1e-12, atol=0)
+
+
 def test_statcond_arraycomp_off_streams_the_same_seeded_statistics():
     rng = np.random.default_rng(30)
     data = [rng.normal(size=(3, 8)), rng.normal(size=(3, 8))]
@@ -346,6 +380,49 @@ def test_statcond_cluster_uses_test_degrees_of_freedom():
 
     npt.assert_array_equal(clustered.pvalue, [1.0, 0.0, 0.0, 1.0])
     npt.assert_array_equal(isolated.pvalue, [1.0, 1.0, 1.0, 1.0])
+
+
+# Masks from EEGLAB develop 5217af56 (it contains sccn/eeglab#1286), MATLAB R2025b.
+_PRODUCTS = np.arange(1, 5)[:, None] * np.arange(1, 11)[None, :]
+_BASE = np.sin(_PRODUCTS)
+_MIXED = np.cos(_PRODUCTS) + 2
+_MIXED[2:] -= 2
+_PARAM_ALPHA_DESIGNS = {
+    "t": [[_BASE, _MIXED]],
+    "one-way": [[_BASE, _MIXED, _BASE**2]],
+    "two-way": [[_BASE, _MIXED, _BASE**2], [_MIXED, _BASE, _BASE**3]],
+}
+
+
+@pytest.mark.parametrize(
+    ("design", "paired", "expected"),
+    [
+        ("t", "on", [1, 1, 0, 0]),
+        ("t", "off", [1, 1, 0, 0]),
+        ("one-way", "on", [1, 1, 0, 0]),
+        ("one-way", "off", [1, 1, 0, 0]),
+        ("two-way", "on", TwoWayEffects([0, 1, 1, 1], [1, 1, 1, 1], [1, 1, 0, 0])),
+        ("two-way", "off", TwoWayEffects([0, 0, 0, 0], [1, 1, 0, 0], [1, 1, 0, 0])),
+    ],
+)
+def test_statcond_parametric_alpha_returns_mask_without_ci(design, paired, expected):
+    result = statcond(
+        _PARAM_ALPHA_DESIGNS[design], paired=paired, method="param", alpha=0.05, structoutput="on", verbose="off"
+    )
+    output = result.matlab_primary
+
+    assert result.ci is None
+    assert "ci" not in output
+    if design == "two-way":
+        for mask, reference in zip(result.mask, expected, strict=True):
+            npt.assert_array_equal(mask, np.array(reference, dtype=bool))
+        for mask, pval in zip(output["mask"].ravel(), output["pval"].ravel(), strict=True):
+            assert mask.dtype == bool
+            npt.assert_array_equal(mask, pval < 0.05)
+    else:
+        npt.assert_array_equal(result.mask, np.array(expected, dtype=bool))
+        assert output["mask"].dtype == bool
+        npt.assert_array_equal(output["mask"], output["pval"] < 0.05)
 
 
 def test_statcond_supplied_surrogates_return_alpha_ci_and_mask():

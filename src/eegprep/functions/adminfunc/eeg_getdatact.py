@@ -22,7 +22,10 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     """Return selected channel data, component activity, or a backprojection.
 
     Channel, component, trial, and sample selectors are EEGLAB-facing 1-based
-    indices. ``icachansind`` remains an internal 0-based EEGPrep field. By
+    indices. ``channel`` returns each available channel once in ascending
+    order, ignoring numbers beyond the channel count after any interpolation.
+    An omitted or empty selection returns all channels.
+    ``icachansind`` remains an internal 0-based EEGPrep field. By
     default the result has shape ``(signals, samples, trials)``; pass
     ``reshape="2d"`` to concatenate trials along the sample axis.
     A missing, empty, or ``None`` ``icaact`` is computed from the ICA
@@ -95,7 +98,7 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
         channel_indices = (
             list(range(data3d.shape[0]))
             if select_after_interpolation
-            else _zero_based_selection(channels, data3d.shape[0], "channel")
+            else _channel_selection(channels, data3d.shape[0])
         )
         selected = np.asarray(data3d[channel_indices], dtype=float).copy()
         if remove_components:
@@ -104,7 +107,7 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
             selected = _interpolate_channels(EEG, selected, interpolation_locations)
             old_all_channels = channels == list(range(1, data3d.shape[0] + 1))
             requested = [] if not channels or old_all_channels else channels
-            selected = selected[_zero_based_selection(requested, selected.shape[0], "channel")]
+            selected = selected[_channel_selection(requested, selected.shape[0])]
         if data3d.dtype == np.float32:
             # eeg_getdatact.m returns the class of EEG.data. The selection above is computed in double.
             selected = selected.astype(np.float32)
@@ -122,7 +125,7 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
 
     reshape = str(options.get("reshape", "3d")).lower()
     if reshape == "2d":
-        selected = selected.reshape(selected.shape[0], -1, order="F")
+        selected = selected.reshape(selected.shape[0], selected.shape[1] * selected.shape[2], order="F")
     return selected, _continuous_boundaries(EEG, options.get("samples"))
 
 
@@ -369,7 +372,7 @@ def _concatenate_datasets(datasets: list[dict[str, Any]], options: dict[str, Any
     axis = 1 if continuous else 2
     result = np.concatenate(parts, axis=axis)
     if str(options.get("reshape", "3d")).lower() == "2d":
-        result = result.reshape(result.shape[0], -1, order="F")
+        result = result.reshape(result.shape[0], result.shape[1] * result.shape[2], order="F")
     return result, np.asarray(boundaries, dtype=float)
 
 
@@ -383,6 +386,13 @@ def _indices(value: Any, *, name: str) -> list[int]:
             raise ValueError(f"{name} must contain positive 1-based integers")
         output.append(int(value))
     return output
+
+
+def _channel_selection(channels: list[int], size: int) -> list[int]:
+    if not channels:
+        return list(range(size))
+    # eeg_getdatact.m uses intersect(opt.channel, 1:EEG.nbchan) only for channels.
+    return [channel - 1 for channel in sorted(set(channels)) if channel <= size]
 
 
 def _zero_based_selection(indices: list[int], size: int, name: str) -> list[int]:
