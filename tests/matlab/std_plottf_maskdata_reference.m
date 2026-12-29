@@ -27,10 +27,14 @@ out.ersp_empty = capture(out, 'ersp', 'off', 'on', 'marginal', 1e-12, []);
 out.itc_group = capture(out, 'itc', 'off', 'on', 'marginal', 0.05, [0 1]);
 out.itc_condition = capture(out, 'itc', 'on', 'off', 'marginal', 0.05, []);
 out.ersp_both = capture(out, 'ersp', 'on', 'on', 'main', 0.05, [-6 6]);
+out.ersp_rms = capture(out, 'ersp', 'on', 'off', 'main', 0.05, [], 'rms');
+% Component clusters hold frequency x time x components. std_plottf averages them before masking.
+out.ersp_component = capture(out, 'ersp', 'on', 'off', 'main', 0.05, [], 'component');
 save(output_file, '-struct', 'out', '-v7');
 end
 
-function ref = capture(input, datatype, cond, group, effect, alpha, limits)
+function ref = capture(input, datatype, cond, group, effect, alpha, limits, average)
+if nargin < 8, average = 'ave'; end
 data = input.(datatype);
 stats = pop_statparams([], 'condstats', cond, 'groupstats', group, 'effect', effect, 'method', 'param');
 stats.paired = {'on', 'off'};
@@ -55,9 +59,14 @@ elseif ~strcmp(cond, group)
 end
 
 titles = {'C1 G1', 'C1 G2'; 'C2 G1', 'C2 G2'};
-cells = cellfun(@(x) reshape(x, 6, 10, 1, 3), data, 'UniformOutput', false);
+cells = data;
+if strcmp(average, 'component')
+    average = 'rms';
+else
+    cells = cellfun(@(x) reshape(x, 6, 10, 1, 3), data, 'UniformOutput', false);
+end
 std_plottf(input.times, input.freqs, cells, 'titles', titles, 'plottopo', 'off', ...
-    'threshold', alpha, 'effect', effect, 'maskdata', 'on', 'averagemode', 'ave', ...
+    'threshold', alpha, 'effect', effect, 'maskdata', 'on', 'averagemode', average, ...
     'datatype', datatype, 'caxis', limits, 'condstats', ref.condmask, ...
     'groupstats', ref.groupmask, 'interstats', ref.intermask);
 found = false(2, 2);

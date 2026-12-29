@@ -1063,6 +1063,8 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
         ("itc_group", "itc", "off", "on", "marginal", 0.05, [0, 1]),
         ("itc_condition", "itc", "on", "off", "marginal", 0.05, None),
         ("ersp_both", "ersp", "on", "on", "main", 0.05, [-6, 6]),
+        ("ersp_rms", "ersp", "on", "off", "main", 0.05, None),
+        ("ersp_component", "ersp", "on", "off", "main", 0.05, None),
     ],
 )
 def test_maskdata_matches_std_plottf(case, datatype, cond, group, effect, alpha, limits, caplog):
@@ -1091,7 +1093,8 @@ def test_maskdata_matches_std_plottf(case, datatype, cond, group, effect, alpha,
         title="Cz",
         caxis=limits,
         plotsubjects=False,
-        averagemode="ave",
+        averagemode="rms" if case == "ersp_rms" else "ave",
+        components=case == "ersp_component",
         maskdata=True,
         effect=effect,
     )

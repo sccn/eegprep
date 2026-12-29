@@ -194,6 +194,7 @@ def std_measureplot(
             plotconditions=plotconditions,
             plotgroups=plotgroups,
             averagemode=averagemode,
+            components=channels is None,
             plotsubjects=is_on(plotsubjects),
             plotstderr=is_on(plotstderr),
             caxis=caxis if caxis is not None else _measure_limits(parameters, datatype),
@@ -541,6 +542,7 @@ def _plot_grouped_images(
     caxis: Any,
     plotsubjects: bool,
     averagemode: str,
+    components: bool = False,
     maskdata: bool = False,
     effect: str = "marginal",
     **_options: Any,
@@ -559,7 +561,9 @@ def _plot_grouped_images(
                 masked = np.where(mask[..., None] != 0, cell, 0.0)
                 masked_row.append(masked)
                 if not limits.size:
-                    peak = max(peak, np.max(np.abs(masked), where=np.isfinite(masked), initial=0.0))
+                    # std_plottf averages a component cluster before it looks for the largest value.
+                    shown = _mean_image(masked, averagemode) if components and not plotsubjects else masked
+                    peak = max(peak, np.max(np.abs(shown), where=np.isfinite(shown), initial=0.0))
             cells.append(masked_row)
         grouped = replace(grouped, cells=cells)
         if not limits.size:
