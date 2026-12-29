@@ -17,6 +17,7 @@ OPTIONAL_LIBRARIES: dict[str, str] = {
     "bids": "pybids",
     "mne": "mne",
     "defusedxml": "mne",
+    "mffpy": "mne",
     "oct2py": "eeglab",
     "picard": "picard",
 }
@@ -55,7 +56,7 @@ EXTRA_SUMMARY: dict[str, str] = {
         "Octave runtime for pop_resample(engine='octave'), iclabel(engine='octave'), "
         "the clean_channels RANSAC octave subroutine, and eeglab_clean_artifacts. Installs oct2py."
     ),
-    "mne": ("MNE conversion and EGI .mff import with pop_mffimport. Installs mne and defusedxml for MFF XML parsing."),
+    "mne": ("MNE conversion and EGI .mff import with pop_mffimport. Installs mne, defusedxml, and mffpy."),
     "mne-io": "MNE recording import, including the optional libraries used by its file readers.",
     "pybids": "BIDS import and bids_preproc. Installs pybids.",
     "picard": (
@@ -83,6 +84,7 @@ _LIBRARY_LABEL = {
     "bids": "PyBIDS",
     "mne": "MNE",
     "defusedxml": "defusedxml",
+    "mffpy": "mffpy",
     "oct2py": "Octave (oct2py)",
     "picard": "Picard",
 }

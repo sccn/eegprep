@@ -41,13 +41,15 @@ class TwoWayAnovaResult:
         return TwoWayEffects(self.df_rows, self.df_columns, self.df_interaction)
 
 
-def as_numeric_array(value: Any, name: str, *, axis: int = -1, require_axis: bool = True) -> np.ndarray:
+def as_numeric_array(
+    value: Any, name: str, *, axis: int = -1, require_axis: bool = True, require_finite: bool = True
+) -> np.ndarray:
     array = np.asarray(value)
     if not np.issubdtype(array.dtype, np.number):
         raise TypeError(f"{name} must be numeric")
     if require_axis and array.ndim == 0:
         raise ValueError(f"{name} must have at least one dimension")
-    if np.any(~np.isfinite(array)):
+    if require_finite and np.any(~np.isfinite(array)):
         raise ValueError(f"{name} must contain only finite values")
     if not require_axis:
         return array.astype(np.complex128 if np.iscomplexobj(array) else np.float64, copy=False)

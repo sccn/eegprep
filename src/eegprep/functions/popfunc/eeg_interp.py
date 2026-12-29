@@ -29,8 +29,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         Channel names, 1-based channel indices, or channel-location dictionaries.
         Channel 1 is the first channel, as in ``pop_interp`` and EEGLAB.
         A list of locations preserves recorded signals and interpolates only
-        missing channels. When adding channels, unlisted recorded channels
-        come first in dataset order, followed by the list in its own order.
+        missing channels, at the supplied positions. When adding channels,
+        unlisted recorded channels come first in dataset order, followed by
+        the list in its own order. If the list contains every dataset label
+        exactly once and no others, its order determines the output order, and
+        each channel keeps its recorded position and samples.
     method : str, optional
         Interpolation method ('spherical', 'sphericalKang', 'sphericalCRD',
         'sphericalfast', 'invdist'/'v4', or 'spacetime'). 'invdist' (or 'v4',
@@ -361,12 +364,6 @@ def _is_empty_coordinate(value):
         return False
 
 
-def _same_coordinate(first, second):
-    if _is_empty_coordinate(first) or _is_empty_coordinate(second):
-        return _is_empty_coordinate(first) and _is_empty_coordinate(second)
-    return np.array_equal(np.ravel(first), np.ravel(second))
-
-
 def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """Handle interpolation when bad_chans is provided as a list of chanloc.
 
@@ -386,28 +383,19 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         data_dtype = np.dtype('float64')
     new_labels = [ch['labels'] for ch in new_chanlocs]
 
-    # Case 1: Identical chanlocs - return as-is
-    if len(current_labels) == len(new_labels) and current_labels == new_labels:
-        coords_match = all(
-            _same_coordinate(curr_ch[axis], new_ch[axis])
-            for curr_ch, new_ch in zip(current_locs, new_chanlocs)
-            for axis in ('X', 'Y', 'Z')
-        )
-
-        if coords_match:
-            return EEG, []
-        else:
-            # Same labels but different coordinates - this is ambiguous, throw error
-            raise ValueError(
-                "Channel labels are identical but coordinates differ. "
-                "This is ambiguous - use different channel labels or identical coordinates."
-            )
+    if current_labels == new_labels:
+        return EEG, []
 
     current_set = set(current_labels)
     new_set = set(new_labels)
+    # eeg_interp.m keeps the recorded locations when only the channel order changes.
+    if current_set == new_set and len(current_labels) == len(new_labels) == len(current_set):
+        by_label = {loc['labels']: loc for loc in current_locs}
+        new_chanlocs = [by_label[label] for label in new_labels]
+
     overlap = current_set.intersection(new_set)
 
-    # Case 2: No overlap - append new channels
+    # No overlap - append new channels
     if len(overlap) == 0:
         # Add new channels to data array (initialize with zeros)
         original_shape = EEG['data'].shape
