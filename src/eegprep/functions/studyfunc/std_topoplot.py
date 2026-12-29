@@ -206,7 +206,10 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
 def _draw_topography(axis: Any, values: np.ndarray, chanlocs: list[dict[str, Any]], plotrad: float) -> None:
     if len(chanlocs) != values.size:
         raise ValueError("component scalp-map length does not match ALLEEG channel locations")
-    topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)
+    grid = topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)[1]
+    # EEGLAB's toporeplot uses the exact grid peak without topoplot's 5% margin.
+    limit = np.nanmax(np.abs(grid))
+    axis.images[0].set_clim(-limit, limit)
 
 
 def _cluster_indices(study: dict[str, Any], clusters: Any) -> list[int]:

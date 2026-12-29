@@ -1,0 +1,6 @@
+STUDY channel plots now pool trials across a subject's datasets within each
+design cell. ERP, spectrum and ERSP account for the number of trials in each
+dataset. For whole datasets, ERSP also uses the pooled baseline. ITC accounts
+for phase differences between datasets. If a plot needs missing trial counts,
+baseline settings or phase information, rerun ``std_precomp`` with
+``recompute="on"``.

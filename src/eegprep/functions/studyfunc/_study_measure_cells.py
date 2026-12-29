@@ -16,6 +16,7 @@ from eegprep.functions.studyfunc._study_utils import (
     stored_dataset_positions,
 )
 from eegprep.functions.studyfunc.std_findsameica import std_findsameica
+from eegprep.functions.studyfunc.std_precomp import _trial_average_db
 from eegprep.functions.studyfunc.std_topoplot import _ica_locations, _map_polarity
 
 
@@ -64,6 +65,8 @@ def group_channel_measures(
         design=design,
         subject=subject,
         component_cases=False,
+        caches=caches,
+        logtrials={cache.get("speclogtrials") for cache in caches or []},
         trial_values=trial_values,
         trialinfo=trialinfo,
     )
@@ -164,6 +167,7 @@ def group_component_measures(
         design=design,
         subject=subject,
         component_cases=True,
+        logtrials={cache.get("speclogtrials")},
         case_labels=case_labels,
         erp_rows=erp_rows,
         trial_values=trial_values,
@@ -241,6 +245,8 @@ def _group_cases(
     design: int,
     subject: Any,
     component_cases: bool,
+    logtrials: set[str | None],
+    caches: list[dict[str, Any]] | None = None,
     case_labels: list[str] | None = None,
     erp_rows: list[_ERPRow] | None = None,
     trial_values: list[np.ndarray | None] | None = None,
@@ -255,6 +261,7 @@ def _group_cases(
     datasetinfo = study.get("datasetinfo") or []
     selected_subjects = _subject_values(subject)
     allowed_cases = {str(value) for value in (design_info.get("cases") or {}).get("value", [])}
+    aligned: dict[int, np.ndarray] = {}
 
     cells: list[list[np.ndarray]] = []
     labels: list[list[list[str]]] = []
@@ -263,6 +270,7 @@ def _group_cases(
         row_labels = []
         for group_label, group_value in groups:
             pooled: dict[int, tuple[int, list[np.ndarray], list[int]]] = {}
+            by_subject: dict[str, list[tuple[int, np.ndarray | None]]] = {}
             selected_values = []
             labels_for_cell = []
             for position, dataset_id in enumerate(dataset_ids.tolist()):
@@ -280,9 +288,12 @@ def _group_cases(
                 matches, trial_mask = _case_selection(info, variables, levels, trial_rows, trial_value)
                 if not matches:
                     continue
+                if not component_cases:
+                    by_subject.setdefault(subject_name, []).append((position, trial_mask))
+                    continue
                 value = raw[position]
                 if trial_mask is not None:
-                    value = _finish_mean(_trial_mean(trial_value[..., trial_mask], datatype), datatype)
+                    value = _aggregate_trials(trial_value[..., trial_mask], datatype, logtrials)
                 label = case_labels[position] if case_labels else subject_name
                 if erp_rows:
                     member = erp_rows[position]
@@ -302,9 +313,12 @@ def _group_cases(
                     )
                 mean = means[0] if len(means) == 1 else _weighted_mean(np.asarray(means), weights)
                 selected_values.append(sign * mean)
+            for name, selections in by_subject.items():
+                selected_values.append(
+                    _subject_mean(study, raw, selections, datatype, logtrials, trial_values, caches or [], aligned)
+                )
+                labels_for_cell.append(name)
             selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
-            if not component_cases:
-                selected, labels_for_cell = _average_repeated_subjects(selected, labels_for_cell)
             row.append(_case_last(selected, datatype))
             row_labels.append(labels_for_cell)
         cells.append(row)
@@ -348,10 +362,18 @@ def _has_dataset_value(value: Any) -> bool:
     return value is not None and not (isinstance(value, str) and value == "")
 
 
-def _trial_mean(values: np.ndarray, datatype: str) -> np.ndarray:
+def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | None]) -> np.ndarray:
+    if datatype == "spec":
+        if None in logtrials:
+            raise ValueError(
+                "Spectrum trials lack logtrials, rerun std_precomp with savetrials='on' and recompute='on'."
+            )
+        if len(logtrials) != 1:
+            raise ValueError("selected channel caches must have matching logtrials settings")
+        return _trial_average_db(values, {"logtrials": next(iter(logtrials))})
     if datatype == "itc":
         values = np.exp(1j * values)
-    return np.nanmean(values, axis=-1)
+    return _finish_mean(np.nanmean(values, axis=-1), datatype)
 
 
 def _finish_mean(value: np.ndarray, datatype: str) -> np.ndarray:
@@ -360,6 +382,93 @@ def _finish_mean(value: np.ndarray, datatype: str) -> np.ndarray:
     if datatype == "itc":
         return np.abs(value)
     return value
+
+
+def _subject_mean(
+    study: dict[str, Any],
+    raw: np.ndarray,
+    selections: list[tuple[int, np.ndarray | None]],
+    datatype: str,
+    logtrials: set[str | None],
+    trial_values: list[np.ndarray | None] | None,
+    caches: list[dict[str, Any]],
+    aligned: dict[int, np.ndarray],
+) -> np.ndarray:
+    if any(mask is not None for _, mask in selections):
+        selected_trials = []
+        for position, mask in selections:
+            trials = trial_values[position] if trial_values else None
+            if trials is None:
+                raise ValueError("Pooling a trial-level design requires std_precomp with savetrials='on'")
+            selected_trials.append(trials if mask is None else trials[..., mask])
+        pooled = selected_trials[0] if len(selected_trials) == 1 else np.concatenate(selected_trials, axis=-1)
+        return _aggregate_trials(pooled, datatype, logtrials)
+
+    if len(selections) == 1:
+        return raw[selections[0][0]]
+    positions = [position for position, _ in selections]
+    if len(caches) <= 1:
+        return _pool_stored(study, raw[positions], positions, datatype, caches[0] if caches else {}, aligned)
+    return np.stack(
+        [
+            _pool_stored(study, raw[positions, channel], positions, datatype, cache, aligned)
+            for channel, cache in enumerate(caches)
+        ]
+    )
+
+
+def _pool_stored(
+    study: dict[str, Any],
+    values: np.ndarray,
+    positions: list[int],
+    datatype: str,
+    cache: dict[str, Any],
+    aligned: dict[int, np.ndarray],
+) -> np.ndarray:
+    # std_readdata averages trials before taking the magnitude or converting power to dB.
+    info = cache.get("measureinfo", {})
+    if isinstance(info, dict) and "dataset_ids" in info and len(study.get("datasetinfo") or []) > max(positions):
+        # Matching all datasets is slow, so each channel cache is matched once for all subjects and cells.
+        if id(cache) not in aligned:
+            aligned[id(cache)] = stored_dataset_positions(study, cache, datatype.upper())
+        stored_positions = [int(aligned[id(cache)][i]) for i in positions]
+    else:
+        stored_positions = positions
+    counts = info.get("ntrials", {}).get(datatype, [])
+    angles = cache.get("itcangle", [])
+    if (
+        any(i >= len(counts) or not counts[i] for i in stored_positions)
+        or (datatype == "itc" and max(stored_positions) >= len(angles))
+        or (datatype == "spec" and "logtrials" not in info)
+        or (
+            datatype == "ersp" and ("erspparams" not in info or max(stored_positions) >= len(cache.get("erspbase", [])))
+        )
+    ):
+        raise ValueError('Pooling datasets requires current channel measures. Rerun std_precomp with recompute="on".')
+    weights = [counts[i] for i in stored_positions]
+    if datatype == "spec" and info["logtrials"]:
+        return _weighted_mean(values, weights)
+    if datatype == "ersp":
+        params = info["erspparams"]
+        for key, default in (("scale", "log"), ("basenorm", "off"), ("trialbase", "off")):
+            if str(params.get(key, default)).lower() != default:
+                raise ValueError(
+                    f'Pooling ERSP across datasets requires {key}="{default}". Rerun std_precomp with recompute="on".'
+                )
+        baseline = np.asarray(params.get("baseline", 0), dtype=float).ravel()
+        if not (baseline.size and np.isnan(baseline[0])):
+            # std_erspplot divides pooled power by the pooled baseline, excluding the same missing samples.
+            base = np.asarray([cache["erspbase"][i] for i in stored_positions]).reshape(len(stored_positions), -1, 1)
+            # newtimefbaseln floors a zero divisor at the smallest normal float.
+            base = np.maximum(base, 10.0 * np.log10(np.finfo(float).tiny))
+            power = 10.0 ** ((values + base) / 10.0)
+            reference = np.where(np.isnan(power), np.nan, 10.0 ** (base / 10.0))
+            return _finish_mean(_weighted_mean(power, weights) / _weighted_mean(reference, weights), datatype)
+    if datatype in {"spec", "ersp"}:
+        values = 10.0 ** (values / 10.0)
+    elif datatype == "itc":
+        values = values * np.exp(1j * np.asarray([angles[i] for i in stored_positions]))
+    return _finish_mean(_weighted_mean(values, weights), datatype)
 
 
 def _weighted_mean(values: np.ndarray, weights: list[int]) -> np.ndarray:
@@ -474,14 +583,6 @@ def _equal(left: Any, right: Any) -> bool:
         return bool(float(left) == float(right))
     except (TypeError, ValueError):
         return str(left) == str(right)
-
-
-def _average_repeated_subjects(values: np.ndarray, labels: list[str]) -> tuple[np.ndarray, list[str]]:
-    ordered = list(dict.fromkeys(labels))
-    if len(ordered) == len(labels):
-        return values, labels
-    averaged = [np.nanmean(values[np.asarray([label == subject for label in labels])], axis=0) for subject in ordered]
-    return np.asarray(averaged), ordered
 
 
 def _case_last(values: np.ndarray, datatype: str) -> np.ndarray:
