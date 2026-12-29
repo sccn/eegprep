@@ -301,6 +301,30 @@ class TestEegChecksetStrictMode(DebuggableTestCase):
 CHECKSET_LOGGER = 'eegprep.functions.adminfunc.eeg_checkset'
 
 
+@pytest.mark.parametrize(
+    "latencies, kept, count",
+    [
+        ([500], [], "1/1"),
+        ([10, 500], [10], "1/2"),
+        ([np.nan, {"type": "boundary", "latency": 0.5, "duration": 0}, 10, 500], [10], "1/2"),
+        ([0.3, 0.5, 50, 101, 102], [0.5, 50, 101], "2/5"),
+        ([0.5, 101], [0.5, 101], None),
+    ],
+)
+def test_eventconsistency_warns_for_out_of_bounds_events(caplog, latencies, kept, count):
+    eeg = eeg_emptyset()
+    eeg.update(nbchan=1, pnts=100, trials=1, srate=100, xmin=0, xmax=0.99, data=np.zeros((1, 100), np.float32))
+    eeg["event"] = [item if isinstance(item, dict) else {"type": "stim", "latency": item} for item in latencies]
+
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        result = eeg_checkset(eeg, "eventconsistency")
+
+    assert [event["latency"] for event in result["event"]] == kept
+    warnings = [entry for entry in caplog.record_tuples if "out-of-bounds" in entry[2]]
+    message = f"eeg_checkset warning: {count} events had out-of-bounds latencies and were removed"
+    assert warnings == ([] if count is None else [(CHECKSET_LOGGER, logging.WARNING, message)])
+
+
 def _field_warnings(caplog):
     return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Field '")]
 
@@ -328,11 +352,45 @@ def test_ascii_import_store_and_round_trip_emit_no_field_warnings(caplog, tmp_pa
             assert isinstance(dataset[field], np.ndarray) and dataset[field].size == 0
 
 
+@pytest.mark.parametrize("empty", [[], np.array([])])
+def test_checkset_removes_urchan_only_from_checked_channels(empty):
+    eeg = pop_loadset("sample_data/eeglab_data_with_ica_tmp.set")
+    original = eeg["chanlocs"]
+    eeg["urchanlocs"] = empty
+
+    for _ in range(2):
+        eeg = eeg_checkset(eeg)
+        assert len(eeg["chanlocs"]) == len(original)
+        assert all("urchan" not in chan for chan in eeg["chanlocs"])
+    assert original[0]["urchan"] == 0
+    for chan, source in zip(eeg["chanlocs"], original):
+        np.testing.assert_equal(chan, {key: value for key, value in source.items() if key != "urchan"})
+
+
+def test_checkset_preserves_reversed_urchan_until_originals_are_empty():
+    eeg = pop_loadset("sample_data/eeglab_data_with_ica_tmp.set")
+    eeg["urchanlocs"] = eeg["urchanlocs"][::-1]
+    indices = list(reversed(range(eeg["nbchan"])))
+    for chan, index in zip(eeg["chanlocs"], indices):
+        chan["urchan"] = index
+
+    eeg = eeg_checkset(eeg)
+    assert [chan["urchan"] for chan in eeg["chanlocs"]] == indices
+    assert [chan["labels"] for chan in eeg["urchanlocs"]] == [chan["labels"] for chan in eeg["chanlocs"][::-1]]
+
+    del eeg["urchanlocs"]
+    eeg = eeg_checkset(eeg)
+    assert eeg["urchanlocs"].size == 0
+    assert [chan["urchan"] for chan in eeg["chanlocs"]] == indices
+    eeg = eeg_checkset(eeg)
+    assert all("urchan" not in chan for chan in eeg["chanlocs"])
+
+
 def test_populated_sequences_and_spectra_are_checked_by_content(caplog):
     eeg = create_minimal_eeg()
-    eeg['event'] = [{'type': 'a', 'latency': 1}]
+    eeg['event'] = [{'type': 'a', 'latency': 1, 'urevent': 0}]
     eeg['urevent'] = [{'type': 'a', 'latency': 1}]
-    eeg['eventdescription'] = ['type', 'latency']
+    eeg['eventdescription'] = ['type', 'latency', 'urevent']
     eeg['specdata'] = np.zeros((32, 10))
     with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
         eeg_checkset(eeg)
