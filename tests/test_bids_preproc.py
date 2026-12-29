@@ -1156,6 +1156,92 @@ def test_rejects_output_at_parent_dataset_root(
     assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before
 
 
+_ICA = {"WithICA": True, "ICAAlgorithm": "picard"}
+_EPOCHS = {"EpochEvents": ["square"], "EpochLimits": [-0.2, 0.5]}
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param({}, _ICA, id="cleaning_then_ica"),
+        pytest.param(_ICA, {}, id="ica_then_cleaning"),
+        pytest.param(_EPOCHS, {}, id="epochs_then_cleaning"),
+        pytest.param(_ICA, _ICA | _EPOCHS, id="ica_then_epochs"),
+        pytest.param(_ICA, _ICA | {"WithICLabel": True}, id="ica_then_iclabel"),
+        pytest.param(_ICA | {"WithICLabel": True}, _ICA, id="iclabel_then_ica"),
+        pytest.param(_ICA | _EPOCHS, _EPOCHS, id="epochs_with_ica_then_without"),
+    ],
+)
+@pytest.mark.parametrize(
+    "names",
+    [{"FinalDesc": "desc-x", "CommonAverageReference": False}, {}],
+    ids=["final_desc", "default_names"],
+)
+def test_file_of_other_stages_is_recomputed(sidecar_recording, first, second, names):
+    pytest.importorskip("picard")
+    pytest.importorskip("onnxruntime")
+    root, src, common = sidecar_recording
+    kw = {**common, **names}
+    out = root / "derivatives" / "a"
+    fresh = bids_preproc(str(src), OutputDir=str(root / "derivatives" / "fresh"), **second, **kw)
+
+    bids_preproc(str(src), OutputDir=str(out), **first, **kw)
+    returned = bids_preproc(str(src), OutputDir=str(out), **second, **kw)
+    (final,) = out.rglob(f"*_{names.get('FinalDesc', 'desc-final')}_eeg.set")
+
+    for eeg in (returned, pop_loadset(str(final))):
+        np.testing.assert_allclose(eeg["data"], fresh["data"], rtol=0, atol=1e-3)
+        assert np.shape(eeg["icaweights"]) == np.shape(fresh["icaweights"])
+        assert ("ic_classification" in eeg["etc"]) is ("ic_classification" in fresh["etc"])
+    saved = {path: path.stat().st_mtime_ns for path in out.rglob("*.set")}
+    bids_preproc(str(src), OutputDir=str(out), **second, **kw)
+    assert {path: path.stat().st_mtime_ns for path in out.rglob("*.set")} == saved
+
+
+def test_output_of_an_earlier_run_as_input_is_cleaned_once(sidecar_recording):
+    pytest.importorskip("picard")
+    root, src, common = sidecar_recording
+    kw = dict(CommonAverageReference=False, **common)
+    bids_preproc(str(src), OutputDir=str(root / "derivatives" / "a"), **_ICA, **kw)
+    (ica_file,) = (root / "derivatives" / "a").rglob("*_desc-picard_eeg.set")
+    second = root / "derivatives" / "b"
+
+    bids_preproc(str(ica_file), OutputDir=str(second), **kw)
+    (cleaned,) = second.rglob("*_eeg.set")
+    before = cleaned.stat().st_mtime_ns
+    bids_preproc(str(ica_file), OutputDir=str(second), **kw)
+
+    assert cleaned.stat().st_mtime_ns == before
+
+
+def test_two_saved_stages_with_one_label_are_rejected(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "a"
+
+    for given in (src, root):
+        with pytest.raises(ValueError, match="desc-cleaned"):
+            bids_preproc(str(given), OutputDir=str(out), FinalDesc="desc-cleaned", **_ICA, **common)
+
+    assert not out.exists()
+
+
+def test_iclabel_can_use_the_label_of_the_unsaved_ica_file(sidecar_recording):
+    pytest.importorskip("picard")
+    pytest.importorskip("onnxruntime")
+    root, src, common = sidecar_recording
+    kw = dict(OutputDir=str(root / "derivatives" / "a"), FinalDesc="desc-picard", WithICLabel=True, **_ICA, **common)
+    bids_preproc(str(src), **kw)
+    (labelled,) = root.rglob("*_desc-picard_eeg.set")
+    (final,) = root.rglob("*_desc-final_eeg.set")
+    before = labelled.stat().st_mtime_ns
+    final.unlink()
+
+    eeg = bids_preproc(str(src), **kw)
+
+    assert labelled.stat().st_mtime_ns == before
+    assert "ic_classification" in eeg["etc"]
+
+
 def test_reloads_event_latencies_of_epoched_folder_output(bids_recording):
     ds, _ = bids_recording
     bids_preproc(

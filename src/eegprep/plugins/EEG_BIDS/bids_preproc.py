@@ -62,10 +62,21 @@ all_stages = [
     'Epoching',
     'CommonAverageReference',
 ]
+# the stages that StageNames labels, in that order
+_FILE_STAGES = ('CleanArtifacts', 'ICA', 'ICLabel', 'Epoching')
 
 
-def _stage_file_complete(fpath: str) -> bool:
-    """Check that a stage has embedded samples or an available sample file."""
+def _went_through(EEG: dict, stages: Sequence[str]) -> bool:
+    """Return whether the steps recorded in a stored file match the given file stages."""
+    etc = EEG.get('etc')
+    steps = _recorded_steps(EEG) if isinstance(etc, dict) else {}
+    applied = [stage for stage in _FILE_STAGES if steps.get(stage, {}).get('Applied') is True]
+    # Files that started in EEGPrep 0.6.0 or earlier lack the record of their first stages.
+    return 'CleanArtifacts' not in applied or applied == list(stages)
+
+
+def _stage_file_complete(fpath: str, stages: Optional[Sequence[str]] = None) -> bool:
+    """Check that a file went through the given stages and has embedded samples or an available sample file."""
     try:
         # SciPy can raise IndexError or TypeError on a partial MAT header.
         if os.path.getsize(fpath) < _MAT_HEADER_BYTES:
@@ -78,6 +89,9 @@ def _stage_file_complete(fpath: str) -> bool:
         # Rebuilding a damaged header would also replace its companion samples.
         _check_read_access(fpath)
         logger.warning(f"Cannot read {fpath}: {e}. Recomputing.")
+        return False
+    if stages is not None and not _went_through(info, stages):
+        logger.warning(f"{fpath} did not go through exactly these stages: {', '.join(stages)}. It is not reused.")
         return False
 
     # Embedded samples can leave datfile as an empty MATLAB array.
@@ -582,6 +596,7 @@ def bids_preproc(
         Optional desc- label for the final output file. If None (default), uses the last
         stage name from StageNames. If empty string '', the output file has no desc- label
         (e.g., sub-01_task-rest_eeg.set instead of sub-01_task-rest_desc-cleaned_eeg.set).
+        Two stages saved in the same call cannot share a label when UseHashes=False.
     ReportDir : str or None
         Optional directory for report JSON files. If None (default), reports are saved
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there
@@ -748,6 +763,14 @@ def bids_preproc(
     if WithICLabel and not WithICA:
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
+    stage_saved = (True, WithICA and not (WithICLabel and MinimizeDiskUsage), WithICLabel, EpochEvents is not None)
+    saved_stages = [stage for stage, saved in zip(_FILE_STAGES, stage_saved) if saved]
+    saved_labels = [label for label, saved in zip(StageNames, stage_saved) if saved]
+    if not UseHashes and len(set(saved_labels)) < len(saved_labels):
+        raise ValueError(
+            f"bids_preproc: two stages would be saved under the same label ({', '.join(saved_labels)}). "
+            "Choose another FinalDesc or StageNames, or set UseHashes=True."
+        )
     # the hash reads the options as resolved above; kwargs stays as typed for the folder run
     hash_options = {
         **kwargs,
@@ -873,6 +896,11 @@ def bids_preproc(
 
         if need_final:
             needed_files += [fpath_final]
+        file_stages = [stage for stage in _FILE_STAGES if stage in StagesToGo]
+
+        def reusable(fpath: str, stage: str) -> bool:
+            return SkipIfPresent and _stage_file_complete(fpath, file_stages[: file_stages.index(stage) + 1])
+
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
         EEG = None
@@ -891,11 +919,11 @@ def bids_preproc(
                 last_file_readable = False
 
         try:
-            reuse_cleaned = SkipIfPresent and _stage_file_complete(fpath_cln)
+            reuse_cleaned = reusable(fpath_cln, 'CleanArtifacts')
             others_complete = reuse_cleaned and all(
-                _stage_file_complete(fn) for fn in needed_files[:-1] if fn != fpath_cln
+                reusable(fpath, stage) for fpath, stage in zip(needed_files[:-1], saved_stages) if fpath != fpath_cln
             )
-            if others_complete and last_file_readable and (last_file == fpath_cln or _stage_file_complete(last_file)):
+            if others_complete and last_file_readable and reusable(last_file, file_stages[-1]):
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
                 WithReport = False  # Keep the original report when skipping the recording.
                 with _lock:
@@ -1038,6 +1066,8 @@ def bids_preproc(
                         eventtype=EventColumn,
                         return_report=True,
                     )
+                    # the input can be the output of an earlier run
+                    EEG['etc'].pop(_CACHED_STEPS_KEY, None)
 
                     # Clear any pre-existing ICA if we're going to compute fresh ICA with PICARD
                     # This avoids shape mismatches after channel interpolation
@@ -1155,7 +1185,7 @@ def bids_preproc(
 
                 if WithICA:
                     ica_loaded = False
-                    if SkipIfPresent and _stage_file_complete(fpath_picard):
+                    if reusable(fpath_picard, 'ICA'):
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
                             EEG = pop_loadset(fpath_picard)
@@ -1167,7 +1197,7 @@ def bids_preproc(
                         except (OSError, ValueError) as e:
                             _check_read_access(fpath_picard)
                             logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
-                    elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and _stage_file_complete(fpath_iclabel):
+                    elif WithICLabel and MinimizeDiskUsage and reusable(fpath_iclabel, 'ICLabel'):
                         try:
                             EEG = pop_loadset(fpath_iclabel)
                             logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
@@ -1205,7 +1235,7 @@ def bids_preproc(
 
                 if WithICLabel:
                     iclabel_loaded = False
-                    if SkipIfPresent and _stage_file_complete(fpath_iclabel):
+                    if reusable(fpath_iclabel, 'ICLabel'):
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
                             EEG = pop_loadset(fpath_iclabel)
@@ -1242,10 +1272,15 @@ def bids_preproc(
                         EEG = pop_subcomp(EEG, [], gui=False)
 
                         drop_stale(fpath_epoch, fpath_final)
+                        report["ICLabel"] = {
+                            "Applied": True,
+                        }
+                        _record_steps(EEG, report, ('ICLabel',))
                         pop_saveset(EEG, fpath_iclabel)
-                    report["ICLabel"] = {
-                        "Applied": True,
-                    }
+                    else:
+                        report["ICLabel"] = {
+                            "Applied": True,
+                        }
                     StagesToGo.remove('ICLabel')
                 else:
                     report["ICLabel"] = {
@@ -1344,6 +1379,13 @@ def bids_preproc(
                                         timerange = [timerange[0] * 1000, timerange[1] * 1000]
                                     EEG = pop_rmbase(EEG, timerange=timerange)
 
+                                report["Epoching"] = {
+                                    "Applied": True,
+                                    "TimeLimits": EpochLimits,
+                                    "EventTypes": EpochEvents,
+                                    "Baseline": EpochBaseline,
+                                }
+                                _record_steps(EEG, report, ('ChannelInterp', 'Epoching'))
                                 # A final repair keeps the saved epoch file, unless an earlier
                                 # stage ran again and removed it.
                                 if not repair_final or not os.path.exists(fpath_epoch):
@@ -1352,13 +1394,6 @@ def bids_preproc(
                                     save_stage(EEG, 12, 'epoch')
                                 else:
                                     save_stage(EEG, 13, 'baseline')
-
-                            report["Epoching"] = {
-                                "Applied": True,
-                                "TimeLimits": EpochLimits,
-                                "EventTypes": EpochEvents,
-                                "Baseline": EpochBaseline,
-                            }
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
                                 report["Epoching"] = {
