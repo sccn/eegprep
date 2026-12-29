@@ -100,8 +100,9 @@ def _restore_channels(original: dict, cleaned: dict, selected_labels: set[str]) 
 
     removed = selected_labels.difference(common)
     if removed:
-        original = pop_select(original, rmchannel=sorted(removed))
-        update_clean_channel_mask(original, np.array([label in removed for label in labels]))
+        removed_mask = np.array([label in removed for label in labels])
+        original = pop_select(original, rmchannel=np.flatnonzero(removed_mask).tolist())
+        update_clean_channel_mask(original, removed_mask)
     if "clean_sample_mask" in cleaned["etc"]:
         original["etc"]["clean_sample_mask"] = cleaned["etc"]["clean_sample_mask"]
     return original

@@ -112,6 +112,27 @@ def test_channels_ignore_cuts_the_same_samples_and_shifts_original_events():
     assert cleaned["event"] == reference["event"]
 
 
+@pytest.mark.parametrize("flat_row", [4, 31])
+def test_channels_ignore_removes_digit_label_at_its_original_position(flat_row):
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    for i, loc in enumerate(eeg["chanlocs"]):
+        if loc["labels"] != "EOG1":
+            loc["labels"] = str(i + 1)
+    eeg["data"][flat_row] = 3
+    keep = np.arange(eeg["nbchan"]) != flat_row
+
+    cleaned, *_ = clean_artifacts(
+        eeg,
+        Channels_ignore=["EOG1"],
+        **_artifact_options(FlatlineCriterion=5, BurstCriterion="off", WindowCriterion="off"),
+    )
+
+    expected = [loc["labels"] for i, loc in enumerate(eeg["chanlocs"]) if keep[i]]
+    assert [loc["labels"] for loc in cleaned["chanlocs"]] == expected
+    np.testing.assert_array_equal(cleaned["etc"]["clean_channel_mask"], keep)
+    np.testing.assert_array_equal(cleaned["data"], eeg["data"][keep])
+
+
 def test_channels_ignore_removes_flat_and_noisy_channels_by_label():
     eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
     eeg["data"][4] = 3
