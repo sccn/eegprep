@@ -1,0 +1,3 @@
+``pop_exportbids`` now writes the BIDS ``sample`` column as ``latency - 1``
+with decimals formatted as MATLAB ``num2str`` writes them instead of rounding
+to whole samples, and describes ``sample`` as zero based in ``events.json``.

@@ -149,8 +149,22 @@ def std_measureplot(
 
     stats_config = _statistics_config(study, statistic_options, design=design)
     _disable_unsupported_statistics(stats_config, datatype, subject=subject)
-    statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
     topography = _topography_requested(parameters, datatype)
+    averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
+    statistics = []
+    warned = False
+    for item in grouped:
+        compare = (len(item.conditions) > 1 and is_on(stats_config.get("condstats"))) or (
+            len(item.groups) > 1 and is_on(stats_config.get("groupstats"))
+        )
+        if averaged_tf and compare and max(cell.shape[-1] for row in item.cells for cell in row) == 1:
+            if not warned:
+                logger.warning("No statistics possible for single subject STUDY")
+                warned = True
+            result = std_stat(item.cells, stats_config, condstats="off", groupstats="off", return_result=True)
+        else:
+            result = std_stat(item.cells, stats_config, return_result=True)
+        statistics.append(result)
     if topography and channels is None:
         raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None

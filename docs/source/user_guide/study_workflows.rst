@@ -445,10 +445,6 @@ or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
 of tests (N) in each map. Without a threshold, Bonferroni can return
 adjusted p-values above 1.
 
-When you select one subject, these plots warn you and turn off requested
-condition and group statistics unless you set ``singletrials="on"``.
-With statistics off, ``return_stats=True`` returns three empty lists.
-
 For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
 count is below ``floor(2 * N / alpha)``, using the smallest threshold.
 For example, 71 channels at one time point and a threshold of 0.05 need
@@ -456,6 +452,23 @@ at least 2,840 permutations.
 
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
+
+When you select one subject, these plots warn you and turn off requested
+condition and group statistics. With ``return_stats=True``, you get three
+empty lists. With ``singletrials="on"``, the tests stay on, but EEGPrep
+does not yet use trials as cases. The call can fail or compare components
+from the same subject (see `issue 2162 <https://github.com/sccn/eegprep/issues/2162>`_).
+
+When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
+still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
+If you request a condition or group comparison, they warn once with
+``No statistics possible for single subject STUDY``. If you select one subject
+explicitly, for example with ``subject="C01"``, the warning is
+``No statistics for single subject/component``.
+
+The images have no significance masks. With ``return_stats=True``, ``pgroup``,
+``pcond`` and ``pinter`` are empty lists. The saved statistics settings stay
+in effect for later plots.
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
@@ -477,6 +490,10 @@ with ``savetrials="on"`` instead of silently grouping dataset averages.
 For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
 plotted cluster.
+
+Each map has its own color scale, symmetric around zero. The middle color
+always means zero. The same color can represent different magnitudes on
+different maps, so compare magnitudes only within a map.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
