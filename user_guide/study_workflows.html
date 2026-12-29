@@ -935,15 +935,6 @@ For example, 71 channels at one time point and a threshold of 0.05 need
 at least 2,840 permutations.</p>
 <p>The same masks are attached to <code class="docutils literal notranslate"><span class="pre">fig.eegprep_plot_metadata[&quot;statistics&quot;]</span></code> so
 downstream reporting code can inspect exactly what the plot highlighted.</p>
-<p>When each nonempty cell has only one case, <code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code>
-still draw the images, including with <code class="docutils literal notranslate"><span class="pre">plotsubjects=&quot;on&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">mode=&quot;apart&quot;</span></code>.
-If you request a condition or group comparison, they warn once with
-<code class="docutils literal notranslate"><span class="pre">No</span> <span class="pre">statistics</span> <span class="pre">possible</span> <span class="pre">for</span> <span class="pre">single</span> <span class="pre">subject</span> <span class="pre">STUDY</span></code>. If you select one subject
-explicitly, for example with <code class="docutils literal notranslate"><span class="pre">subject=&quot;C01&quot;</span></code>, the warning is
-<code class="docutils literal notranslate"><span class="pre">No</span> <span class="pre">statistics</span> <span class="pre">for</span> <span class="pre">single</span> <span class="pre">subject/component</span></code>.</p>
-<p>The images have no significance masks. With <code class="docutils literal notranslate"><span class="pre">return_stats=True</span></code>, <code class="docutils literal notranslate"><span class="pre">pgroup</span></code>,
-<code class="docutils literal notranslate"><span class="pre">pcond</span></code> and <code class="docutils literal notranslate"><span class="pre">pinter</span></code> are empty lists. The saved statistics settings stay
-in effect for later plots.</p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> when a design factor varies between trials within one
 dataset. The measure plots select trials from <code class="docutils literal notranslate"><span class="pre">datasetinfo[*][&quot;trialinfo&quot;]</span></code>
 and aggregate them within each subject before forming condition and group
