@@ -118,6 +118,15 @@ def _assert_same_recording(actual, expected):
 
 @unittest.skipUnless(MNE_AVAILABLE, "MNE not available")
 class TestInMemoryConversion(unittest.TestCase):
+    def test_distinct_fractional_event_codes(self):
+        eeg = create_test_eeg(n_channels=2, n_samples=50, n_trials=2)
+        eeg['event'] = [
+            {'type': 1.234561, 'latency': 1, 'epoch': 1},
+            {'type': 1.234562, 'latency': 51, 'epoch': 2},
+        ]
+        epochs = eeg_eeg2mne(eeg)
+        self.assertEqual(list(epochs.event_id), ['1.234561', '1.234562'])
+
     def test_continuous_matches_saved_set(self):
         eeg = pop_loadset(SAMPLES / 'eeglab_data.set')
         raw = eeg_eeg2mne(eeg)

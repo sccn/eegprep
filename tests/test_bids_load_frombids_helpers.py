@@ -12,8 +12,11 @@ import pyedflib
 import pytest
 import scipy.io
 
-from eegprep import pop_epoch, pop_load_frombids, pop_loadset, pop_saveset
+from eegprep import eeg_eventtypes, eeg_regepochs, pop_epoch, pop_load_frombids, pop_loadset, pop_saveset
+from eegprep.functions.miscfunc.eeg_eeg2mne import eeg_eeg2mne
+from eegprep.functions.popfunc._file_io import eeg_to_mne_raw
 from eegprep.functions.popfunc.pop_rmdat import pop_rmdat
+from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg
 from eegprep.plugins.EEG_BIDS.bids_preproc import _write_events_tsv
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.fixtures import SAMPLE_DATASET_PATH
@@ -323,14 +326,18 @@ def test_pop_load_frombids_merge_matches_set_events_with_roundoff(tmp_path: Path
     assert report["NumEventsFromBids"] == 1
 
 
-def test_pop_load_frombids_keeps_numeric_types_with_missing_value(tmp_path: Path) -> None:
+@pytest.fixture
+def numeric_bids_eeg(tmp_path: Path) -> dict:
     edf_path = _write_edf_bids_dataset(tmp_path)
     (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
         "onset\tduration\tvalue\n0.1\t0\t1\n0.4\t0\tn/a\n0.8\t0\t2\n"
     )
 
-    eeg = pop_load_frombids(str(edf_path), verbose=False)
+    return pop_load_frombids(str(edf_path), verbose=False)
 
+
+def test_pop_load_frombids_keeps_numeric_types_with_missing_value(numeric_bids_eeg: dict) -> None:
+    eeg = numeric_bids_eeg
     for table in ("event", "urevent"):
         events = eeg[table]
         assert [event["latency"] for event in events] == [11, 41, 81]
@@ -341,6 +348,39 @@ def test_pop_load_frombids_keeps_numeric_types_with_missing_value(tmp_path: Path
 
     removed = pop_rmdat(eeg, [1], [-0.05, 0.05])
     np.testing.assert_array_equal(removed["data"], np.delete(eeg["data"], np.s_[5:16], axis=1))
+
+
+def test_regular_events_preserve_bids_epoch_selection(numeric_bids_eeg: dict) -> None:
+    regular = eeg_regepochs(numeric_bids_eeg, extractepochs="off")
+    selected, _ = pop_epoch(regular, ["1"], [-0.05, 0.05])
+    assert selected["trials"] == 1
+    np.testing.assert_array_equal(selected["data"].squeeze(), numeric_bids_eeg["data"][:, 5:15].squeeze())
+    assert [event["type"] for event in regular["event"] if event["type"] != "X"] == ["1", "NaN", "2"]
+
+
+def test_bids_event_summary_labels(numeric_bids_eeg: dict) -> None:
+    assert eeg_eventtypes(numeric_bids_eeg) == (["NaN", "2", "1"], [1, 1, 1])
+
+
+@pytest.mark.parametrize("extension", ["edf", "bdf"])
+def test_bids_annotation_labels(numeric_bids_eeg: dict, tmp_path: Path, extension: str) -> None:
+    path = tmp_path / f"events.{extension}"
+    pop_writeeeg(numeric_bids_eeg, path)
+    with pyedflib.EdfReader(str(path)) as reader:
+        onsets, _, labels = reader.readAnnotations()
+    np.testing.assert_allclose(onsets, [0.1, 0.4, 0.8])
+    assert list(labels) == ["1", "NaN", "2"]
+
+
+def test_bids_mne_event_labels(numeric_bids_eeg: dict) -> None:
+    pytest.importorskip("mne")
+    labels = ["1", "NaN", "2"]
+    for convert in (eeg_eeg2mne, eeg_to_mne_raw):
+        assert list(convert(numeric_bids_eeg).annotations.description) == labels
+    epochs, _ = pop_epoch(numeric_bids_eeg, [], [-0.05, 0.05])
+    converted = eeg_eeg2mne(epochs)
+    assert list(converted.annotations.description) == labels
+    assert list(converted.event_id) == labels
 
 
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:

@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.miscfunc.value_parsing import parse_key_value_args
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
@@ -57,7 +58,7 @@ def eeg_regepochs(EEG: dict[str, Any] | list[dict[str, Any]], *args: Any, **kwar
     urevents = _records(dataset.get("urevent"))
     for event in events:
         if "type" in event:
-            event["type"] = str(event["type"])
+            event["type"] = _matlab_num2str(event["type"])
     if events and not urevents:
         urevents = [
             {key: deepcopy(value) for key, value in event.items() if key not in {"epoch", "urevent"}}

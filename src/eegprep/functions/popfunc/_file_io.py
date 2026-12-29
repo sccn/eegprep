@@ -233,6 +233,16 @@ def records_to_events(
     return events
 
 
+def annotation_description(value: Any) -> str:
+    """Format whole codes and NaN consistently without rounding distinct fractional codes."""
+    if isinstance(value, (float, np.floating)):
+        if np.isnan(value):
+            return "NaN"
+        if value.is_integer():
+            return str(int(value))
+    return str(value)
+
+
 def events_to_records(events: Any) -> list[dict[str, Any]]:
     """Normalize EEG event containers to a list of dictionaries."""
     if events is None:
@@ -306,7 +316,7 @@ def eeg_to_mne_raw(eeg: dict[str, Any]) -> mne.io.RawArray:
             latency = float(event.get("latency", 1))
             onset.append((latency - 1) / float(eeg["srate"]))
             duration.append(float(event.get("duration", 0) or 0) / float(eeg["srate"]))
-            description.append(str(event.get("type", "event")))
+            description.append(annotation_description(event.get("type", "event")))
         raw.set_annotations(mne.Annotations(onset, duration, description))
     return raw
 

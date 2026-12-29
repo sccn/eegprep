@@ -107,6 +107,18 @@ def test_gui_dashboard_rejection_cancel_discards_pending_flags() -> None:
     plt.close(figure)
 
 
+def test_gui_dashboard_numeric_event_labels_match_scroll_view() -> None:
+    eeg = _dashboard_eeg()
+    eeg["event"] = [{"type": code, "latency": sample} for code, sample in zip([1.0, np.nan, 2.0], [11, 41, 81])]
+    figure = pop_prop_extended(eeg, 0, 1, scroll_event=1)
+    try:
+        labels = _event_marker_labels(figure, "Scrolling IC1 Activity")
+        assert labels == ["1", "NaN", "2"]
+        assert labels == [event.type for event in figure.eegprep_activity_view.state.events]
+    finally:
+        plt.close(figure)
+
+
 def test_gui_dashboard_epoched_static_events_use_flattened_event_latencies() -> None:
     eeg = _dashboard_eeg()
     eeg["data"] = np.repeat(eeg["data"][:, :, np.newaxis], 2, axis=2)
