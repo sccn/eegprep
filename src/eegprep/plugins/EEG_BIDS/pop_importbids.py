@@ -19,7 +19,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc._study_utils import ensure_study
-from eegprep.plugins.EEG_BIDS.bids import layout_for_root, root_for_fpath
+from eegprep.plugins.EEG_BIDS.bids import layout_for_root
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import _list_eeg_files_in_layout, bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
@@ -94,7 +94,8 @@ def pop_importbids(
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
         folder = Path(os.path.abspath(source))
-        if folder.is_relative_to(Path(root_for_fpath(str(folder))) / "derivatives"):
+        # The path decides: a derivative folder with its own dataset_description.json is its own root.
+        if "derivatives" in folder.parts:
             if not any(path.is_dir() for path in folder.glob("sub-*")):
                 raise ValueError(
                     f"pop_importbids: no subject folders found directly in {folder}. "

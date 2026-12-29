@@ -434,8 +434,8 @@ def test_import_derivative_folder_requires_one_pipeline(tmp_path):
         assert [item["type"] for item in datasets[0]["event"]] == [event]
 
 
-@pytest.mark.parametrize("folder", ["", "prev"])
-def test_import_derivative_folder_ignores_nested_pipeline(tmp_path, folder):
+@pytest.mark.parametrize(("folder", "described"), [("", False), ("prev", False), ("prev", True)])
+def test_import_derivative_folder_ignores_nested_pipeline(tmp_path, folder, described):
     study = tmp_path / "study"
     selected = study / "derivatives" / folder
     output = tmp_path / "output"
@@ -450,6 +450,10 @@ def test_import_derivative_folder_ignores_nested_pipeline(tmp_path, folder):
         )
     (study / "dataset_description.json").write_text('{"Name": "study", "BIDSVersion": "1.9.0"}', encoding="utf-8")
     (selected / "task-rest_eeg.json").write_text('{"TaskName": "shared"}', encoding="utf-8")
+    if described:
+        (selected / "dataset_description.json").write_text(
+            '{"Name": "prev", "BIDSVersion": "1.9.0", "DatasetType": "derivative"}', encoding="utf-8"
+        )
 
     _, datasets = pop_importbids(selected, outputdir=output)
 
