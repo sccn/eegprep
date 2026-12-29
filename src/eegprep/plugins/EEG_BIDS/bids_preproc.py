@@ -265,6 +265,19 @@ def _epoching_skipped(report: dict) -> bool:
     return epoching.get("Applied") is False and "Reason" in epoching
 
 
+def _recording_files(*fpaths: str) -> list[str]:
+    """List the recording files that exist and their .fdt samples, even if the .set file is gone."""
+    paths = [path for fpath in fpaths for path in (fpath, os.path.splitext(fpath)[0] + '.fdt')]
+    return [path for path in paths if os.path.exists(path)]
+
+
+def _has_own_files(fpath: str, *inputs: str) -> bool:
+    """Whether a stage has files, and none of them is the source or belongs to an earlier stage."""
+    # Custom stage names or FinalDesc can reuse an earlier stage path.
+    files = _recording_files(fpath)
+    return bool(files) and not any(os.path.samefile(a, b) for a in files for b in _recording_files(*inputs))
+
+
 def _plain_hash_value(value: Any) -> Any:
     """Convert NumPy values for hashing while preserving Python container types."""
     if isinstance(value, (np.generic, np.ndarray)) and value.ndim == 0:
@@ -859,12 +872,13 @@ def bids_preproc(
             StagesToGo += ['ChannelInterp']
             need_final = True
 
-        # Only a hashed report ties a skipped epoch stage to these processing options.
-        skip_recorded = SkipIfPresent and UseHashes and EpochEvents is not None and _epoching_skipped(report)
-        # Older runs could leave an epoch file beside a skip report. Repeat the stage to resolve it.
-        obsolete_epochs = skip_recorded and os.path.exists(fpath_epoch)
+        skip_recorded = SkipIfPresent and EpochEvents is not None and _epoching_skipped(report)
+        epoch_inputs = (fn, fpath_cln, fpath_picard, fpath_iclabel)
+        # Older runs could leave epoch files beside a skip report. Repeat the stage to resolve it.
+        obsolete_epochs = skip_recorded and _has_own_files(fpath_epoch, *epoch_inputs)
         kept_continuous = False
-        if skip_recorded:
+        # Only a hashed report ties a skipped epoch stage to these processing options.
+        if skip_recorded and UseHashes:
             # A run with different epoch limits can rebuild the shared inputs without updating this report.
             report_time = os.stat(fpath_report).st_mtime_ns
             kept_continuous = all(
@@ -1384,11 +1398,8 @@ def bids_preproc(
                                 raise
 
                     epoched = report["Epoching"]["Applied"]
-                    if not epoched and os.path.exists(fpath_epoch):
-                        # Custom stage names or FinalDesc can reuse an earlier stage path.
-                        inputs = (fn, fpath_cln, fpath_picard, fpath_iclabel)
-                        if not any(os.path.exists(path) and os.path.samefile(path, fpath_epoch) for path in inputs):
-                            drop_stale(fpath_epoch)
+                    if not epoched and _has_own_files(fpath_epoch, *epoch_inputs):
+                        drop_stale(fpath_epoch)
                     # The epoch file holds the interpolated data only when epochs were saved.
                     need_final = CommonAverageReference or (WithInterp and not epoched)
                     StagesToGo.remove('Epoching')

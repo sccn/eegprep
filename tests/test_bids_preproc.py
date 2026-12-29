@@ -784,15 +784,16 @@ def epoch_recording(tmp_path):
     return eeg, src, options
 
 
+@pytest.mark.parametrize("use_hashes", [False, True])
 @pytest.mark.parametrize("interp", [False, True])
-def test_resume_after_skipped_epoching_keeps_continuous_data(tmp_path, epoch_recording, interp):
+def test_resume_after_skipped_epoching_keeps_continuous_data(tmp_path, epoch_recording, interp, use_hashes):
     eeg, src, options = epoch_recording
     out = tmp_path / "derivatives" / "eegprep"
     pop_saveset(eeg, str(src))
 
     def run(reuse):
         return bids_preproc(
-            str(src), OutputDir=str(out), UseHashes=True, WithInterp=interp, SkipIfPresent=reuse, **options
+            str(src), OutputDir=str(out), UseHashes=use_hashes, WithInterp=interp, SkipIfPresent=reuse, **options
         )
 
     def epoch_files():
@@ -803,7 +804,7 @@ def test_resume_after_skipped_epoching_keeps_continuous_data(tmp_path, epoch_rec
     assert not any(out.rglob("*desc-final*.set"))
     np.testing.assert_array_equal(run(True)["data"], first["data"])
     old_epochs = [(path, path.read_bytes()) for path in epoch_files()]
-    assert old_epochs
+    assert [path.suffix for path, _ in old_epochs] == [".fdt", ".set"]
 
     eeg["event"] = [{"type": "boundary", "latency": 256.5, "duration": 30.0}]
     eeg["urevent"] = []
@@ -818,13 +819,15 @@ def test_resume_after_skipped_epoching_keeps_continuous_data(tmp_path, epoch_rec
 
     resumed = run(True)
     np.testing.assert_array_equal(resumed["data"], forced["data"])
-    assert report.stat().st_mtime_ns == written
+    if use_hashes:
+        assert report.stat().st_mtime_ns == written
 
-    # Older runs could leave the previous epochs beside a report that recorded a skip.
-    for path, content in old_epochs:
-        path.write_bytes(content)
-    np.testing.assert_array_equal(run(True)["data"], forced["data"])
-    assert not epoch_files()
+    # Older runs could leave the previous epochs, or only their samples, beside a report that recorded a skip.
+    for leftovers in (old_epochs, old_epochs[:1]):
+        for path, content in leftovers:
+            path.write_bytes(content)
+        np.testing.assert_array_equal(run(True)["data"], forced["data"])
+        assert not epoch_files()
 
 
 def test_resume_rechecks_skipped_epoching_after_shared_cleaned_file_changes(tmp_path, epoch_recording):
@@ -871,9 +874,10 @@ def test_skipped_epoching_preserves_cleaned_file_with_matching_final_desc(tmp_pa
     eeg["event"] = []
     eeg["urevent"] = []
     pop_saveset(eeg, str(src))
-    result = bids_preproc(
-        str(src), OutputDir=str(out), FinalDesc="desc-cleaned", UseHashes=False, SkipIfPresent=False, **options
-    )
+    options.update(OutputDir=str(out), FinalDesc="desc-cleaned", UseHashes=False)
+    result = bids_preproc(str(src), SkipIfPresent=False, **options)
+    resumed = bids_preproc(str(src), SkipIfPresent=True, **options)
+    np.testing.assert_array_equal(resumed["data"], result["data"])
     cleaned = out / "sub-01" / "eeg" / "sub-01_task-rest_desc-cleaned_eeg.set"
     assert cleaned.is_file()
     np.testing.assert_array_equal(pop_loadset(str(cleaned))["data"], result["data"])
