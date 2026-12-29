@@ -90,6 +90,11 @@ Practical rules:
 
 * Use event ``latency`` values as EEGLAB-facing sample positions when reading
   or writing event metadata.
+* ``eeg_checkset(EEG, "eventconsistency")`` warns once if it removes events
+  with latencies below 0.5 or above ``pnts * trials + 1``. A count of ``1/2``
+  means it removed one of the two events that reached this check. The count
+  excludes events already removed for a NaN latency or a leading boundary
+  with a duration shorter than one sample.
 * Use Python zero-based indexing when slicing ``EEG["data"]``.
 * Most ``pop_*`` command strings print user-facing values so history can be
   read and reused later.
@@ -98,7 +103,13 @@ Practical rules:
 * ``chanlocs[i]["urchan"]``, ``event[i]["urevent"]``, ``epoch[k]["event"]``, and
   ``epoch[k]["eventurevent"]`` follow the same rule: zero-based in memory,
   one-based on disk. An event whose ``urevent`` is missing, ``None``, or
-  empty is saved without one.
+  empty is saved without one. The same rule applies to a channel whose
+  ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
+  original channels, an existing ``urchan`` field stays in the file even
+  when every index is empty.
+* If events remain after checking and none has a ``urevent`` field,
+  ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
+  An empty event list leaves the original records unchanged.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
