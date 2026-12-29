@@ -13,6 +13,7 @@ from eegprep.functions.studyfunc._cluster_utils import (
     cluster_command,
     cluster_list,
     sets_array,
+    sets_list,
 )
 
 
@@ -40,22 +41,22 @@ def std_movecomp(
     if positions.size == 0:
         raise ValueError("std_movecomp requires component positions to move")
     old_comps = np.asarray(old.get("comps") or [], dtype=int)
-    old_sets = sets_array(old.get("sets")).astype(int)
+    old_sets = sets_array(old.get("sets"))
     if np.any(positions < 1) or np.any(positions > old_comps.size):
         raise ValueError("component positions are outside the source cluster")
     selected = positions - 1
 
     new_comps = np.concatenate([np.asarray(new.get("comps") or [], dtype=int), old_comps[selected]])
-    new_sets = np.concatenate([sets_array(new.get("sets")).astype(int), old_sets[:, selected]], axis=1)
+    new_sets = np.concatenate([sets_array(new.get("sets")), old_sets[:, selected]], axis=1)
     new_preclust = _append_preclust_rows(new, old, selected)
     keep = np.ones(old_comps.size, dtype=bool)
     keep[selected] = False
     old["comps"] = old_comps[keep].tolist()
-    old["sets"] = old_sets[:, keep].tolist()
+    old["sets"] = sets_list(old_sets[:, keep])
     old["preclust"] = _keep_preclust_rows(old, keep)
     order = np.lexsort((new_comps, new_sets[0]))
     new["comps"] = new_comps[order].tolist()
-    new["sets"] = new_sets[:, order].tolist()
+    new["sets"] = sets_list(new_sets[:, order])
     new["preclust"] = _reorder_preclust_rows(new_preclust, order)
 
     clusters[old_index - 1] = old

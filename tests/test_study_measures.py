@@ -47,6 +47,8 @@ from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
+from eegprep.functions.studyfunc.std_mergeclust import std_mergeclust
+from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_specplot import std_specplot
@@ -2225,6 +2227,23 @@ def test_pooled_erp_rejects_missing_child_members(dataset, component, missing):
     study, alleeg = std_precomp(study, alleeg, "components", erp="on", recompute="on")
     with pytest.raises(ValueError, match=f"Component measure cache is missing {missing}"):
         std_erpplot(study, alleeg, clusters=2, noplot="on")
+
+
+def test_pooled_erp_after_moving_and_merging_padded_clusters():
+    study, alleeg = _pooled_erp_study()
+    raw = np.abs(np.asarray(study["cluster"][0]["erpdata"]))
+    study["cluster"] += [
+        {"name": "Child", "sets": [[1, 1], [2, np.nan]], "comps": [14, 1]},
+        {"name": "Other", "sets": [[2], [np.nan]], "comps": [7]},
+    ]
+    moved = std_movecomp(study, alleeg, 2, 3, [2])
+    np.testing.assert_equal(moved["cluster"][2]["sets"], [[1, 2], [np.nan, np.nan]])
+    cells = std_erpplot(moved, alleeg, clusters=3, noplot="on")[1]
+    np.testing.assert_allclose(np.abs(cells[0]), raw[[0, 1], [0, 6]].T)
+    merged = std_mergeclust(study, alleeg, [2, 3])
+    np.testing.assert_equal(merged["cluster"][3]["sets"], [[1, 1, 2], [np.nan, 2, np.nan]])
+    cells = std_erpplot(merged, alleeg, clusters=4, noplot="on")[1]
+    np.testing.assert_allclose(np.abs(cells[0][:, [0, 2]]), raw[[0, 1], [0, 6]].T)
 
 
 def test_pooled_erp_reordered_and_retained():
