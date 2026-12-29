@@ -65,26 +65,35 @@ _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
-    "spec": ("specdatatrials", "spectrialinfo"),
+    "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
     "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
     "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
     "erpim": (),
 }
 
 _DATA_FIELDS = {**MEASURE_DATA_FIELDS, "scalp": "topo"}
+# One setting for the whole spectrum, not one row per dataset.
+_SETTING_FIELDS = {"speclogtrials"}
+_TRIAL_ROW_FIELDS = {field for fields in _TRIAL_FIELDS.values() for field in fields} - _SETTING_FIELDS
 _COMPONENT_FIELDS = {
     *_DATA_FIELDS.values(),
     "erspbase",
-    *(field for fields in _TRIAL_FIELDS.values() for field in fields if not field.endswith("trialinfo")),
+    *(field for field in _TRIAL_ROW_FIELDS if not field.endswith("trialinfo")),
 }
-_ROW_FIELDS = {*_COMPONENT_FIELDS, "erpimevents", *(field for fields in _TRIAL_FIELDS.values() for field in fields)}
-_CACHE_FIELDS = _ROW_FIELDS | set(MEASURE_X_AXIS_FIELDS.values()) | set(MEASURE_Y_AXIS_FIELDS.values())
+_ROW_FIELDS = {*_COMPONENT_FIELDS, "erpimevents", *_TRIAL_ROW_FIELDS}
+_CACHE_FIELDS = (
+    _ROW_FIELDS | _SETTING_FIELDS | set(MEASURE_X_AXIS_FIELDS.values()) | set(MEASURE_Y_AXIS_FIELDS.values())
+)
 
 # std_spec.m defaults of 'epochrecur' and 'epochlim', in seconds.
 _SPEC_EPOCH_RECURRENCE = 0.5
 _SPEC_EPOCH_LIMITS = [0, 1]
 _NO_SPEC_EPOCH_ERROR = (
     "std_precomp: a continuous dataset holds no 1 s epoch without a boundary event, cannot compute its spectrum"
+)
+# std_ersp.m lines 285 to 287.
+_NO_TRIALS_ERSP_ERROR = (
+    "The data is continuous for one of the dataset. ERSP can only be computed when data trials are present"
 )
 
 
@@ -121,6 +130,9 @@ def std_precomp(
     reordering, other measures and channels follow uniquely matched datasets
     if the component selection is unchanged. Use ``recompute="on"`` for each
     affected measure after changing data under the same names.
+    With ``erpim="on", recompute="on"``, include every channel whose ERP
+    image you want to keep. This removes earlier images for omitted channels
+    but keeps their other measures.
     Channels are matched across datasets by label in the merged montage order
     from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
@@ -149,6 +161,8 @@ def std_precomp(
     epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
     higher lower limit. ``newtimef`` also chooses the frequency count unless
     ``nfreqs`` is set.
+    ERSP and ITC require epochs and raise ``ValueError`` if any dataset has
+    only one trial, including continuous data.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -194,6 +208,8 @@ def std_precomp(
         raise ValueError("std_precomp requires at least one measure enabled")
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
+    if ("ersp" in computed or "itc" in computed) and any(eeg["trials"] == 1 for eeg in datasets):
+        raise ValueError(_NO_TRIALS_ERSP_ERROR)
     if kind == "channels":
         original = _cached_by_name(study.get("changrp"))
         cached = {name: _current_measures(group, dataset_ids) for name, group in original.items()}
@@ -217,7 +233,7 @@ def std_precomp(
         for name, group in original.items():
             if not measures_match_datasets(group, dataset_ids):
                 cached[name] = _align_measures(study, datasets, group, dataset_ids) or cached[name]
-        study["changrp"] = _merge_channel_groups(cached, groups)
+        study["changrp"] = _merge_channel_groups(cached, groups, computed, force=force)
     else:
         original_parent = _first_cluster(study.get("cluster"))
         parent = _current_measures(original_parent, dataset_ids)
@@ -295,9 +311,21 @@ def _removed_components(
     return [sorted(components) for components in removed]
 
 
-def _merge_channel_groups(cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _merge_channel_groups(
+    cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]], computed: list[str], *, force: bool
+) -> list[dict[str, Any]]:
     if not cached:
         return groups
+    if force and "erpim" in computed:
+        # std_erpimage.m replaces the entire channel image file on recompute.
+        selected = {group["name"] for group in groups}
+        for name in cached.keys() - selected:
+            group = cached[name]
+            for field in ERPIMAGE_FIELDS:
+                group.pop(field, None)
+            info = group.get("measureinfo", {})
+            if "computed" in info:
+                info["computed"] = [measure for measure in info["computed"] if measure != "erpim"]
     # Keep stored positions, ignoring empty groups from EEGLAB.
     merged = {
         name: group
@@ -451,13 +479,14 @@ def _precompute_channels(
         if "spec" in computed:
             spec_cached = _keep_cached(prior, "specdata", force) and (not savetrials or "specdatatrials" in prior)
             if spec_cached:
-                _carry(entry, prior, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
+                _carry(entry, prior, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
             else:
                 specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 if savetrials:
                     entry["specdatatrials"] = spectrials
                     entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
+                    entry["speclogtrials"] = _spec_logtrials(specparams)
         ersp_cached = (
             _keep_cached(prior, "erspdata", force) and (not savetrials or "erspdatatrials" in prior)
             if "ersp" in computed
@@ -593,7 +622,7 @@ def _precompute_components(
             and (not savetrials or "specdatatrials" in cached)
         )
         if spec_cached:
-            _carry(cluster, cached, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
+            _carry(cluster, cached, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
         else:
             specdata, specfreqs, spectrials = _component_spec(
                 datasets, activations, selected, selection_mask, specparams
@@ -602,6 +631,7 @@ def _precompute_components(
             if savetrials:
                 cluster["specdatatrials"] = spectrials
                 cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
+                cluster["speclogtrials"] = _spec_logtrials(specparams)
     ersp_cached = (
         same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
         if "ersp" in computed
@@ -931,16 +961,20 @@ def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[
     return kept.real**2 + kept.imag**2, np.arange(1, count // 2) * srate / count
 
 
+def _spec_logtrials(params: dict[str, Any]) -> str:
+    logtrials = params.get("logtrials", "notset")
+    if isinstance(logtrials, str) and logtrials.lower() == "notset":
+        logtrials = _specmode(params) == "fft"
+    return "on" if is_on(logtrials) else "off"
+
+
 def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
 
     With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 308),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
-    logtrials = params.get("logtrials", "notset")
-    if isinstance(logtrials, str) and logtrials.lower() == "notset":
-        logtrials = _specmode(params) == "fft"
-    if is_on(logtrials):
+    if _spec_logtrials(params) == "on":
         return np.nanmean(_power_to_db(power), axis=-1)
     return _power_to_db(np.nanmean(power, axis=-1))
 
