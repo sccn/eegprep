@@ -161,7 +161,7 @@ def _measure_matrix(
                 f"Precomputed component measure '{measure}' is missing; "
                 f"run pop_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
             )
-        cached_data = _data_array(parent, measure)
+        cached_data = _data_array(parent, measure, spec.get("timewindow"))
         if cached_data.ndim < 3:
             raise ValueError(f"Component measure '{measure}' requires dataset x component data")
         dataset_positions = stored_dataset_positions(

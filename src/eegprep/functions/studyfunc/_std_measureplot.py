@@ -142,6 +142,8 @@ def std_measureplot(
         components=components,
         design=design,
         subject=subject,
+        # EEGLAB cuts ERSP trials in time before it normalizes them.
+        timerange=timerange if datatype == "ersp" else None,
     )
     channel_names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype]) if channels is not None else None
     grouped = [_apply_group_ranges(item, datatype, x_axis, y_axis, timerange, freqrange) for item in grouped]
@@ -331,9 +333,12 @@ def _read_grouped(
     components: Any,
     design: int,
     subject: Any,
+    timerange: Any,
 ) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
     if channels is not None:
-        study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
+        study, raw, x_axis, y_axis = std_readdata(
+            study, alleeg, datatype=datatype, channels=channels, timerange=timerange
+        )
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
         cache_lookup = {
             str(group.get("name") or "").lower(): group
@@ -341,7 +346,9 @@ def _read_grouped(
             if isinstance(group, dict)
         }
         caches = [cache_lookup[name.lower()] for name in names]
-        grouped = group_channel_measures(study, raw, datatype, design=design, subject=subject, caches=caches)
+        grouped = group_channel_measures(
+            study, raw, datatype, design=design, subject=subject, caches=caches, timerange=timerange
+        )
         return study, [grouped], x_axis, y_axis, [", ".join(names)]
 
     cluster_indices = _cluster_indices(study, clusters)
@@ -356,6 +363,7 @@ def _read_grouped(
             datatype=datatype,
             clusters=cluster_index,
             components=None,
+            timerange=timerange,
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
         y_axis = _shared_axis(y_axis, current_y, "frequency")
@@ -368,6 +376,7 @@ def _read_grouped(
                 components=components,
                 design=design,
                 subject=subject,
+                timerange=timerange,
             )
         )
         target_titles.append(str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))

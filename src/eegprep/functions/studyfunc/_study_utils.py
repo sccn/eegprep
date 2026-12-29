@@ -16,6 +16,7 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._file_io import channel_labels, json_safe
 from eegprep.functions.popfunc.plot_utils import python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence, parse_text_tokens
+from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
 
 
 _BOUND_RTOL = 1e-12
@@ -79,9 +80,32 @@ MEASURE_X_AXIS_FIELDS = {
 MEASURE_Y_AXIS_FIELDS = {"ersp": "erspfreqs", "itc": "itcfreqs", "erpim": "erpimtrials"}
 
 
+def normalizes_ersp_trials(params: dict[str, Any]) -> bool:
+    """Return whether each ERSP trial is divided by, or standardized over, its own baseline."""
+    return str(params.get("trialbase", "off")).lower() != "off"
+
+
+def normalize_ersp_trials(power: np.ndarray, times: np.ndarray, params: dict[str, Any]) -> np.ndarray:
+    """Normalize linear power trials (frequency, time, trial) over the given times, if ``trialbase`` asks for it."""
+    return newtimeftrialbaseln(
+        power,
+        times,
+        baseline=params.get("baseline", 0),
+        basenorm=params.get("basenorm", "off"),
+        trialbase=params.get("trialbase", "off"),
+    )
+
+
+def ersp_trials_in_range(trials: Any, cache: dict[str, Any], timerange: Any) -> np.ndarray:
+    """Cut stored trials in time, then normalize them (std_readfile.m, then processtf of std_readdata.m)."""
+    times = np.asarray(cache["ersptimes"], dtype=float).ravel()
+    mask = range_mask(times, timerange)
+    return normalize_ersp_trials(np.asarray(trials, dtype=float)[:, mask], times[mask], cache["measureinfo"]["ersp"])
+
+
 def ersp_trial_unit(params: dict[str, Any]) -> str:
     """Return the units after trial normalization, before the cell baseline."""
-    if str(params.get("trialbase", "off")).lower() == "off":
+    if not normalizes_ersp_trials(params):
         return "linear power"
     return "z-score" if str(params.get("basenorm", "off")).lower() == "on" else "power ratio"
 

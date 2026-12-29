@@ -347,9 +347,8 @@ shares one baseline across all four cells. A subject in just one cell
 keeps that cell's baseline. For components, EEGPrep matches both the
 subject and the component number.
 
-EEGLAB's ``std_erspplot`` can pair different subjects by position across
-groups or add a subject to a cell with missing data. EEGPrep keeps
-subjects separate and leaves missing observations out of the plot.
+Different subjects never share a baseline, also when groups are compared,
+and missing observations stay out of the plot.
 
 Set ``erspparams={"baseline": [-500, -100]}`` in ``std_precomp`` to use a
 specific interval in milliseconds. With ``baseline`` set to ``np.nan``, the
@@ -364,6 +363,12 @@ With ``trialbase="full"``, it standardizes each trial over the full epoch
 and the plot standardizes the mean over the selected baseline. Both trial
 modes change the reader values to averages of trial z-scores, or averages
 of power ratios if ``basenorm="off"``.
+
+With ``trialbase`` set to ``"on"`` or ``"full"``, a ``timerange`` in a reader
+or plot, or a ``timewindow`` in ``std_preclust``, is applied before each trial
+is normalized. Only the selected times count. If none of them is before 0 ms,
+the default baseline is all of them. ``std_precomp`` keeps the trials of these
+modes in the cache for this, even with ``savetrials="off"``.
 
 For caches with missing or inconsistent units, rerun ``std_precomp`` with
 ``ersp="on", recompute="on"`` and your original settings. Older dB caches
@@ -517,9 +522,9 @@ decibels. In both cases, ``specdatatrials`` stores linear power (spectral
 density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 
 ``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials`` stores
-power or trial-normalized values before the cell baseline correction. EEGPrep
-averages these values in each cell before the plot applies the baseline and
-converts them to decibels. ITC uses circular averaging of the phases in
+linear power before any baseline. EEGPrep normalizes these trials if ``trialbase``
+asks for it, then averages them in each cell before the plot applies the baseline
+and converts them to decibels. ITC uses circular averaging of the phases in
 ``itcdatatrials``, stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``

@@ -241,6 +241,28 @@ def test_ersp_baseline_follows_trial_selection_per_subject_and_channel(common):
             np.testing.assert_allclose(cells[condition][group], expected[condition].transpose(2, 3, 0, 1), atol=1e-12)
 
 
+@pytest.mark.parametrize("savetrials", ["off", "on"])
+@pytest.mark.parametrize("trialbase", ["on", "full"])
+@pytest.mark.parametrize("target", [[1, 2], "components"], ids=["channels", "cluster"])
+def test_ersp_time_range_precedes_trial_normalization_in_trial_factor_cells(target, trialbase, savetrials):
+    window = [328.125, 421.875, 500, 578.125, 671.875]
+    grids = ({"timesout": [250, *window, 750]}, {"timesout": window})
+    results = []
+    for grid in grids:
+        params = {"cycles": 0, "nfreqs": 4, "baseline": [240, 510], "trialbase": trialbase, **grid}
+        study, alleeg = std_precomp(*_trial_factor_study(), target, ersp="on", savetrials=savetrials, erspparams=params)
+        selection = {"channels": target}
+        if target == "components":
+            study["cluster"].append({"name": "IC1", "sets": [[1, 2, 3, 4]], "comps": [1, 1, 1, 1], "child": []})
+            selection = {"clusters": 2}
+        _, cells, times, *_ = std_erspplot(study, alleeg, timerange=[300, 700], noplot="on", **selection)
+        results.append((times, cells))
+    (cropped_times, cropped), (only_times, only) = results
+    np.testing.assert_array_equal(cropped_times, window)
+    np.testing.assert_array_equal(only_times, window)
+    np.testing.assert_allclose(cropped, only, atol=1e-11)
+
+
 @pytest.mark.parametrize("component", [False, True], ids=["channel", "cluster"])
 @pytest.mark.parametrize(
     ("specparams", "logtrials"),

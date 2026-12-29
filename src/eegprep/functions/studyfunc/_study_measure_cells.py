@@ -9,7 +9,11 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
-from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
+from eegprep.functions.studyfunc._study_utils import (
+    align_component_cache,
+    ersp_trials_in_range,
+    stored_dataset_positions,
+)
 from eegprep.functions.studyfunc.std_precomp import _trial_average_db
 
 
@@ -37,8 +41,12 @@ def group_channel_measures(
     design: int,
     subject: Any = None,
     caches: list[dict[str, Any]] | None = None,
+    timerange: Any = None,
 ) -> GroupedMeasure:
-    """Combine selected channel caches and split their dataset axis by design."""
+    """Combine selected channel caches and split their dataset axis by design.
+
+    ``timerange`` is the one that ERSP ``data`` was read with.
+    """
     arrays = [np.asarray(values) for values in data]
     if not arrays:
         raise ValueError("No channel measure data were selected")
@@ -49,7 +57,7 @@ def group_channel_measures(
     if len(arrays) == 1:
         raw = raw[:, 0, ...]
     dataset_ids = np.arange(1, raw.shape[0] + 1, dtype=int)
-    trial_values, trialinfo = _channel_trial_cases(study, caches or [], datatype, raw.shape[0])
+    trial_values, trialinfo = _channel_trial_cases(study, caches or [], datatype, raw.shape[0], timerange)
     return _group_cases(
         study,
         raw,
@@ -74,8 +82,12 @@ def group_component_measures(
     design: int,
     subject: Any = None,
     source_cache: dict[str, Any] | None = None,
+    timerange: Any = None,
 ) -> GroupedMeasure:
-    """Split parent or child component measures by STUDY design cells."""
+    """Split parent or child component measures by STUDY design cells.
+
+    ``timerange`` is the one that ERSP ``data`` was read with.
+    """
     clusters = cluster_list(study)
     source = clusters[0]
     cache = source_cache or source
@@ -104,7 +116,7 @@ def group_component_measures(
                 dataset_ids.append(int(dataset_id))
                 case_labels.append(_component_label(study, int(dataset_id), component_id))
                 trial_value, trial_rows = _component_trial_case(
-                    cache, datatype, stored_dataset_position, stored_component_position
+                    cache, datatype, stored_dataset_position, stored_component_position, timerange
                 )
                 trial_values.append(trial_value)
                 trialinfo.append(trial_rows)
@@ -124,7 +136,7 @@ def group_component_measures(
             stored_dataset_position = int(aligned.dataset_positions[dataset_position])
             stored_component_position = int(aligned.comp_positions[component_position])
             trial_value, trial_rows = _component_trial_case(
-                cache, datatype, stored_dataset_position, stored_component_position
+                cache, datatype, stored_dataset_position, stored_component_position, timerange
             )
             trial_values.append(trial_value)
             trialinfo.append(trial_rows)
@@ -258,7 +270,7 @@ def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | No
 
 
 def _channel_trial_cases(
-    study: dict[str, Any], caches: list[dict[str, Any]], datatype: str, dataset_count: int
+    study: dict[str, Any], caches: list[dict[str, Any]], datatype: str, dataset_count: int, timerange: Any
 ) -> tuple[list[np.ndarray | None], list[list[dict[str, Any]]]]:
     field = _trial_field(datatype)
     info_field = _trialinfo_field(datatype)
@@ -279,7 +291,7 @@ def _channel_trial_cases(
                 channel_trials = []
                 break
             stored_position = int(positions[current_position])
-            channel_trials.append(np.asarray(stored[stored_position], dtype=float))
+            channel_trials.append(_trial_array(stored[stored_position], cache, datatype, timerange))
             cached_rows = cache.get(info_field)
             if isinstance(cached_rows, list) and stored_position < len(cached_rows):
                 rows = [row for row in cached_rows[stored_position] if isinstance(row, dict)]
@@ -295,19 +307,25 @@ def _channel_trial_cases(
 
 
 def _component_trial_case(
-    source: dict[str, Any], datatype: str, dataset_position: int, component_position: int
+    source: dict[str, Any], datatype: str, dataset_position: int, component_position: int, timerange: Any
 ) -> tuple[np.ndarray | None, list[dict[str, Any]]]:
     stored = source.get(_trial_field(datatype))
     value = None
     if isinstance(stored, list) and dataset_position < len(stored):
         dataset = stored[dataset_position]
         if isinstance(dataset, list) and component_position < len(dataset) and dataset[component_position] is not None:
-            value = np.asarray(dataset[component_position], dtype=float)
+            value = _trial_array(dataset[component_position], source, datatype, timerange)
     stored_rows = source.get(_trialinfo_field(datatype))
     rows = []
     if isinstance(stored_rows, list) and dataset_position < len(stored_rows):
         rows = [row for row in stored_rows[dataset_position] if isinstance(row, dict)]
     return value, rows
+
+
+def _trial_array(trials: Any, cache: dict[str, Any], datatype: str, timerange: Any) -> np.ndarray:
+    if datatype == "ersp":
+        return ersp_trials_in_range(trials, cache, timerange)
+    return np.asarray(trials, dtype=float)
 
 
 def _trial_field(datatype: str) -> str:

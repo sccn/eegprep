@@ -1541,7 +1541,7 @@ _ERSP_CASES = [
 _PZ_GRID = {"cycles": 0, "nfreqs": 10, "ntimesout": 10, "freqs": [4, 64]}
 
 
-def _sample_power(target, baseline=0, activations=None):
+def _sample_power(target, baseline=0, activations=None, **erspparams):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     eeg["subject"] = "S01"
     if activations is not None:
@@ -1552,7 +1552,7 @@ def _sample_power(target, baseline=0, activations=None):
         target,
         ersp="on",
         itc="on",
-        erspparams={**_PZ_GRID, "baseline": baseline},
+        erspparams={**_PZ_GRID, "baseline": baseline, **erspparams},
         recompute="on",
         interp="off",
     )
@@ -1596,9 +1596,39 @@ def test_ersp_basenorm_preserves_signed_scores(trialbase, baseline):
         expected = (mean - base.mean(axis=1, keepdims=True)) / base.std(axis=1, ddof=1, keepdims=True)
     np.testing.assert_allclose(cells[0][..., 0], expected, atol=1e-12)
     np.testing.assert_allclose(std_readersp(study, alleeg, channels=["Pz"])[1][0][0], mean, atol=1e-12)
+    np.testing.assert_array_equal(study["changrp"][0]["erspdatatrials"], raw["changrp"][0]["erspdatatrials"])
     info = study["changrp"][0]["measureinfo"]
-    unit = "linear power" if trialbase == "off" else "z-score"
-    assert info["ersp"]["unit"] == info["trial_cache"]["erspdatatrials"] == unit
+    assert info["ersp"]["unit"] == ("linear power" if trialbase == "off" else "z-score")
+    assert info["trial_cache"]["erspdatatrials"] == "linear power"
+
+
+@pytest.mark.parametrize("target", [["Pz"], "components"], ids=["channel", "component"])
+@pytest.mark.parametrize("basenorm", ["off", "on"])
+@pytest.mark.parametrize("trialbase", ["on", "full"])
+@pytest.mark.parametrize("positions", [slice(4, 9), slice(1, 6)], ids=["after zero", "across zero"])
+def test_ersp_time_range_precedes_trial_normalization(positions, trialbase, basenorm, target):
+    # std_readfile.m selects the times before processtf in std_readdata.m normalizes each trial.
+    options = {"trialbase": trialbase, "basenorm": basenorm}
+    study, alleeg = _sample_power(target, **options)
+    selection = {"components": [1]} if target == "components" else {"channels": target}
+    window = std_readersp(study, alleeg, **selection)[2][positions]
+    only, _ = _sample_power(target, timesout=window.tolist(), **options)
+
+    _, data, times, _ = std_readersp(study, alleeg, timerange=window[[0, -1]], **selection)
+    np.testing.assert_array_equal(times, window)
+    np.testing.assert_allclose(data[0], std_readersp(only, alleeg, **selection)[1][0], rtol=1e-12)
+    _, cells, times, *_ = std_erspplot(study, alleeg, timerange=window[[0, -1]], noplot="on", **selection)
+    np.testing.assert_array_equal(times, window)
+    np.testing.assert_allclose(cells[0], std_erspplot(only, alleeg, noplot="on", **selection)[1][0], atol=1e-11)
+    if target == "components":
+        features = [
+            std_preclust(cached, alleeg, 1, {"measure": "ersp", **spec})[0]["etc"]["preclust"]["preclustdata"]
+            for cached, spec in ((study, {"timewindow": window[[0, -1]]}), (only, {}))
+        ]
+        np.testing.assert_allclose(*features, atol=1e-9)
+    elif basenorm == "off" and positions.start == 4:
+        # MATLAB R2025b, EEGLAB f5aeb8c9, 4 Hz.
+        np.testing.assert_allclose(data[0][0, 0, 0], 2.059871, rtol=1e-6)
 
 
 def test_ersp_shared_baseline_spans_conditions_and_sessions_per_subject():
@@ -1636,14 +1666,34 @@ def test_ersp_shared_baseline_matches_subjects_with_missing_conditions():
     np.testing.assert_allclose(b[..., 0], 10 * np.log10(power[2] / shared), atol=1e-12)
 
 
-@pytest.mark.parametrize(("target", "baseline"), [("channels", 0.0), ("channels", np.nan), ("components", 0.0)])
-def test_matlab_std_readdata_ersp(eeglab_matlab_engine, target, baseline):
+@pytest.mark.parametrize(
+    ("target", "baseline", "trialbase", "timerange"),
+    [
+        ("channels", 0.0, "off", []),
+        ("channels", np.nan, "off", []),
+        ("components", 0.0, "off", []),
+        ("channels", 0.0, "on", [359.375, 1468.75]),
+        ("channels", 0.0, "full", [359.375, 1468.75]),
+        ("channels", 0.0, "full", [-500.0, 1000.0]),
+    ],
+)
+def test_matlab_std_readdata_ersp(eeglab_matlab_engine, target, baseline, trialbase, timerange):
     power, db, times, freqs, itc, activations = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_readdata_ersp", str(_SAMPLE_EPOCHS), target, baseline, nargout=6
+        eeglab_matlab_engine,
+        "eegprep_test_std_readdata_ersp",
+        str(_SAMPLE_EPOCHS),
+        target,
+        baseline,
+        trialbase,
+        np.asarray(timerange),
+        nargout=6,
     )
     channel = target == "channels"
-    study, alleeg = _sample_power(["Pz"] if channel else target, baseline, None if channel else activations)
+    study, alleeg = _sample_power(
+        ["Pz"] if channel else target, baseline, None if channel else activations, trialbase=trialbase
+    )
     selection = {"channels": ["Pz"]} if channel else {"components": [1]}
+    selection["timerange"] = timerange
     _, data, t, f = std_readdata(study, alleeg, datatype="ersp", **selection)
     study, plotted, pt, pf, _ = std_erspplot(study, alleeg, noplot="on", **selection)
     _, phases, *_ = std_readdata(study, alleeg, datatype="itc", **selection)
