@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
 from typing import Any
 
@@ -85,15 +86,20 @@ def _cluster_maps(
     _study, raw, _channel_axis = std_readtopo(study, datasets, clusters=cluster_index)
     maps = np.asarray(raw[0], dtype=float)
     cluster = cluster_list(study)[cluster_index - 1]
+    sets = sets_array(cluster.get("sets")).astype(int)
     if maps.ndim == 3:
-        maps = maps.reshape(-1, maps.shape[-1])
-        maps = maps[~np.isnan(maps).all(axis=1)]
+        present = ~np.isnan(maps).all(axis=2)
+        dataset_indices = np.nonzero(present)[0]
+        maps = maps[present]
+    else:
+        dataset_indices = sets[0] - 1
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     positions = _member_positions(components, maps.shape[0])
-    maps = maps[positions]
-    aligned, polarity = _align_polarity(maps)
-    sets = sets_array(cluster.get("sets")).astype(int)
+    selected = dataset_indices[positions]
+    locations = {index: _ica_locations(datasets[index]) for index in np.unique(selected)}
+    polarity = _map_polarity(maps[positions], [locations[index] for index in selected])
+    aligned = maps[positions] * polarity[:, None]
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     labels = []
     for position in positions.tolist():
@@ -119,7 +125,7 @@ def _ica_locations(dataset: dict[str, Any]) -> list[dict[str, Any]]:
     return [locations[index] for index in indices] if indices.size else locations
 
 
-def _map_polarity(maps: list[np.ndarray], locations: list[list[dict[str, Any]]]) -> np.ndarray:
+def _map_polarity(maps: Sequence[np.ndarray], locations: list[list[dict[str, Any]]]) -> np.ndarray:
     samples = []
     for values, locs in zip(maps, locations, strict=True):
         grid = topoplot(values, locs, noplot="on", plotrad=_POLARITY_RADIUS, intrad=_POLARITY_RADIUS)[1]
@@ -137,18 +143,6 @@ def _map_polarity(maps: list[np.ndarray], locations: list[list[dict[str, Any]]])
                 grid *= -1
                 polarity[index] *= -1
     return polarity
-
-
-def _align_polarity(maps: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    aligned = np.asarray(maps, dtype=float).copy()
-    reference = aligned[0]
-    polarity = np.ones(aligned.shape[0], dtype=int)
-    for index in range(1, aligned.shape[0]):
-        finite = np.isfinite(reference) & np.isfinite(aligned[index])
-        if np.count_nonzero(finite) >= 2 and np.dot(reference[finite], aligned[index, finite]) < 0:
-            aligned[index] *= -1
-            polarity[index] = -1
-    return aligned, polarity
 
 
 def _cache_cluster_maps(study: dict[str, Any], records: list[dict[str, Any]]) -> None:
