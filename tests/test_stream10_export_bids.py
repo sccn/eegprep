@@ -842,6 +842,25 @@ def test_import_study_task_uses_last_imported_file(tmp_path, filters, expected_t
     assert study["task"] == saved["task"] == expected_task
 
 
+def test_imported_study_exports_and_reimports_with_the_same_task(tmp_path):
+    root = _three_task_bids(tmp_path)
+    study, alleeg = pop_importbids(root, bidstask="rest", outputdir=tmp_path / "import")
+    folder = tmp_path / "export"
+    _, command = pop_exportbids(
+        alleeg,
+        study=study,
+        require_study=True,
+        gui=True,
+        renderer=_Renderer({"outputfolder": str(folder), "license": "CC0"}),
+        return_com=True,
+    )
+    assert (folder / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set").is_file()
+    assert "'task', 'rest'" in command
+    reimported, datasets = pop_importbids(folder, bidstask="rest", outputdir=tmp_path / "reimport")
+    assert _imported_subjects(datasets) == ["01"]
+    assert reimported["task"] == study["task"] == "task-rest"
+
+
 def test_import_dialog_study_task_without_task_filter(tmp_path):
     root = _three_task_bids(tmp_path)
     options = {"chanlocs": True, "events": True, "typefield": 1, "bidstask": False, "bidssubjects": False}

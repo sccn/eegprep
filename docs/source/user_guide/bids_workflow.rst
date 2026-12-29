@@ -98,7 +98,9 @@ memory. The File menu imports BIDS but does not export it. From a script or
 ``eegprep-console``, ``pop_exportbids(EEG, gui=True)`` opens the output-folder
 dialog. ``pop_exportbids(ALLEEG, gui=True, require_study=True, study=STUDY)``
 exports every dataset of a loaded study and refuses to run without one, as
-EEGLAB's menu does. Each dataset is written under ``EEG.subject``, or the
+EEGLAB's menu does. When the dialog uses the study task ``task-rest``, it
+records ``rest`` in the command and writes ``task-rest`` once in file names.
+Each dataset is written under ``EEG.subject``, or the
 study's ``datasetinfo`` subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
 with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
