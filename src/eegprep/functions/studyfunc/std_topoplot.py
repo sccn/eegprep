@@ -86,14 +86,14 @@ def _cluster_maps(
         maps = maps[~np.isnan(maps).all(axis=1)]
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
+    member_count = maps.shape[0]
     positions = _member_positions(components, maps.shape[0])
-    subset = positions.size != maps.shape[0]
     maps = maps[positions]
     aligned, polarity = _align_polarity(maps)
     sets = sets_array(cluster.get("sets")).astype(int)
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     name = str(cluster.get("name") or f"Cluster {cluster_index}")
-    title = None if subset else f"{name} ({np.unique(sets[0]).size} Ss, {comps.size} ICs)"
+    title = None if positions.size != member_count else f"{name} ({np.unique(sets[0]).size} Ss, {comps.size} ICs)"
     labels = []
     for position in positions.tolist():
         if cluster_index == 1 or position >= comps.size or sets.size == 0:
@@ -180,7 +180,10 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
 def _draw_topography(axis: Any, values: np.ndarray, chanlocs: list[dict[str, Any]], plotrad: float) -> None:
     if len(chanlocs) != values.size:
         raise ValueError("component scalp-map length does not match ALLEEG channel locations")
-    topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)
+    grid = topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)[1]
+    # EEGLAB's toporeplot uses the exact grid peak without topoplot's 5% margin.
+    limit = np.nanmax(np.abs(grid))
+    axis.images[0].set_clim(-limit, limit)
 
 
 def _cluster_indices(study: dict[str, Any], clusters: Any) -> list[int]:

@@ -942,6 +942,34 @@ def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans(
     assert shared_cluster_components(two_row_shared) == [(2, "Cls 1", 3, "Cls 2", [(1, 3), (2, 3)])]
 
 
+@pytest.mark.parametrize(("mode", "count"), [("together", 1), ("apart", 5)])
+def test_std_topoplot_color_limits_are_symmetric(mode, count):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    _, figure = std_topoplot(study, alleeg, clusters=1, components=[1, 2, 3, 4], mode=mode)
+    try:
+        images = [image for axis in figure.axes for image in axis.images]
+        assert len(images) == count
+        for image in images:
+            limit = np.nanmax(np.abs(image.get_array().compressed()))
+            assert image.get_clim() == (-limit, limit)
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.parametrize(("sets", "count"), [([[1, 2]], 2), ([[1, 1], [2, 2]], 1)])
+def test_std_topoplot_counts_dataset_indices_in_first_row(sets, count):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = [dict(eeg, subject="S1", condition=condition) for condition in ("A", "B")]
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    study["cluster"].append({"name": "Cls 2", "sets": sets, "comps": [1, 2]})
+    _, figure = std_topoplot(study, alleeg, clusters=2)
+    title = figure.axes[0].get_title()
+    plt.close(figure)
+    assert title == f"Cls 2 ({count} Ss, 2 ICs)"
+
+
 def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
@@ -971,18 +999,5 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     maps = np.asarray(cluster["topoall"]) * np.asarray(cluster["topopol"])[:, None]
     np.testing.assert_allclose(maps, winv[:, np.asarray(comps) - 1].T)
     titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
-    plt.close(figure)
     assert titles == [f"{cluster['name']} (1 Ss, {len(comps)} ICs)", *(f"S1/IC{comp}" for comp in comps)]
-
-
-@pytest.mark.parametrize(("sets", "count"), [([[1, 2]], 2), ([[1, 1], [2, 2]], 1)])
-def test_std_topoplot_counts_dataset_indices_in_first_row(sets, count):
-    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
-    datasets = [dict(eeg, subject="S1", condition=condition) for condition in ("A", "B")]
-    study, alleeg = pop_study(None, datasets, name="Sample study")
-    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
-    study["cluster"].append({"name": "Cls 2", "sets": sets, "comps": [1, 2]})
-    _, figure = std_topoplot(study, alleeg, clusters=2)
-    title = figure.axes[0].get_title()
     plt.close(figure)
-    assert title == f"Cls 2 ({count} Ss, 2 ICs)"
