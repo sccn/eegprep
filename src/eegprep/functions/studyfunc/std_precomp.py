@@ -1364,8 +1364,16 @@ def _remove_baseline(data: np.ndarray, times: np.ndarray, baseline: Any) -> np.n
     # std_erp takes the first nearest sample at each limit, including ties.
     start = np.argmin(np.abs(times - bounds[0]))
     stop = np.argmin(np.abs(times - bounds[1]))
-    if bounds[0] > bounds[1] or (start == stop and not bounds[0] <= times[start] <= bounds[1]):
+    if bounds[0] > bounds[1]:
         raise ValueError("rmbase does not include any samples")
+    if start == stop:
+        if np.isinf(bounds).any():
+            raise ValueError("rmbase selects only one sample with an infinite limit. Use finite limits.")
+        if not bounds[0] <= times[start] <= bounds[1]:
+            raise ValueError("rmbase does not include any samples")
+    if stop < start:
+        # std_erp passes an empty index vector to rmbase, which uses the whole epoch.
+        start, stop = 0, len(times) - 1
     return values - np.nanmean(values[start : stop + 1, :], axis=0, keepdims=True)
 
 

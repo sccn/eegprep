@@ -1075,6 +1075,8 @@ def test_std_precomp_baseline_and_design_contract(caplog):
         ([-200, -2], 102, 128),
         ([-199.21875, -3.90625], 102, 127),
         ([-200, -199], 102, 103),
+        ([-200, np.inf], 0, 383),
+        ([-200, np.nan], 0, 383),
     ],
 )
 def test_std_precomp_baseline_nearest_samples(bounds, start, stop):
@@ -1108,6 +1110,15 @@ def test_std_precomp_baseline_nearest_samples(bounds, start, stop):
     component = precompute("components", bounds)["cluster"][0]
     control = precompute("components", exact)["cluster"][0]
     np.testing.assert_array_equal(component["erpdata"][0][0], control["erpdata"][0][0])
+    np.testing.assert_array_equal(component["erpdatatrials"][0][0], control["erpdatatrials"][0][0])
+
+
+def test_std_precomp_baseline_rejects_infinite_limits_selecting_one_sample():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(subject="S01", filename="", filepath="")
+    study, alleeg = pop_study(None, [eeg], name="ERP baseline")
+    with pytest.raises(ValueError, match="rmbase.*finite"):
+        std_precomp(study, alleeg, ["FPz"], erp="on", erpparams={"rmbase": [-np.inf, np.inf]})
 
 
 def _removal_study(interpolate=False):
