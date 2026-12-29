@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import replace
+import logging
 from typing import Any
 
 from matplotlib.collections import LineCollection
@@ -17,6 +18,7 @@ from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_list
 from eegprep.functions.studyfunc._study_measure_cells import (
     GroupedMeasure,
+    _subject_values,
     group_channel_measures,
     group_component_measures,
 )
@@ -32,6 +34,8 @@ from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
+
+logger = logging.getLogger(__name__)
 
 LINE_MEASURES = {"erp", "spec"}
 PARAMETER_SECTIONS = {"erp": "erpparams", "spec": "specparams", "ersp": "erspparams", "itc": "erspparams"}
@@ -157,7 +161,24 @@ def std_measureplot(
         grouped[0] = replace(grouped[0], cells=cells)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
-    statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
+    averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
+    statistics = []
+    warned = False
+    for item in grouped:
+        compare = (len(item.conditions) > 1 and is_on(stats_config.get("condstats"))) or (
+            len(item.groups) > 1 and is_on(stats_config.get("groupstats"))
+        )
+        if averaged_tf and compare and max(cell.shape[-1] for row in item.cells for cell in row) == 1:
+            if not warned:
+                if len(_subject_values(subject)) == 1:
+                    logger.warning("No statistics for single subject/component")
+                else:
+                    logger.warning("No statistics possible for single subject STUDY")
+                warned = True
+            result = std_stat(item.cells, stats_config, condstats="off", groupstats="off", return_result=True)
+        else:
+            result = std_stat(item.cells, stats_config, return_result=True)
+        statistics.append(result)
     if topography and channels is None:
         raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
@@ -713,26 +734,38 @@ def _plot_channel_topographies(
         raise ValueError("channel topographies require matching channel locations")
     rows = len(grouped.conditions)
     columns = len(grouped.groups)
-    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows))
+    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     topo_kwargs = _topoplot_options(topoplotopt)
-    topo_kwargs.setdefault("colorbar", False)
-    if limits.size == 2:
-        topo_kwargs["maplimits"] = limits
+    show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
+    images = []
+    lower, upper = np.inf, -np.inf
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             values = _topography_values(
                 grouped.cells[condition_index][group_index], datatype, x_axis, y_axis, topotime, topofreq
             )
             axis = axes[condition_index, group_index]
-            if np.isfinite(values).any():
-                topoplot(values, chanlocs, axes=axis, **topo_kwargs)
+            finite = values[np.isfinite(values)]
+            if finite.size:
+                if limits.size != 2:
+                    lower = min(lower, finite.min())
+                    upper = max(upper, finite.max())
+                topoplot(values, chanlocs, axes=axis, colorbar=False, **topo_kwargs)
+                images.extend(axis.images)
             else:
                 axis.axis("off")
             axis.set_title(f"{condition} / {group}")
+    if images:
+        # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
+        images[0].set_clim(limits if limits.size == 2 else (lower, upper))
+        for image in images[1:]:
+            image.set_norm(images[0].norm)
+        if show_colorbar:
+            bar = fig.colorbar(images[0], ax=axes, shrink=0.7, aspect=30)
+            bar.set_ticks(np.linspace(*images[0].get_clim(), 5))
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
-    fig.tight_layout()
     return fig
 
 

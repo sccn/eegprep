@@ -1,0 +1,5 @@
+``pop_importbids`` now sets session and run in EEG and STUDY datasetinfo.
+A missing session folder gives session 1. A missing run label gives run 1.
+``pop_exportbids`` omits the ``ses-`` folder and label when each subject has
+one session, even if the source included them. The same rule applies
+independently to ``run-``.

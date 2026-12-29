@@ -8,6 +8,11 @@ amplitude-frequency values, and the parameter contract. For a STUDY, it stores
 `pacdata`, `pactimes`, `pacfreqs`, and `pacchannels2` under `STUDY.changrp` so
 `std_readpac` and `std_pacplot` can read the cache.
 
+If the amplitude and phase time grids differ after applying `subwin`, they
+must share at least 10 points. Identical grids and later `timerange` selections
+can be shorter. To request a common grid, pass times in milliseconds that
+both wavelets can use, for example `timesout=[8, 16, 24, 32, 40]`.
+
 A stored STUDY PAC is reused only when it was computed from the same datasets
 in the same order. Otherwise it is computed again. Use `recompute='on'` after
 changing a dataset in memory under the same name.
