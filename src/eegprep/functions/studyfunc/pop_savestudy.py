@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import errno
+import os
 from pathlib import Path
 from typing import Any
 
@@ -105,9 +107,13 @@ def _write_study(path: Path, study: dict[str, Any], fileformat: str | None, *, s
     if chosen == "json":
         write_json(path, study)
         return
-    if path.is_symlink():
-        # MATLAB save writes through a symbolic link; renaming over the link would replace it.
-        path = path.resolve()
+    try:
+        path = _link_target(path)
+    except OSError as exc:
+        raise ValueError(
+            f"pop_savestudy: could not write {path}: {exc}. "
+            "Choose a writable .study path with File > Save current study as."
+        ) from exc
     disk = _study_for_mat(study)
     temporary = path.with_name(f".{path.name}.{id(study)}.tmp")
     try:
@@ -134,6 +140,22 @@ def _mat5_too_large(exc: BaseException) -> bool:
         return True
     text = str(exc).lower()
     return "2gb" in text or "2 gb" in text or "too large" in text or "too big" in text
+
+
+def _link_target(path: Path) -> Path:
+    """Return the file that MATLAB ``save`` writes for this path. Renaming over a link would replace the link."""
+    if not path.is_symlink():
+        return path
+    try:
+        target = Path(os.path.realpath(path, strict=True))
+    except FileNotFoundError:
+        # Only the final file may be missing. Resolution that is not strict drops a missing "old/..".
+        while path.is_symlink():
+            path = Path(os.path.realpath(path.parent, strict=True)) / path.readlink()
+        return Path(os.path.realpath(path.parent, strict=True)) / path.name
+    if not os.access(target, os.W_OK):
+        raise PermissionError(errno.EACCES, "the linked file is read-only", str(target))
+    return target
 
 
 class _Mat73Writer:

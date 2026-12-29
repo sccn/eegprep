@@ -1175,6 +1175,35 @@ def test_pop_savestudy_writes_through_a_symbolic_link(tmp_path, version, target_
     assert "'filename', 's.study'" in command
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symbolic links need extra privileges on Windows")
+@pytest.mark.parametrize("version", ["v6", "v7.3"])
+@pytest.mark.parametrize("fault", ["missing folder", "read-only file"])
+def test_pop_savestudy_refuses_an_unwritable_link_target(tmp_path, version, fault):
+    local = tmp_path / "real.study"
+    first, alleeg = pop_study(None, [_continuous()], name="Local")
+    pop_savestudy(first, alleeg, filename=local)
+    before = local.read_bytes()
+    link = tmp_path / "s.study"
+    if fault == "missing folder":
+        # Dropping the missing "old/.." would lead to the unrelated study beside the link.
+        link.symlink_to(Path("old") / ".." / "real.study")
+    else:
+        link.symlink_to("real.study")
+        local.chmod(0o444)
+        if os.access(local, os.W_OK):
+            pytest.skip("this user can write to read-only files")
+    second, alleeg = pop_study(None, [_continuous()], name="Second")
+    if version == "v7.3":
+        second["extra"] = np.empty((2**31, 0), dtype=[("value", float)])
+
+    with pytest.raises(ValueError, match="could not write"):
+        pop_savestudy(second, alleeg, filename=link)
+
+    assert link.is_symlink()
+    assert local.read_bytes() == before
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["real.study", "s.study"]
+
+
 def test_study_commands_stay_replayable_and_studyerp_is_condition_major(tmp_path):
     from eegprep.functions.studyfunc._study_utils import matlab_flat_commands
     from eegprep.functions.studyfunc.pop_studyerp import pop_studyerp, pop_studyerp_grid_dialog_spec

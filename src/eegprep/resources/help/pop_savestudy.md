@@ -18,6 +18,8 @@ from the copy written to disk.
 
 If the file name is a symbolic link, EEGPrep writes the linked file and keeps
 the link. The returned STUDY and the history command keep the name you gave.
+If the linked file is read-only or its folder is missing, EEGPrep stops with an
+error and changes nothing.
 
 By default, only the study file is written. With `resavedatasets="on"`, EEGPrep
 also writes datasets marked `saved="no"` and marks them `"yes"` in the returned
