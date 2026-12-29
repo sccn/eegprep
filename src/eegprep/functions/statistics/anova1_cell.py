@@ -46,21 +46,27 @@ def _unequal_sums_of_squares(arrays, counts):
     parts = []
     ss_within = np.zeros(arrays[0].shape[:-1])
     for array in arrays:
-        first = array[..., 0]
-        centered = array - first[..., None]
-        mean = np.mean(centered, axis=-1)
-        error = 0.0
-        if np.iscomplexobj(array):
-            centered = _abs_difference(centered, first[..., None])
-            mean = _abs_difference(mean, first)
-            first, error = _abs_with_error(first)
-        ss_within = ss_within + np.sum((centered - mean[..., None]) ** 2, axis=-1)
+        first, error, mean, residual_ss = _cell_parts(array)
+        ss_within = ss_within + residual_ss
         parts.append((first, error, mean))
     origin, origin_error, _ = parts[0]
     deviations = np.stack([(first - origin) + ((error - origin_error) + mean) for first, error, mean in parts], axis=-1)
     grand_mean = np.sum(deviations * counts, axis=-1) / np.sum(counts)
     ss_between = np.sum(counts * (deviations - grand_mean[..., None]) ** 2, axis=-1)
     return ss_between, ss_within
+
+
+def _cell_parts(array):
+    """First observation, its rounding error and the mean difference from it, then the residual sum of squares."""
+    first = array[..., 0]
+    centered = array - first[..., None]
+    mean = np.mean(centered, axis=-1)
+    error = 0.0
+    if np.iscomplexobj(array):
+        centered = _abs_difference(centered, first[..., None])
+        mean = _abs_difference(mean, first)
+        first, error = _abs_with_error(first)
+    return first, error, mean, np.sum((centered - mean[..., None]) ** 2, axis=-1)
 
 
 def _abs_difference(difference, reference):

@@ -12,13 +12,6 @@ surrogate replications.
 Condition Tests
 ===============
 
-Unpaired one-way and two-way ANOVAs accept unequal cell sizes. A cell may
-contain one observation if the total number of observations exceeds the
-number of cells. For unequal sizes, ``anova2_cell`` and ``statcond`` with
-``paired="off"`` use Type III sums of squares. Each main effect gives equal
-weight to the levels of the other factor. Empty cells raise ``ValueError``
-in EEGPrep, while EEGLAB returns NaN.
-
 ``statcond(..., return_resampling_array=True)`` returns a
 ``SurrogateDistribution``. With ``arraycomp="on"`` (the default), it contains
 ``naccu`` condition grids; every condition keeps its original feature and case
@@ -64,6 +57,13 @@ statistic (T or F) on the first line of standard output. The second line
 names the test. Permutation and bootstrap tests add the resampling count
 on a third line. Set ``verbose="off"`` to silence these messages. Supplying
 ``surrog`` or requesting ``return_resampling_array=True`` also skips them.
+
+Unpaired one-way and two-way ANOVAs accept unequal cell sizes. A cell may
+contain one observation if the total number of observations exceeds the
+number of cells. For unequal sizes, ``anova2_cell`` and ``statcond`` with
+``paired="off"`` use Type III sums of squares. Each main effect gives equal
+weight to the levels of the other factor. Empty cells raise ``ValueError``
+in EEGPrep, while EEGLAB returns NaN.
 
 Unpaired ``variance`` defaults to Welch's inhomogenous formula,
 matching EEGLAB ``statcond`` ``finputcheck``. ``ttest2_cell`` itself still

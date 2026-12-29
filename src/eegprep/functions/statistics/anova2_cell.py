@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -11,9 +12,9 @@ from eegprep.functions.statistics._shared import (
     anova_values,
     condition_grid,
     stat_mean,
-    sum_square_residuals,
     two_way_stack,
 )
+from eegprep.functions.statistics.anova1_cell import _cell_parts
 
 
 def anova2_cell(data: Any, *, axis: int = -1) -> TwoWayAnovaResult:
@@ -69,32 +70,69 @@ def anova2_cell(data: Any, *, axis: int = -1) -> TwoWayAnovaResult:
 
 
 def _unequal_sums_of_squares(grid: tuple[tuple[np.ndarray, ...], ...], counts: np.ndarray):
+    """Type III sums of squares from contrasts of the cell means, as anova2_unequal in EEGLAB anova2_cell.m."""
     n_rows, n_columns = counts.shape
     feature_shape = grid[0][0].shape[:-1]
-    means = np.empty((*feature_shape, n_rows, n_columns))
+    # Column by column, as in MATLAB.
+    cells = [row[column] for column in range(n_columns) for row in grid]
+    parts = np.zeros((math.prod(feature_shape), 3, len(cells)))
     error_ss = np.zeros(feature_shape)
-    for i, row in enumerate(grid):
-        for j, cell in enumerate(row):
-            mean = stat_mean(cell, axis=-1)
-            means[..., i, j] = mean
-            error_ss += sum_square_residuals(cell, mean, axis=-1)
+    for index, cell in enumerate(cells):
+        first, error, mean, residual_ss = _cell_parts(cell)
+        # Kept apart so that no digit is lost when the data hardly vary.
+        for part, value in enumerate((first, mean, error)):
+            parts[:, part, index] = np.ravel(value)
+        error_ss = error_ss + residual_ss
 
-    # NumPy flattens columns first, so the Kronecker factors reverse EEGLAB's order.
     rows = np.column_stack((np.eye(n_rows - 1), -np.ones(n_rows - 1)))
     columns = np.column_stack((np.eye(n_columns - 1), -np.ones(n_columns - 1)))
     contrasts = (
-        np.kron(rows, np.ones(n_columns)),
-        np.kron(np.ones(n_rows), columns),
-        np.kron(rows, columns),
+        np.kron(np.ones(n_columns), rows),
+        np.kron(columns, np.ones(n_rows)),
+        np.kron(columns, rows),
     )
-    cell_means = means.reshape(*feature_shape, counts.size)
-    sums = []
-    for contrast in contrasts:
-        q = cell_means @ contrast.T
-        covariance = (contrast / counts.ravel()) @ contrast.T
-        weights = np.linalg.solve(covariance, q[..., None])[..., 0]
-        sums.append(np.sum(q * weights, axis=-1))
+    cell_counts = counts.ravel(order="F")
+    sums = [_contrast_sum_of_squares(parts, cell_counts, contrast).reshape(feature_shape) for contrast in contrasts]
     return *sums, error_ss
+
+
+def _contrast_sum_of_squares(parts, counts, contrasts):
+    # These weights make the contrasts orthonormal.
+    weights = np.linalg.inv(np.linalg.cholesky((contrasts / counts) @ contrasts.T))
+    values = []
+    total = np.zeros(len(parts))
+    for contrast, row_weights in zip(contrasts, weights, strict=True):
+        used = np.flatnonzero(contrast)
+        values.append(_exact_sum((parts[:, :, used] * contrast[used]).reshape(len(parts), -1)))
+        total += sum(weight * value for weight, value in zip(row_weights, values)) ** 2
+    return total
+
+
+def _exact_sum(terms):
+    """Sum of each row, repeated with its rounding errors where the terms cancel.
+
+    Ogita et al. 2005, doi 10.1137/030601818, as exactsum in EEGLAB anova2_cell.m.
+    """
+    # Column by column, because the rounding of np.sum depends on the memory layout.
+    result = sum(terms.T)
+    magnitude = sum(np.abs(terms.T))
+    rows = np.flatnonzero(np.abs(result) < 0.001 * magnitude)
+    terms = terms[rows]
+    for _ in range(terms.shape[1]):
+        if not rows.size:
+            break
+        errors = 0
+        for index in range(1, terms.shape[1]):
+            previous, current = terms[:, index - 1], terms[:, index]
+            updated = previous + current
+            shift = updated - previous
+            terms[:, index - 1] = (previous - (updated - shift)) + (current - shift)
+            terms[:, index] = updated
+            errors = errors + terms[:, index - 1]
+        result[rows] = errors + terms[:, -1]
+        again = np.abs(result[rows]) < np.finfo(float).eps * magnitude[rows]
+        rows, terms = rows[again], terms[again]
+    return result
 
 
 __all__ = ["TwoWayAnovaResult", "anova2_cell"]
