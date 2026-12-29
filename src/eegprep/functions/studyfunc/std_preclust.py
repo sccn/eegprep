@@ -10,9 +10,9 @@ from eegprep.functions.popfunc.plot_utils import component_maps, python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence
 from eegprep.functions.studyfunc._study_utils import (
     axis_position,
-    component_dataset_axis,
     component_measure_axis,
     range_mask,
+    stored_dataset_positions,
     within_bounds,
 )
 from eegprep.functions.studyfunc._cluster_utils import (
@@ -150,6 +150,22 @@ def _measure_matrix(
     measure: str,
     spec: dict[str, Any],
 ) -> np.ndarray:
+    dataset_positions: np.ndarray | None = None
+    cached_data: np.ndarray | None = None
+    if measure in COMPONENT_MEASURE_FIELDS:
+        parent = (study.get("cluster") or [{}])[0]
+        data_field = COMPONENT_MEASURE_FIELDS[measure][0]
+        if data_field not in parent:
+            raise ValueError(
+                f"Precomputed component measure '{measure}' is missing; "
+                f"run pop_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
+            )
+        cached_data = np.asarray(parent[data_field], dtype=float)
+        if cached_data.ndim < 3:
+            raise ValueError(f"Component measure '{measure}' requires dataset x component data")
+        dataset_positions = stored_dataset_positions(
+            study, parent, f"component {measure.upper()}", expected_rows=cached_data.shape[0]
+        )
     rows = []
     for row, comp in enumerate(comps):
         study_set = int(sets[0, row])
@@ -166,7 +182,8 @@ def _measure_matrix(
         elif measure == "moments":
             values = _dipole_moment(eeg, int(comp), study_set)
         else:
-            values = _component_measure_values(study, study_set, int(comp), measure, spec)
+            stored_dataset_index = int(dataset_positions[study_set - 1]) if dataset_positions is not None else 0
+            values = _component_measure_values(study, stored_dataset_index, int(comp), measure, spec, data=cached_data)
         rows.append(np.asarray(values, dtype=float).ravel())
     width = {row.size for row in rows}
     if len(width) != 1:
@@ -175,26 +192,25 @@ def _measure_matrix(
 
 
 def _component_measure_values(
-    study: dict[str, Any], study_set: int, component: int, measure: str, spec: dict[str, Any]
+    study: dict[str, Any],
+    stored_dataset_index: int,
+    component: int,
+    measure: str,
+    spec: dict[str, Any],
+    *,
+    data: np.ndarray | None = None,
 ) -> np.ndarray:
     fields = COMPONENT_MEASURE_FIELDS.get(measure)
     if fields is None:
         raise ValueError(f"Unsupported preclustering measure '{measure}'")
     parent = (study.get("cluster") or [{}])[0]
     data_field, time_field, freq_field = fields
-    if data_field not in parent:
-        raise ValueError(
-            f"Precomputed component measure '{measure}' is missing; "
-            f"run pop_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
-        )
-    data = np.asarray(parent[data_field], dtype=float)
-    if data.ndim < 3:
+    array = np.asarray(parent[data_field], dtype=float) if data is None else data
+    if array.ndim < 3:
         raise ValueError(f"Component measure '{measure}' requires dataset x component data")
-    dataset_axis = component_dataset_axis(parent, data.shape[0])
-    component_axis = component_measure_axis(parent, data.shape[1])
-    dataset_index = _axis_position(dataset_axis, study_set, f"dataset {study_set}", measure)
+    component_axis = component_measure_axis(parent, array.shape[1])
     component_index = _axis_position(component_axis, component, f"component {component}", measure)
-    values = np.asarray(data[dataset_index, component_index], dtype=float)
+    values = np.asarray(array[stored_dataset_index, component_index], dtype=float)
     source = {"times": parent.get(time_field, []) if time_field is not None else []}
     if freq_field is not None:
         source["freqs"] = parent.get(freq_field, [])
