@@ -709,11 +709,6 @@ run label that is not a number now raises <code class="docutils literal notransl
 instead of returning an empty list. (#1543)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report now has its ICLabel section when the ICLabel file
 is loaded from a saved file, not only when it is computed. (#1542)</p></li>
-<li><p>The <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report no longer says that resampling was off when the
-loaded cleaned file was resampled by an earlier run. The report and the sidecar
-now follow the steps stored in the loaded file, not the options of the current
-run. Cleaned files written by older versions do not store these steps. To
-refresh them, delete them or run once with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1541)</p></li>
 <li><p>On continuous data without events, or when the first event type is not text,
 <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of one sample and subtracts that sample
 from each selected channel, matching EEGLAB. Previously it failed with an
