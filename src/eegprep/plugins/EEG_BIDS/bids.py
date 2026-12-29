@@ -85,6 +85,10 @@ def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
     layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")
     query_entities = layout.parse_file_entities(os.path.abspath(fn)).copy()
     query_entities.update(overrides)
+    if query_entities.get('suffix') in ('electrodes', 'coordsystem'):
+        # Without a filter, PyBIDS also matches montages from other acquisitions.
+        bids = import_optional_dependency("bids", feature="query_for_adjacent_fpath")
+        query_entities.setdefault('acquisition', bids.layout.Query.NONE)
     return query_entities
 
 

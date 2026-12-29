@@ -1129,6 +1129,23 @@ def test_shared_electrode_sidecars_load_from_bids(montage_dataset):
         assert report[key] == os.path.join("sub-01", "eeg", name)
 
 
+def test_shared_electrode_sidecars_match_acquisition(montage_dataset):
+    root, folder, out, options = montage_dataset
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(folder / "sub-01_task-rest_eeg.set"))
+    eeg["chanlocs"][0]["X"] += 10
+    pop_saveset(eeg, str(folder / "sub-01_task-motor_acq-hi_eeg.set"))
+    bids_preproc(str(root), **options)
+
+    for task, stem in (("rest", "sub-01"), ("motor", "sub-01_acq-hi")):
+        (recording,) = out.glob(f"sub-01_task-{task}*_eeg.set")
+        saved = pop_loadset(str(recording))
+        loaded, report = pop_load_frombids(str(recording), return_report=True)
+        assert loaded["chanlocs"][0]["X"] == pytest.approx(saved["chanlocs"][0]["X"])
+        assert report["ElectrodesFrom"] == os.path.join("sub-01", "eeg", f"{stem}_electrodes.tsv")
+        assert report["CoordsystemFrom"] == os.path.join("sub-01", "eeg", f"{stem}_coordsystem.json")
+
+
 def test_parallel_shared_electrode_sidecars(montage_dataset):
     root, folder, out, options = montage_dataset
     for task in ("rest_run-01", "motor_run-02"):
