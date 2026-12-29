@@ -488,11 +488,13 @@ def _indexed_participants(source: Path) -> list[str]:
             column = header.index("participant_id")
             labels = []
             for row in rows:
-                if len(row) != len(header):
+                if any(row[len(header) :]):
                     raise ValueError(
                         f"pop_importbids: Cannot read {table}. Match the number of tab-separated fields "
                         "in each row to the header."
                     )
+                if len(row) <= column:
+                    continue
                 label = _participant_label(row[column].strip('"'))
                 if label:
                     labels.append(label)

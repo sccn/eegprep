@@ -853,6 +853,10 @@ def test_import_participant_order(filtered_bids_root, tmp_path, filters, expecte
 @pytest.mark.parametrize(
     ("table", "expected"),
     [
+        ("participant_id\tage\nsub-03\nsub-01\t4\nsub-02\t1\n", ["03", "01", "02"]),
+        ("participant_id\tage\nsub-03\t3\nsub-01\t4\t\nsub-02\t1\n", ["03", "01", "02"]),
+        ("participant_id\tage\nsub-03\t3\t\nsub-01\t4\t\nsub-02\t1\t\n", ["03", "01", "02"]),
+        ("age\tparticipant_id\n5\n3\tsub-03\n4\tsub-01\n1\tsub-02\n", ["03", "01", "02"]),
         ('participant_id\tnote\nsub-03\t"a\tb"\nsub-01\tb\nsub-02\tc\n', ["03", "01", "02"]),
         ('participant_id\tnote\nsub-03\ta\nsub-01\t"b\tc"\nsub-02\tc\n', ["03", "01", "02"]),
         ('participant_id\tnote\tage\nsub-03\t"a\t25\nsub-01\tb\t31\nsub-02\tc\t40\n', ["03", "01", "02"]),
@@ -862,7 +866,7 @@ def test_import_participant_order(filtered_bids_root, tmp_path, filters, expecte
     ],
 )
 @pytest.mark.parametrize("filters", [{}, {"subjects": [1]}])
-def test_import_participant_order_with_quotes(filtered_bids_root, tmp_path, table, expected, filters):
+def test_import_participant_order_with_table_variants(filtered_bids_root, tmp_path, table, expected, filters):
     (filtered_bids_root / "participants.tsv").write_text(table, encoding="utf-8")
     study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out", **filters)
     if filters:
