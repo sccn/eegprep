@@ -445,6 +445,11 @@ or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
 of tests (N) in each map. Without a threshold, Bonferroni can return
 adjusted p-values above 1.
 
+For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
+count is below ``floor(2 * N / alpha)``, using the smallest threshold.
+For example, 71 channels at one time point and a threshold of 0.05 need
+at least 2,840 permutations.
+
 If you leave ``naccu`` empty, ``std_stat`` uses 2,000 resamples without a
 threshold. With one or more thresholds, it uses
 ``max(2000, ceil(40 / alpha))``, where ``alpha`` is the smallest threshold.
@@ -453,11 +458,6 @@ respectively. Low thresholds can take much more time and memory on
 time by frequency maps. You can set a smaller ``naccu`` to reduce this cost
 at the expense of p-value resolution. An explicit count stays fixed even
 with FDR correction.
-
-For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
-count is below ``floor(2 * N / alpha)``, using the smallest threshold.
-For example, 71 channels at one time point and a threshold of 0.05 need
-at least 2,840 permutations.
 
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
