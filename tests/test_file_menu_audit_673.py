@@ -1142,6 +1142,19 @@ def test_savestudy_refuses_a_read_only_study_file(tmp_path, version):
     assert pop_loadstudy(target, load_datasets="off")[0]["name"] == "Private"
 
 
+def test_savestudy_json_needs_no_read_access_to_the_existing_file(tmp_path):
+    study, alleeg = pop_study(None, [_continuous()], name="Private")
+    target = tmp_path / "s.json"
+    pop_savestudy(study, alleeg, filename=target)
+    study["name"] = "Second"
+    target.chmod(0o200)
+    try:
+        pop_savestudy(study, alleeg, filename=target)
+    finally:
+        target.chmod(0o600)
+    assert pop_loadstudy(target, load_datasets="off")[0]["name"] == "Second"
+
+
 def test_pop_savestudy_strips_measures_resaves_json_as_mat_and_falls_back_to_v73(tmp_path, monkeypatch):
     eeg = _continuous()
     eeg["subject"] = "S01"

@@ -120,11 +120,14 @@ def _write_study(path: Path, study: dict[str, Any], fileformat: str | None, *, s
         chosen = "mat"
     elif chosen == "" and path.suffix.lower() == ".json":
         chosen = "json"
-    _require_writable(path)
     if chosen == "json":
-        write_json(path, study)
+        try:
+            write_json(path, study)
+        except OSError as exc:
+            raise _write_error(path, exc) from exc
         return
     disk = _study_for_mat(study)
+    _require_writable(path)
     temporary = path.with_name(f".{path.name}.{id(study)}.tmp")
     try:
         scipy.io.savemat(str(temporary), {"STUDY": disk}, appendmat=False, format="5", long_field_names=True)
