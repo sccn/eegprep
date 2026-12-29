@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import os
 from pathlib import Path
 from typing import Any
@@ -182,6 +183,39 @@ def test_statcond_unpaired_default_matches_explicit_inhomogenous_variance():
     npt.assert_array_equal(np.asarray(default.df), np.asarray(explicit.df))
     npt.assert_array_equal(default.pvalue, explicit.pvalue)
     assert not np.allclose(default.stat, pooled.stat)
+
+
+def _nearly_constant_complex_cases() -> list[tuple[str, list[np.ndarray]]]:
+    x = [np.array([v], dtype=float) for v in ([-2, 2], [2, 6] * 2, [-2, 2] * 3)]
+    eps = np.finfo(float).eps
+    same_phase = [phase * (1 + eps * v) for phase, v in zip((1 + 1j,) * 3, x, strict=True)]
+    mixed_phases = [phase * (1 + eps * v) for phase, v in zip((1 + 1j, 1 - 1j, -1 + 1j), x, strict=True)]
+    cases = [
+        ("same_phase_forward", same_phase),
+        ("same_phase_reversed", [v[:, ::-1] for v in same_phase]),
+    ]
+    for order in itertools.permutations(range(3)):
+        cases.append((f"mixed_phases_{''.join(map(str, order))}", [mixed_phases[i] for i in order]))
+    return cases
+
+
+@pytest.mark.parametrize(
+    ("case_id", "groups"), _nearly_constant_complex_cases(), ids=lambda item: item if isinstance(item, str) else None
+)
+def test_unpaired_anova_preserves_nearly_constant_complex_precision(case_id, groups):
+    f_values, df = anova1_cell(groups)
+    scalar_f, scalar_df = anova1_cell([group[0] for group in groups])
+    result = statcond(groups, paired="off", verbose="off")
+
+    assert df == (2, 9)
+    assert scalar_df == (2, 9)
+    assert isinstance(scalar_f, np.float64)
+    assert scalar_f.shape == ()
+    assert result.df == (2, 9)
+    npt.assert_allclose(f_values, [4.0], rtol=1e-12, atol=0)
+    npt.assert_allclose(scalar_f, 4.0, rtol=1e-12, atol=0)
+    npt.assert_allclose(result.stat, [4.0], rtol=1e-12, atol=0)
+    npt.assert_allclose(result.pvalue, [0.05715722641719018], rtol=1e-12, atol=0)
 
 
 def test_statcond_arraycomp_off_streams_the_same_seeded_statistics():
