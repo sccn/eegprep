@@ -797,7 +797,7 @@ def test_resume_after_skipped_epoching_keeps_continuous_data(tmp_path, epoch_rec
         )
 
     def epoch_files():
-        return sorted(out.rglob("*desc-epoch*"))
+        return sorted(path for path in out.rglob("*desc-epoch*") if path.suffix in (".fdt", ".set"))
 
     first = run(False)
     assert first["data"].shape == (32, 90, 80)
