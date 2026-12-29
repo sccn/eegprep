@@ -24,7 +24,7 @@ def anova1_cell(data: Any, *, axis: int = -1) -> tuple[np.ndarray, tuple[int, in
 
     counts = np.array([array.shape[-1] for array in arrays], dtype=float)
     total_n = int(np.sum(counts))
-    if np.any(counts != counts[0]) and not any(np.iscomplexobj(array) for array in arrays):
+    if np.any(counts != counts[0]):
         ss_between, ss_within = _unequal_sums_of_squares(arrays, counts)
     else:
         means = np.stack([stat_mean(array, axis=-1) for array in arrays], axis=-1)
@@ -41,22 +41,54 @@ def anova1_cell(data: Any, *, axis: int = -1) -> tuple[np.ndarray, tuple[int, in
     return f_values, (df_between, df_within)
 
 
-def _unequal_sums_of_squares(arrays: list[np.ndarray], counts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Center each group locally to preserve small differences in nearly constant data."""
-    origin = arrays[0][..., 0]
-    deviations = []
-    ss_within = np.zeros(origin.shape)
+def _unequal_sums_of_squares(arrays, counts):
+    """Sums of squares from differences, so that nearly constant data keep their digits."""
+    parts = []
+    ss_within = np.zeros(arrays[0].shape[:-1])
     for array in arrays:
         first = array[..., 0]
         centered = array - first[..., None]
         mean = np.mean(centered, axis=-1)
-        ss_within += sum_square_residuals(centered, mean, axis=-1)
-        deviations.append((first - origin) + mean)
-
-    means = np.stack(deviations, axis=-1)
-    grand_mean = np.sum(means * counts, axis=-1) / np.sum(counts)
-    ss_between = np.sum(counts * (means - grand_mean[..., None]) ** 2, axis=-1)
+        error = 0.0
+        if np.iscomplexobj(array):
+            centered = _abs_difference(centered, first[..., None])
+            mean = _abs_difference(mean, first)
+            first, error = _abs_with_error(first)
+        ss_within = ss_within + np.sum((centered - mean[..., None]) ** 2, axis=-1)
+        parts.append((first, error, mean))
+    origin, origin_error, _ = parts[0]
+    deviations = np.stack([(first - origin) + ((error - origin_error) + mean) for first, error, mean in parts], axis=-1)
+    grand_mean = np.sum(deviations * counts, axis=-1) / np.sum(counts)
+    ss_between = np.sum(counts * (deviations - grand_mean[..., None]) ** 2, axis=-1)
     return ss_between, ss_within
+
+
+def _abs_difference(difference, reference):
+    """abs(reference + difference) - abs(reference), as absdiff in EEGLAB anova2_cell.m."""
+    numerator = 2 * (reference.real * difference.real + reference.imag * difference.imag) + np.abs(difference) ** 2
+    denominator = np.abs(reference + difference) + np.abs(reference)
+    return np.divide(numerator, denominator, out=np.zeros(np.shape(numerator)), where=difference != 0)
+
+
+def _abs_with_error(values):
+    """abs(values) and its rounding error, as exactabs in EEGLAB anova2_cell.m."""
+    magnitude = np.abs(values)
+    exponent = np.frexp(magnitude)[1]
+    scaled = np.ldexp(np.stack((values.real, values.imag, magnitude)), -exponent)
+    # Products of a single precision part have no rounding error in double precision.
+    high = scaled.astype(np.float32).astype(np.float64)
+    low = scaled - high
+    total = correction = np.zeros(np.shape(magnitude))
+    for product in (high**2, 2 * high * low, low**2):
+        for term in (product[0], product[1], -product[2]):
+            # Compensated sum, Ogita et al. 2005, doi 10.1137/030601818.
+            updated = total + term
+            shift = updated - total
+            correction = correction + (total - (updated - shift)) + (term - shift)
+            total = updated
+    denominator = 2 * np.ldexp(magnitude, -exponent)
+    error = np.divide(total + correction, denominator, out=np.zeros(np.shape(magnitude)), where=magnitude != 0)
+    return magnitude, np.ldexp(error, exponent)
 
 
 __all__ = ["anova1_cell"]
