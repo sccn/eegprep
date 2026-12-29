@@ -22,7 +22,12 @@ from eegprep.functions.popfunc.plot_utils import (
     show_figures,
 )
 from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
-from eegprep.functions.studyfunc._study_utils import MEASURE_DATA_FIELDS, all_channels_requested, channel_groups_holding
+from eegprep.functions.studyfunc._study_utils import (
+    MEASURE_DATA_FIELDS,
+    align_component_cache,
+    all_channels_requested,
+    channel_groups_holding,
+)
 from eegprep.functions.studyfunc.std_readdata import component_measure_axis, component_measure_selection, std_readdata
 
 
@@ -250,8 +255,12 @@ def _plot_channel_measure(
 
 def _plot_component_measure(study: dict[str, Any], components: Any, measure: str) -> tuple[Any, list[int]]:
     parent = (study.get("cluster") or [{}])[0]
-    raw_data = np.asarray(parent.get(MEASURE_DATA_FIELDS[measure], []), dtype=float)
-    component_axis = component_measure_axis(parent, raw_data.shape[1] if raw_data.ndim >= 2 else 0)
+    field = MEASURE_DATA_FIELDS[measure]
+    if field in parent:
+        raw_data = np.asarray(parent[field], dtype=float)
+        component_axis = align_component_cache(study, parent, raw_data, measure.upper()).component_axis
+    else:
+        component_axis = component_measure_axis(parent, 0)
     positions = component_measure_selection(components, component_axis)
     selected = component_axis[positions].astype(int).tolist()
     _study, data, x_axis, y_axis = std_readdata(study, datatype=measure, clusters=1, components=components)
