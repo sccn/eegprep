@@ -1,0 +1,3 @@
+When you turn off a step and rerun ``bids_preproc``, the output sidecar now
+restores that step's ``SoftwareFilters`` entry from the input recording or
+removes it if the input has none. Entries from other software are preserved.
