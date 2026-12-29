@@ -55,7 +55,8 @@ def drive_file_dialog(qt_dialogs, monkeypatch, menu_actions, *paths):
             dialog.findChild(widgets.QLineEdit, "fileNameEdit").setText(str(path))
             dialog.accept()
 
-        qt.QtCore.QTimer.singleShot(0, respond)
+        # PySide6 6.11.0 crashes on macOS if a zero-delay callback waits when the dialog is built.
+        qt.QtCore.QTimer.singleShot(10, respond)
         return choose_path(
             widgets, parent, caption, directory, name_filter, mode=mode, native_file_dialogs=native_file_dialogs
         )

@@ -342,4 +342,4 @@ def test_a_plugin_import_adds_a_dataset_and_keeps_the_one_loaded(tmp_path, monke
     assert [eeg["setname"] for eeg in session.ALLEEG] == ["unsaved", "imported"]
     np.testing.assert_array_equal(session.ALLEEG[0]["data"], np.array([[1.0, 2.0], [3.0, 4.0]]))
     assert session.CURRENTSET == [2]
-    assert session.ALLCOM[0] == f"EEG = pop_example_import({str(csv_file)!r});"
+    assert session.ALLCOM[0] == f"EEG = pop_example_import({csv_file.as_posix()!r});"
