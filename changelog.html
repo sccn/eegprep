@@ -638,6 +638,8 @@ It still keeps all channels in this case. (#1629)</p></li>
 <code class="docutils literal notranslate"><span class="pre">UNEXPECTED_ERROR</span></code>. (#1626)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> now saves recordings imported through MNE even when channels
 have no <code class="docutils literal notranslate"><span class="pre">urchan</span></code> index. This also fixes BIDS export of continuous <code class="docutils literal notranslate"><span class="pre">.mff</span></code> recordings. (#1617)</p></li>
+<li><p>The manual now explains that deleting a dataset from memory keeps the current
+STUDY in EEGPrep, while EEGLAB may clear it. (#1616)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps later stage files and reports the recording as
 failed if another program holds a write lock on a MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file
 that would otherwise be removed. (#1612)</p></li>
@@ -707,6 +709,11 @@ run label that is not a number now raises <code class="docutils literal notransl
 instead of returning an empty list. (#1543)</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report now has its ICLabel section when the ICLabel file
 is loaded from a saved file, not only when it is computed. (#1542)</p></li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> report no longer says that resampling was off when the
+loaded cleaned file was resampled by an earlier run. The report and the sidecar
+now follow the steps stored in the loaded file, not the options of the current
+run. Cleaned files written by older versions do not store these steps. To
+refresh them, delete them or run once with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1541)</p></li>
 <li><p>On continuous data without events, or when the first event type is not text,
 <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of one sample and subtracts that sample
 from each selected channel, matching EEGLAB. Previously it failed with an
