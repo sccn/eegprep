@@ -12,6 +12,7 @@ from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
     MEASURE_X_AXIS_FIELDS,
     MEASURE_Y_AXIS_FIELDS,
+    align_component_cache,
     all_channels_requested,
     axis_position,
     channel_groups_holding,
@@ -20,7 +21,9 @@ from eegprep.functions.studyfunc._study_utils import (
     dataset_identities,
     ensure_study,
     pac_dataset_identities,
+    pac_request,
     range_mask,
+    stored_dataset_positions,
 )
 
 
@@ -43,6 +46,8 @@ def std_readdata(
 
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
+    Stored rows follow the current ``STUDY.datasetinfo`` order; uncached
+    datasets raise until ``std_precomp`` runs again.
     """
     study = ensure_study(STUDY)
     _ = design, ALLEEG, kwargs
@@ -62,12 +67,15 @@ def std_readdata(
                 raise ValueError(
                     f"{measure.upper()} measures have not been precomputed for channel(s): {', '.join(missing)}"
                 )
-        data = [
-            _slice_measure_data(
-                _subject_filter(_data_array(group, measure), study, subject), group, measure, timerange, freqrange
+        data = []
+        for group in groups:
+            raw = _data_array(group, measure)
+            positions = stored_dataset_positions(study, group, measure.upper(), expected_rows=raw.shape[0])
+            data.append(
+                _slice_measure_data(
+                    _subject_filter(raw[positions, ...], study, subject), group, measure, timerange, freqrange
+                )
             )
-            for group in groups
-        ]
         _, x_axis, y_axis = data[0]
         for group, (_, x, y) in zip(groups[1:], data[1:], strict=True):
             if not np.array_equal(x, x_axis) or not np.array_equal(y, y_axis):
@@ -81,14 +89,15 @@ def std_readdata(
         clusters_list = cluster_list(study)
         cluster = clusters_list[cluster_index - 1]
         source = clusters_list[0] if cluster_index > 1 else cluster
-        data = _data_array(source, measure)
+        aligned = align_component_cache(study, source, _data_array(source, measure), measure.upper())
+        data = aligned.data
         if cluster_index > 1 and _subject_values(subject):
             raise ValueError("subject filter requires a parent component cache with a dataset axis")
         if cluster_index > 1:
-            data = _cluster_component_data(source, cluster, data, components)
+            dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
+            data = _cluster_component_data(cluster, data, components, dataset_axis, aligned.component_axis)
         elif components is not None:
-            component_axis = component_measure_axis(cluster, data.shape[1] if data.ndim >= 2 else 0)
-            selected = component_measure_selection(components, component_axis)
+            selected = component_measure_selection(components, aligned.component_axis)
             data = data[:, selected, ...]
         data, x_axis, y_axis = _slice_measure_data(data, source, measure, timerange, freqrange)
         if cluster_index == 1:
@@ -134,12 +143,13 @@ def std_readtopo(
     source = clusters_list[0] if cluster_index > 1 else cluster
     if "topo" not in source:
         raise ValueError("component scalp topographies have not been precomputed")
-    data = np.asarray(source["topo"], dtype=float)
+    aligned = align_component_cache(study, source, np.asarray(source["topo"], dtype=float), "scalp topography")
+    data = aligned.data
     if cluster_index > 1:
-        data = _cluster_component_data(source, cluster, data, components)
+        dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
+        data = _cluster_component_data(cluster, data, components, dataset_axis, aligned.component_axis)
     elif components is not None:
-        component_axis = component_measure_axis(source, data.shape[1] if data.ndim >= 2 else 0)
-        selected = component_measure_selection(components, component_axis)
+        selected = component_measure_selection(components, aligned.component_axis)
         data = data[:, selected, :]
     channel_axis = np.arange(1, data.shape[-1] + 1, dtype=int) if data.ndim else np.asarray([], dtype=int)
     return study, [data], channel_axis
@@ -201,7 +211,12 @@ def std_readpac(
                     f"The PAC of {group.get('name', 'this channel')} was computed from other datasets; "
                     "run std_pac again"
                 )
-    # PAC caches selected together share the first group's axes; shape checks below catch incompatible groups.
+    if len({pac_request(group) for group in groups}) > 1:
+        raise ValueError(
+            "The PAC of these channels was computed with different parameters; "
+            "read them separately or run std_pac again on all of them"
+        )
+    # Groups computed with the same request share the first group's axes.
     first = groups[0]
     times = np.asarray(first.get("pactimes", []), dtype=float)
     freqs = np.asarray(first.get("pacfreqs", []), dtype=float)
@@ -295,7 +310,11 @@ def component_measure_selection(components: Any, axis: np.ndarray) -> np.ndarray
 
 
 def _cluster_component_data(
-    parent: dict[str, Any], cluster: dict[str, Any], data: np.ndarray, components: Any
+    cluster: dict[str, Any],
+    data: np.ndarray,
+    components: Any,
+    dataset_axis: np.ndarray,
+    component_axis: np.ndarray,
 ) -> np.ndarray:
     if data.ndim < 2:
         raise ValueError("Component measure cache must have dataset and component axes")
@@ -313,8 +332,6 @@ def _cluster_component_data(
             comps = comps[keep]
     if comps.size == 0:
         raise ValueError("Selected STUDY cluster contains no cached components")
-    dataset_axis = component_dataset_axis(parent, data.shape[0])
-    component_axis = component_measure_axis(parent, data.shape[1])
     rows = []
     for study_set, component in zip(sets[0].tolist(), comps.tolist()):
         dataset_position = _axis_position(dataset_axis, int(study_set), f"dataset {study_set}")

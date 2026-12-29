@@ -19,7 +19,9 @@ files. BrainVision headers, including vectorized binary data, are read with
 `channels.tsv` unless the column is absent or the cell is blank or `n/a`,
 in which case it keeps the reference from the file. The dataset reference
 stays `common`. A BIDS `EEGReference` value is stored in
-`EEG["etc"]["BIDS"]`. The task label from the BIDS file name is stored in
+`EEG["etc"]["BIDS"]`. An `_eeg.json` sidecar applies to `EEG["etc"]["BIDS"]`
+only when it has the recording's full `desc-` label, hash included, or no
+`desc-` label. The task label from the BIDS file name is stored in
 `EEG["task"]`, and for a folder import with `pop_importbids` also in
 `STUDY["datasetinfo"]`. `bidsevent` can be `"replace"`,
 `"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
@@ -29,6 +31,10 @@ BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
+
+On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
+derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers
+sidecars with the same `desc` before falling back to shared sidecars.
 
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.

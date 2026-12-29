@@ -1,0 +1,6 @@
+Automatic EGI ``.mff`` imports in ``bids_exporter`` and ``_read_recording`` now
+route through ``pop_mffimport``, avoiding MNE 1.13 event parsing errors,
+preserving epochs on segmented recordings, and dropping the synthetic ``LRND``,
+``stm+``, ``resp``, and ``fbk+`` channels. Passing ``blockrange`` now crops
+``.mff`` imports as continuous time windows, including when
+``dataformat="egi-mff"`` is set.
