@@ -75,7 +75,7 @@ def test_pop_reref_current_suite_standard_method_with_multiple_references():
 
     expected_reference = eeg["data"][[0, 1]].mean(axis=0)
     np.testing.assert_allclose(output["data"], eeg["data"][[2]] - expected_reference)
-    assert output["chanlocs"][0]["ref"] == "Ch1 Ch2 "
+    assert output["chanlocs"][0]["ref"] == output["ref"] == "Ch1 Ch2 "
 
 
 def test_pop_reref_keeps_a_nan_on_its_channel():
@@ -870,6 +870,8 @@ class TestPopReref(DebuggableTestCase):
         refs = [chan['ref'] for chan in py_result['chanlocs']]
         self.assertEqual(refs, [cell.item() for cell in ml_result['channel_refs_ml'].flat])
         self.assertEqual(refs, ['FPz EOG1 ', 'FPz EOG1 '])
+        self.assertEqual(py_result['ref'], ml_result['ref_ml'].item())
+        self.assertEqual(py_result['ref'], 'FPz EOG1 ')
 
     def test_parity_exclude_with_matlab(self):
         """Test MATLAB parity for average reference with excluded channels."""
