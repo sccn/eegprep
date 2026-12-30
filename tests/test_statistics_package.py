@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import itertools
 import os
+from itertools import permutations
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +37,7 @@ from tests.fixtures import matlab_engine_available
 
 ANOVA_PARITY_RTOL = 1e-4
 ANOVA_PARITY_ATOL = 1e-5
+UNEQUAL_GROUP_SIZES = tuple(permutations((7, 12, 17)))
 
 
 def test_fdr_matches_bh_and_by_thresholds():
@@ -184,6 +187,39 @@ def test_statcond_unpaired_default_matches_explicit_inhomogenous_variance():
     assert not np.allclose(default.stat, pooled.stat)
 
 
+def _nearly_constant_complex_cases() -> list[tuple[str, list[np.ndarray]]]:
+    x = [np.array([v], dtype=float) for v in ([-2, 2], [2, 6] * 2, [-2, 2] * 3)]
+    eps = np.finfo(float).eps
+    same_phase = [phase * (1 + eps * v) for phase, v in zip((1 + 1j,) * 3, x, strict=True)]
+    mixed_phases = [phase * (1 + eps * v) for phase, v in zip((1 + 1j, 1 - 1j, -1 + 1j), x, strict=True)]
+    cases = [
+        ("same_phase_forward", same_phase),
+        ("same_phase_reversed", [v[:, ::-1] for v in same_phase]),
+    ]
+    for order in itertools.permutations(range(3)):
+        cases.append((f"mixed_phases_{''.join(map(str, order))}", [mixed_phases[i] for i in order]))
+    return cases
+
+
+@pytest.mark.parametrize(
+    ("case_id", "groups"), _nearly_constant_complex_cases(), ids=lambda item: item if isinstance(item, str) else None
+)
+def test_unpaired_anova_preserves_nearly_constant_complex_precision(case_id, groups):
+    f_values, df = anova1_cell(groups)
+    scalar_f, scalar_df = anova1_cell([group[0] for group in groups])
+    result = statcond(groups, paired="off", verbose="off")
+
+    assert df == (2, 9)
+    assert scalar_df == (2, 9)
+    assert isinstance(scalar_f, np.float64)
+    assert scalar_f.shape == ()
+    assert result.df == (2, 9)
+    npt.assert_allclose(f_values, [4.0], rtol=1e-12, atol=0)
+    npt.assert_allclose(scalar_f, 4.0, rtol=1e-12, atol=0)
+    npt.assert_allclose(result.stat, [4.0], rtol=1e-12, atol=0)
+    npt.assert_allclose(result.pvalue, [0.05715722641719018], rtol=1e-12, atol=0)
+
+
 def test_statcond_arraycomp_off_streams_the_same_seeded_statistics():
     rng = np.random.default_rng(30)
     data = [rng.normal(size=(3, 8)), rng.normal(size=(3, 8))]
@@ -285,6 +321,41 @@ def test_statcond_accepts_matlab_name_value_pairs():
     assert keyword.df == positional.df
     with pytest.raises(ValueError, match="unsupported option"):
         statcond([first, second], "notanoption", 1)
+
+
+@pytest.mark.parametrize("sizes", UNEQUAL_GROUP_SIZES)
+@pytest.mark.parametrize("flat", [False, True])
+def test_unequal_anova_identical_observations(sizes, flat):
+    groups = [np.full(n if flat else (1, n), 0.1) for n in sizes]
+    f_values, df = anova1_cell(groups)
+    result = statcond(groups, "paired", "off", "verbose", "off")
+
+    assert df == result.df == (2, 33)
+    for value in (f_values, result.stat, result.pvalue):
+        assert np.shape(value) == (() if flat else (1,))
+        assert np.isnan(value).all()
+
+
+@pytest.mark.parametrize("sizes", UNEQUAL_GROUP_SIZES)
+def test_unequal_anova_only_undefined_at_identical_points(sizes):
+    groups = []
+    for n in sizes:
+        sequence = np.arange(1.0, n + 1)
+        constants = [np.full(n, value) for value in (1, 0.1, 100000 / 3)]
+        groups.append(np.vstack((*constants, sequence, sequence * 2**-50, np.full(n, n))).T)
+
+    f_values, df = anova1_cell(groups, axis=0)
+    result = statcond(groups, paired="off", axis=0)
+    assert df == result.df == (2, 33)
+    npt.assert_array_equal(f_values, result.stat)
+    assert np.isnan(result.stat[:3]).all()
+    assert np.isnan(result.pvalue[:3]).all()
+    for column in (3, 4):
+        alone = statcond([group[:, column] for group in groups], paired="off")
+        assert result.stat[column] == alone.stat
+        assert result.pvalue[column] == alone.pvalue
+    assert np.isposinf(result.stat[5])
+    assert result.pvalue[5] == 0
 
 
 def test_statcond_unpaired_matlab_cells_follow_anova2_order():
