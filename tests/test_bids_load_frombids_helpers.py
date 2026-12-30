@@ -193,6 +193,43 @@ def test_pop_load_frombids_keeps_na_in_text_event_columns(tmp_path: Path, varian
         assert all(np.isnan(event.get("none", np.nan)) for event in events)
 
 
+def test_pop_load_frombids_keeps_boolean_event_text(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tcond\n0\t0\tX\ttrue\n1.5\t0\tY\tn/a\n2\t0\tZ\tfalse\n"
+    )
+
+    imported = pop_load_frombids(str(edf_path), eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        events = imported[key]
+        assert [event["type"] for event in events] == ["X", "Y", "Z"]
+        assert [event["latency"] for event in events] == [1, 151, 201]
+        assert [event["duration"] for event in events] == [0, 0, 0]
+        assert [event["cond"] for event in events] == ["true", "n/a", "false"]
+        assert all(isinstance(event["cond"], str) for event in events)
+
+
+def test_pop_load_frombids_keeps_boolean_event_case_and_numbers(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tflag\tcond\trt\tcode\n"
+        "0\t0\tX\tTRUE\ttrue\t0.5\t1\n"
+        "1.5\t0\tY\tFalse\tN/a\tn/a\t0\n"
+        "2\t0\tZ\ttrue\tN/A\t2\t1\n"
+    )
+
+    imported = pop_load_frombids(str(edf_path), eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        events = imported[key]
+        assert [event["flag"] for event in events] == ["TRUE", "False", "true"]
+        assert [event["cond"] for event in events] == ["true", "N/a", "N/A"]
+        np.testing.assert_array_equal([event["rt"] for event in events], [0.5, np.nan, 2.0])
+        assert [event["code"] for event in events] == [1, 0, 1]
+        assert all(not isinstance(event["code"], (bool, np.bool_)) for event in events)
+
+
 def _save_bids_recording(root: Path, eeg: dict, srate: int) -> tuple[Path, Path]:
     eeg["srate"] = srate
     eeg["xmax"] = (eeg["pnts"] - 1) / srate

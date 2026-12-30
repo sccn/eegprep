@@ -1,0 +1,2 @@
+``pop_load_frombids`` preserves the spelling of ``true`` and ``false`` in BIDS
+``events.tsv`` columns, with or without ``n/a``, in both ``event`` and ``urevent``.
