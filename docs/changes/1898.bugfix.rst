@@ -1,1 +1,1 @@
-``std_makedesign`` now marks a dataset factor as unpaired when subjects with a blank text label differ from those at a named level.
+``std_makedesign`` now marks a dataset factor as unpaired when subjects with a blank text label differ from those at a named level. Rebuilding a design drops blank levels. For ERP plots, select a blank category with ``values1=[[""]]``.

@@ -280,6 +280,13 @@ def _read_grouped(
     design: int,
     subject: Any,
 ) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
+    for variable in _design_variables(study, design):
+        # std_gettrialsind treats a bare '' as a numeric query and {''} as categorical.
+        if any(isinstance(level, str) and not level for level in variable.get("value") or []):
+            label = variable["label"]
+            if any(isinstance(info.get(label), str) and info[label] for info in study["datasetinfo"]):
+                raise ValueError(f"Type error - excepting string numerical for field {label} in data file")
+
     if channels is not None:
         study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])

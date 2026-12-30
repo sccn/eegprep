@@ -30,7 +30,7 @@ def std_rebuilddesign(
 
     A single selected level is valid if the factor still varies across the
     STUDY. A blank text label counts as variation alongside a named level.
-    Remove constant factors and those with no selected levels left.
+    Discard empty selections, constant factors and factors with no levels left.
     """
     study, _ = sync_study_datasets(deepcopy(ensure_study(STUDY)), ALLEEG)
     labels, values, _, _ = std_getindvar(study)
@@ -97,6 +97,8 @@ def _intersect_levels(stored: Any, observed: list[Any]) -> list[Any]:
 
     levels = []
     for level in stored:
+        if _empty_value(level):
+            continue
         if isinstance(level, (list, tuple, np.ndarray)):
             # EEGLAB's intersect sorts members within a combined level only.
             members = [value for value in observed if value_matches(value, level)]

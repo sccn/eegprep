@@ -106,7 +106,9 @@ keep only the selected levels that still exist. For example, a design restricted
 to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.
 If every dataset is now ``pre``, the rebuild removes the constant condition
 variable. If one dataset has condition ``pre`` and another has a blank condition,
-the rebuild keeps ``pre``. Empty numeric entries do not count as distinct levels.
+the rebuild keeps a selected ``pre`` level but drops the blank level. If you
+selected only the blank level, the rebuild removes the variable. Empty numeric
+entries do not count as distinct levels.
 The rebuild also removes a variable if none of its selected levels remain.
 You can also rebuild a reloaded ``.study`` file when epochs contain different
 numbers of events.
@@ -580,6 +582,11 @@ entries do not add a level. To select only the unlabelled datasets, choose
 the blank level in **Add variable** or pass ``values1=[""]`` for that factor.
 If a session field mixes numbers and text, numeric sessions keep their type
 when you rebuild the design.
+
+To plot separate ERPs for unlabelled and ``pre`` datasets, pass
+``values1=[[""], "pre"]`` to ``std_makedesign``. The inner list marks the blank
+as a category. With ``values1=["", "pre"]``, the plot treats the blank as a
+numeric query and raises a type error for a text condition.
 
 When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
 creates a separate cell for each combination of condition and group.

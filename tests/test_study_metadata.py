@@ -10,6 +10,7 @@ from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.studyfunc._study_measure_cells import group_channel_measures
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
@@ -815,6 +816,45 @@ def test_design_editor_keeps_selected_blank_condition(picked, expected):
     state["designs"][0]["variable"] = variables
     edited, _, _ = commit_studydesign_editor(study, alleeg, state, resave=False)
     assert edited["design"][0]["variable"][0]["value"] == expected
+
+
+def test_erp_cells_include_unlabelled_subjects(epochs):
+    datasets = [
+        dict(epochs, subject=f"S{i}", condition=condition, data=epochs["data"] * i)
+        for i, condition in enumerate(["pre", "", "pre", ""], start=1)
+    ]
+    study, alleeg = pop_study(None, datasets)
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["", "pre"], variable2="none")
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on")
+    erps = np.asarray(study["changrp"][0]["erpdata"])
+    grouped = group_channel_measures(study, [erps], "erp", design=1)
+    assert grouped.cases == [[["S2", "S4"]], [["S1", "S3"]]]
+    with pytest.raises(ValueError, match="Type error - excepting string numerical for field condition in data file"):
+        std_erpplot(study, alleeg, channels=["Cz"], noplot="on")
+
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=[[""], "pre"], variable2="none")
+    _, cells, *_ = std_erpplot(study, alleeg, channels=["Cz"], noplot="on")
+
+    assert [cell.shape[-1] for cell in cells] == [2, 2]
+    np.testing.assert_array_equal(cells[0], erps[[1, 3]].T)
+    np.testing.assert_array_equal(cells[1], erps[[0, 2]].T)
+
+
+@pytest.mark.parametrize("values", [[""], ["", "pre"], ["pre", ""]])
+def test_rebuild_removes_blank_condition(epochs, values):
+    study, alleeg = pop_study(
+        None,
+        [
+            dict(epochs, subject=subject, condition=condition)
+            for subject, condition in [("S01", "pre"), ("S01", "post"), ("S02", "pre"), ("S02", "")]
+        ],
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=values, variable2="none")
+    assert study["design"][0]["variable"][0]["value"] == values
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    variables = rebuilt["design"][0]["variable"]
+    assert [variable["value"] for variable in variables] == ([["pre"]] if "pre" in values else [])
 
 
 def test_rebuild_keeps_selected_condition_until_it_is_constant():
