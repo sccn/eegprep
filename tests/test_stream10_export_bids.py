@@ -45,12 +45,13 @@ from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.fixtures import SAMPLE_DATASET_PATH
 
 
-# EEG-BIDS ea4df87b, pop_eventinfo(EEG, [], 'default') on eeglab_data.set.
+# EEG-BIDS ea4df87b, pop_eventinfo(EEG, [], 'default') on eeglab_data.set,
+# with the unit symbol of sccn/EEG-BIDS#296 in place of "second".
 EEGLAB_EVENT_METADATA = {
     "duration": {
         "LongName": "Event duration",
         "Description": "Duration of the event (measured from onset) in seconds",
-        "Units": "second",
+        "Units": "s",
     },
     "sample": {
         "LongName": "Sample",
@@ -65,7 +66,7 @@ EEGLAB_EVENT_METADATA = {
     "response_time": {
         "LongName": "Response time",
         "Description": "Response time measued in seconds.",
-        "Units": "second",
+        "Units": "s",
     },
     "stim_file": {
         "LongName": "Stimulus file location",
@@ -82,7 +83,7 @@ EEGLAB_EVENT_METADATA = {
             'Onset (in seconds) of the event measured from the beginning of the acquisition of the first '
             'volume in the corresponding task imaging data file'
         ),
-        "Units": "second",
+        "Units": "s",
     },
     "value": {
         "LongName": "Event marker",

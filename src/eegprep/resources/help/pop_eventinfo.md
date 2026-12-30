@@ -5,7 +5,7 @@
 `pop_eventinfo(EEG, gui=True)` opens a dialog for the `onset`, `duration`, `sample`,
 `value`, `trial_type`, `stim_file`, and `response_time` descriptions. Export uses
 the same long names and descriptions in `*_events.json` even for fields absent
-from `events.tsv`. The default unit for onset, duration and response time is `second`.
+from `events.tsv`. The default unit for onset, duration and response time is `s`.
 
 OK saves only overrides and custom fields in `target["etc"]["bids"]["event"]`.
 Each saved row replaces the defaults for that field. Export combines explicit

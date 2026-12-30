@@ -99,7 +99,7 @@ The **Edit event info** dialog and ``*_events.json`` use the same long names
 and descriptions for ``onset``, ``duration``, ``sample``, ``value``, ``trial_type``,
 ``response_time``, and ``stim_file``. The JSON describes all seven fields even
 when some are absent from ``events.tsv``. The default unit for ``onset``,
-``duration``, and ``response_time`` is ``second``.
+``duration``, and ``response_time`` is ``s``.
 
 Accepting the dialog leaves untouched defaults in place. Each saved row in
 ``EEG["etc"]["bids"]["event"]`` replaces the defaults for that field. Export

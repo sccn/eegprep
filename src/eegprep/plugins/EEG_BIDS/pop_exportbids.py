@@ -20,6 +20,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 
 # EEG-BIDS pop_eventinfo.m initializes the export via newEventBIDS followed by done().
+# Units are BIDS symbols: EEG-BIDS writes "second" until sccn/EEG-BIDS#296.
 EVENT_SIDECAR_DEFAULTS = {
     "onset": {
         "LongName": "Event onset",
@@ -27,12 +28,12 @@ EVENT_SIDECAR_DEFAULTS = {
             "Onset (in seconds) of the event measured from the beginning of the acquisition "
             "of the first volume in the corresponding task imaging data file"
         ),
-        "Units": "second",
+        "Units": "s",
     },
     "duration": {
         "LongName": "Event duration",
         "Description": "Duration of the event (measured from onset) in seconds",
-        "Units": "second",
+        "Units": "s",
     },
     "sample": {
         "LongName": "Sample",
@@ -51,7 +52,7 @@ EVENT_SIDECAR_DEFAULTS = {
     "response_time": {
         "LongName": "Response time",
         "Description": "Response time measued in seconds.",
-        "Units": "second",
+        "Units": "s",
     },
     "stim_file": {
         "LongName": "Stimulus file location",
