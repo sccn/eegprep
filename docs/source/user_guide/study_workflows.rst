@@ -503,9 +503,16 @@ to bottom when there are at least as many conditions as groups. When there
 are more groups, groups run from left to right and conditions run from top
 to bottom.
 
-For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
-member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+For component clusters, ``std_topoplot`` draws the mean scalp map or the
+individual member maps. It aligns their signs in three passes. Each pass
+compares the interpolated maps with their current mean and reverses maps
+with a negative Pearson correlation. Changing the display radius does not
+affect this calculation.
+
+Each plotted cluster stores the final signs in ``topopol`` in member order.
+A value of +1 keeps the original map and −1 reverses it. Each row of
+``topoall`` holds the signed channel values for one member. The cluster
+centroid ``topo`` is the mean of these rows at each channel.
 
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on
