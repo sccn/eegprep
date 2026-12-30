@@ -916,6 +916,18 @@ def test_std_checkset_refills_same_name_slot(same_name_datasets):
     assert rows == [("S4", "c4"), ("S2", "c2"), ("S3", "c3")]
 
 
+@pytest.mark.parametrize("subjects", [("S1", ""), ("", "S1")])
+def test_std_checkset_append_keeps_trials_with_generated_subject(same_name_datasets, subjects):
+    _, alleeg, _ = same_name_datasets
+    for eeg, subject in zip(alleeg, (*subjects, "S2")):
+        eeg.update(subject=subject, condition="")
+    study, existing = pop_study(None, alleeg[:2])
+
+    checked, _ = std_checkset(study, [*existing, alleeg[2]])
+
+    assert [row["trialinfo"][0]["recording"] for row in checked["datasetinfo"]] == [1, 2, 3]
+
+
 def test_std_checkset_append_keeps_identical_datasets_in_order(same_name_datasets):
     _, alleeg, new = same_name_datasets
     for eeg in [*alleeg, new]:

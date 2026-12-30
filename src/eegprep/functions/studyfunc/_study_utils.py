@@ -186,25 +186,30 @@ def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]
         if not by_slot and 0 < len(row_indices) < len(ds_positions):
             metadata = {pos: _dataset_metadata(occupied[pos][1]) for pos in ds_positions}
             candidates = []
+            generated_in_place = set()
             for row_idx in row_indices:
                 row = _dataset_metadata(existing[row_idx])
                 eligible = [pos for pos in ds_positions if not (slot_paths[pos] and row_paths[row_idx])]
                 exact = [pos for pos in eligible if metadata[pos] == row]
+                subject = row.pop("subject", None)
+                generated = [pos for pos in eligible if subject == f"S{pos + 1}" and metadata[pos] == row]
                 if exact:
+                    # A new subject can match a generated code without proving that the row moved.
+                    if any(own_rows[pos] == row_idx for pos in generated):
+                        generated_in_place.add(row_idx)
                     candidates.append(exact)
                     continue
                 # A generated subject cannot break a tie on the remaining fields,
                 # including a tie with a recording whose subject was edited.
-                subject = row.pop("subject", None)
                 partial = [pos for pos in eligible if row and row.items() <= metadata[pos].items()]
-                generated = any(metadata[pos] == row and subject == f"S{pos + 1}" for pos in partial)
                 candidates.append(partial if generated else [])
 
             # An append or refill preserves row order. A match beyond the last possible
             # position for a row cannot justify moving a STUDY-only edit.
             extra = len(ds_positions) - len(row_indices)
             moved = any(
-                any(pos <= ds_positions[i + extra] for pos in options)
+                row_idx not in generated_in_place
+                and any(pos <= ds_positions[i + extra] for pos in options)
                 and all(own_rows[pos] != row_idx for pos in options)
                 for i, (row_idx, options) in enumerate(zip(row_indices, candidates))
             )

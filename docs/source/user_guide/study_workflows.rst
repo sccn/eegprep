@@ -528,11 +528,12 @@ dataset on the next STUDY check or edit. Removing datasets directly from
 to its row, for example unsaved datasets with the same ``setname``, or a
 dataset saved under another path since the STUDY was last checked.
 When you refill a deleted slot, EEGPrep uses subject, condition, group, session
-and run to distinguish unsaved datasets with the same ``setname``. If these
-fields are empty or identical across datasets, EEGPrep uses position and may
-assign a STUDY edit to the wrong dataset. Give these datasets distinct names.
-If a row has moved and the remaining matches are ambiguous, EEGPrep raises
-a ``ValueError``.
+and run to distinguish unsaved datasets with the same ``setname``. EEGPrep
+may rely on position when these fields are empty or identical, or when
+subject codes are missing and the other fields match. A refilled slot can
+then inherit another dataset's STUDY edits or trial labels. Give these
+datasets distinct names. If EEGPrep detects that a row has moved but cannot
+match all rows unambiguously, it raises a ``ValueError``.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
