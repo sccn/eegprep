@@ -383,20 +383,22 @@ def test_pop_load_frombids_sample_field(tmp_path: Path, samples, expected) -> No
                 assert sample == value
 
 
+@pytest.mark.parametrize(("sample_e", "latency_e"), [("9", 10), ("n/a", 7.5)])
 @pytest.mark.parametrize("header", SAMPLE_HEADERS)
-def test_pop_load_frombids_sample_header(tmp_path: Path, header: str) -> None:
-    edf_path, _ = _write_sample_field_dataset(tmp_path, header=header)
+def test_pop_load_frombids_sample_header(tmp_path: Path, header: str, sample_e: str, latency_e: float) -> None:
+    edf_path, _ = _write_sample_field_dataset(tmp_path, ("3", sample_e), header)
     imported, report = pop_load_frombids(str(edf_path), eventtype="trial_type", return_report=True, verbose=False)
 
     assert report["EventTimingSource"] == "sample"
     for field in ("event", "urevent"):
-        assert len(imported[field]) == 2
-        by_type = {event["type"]: event for event in imported[field]}
-        for code, sample, label, duration in [("D", 4, "a", 1.5), ("E", 10, "b", 0)]:
-            event = by_type[code]
+        assert [event["type"] for event in imported[field]] == ["D", "E"]
+        for event, latency, label, duration in zip(imported[field], (4, latency_e), "ab", (1.5, 0), strict=True):
             assert {key for key in event if key.lower() == "sample"} == {"sample"}
-            assert event["latency"] == event["sample"] == sample
-            assert (event["label"], event["duration"]) == (label, duration)
+            assert (event["latency"], event["label"], event["duration"]) == (latency, label, duration)
+            if event["type"] == "E" and sample_e == "n/a":
+                assert np.size(event["sample"]) == 0
+            else:
+                assert event["sample"] == latency
 
 
 def test_pop_load_frombids_sample_as_eventtype(tmp_path: Path) -> None:
@@ -416,7 +418,7 @@ def test_pop_load_frombids_text_sample_column_stays_a_field(tmp_path: Path) -> N
         assert [event["Sample"] for event in imported[field]] == ["face", "house"]
 
 
-@pytest.mark.parametrize(("header", "sample_e"), [("sample", "n/a"), *((header, "9") for header in SAMPLE_HEADERS)])
+@pytest.mark.parametrize(("header", "sample_e"), [(header, sample) for header in SAMPLE_HEADERS for sample in ("9", "n/a")])
 def test_sample_field_matches_matlab_bids_importeventfile(
     eeglab_matlab_engine, tmp_path: Path, header: str, sample_e: str
 ) -> None:
@@ -439,10 +441,11 @@ def test_sample_field_matches_matlab_bids_importeventfile(
         assert by_type.keys() == {ev.type for ev in saved[field]}
         for ev in saved[field]:
             event = by_type[ev.type]
+            assert event["latency"] == ev.latency
             if np.size(ev.sample) == 0:
                 assert np.size(event["sample"]) == 0
             else:
-                assert (event["latency"], event["sample"]) == (ev.latency, ev.sample)
+                assert event["sample"] == ev.sample
 
 
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
