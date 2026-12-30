@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.studyfunc._study_utils import equal_value, trialinfo_rows
 
@@ -64,6 +65,9 @@ def _field_hits(values: list[Any], expected: Any, label: str) -> tuple[np.ndarra
         if isinstance(value, str):
             if any(not isinstance(item, str) for item in expected_values):
                 raise ValueError(f"Type error: expected string values for field {label}")
+        elif is_matlab_empty(value):
+            hits.append(False)
+            continue
         elif any(isinstance(item, str) for item in expected_values):
             raise ValueError(f"Type error: expected numerical values for field {label}")
         hits.append(any(_equal(value, item) for item in expected_values))
@@ -78,10 +82,10 @@ def _continuous_bounds(text: str) -> tuple[float, float]:
 
 
 def _numeric_or_none(value: Any) -> float | None:
-    if value is None or value == "":
-        return None
     if isinstance(value, str):
         raise ValueError("continuous trialinfo queries require numerical field values")
+    if is_matlab_empty(value):
+        return None
     return float(value)
 
 

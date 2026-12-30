@@ -724,6 +724,13 @@ returned model dictionaries contain betas, fitted values, residuals, R²,
 residual variance, standard errors, t statistics, p values, robust weights,
 and their exact design matrix.
 
+When building matrices, ``std_limodesign`` uses ``std_gettrialsind``, which
+reserves a scalar ``""`` for continuous numerical fields. A blank text level
+on its own raises ``ValueError``. A merged level such as ``["", "square"]``
+includes trials with either label. Use ``None`` or ``[]`` for missing numerical
+values. With ``desconly="on"``, only descriptions are built. ``pop_limo``
+fits blank text levels directly.
+
 Pass ``outputdir`` to ``pop_limo`` to write versioned ``.npz`` model files.
 These files never require pickle and can be reopened with
 ``std_readfilelimo``. ``std_limoresults`` and ``pop_limoresults`` compute and

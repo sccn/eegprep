@@ -25,6 +25,20 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
 
 
+def test_std_gettrialsind_rejects_all_blank_text_for_continuous_query():
+    with pytest.raises(ValueError, match="numerical"):
+        std_gettrialsind([{"type": ""}, {"type": ""}], "type", "")
+
+
+def test_std_gettrialsind_skips_missing_categorical_values():
+    assert std_gettrialsind([{"type": "rare"}, {"rt": 320.0}, {"type": []}], "type", "rare") == [1]
+
+
+@pytest.mark.parametrize("empty", [[], np.array([]), None])
+def test_std_gettrialsind_skips_empty_numeric_values(empty):
+    assert std_gettrialsind([{"rt": 320.0}, {"rt": empty}], "rt", "", return_values=True) == ([1], [[320.0]])
+
+
 def _long_tail_study():
     first = create_test_eeg(n_channels=3, n_samples=24, n_trials=3, srate=128)
     first.update({"setname": "s01_target", "subject": "S01", "condition": "target", "group": "control"})

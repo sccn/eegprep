@@ -2263,6 +2263,38 @@ def test_pop_chanplot_gui_component_mode_uses_cached_measures():
     plt.close(figure)
 
 
+@pytest.mark.parametrize("types", [("square", "", "square", ""), ("", "")])
+def test_std_limodesign_rejects_blank_text_level(types):
+    factors = [{"vartype": "categorical", "label": "type", "level": "one", "value": v} for v in ("", "square")]
+    with pytest.raises(ValueError, match="numerical"):
+        std_limodesign(factors, [{"type": t} for t in types])
+
+
+def test_std_limodesign_rejects_numeric_level_on_text_field():
+    with pytest.raises(ValueError, match="Type error"):
+        std_limodesign([{"label": "type", "value": 1}], [{"type": "square"}, {"type": "circle"}])
+
+
+def test_std_limodesign_keeps_merged_blank_trials():
+    factors = [{"label": "type", "value": v} for v in (["", "square"], "circle")]
+    cat, _, _ = std_limodesign(factors, [{"type": t} for t in ("square", "", "circle", "")])
+    np.testing.assert_array_equal(cat.ravel(), [1, 1, 2, 1])
+
+
+def test_std_limodesign_describes_blank_level_without_matching():
+    factors = [{"label": "type", "value": v} for v in ("", "square")]
+    cat, cont, design = std_limodesign(factors, [{"type": "square"}, {"type": ""}], desconly="on")
+    assert cat.shape == cont.shape == (0, 0)
+    assert design["categorical"] == [[[("type", "")], [("type", "square")]]]
+
+
+def test_std_limodesign_skips_missing_trial_values():
+    cat, _, _ = std_limodesign([{"label": "type", "value": "square"}], [{"type": "square"}, {}])
+    np.testing.assert_array_equal(cat.ravel(), [1, np.nan])
+    _, cont, _ = std_limodesign([{"label": "rt", "vartype": "continuous"}], [{"rt": 1.0}, {"rt": []}, {"rt": 3.0}])
+    np.testing.assert_array_equal(cont.ravel(), [1, 0, 3])
+
+
 def test_std_limodesign_builds_categorical_continuous_and_split_exports(tmp_path):
     factors = [
         {"label": "condition", "value": "target", "vartype": "categorical"},
