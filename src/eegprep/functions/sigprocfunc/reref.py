@@ -57,7 +57,7 @@ def reref(
 
     locs = _copy_locs(elocs)
     ref_indices = _normalise_indices(ref, work.shape[0], "reference")
-    exclude_indices = _normalise_indices(exclude, work.shape[0], "exclude")
+    exclude_indices = sorted(set(_normalise_indices(exclude, work.shape[0], "exclude")))
     keepref_value = str(keepref).lower()
     if keepref_value not in {"on", "off"}:
         raise ValueError("keepref must be 'on' or 'off'")
@@ -81,7 +81,8 @@ def reref(
     elif huber is not None and not np.isnan(float(huber)) and not ref_indices:
         work[chansin_array, :] = _huber_average_reference(work[chansin_array, :], float(huber))
     elif ref_indices:
-        mean_data = work[np.asarray(ref_indices), :].mean(axis=0)
+        # Keep summation independent of label order while counting each occurrence.
+        mean_data = work[np.asarray(sorted(ref_indices)), :].mean(axis=0)
         work[chansin_array, :] = work[chansin_array, :] - mean_data
     else:
         block = work[chansin_array, :]
@@ -149,7 +150,7 @@ def _normalise_indices(values: Any, nchan: int, name: str) -> list[int]:
         if value < 0 or value >= nchan:
             raise ValueError(f"{name.capitalize()} channel index out of range")
         indices.append(value)
-    return sorted(set(indices))
+    return indices
 
 
 def _update_references(locs: list[dict[str, Any]], chansin: list[int], ref_indices: list[int]) -> None:

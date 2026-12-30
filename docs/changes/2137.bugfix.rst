@@ -1,0 +1,2 @@
+Count repeated reference channels in the mean, reference labels and removed
+channel records in ``pop_reref`` and ``reref``. Remove each data row only once.
