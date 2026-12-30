@@ -44,6 +44,39 @@ def test_urevent_depends_on_remaining_event_fields(events, plain_count, checked_
     assert caplog.messages.count(warning) == (1 if expected == 0 else 0)
 
 
+@pytest.mark.parametrize(
+    'options, order, links',
+    [
+        ((), ['s1', 's2', 's3', 's4'], [[1], [3], [4]]),
+        (('eventconsistency',), ['s2', 's1', 's3', 's4'], [[2], [3], [4]]),
+    ],
+)
+def test_event_without_epoch_belongs_to_no_trial(options, order, links):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=3,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100, 3), np.float32),
+        event=[
+            {'type': 's1', 'latency': 10, 'epoch': 1},
+            {'type': 's2', 'latency': 20},
+            {'type': 's3', 'latency': 130, 'epoch': 2},
+            {'type': 's4', 'latency': 240, 'epoch': 3},
+        ],
+    )
+
+    result = eeg_checkset(eeg, *options)
+
+    assert [event['type'] for event in result['event']] == order
+    assert [[index + 1 for index in trial['event']] for trial in result['epoch']] == links
+    assert [trial['eventtype'] for trial in result['epoch']] == [['s1'], ['s3'], ['s4']]
+    assert [trial['eventlatency'] for trial in result['epoch']] == [[90.0], [290.0], [390.0]]
+
+
 class TestEventconsistencyOperations:
     """Unit tests for _eventconsistency helper."""
 
