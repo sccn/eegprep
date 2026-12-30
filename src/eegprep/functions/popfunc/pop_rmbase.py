@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.adminfunc.vararg2str import matlab_array2str
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -478,7 +479,7 @@ def _default_baseline_timerange(EEG: dict[str, Any]) -> str:
     times = np.asarray(EEG.get("times", []), dtype=float).ravel()
     if times.size == 0 or times[0] >= 0:
         return "[ ]"
-    return f"{times[0]:g} 0"
+    return f"{_matlab_num2str(float(times[0]))} 0"
 
 
 def _dataset_is_empty(EEG: dict[str, Any]) -> bool:

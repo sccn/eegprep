@@ -22,13 +22,21 @@ stays `common`. A BIDS `EEGReference` value is stored in
 `EEG["etc"]["BIDS"]`. An `_eeg.json` sidecar applies to `EEG["etc"]["BIDS"]`
 only when it has the recording's full `desc-` label, hash included, or no
 `desc-` label. `bidsevent` can be `"replace"`,
-`"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
+`"merge"`, `"append"`, or disabled.
+If the table has no usable rows, `"replace"` warns when it clears stored
+events, while `"merge"` and `"append"` add nothing.
+
+`infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
+
+On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
+derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers
+sidecars with the same `desc` before falling back to shared sidecars.
 
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.
