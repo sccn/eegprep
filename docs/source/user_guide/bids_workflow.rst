@@ -42,8 +42,9 @@ events, and channel information into the returned EEG dictionary.
 BrainVision headers, including multiplexed and vectorized binary data, are
 read with ``pop_loadbv``. Each channel uses the text in the ``reference`` column
 of ``channels.tsv`` unless the column is absent or the cell is blank or ``n/a``,
-in which case it keeps the reference from the file. The dataset reference
-stays ``common``. A sidecar ``EEGReference`` value is kept
+in which case it keeps the reference from the file. The dataset uses the first
+channel's reference or ``common`` if that channel has none. The sidecar
+``EEGReference`` value is kept
 in ``EEG["etc"]["BIDS"]``. ``report["ImporterUsed"]`` is ``"pop_loadbv"`` for
 these files.
 
@@ -53,8 +54,9 @@ events of ``pop_biosig``, and need no optional library.
 records of an EDF+D or BDF+D recording with gaps are joined as in EEGLAB,
 with a ``boundary`` event at each gap (kept unless ``events.tsv`` replaces
 the events of the file, the default), and channels at different sampling
-rates are repeated up to their common rate. The dataset reference stays ``common``,
-and a sidecar ``EEGReference`` value is kept in ``EEG["etc"]["BIDS"]``.
+rates are repeated up to their common rate. The dataset uses the first
+channel's reference or ``common`` if that channel has none. The sidecar
+``EEGReference`` value is kept in ``EEG["etc"]["BIDS"]``.
 
 BIDS sidecars are decoded as UTF-8, and a leading UTF-8 BOM is removed. A TSV
 that is not valid UTF-8 is decoded as Latin-1, so each byte keeps its Unicode
@@ -104,7 +106,9 @@ EEGLAB's menu does. Each dataset is written under ``EEG.subject``, or the
 study's ``datasetinfo`` subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
 with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
-row per subject. The export dialog records a command you can run again in
+row per subject. Numeric session and run values are written without padding
+(``ses-1``, ``run-2``), while text labels such as ``"01"`` are kept as they
+are. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
 ``(STUDY, ALLEEG)``. A single file still returns that dataset. The import
@@ -255,8 +259,12 @@ latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
 If the events file provides a ``sample`` column, the loader uses it instead and
 stores each event's ``latency`` as ``sample + 1``, keeping decimals so
 ``128.0087`` loads as ``129.0087``.
-When timing comes from ``onset``, the loader skips rows with a missing onset
-and keeps the recording's events if no usable onset remains.
+When timing comes from ``onset``, the loader skips rows with a missing onset.
+If the table has only a header or no usable rows, the default
+``"replace"`` mode removes the recording's events and warns if it removes
+any. The original events in ``urevent`` remain available.
+In ``"merge"`` and ``"append"`` modes the table adds nothing.
+Use ``bidsevent=False`` to ignore the table and keep the recording's events.
 
 With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
 a table event unless an existing event has the same type and a latency
@@ -281,7 +289,9 @@ root.
 
 The dataset root is the folder that holds ``dataset_description.json``.
 ``bids_preproc`` treats a dataset stored under another dataset's ``derivatives/``
-folder as a separate dataset.
+folder as a separate dataset. That dataset needs its own
+``dataset_description.json``. Without it, ``bids_preproc`` stops with an error
+when you pass one of its recordings.
 
 Use capitalized option names for the current EEGPrep API:
 
