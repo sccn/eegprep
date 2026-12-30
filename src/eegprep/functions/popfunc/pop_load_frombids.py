@@ -107,7 +107,7 @@ def pop_load_frombids(
         event data from BIDS. Can be one of the following:
 
         * ``"replace"``/``True``: replace events from EEG file with those from
-          the BIDS event file.
+          the BIDS event file. A file with no usable rows leaves no events.
         * ``"merge"``: keep file events and add BIDS events that do not
           match an existing event by type and latency within 0.5 sample.
         * ``"append"``: append events from the BIDS event file to those from
@@ -446,10 +446,17 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events[sample_column].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    # bids_importeventfile.m keeps the fraction of sample; rows without a sample are unchanged (#1494).
+                    missing = np.isnan(ev_lats)
+                    if missing.any():
+                        # bids_importeventfile.m:64,71-73: a row without a sample keeps onset*srate.
+                        ev_lats = np.where(missing, events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
+                        valid = ~np.isnan(ev_lats)
+                        if not valid.all():
+                            # eeg_checkset.m eventconsistency removes events with NaN latency.
+                            events = events.loc[valid]
+                            ev_lats = ev_lats[valid]
+                    # bids_importeventfile.m keeps the fraction of sample.
                     match_lats = ev_lats + 1
-                    whole_lats = ev_lats.astype(int)
-                    ev_lats = np.where(np.isnan(ev_lats), whole_lats, ev_lats)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
@@ -467,8 +474,6 @@ def pop_load_frombids(
                             f"when using pop_load_frombids, or equivalently "
                             f"ApplyEvents=False when using  bids_preproc()."
                         )
-                    if onsets.size == 0:
-                        raise ValueError(f"onset column in {fo.filename} has no usable onset; cannot proceed.")
                     report['EventTimingSource'] = 'onset'
                     # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
                     ev_lats = onsets * Fs
@@ -539,6 +544,11 @@ def pop_load_frombids(
                 # noinspection PyBroadException
                 try:
                     if bidsevent in ('replace', True):
+                        if len(events) == 0 and (num_cleared := len(EEG['event'])):
+                            warning(
+                                f"{fo.filename} has no usable event; removed the {num_cleared} events "
+                                f"stored in {basename}."
+                            )
                         EEG['event'] = np.array([], dtype=object)  # clear existing events
                         keep = np.ones_like(ev_types, dtype=bool)
                     elif bidsevent == 'merge':
