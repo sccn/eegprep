@@ -353,6 +353,23 @@ def test_eeg_checkchanlocs_separates_fiducials_and_rotates_nose_direction():
     )
 
 
+@pytest.mark.parametrize("nosedir", ["+Y", "-X", "-Y"])
+def test_eeg_checkchanlocs_keeps_a_location_list_unrotated(nosedir):
+    locations = [
+        {"labels": "Fz", "X": 80.0, "Y": 10.0, "Z": 50.0},
+        {"labels": "Oz", "X": -80.0, "Y": 5.0, "Z": 40.0},
+    ]
+
+    data_locations, info, all_locations = eeg_checkchanlocs(locations, {"nosedir": nosedir})
+
+    # eeg_checkchanlocs.m lines 63-121: only the dataset branch rotates (EEGLAB 7620314bc).
+    for result in (data_locations, all_locations):
+        assert [(loc["X"], loc["Y"]) for loc in result] == [(80.0, 10.0), (-80.0, 5.0)]
+    np.testing.assert_allclose(data_locations[0]["theta"], -np.degrees(np.arctan2(10.0, 80.0)), atol=1e-12)
+    assert info["nosedir"] == nosedir
+    assert "originalnosedir" not in info
+
+
 def test_eeg_checkchanlocs_lower_form_preserves_datachan_flags_and_meg_defaults():
     locations = [
         {"labels": "MLC11", "type": "MEG", "datachan": 1},

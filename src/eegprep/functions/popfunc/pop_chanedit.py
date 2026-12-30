@@ -943,8 +943,9 @@ def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> tuple[list[d
     nose = {"nosedir": "+X"}
     # pop_chanedit.m lookup (sccn/eeglab#1033): DIPFIT standard_10xx .elc templates have nose +Y and turn to +X.
     if "standard_10" in lookup_name and lookup_name.endswith(".elc"):
-        _, info, template = eeg_checkchanlocs(template, {"nosedir": "+Y"})
-        nose = {key: info[key] for key in ("nosedir", "originalnosedir") if key in info}
+        tmp = eeg_checkchanlocs({"data": [], "chanlocs": template, "chaninfo": {"nosedir": "+Y"}})
+        template = tmp["chanlocs"] + tmp["chaninfo"]["nodatchans"]
+        nose = {key: tmp["chaninfo"][key] for key in ("nosedir", "originalnosedir")}
     by_label: dict[str, dict[str, Any]] = {}
     for channel in template:
         label = str(channel.get("labels") or "")
