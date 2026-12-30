@@ -1,0 +1,3 @@
+``pop_select`` now matches channel labels made of digits, including leading
+zeros. For example, ``rmchannel=["5"]`` removes the channel labeled ``"5"``.
+The numeric index ``rmchannel=[5]`` still removes the sixth channel.

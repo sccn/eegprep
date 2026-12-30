@@ -457,6 +457,8 @@ class TestPopSaveset(unittest.TestCase):
             {'labels': 'E4'},
             {'labels': 'E5', 'urchan': 4},
         ]
+        # Without original channels, loading removes urchan (eeg_checkchanlocs.m:111).
+        EEG['urchanlocs'] = [{'labels': f'E{number}'} for number in range(1, 6)]
         before = copy.deepcopy(EEG['chanlocs'])
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, 'empty-urchan.set')
