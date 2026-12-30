@@ -193,6 +193,37 @@ def test_pop_load_frombids_keeps_na_in_text_event_columns(tmp_path: Path, varian
         assert all(np.isnan(event.get("none", np.nan)) for event in events)
 
 
+@pytest.mark.parametrize(("second", "third"), [("NA", "None"), ("", "n/a")])
+def test_pop_load_frombids_keeps_text_cells(tmp_path: Path, second: str, third: str) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tcond\trt\n"
+        "0\t0\tX\tS1\t0.5\n"
+        f"1.5\tNA\tY\t{second}\tNA\n"
+        f"2\t0\tZ\t{third}\t2\n"
+    )
+
+    imported = pop_load_frombids(str(edf_path), eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        events = imported[key]
+        assert [event["cond"] for event in events] == ["S1", second, third]
+        np.testing.assert_array_equal([event["rt"] for event in events], [0.5, np.nan, 2])
+        np.testing.assert_array_equal([event["duration"] for event in events], [0, np.nan, 0])
+
+
+def test_pop_load_frombids_keeps_literal_labels(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n0\t0\tgo\n1.5\t0\tNone\n2\t0\tnull\n"
+    )
+
+    imported = pop_load_frombids(str(edf_path), eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in imported[key]] == ["go", "None", "null"]
+
+
 def _save_bids_recording(root: Path, eeg: dict, srate: int) -> tuple[Path, Path]:
     eeg["srate"] = srate
     eeg["xmax"] = (eeg["pnts"] - 1) / srate

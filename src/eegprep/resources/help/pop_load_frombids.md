@@ -29,8 +29,9 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
-In `events.tsv`, the importer ignores trailing tabs. It preserves the spelling
-of `n/a` in text and mixed columns. In numeric columns, `n/a`, `N/a`,
+In `events.tsv`, the importer ignores trailing tabs. In text and mixed columns,
+it keeps words such as `n/a`, `NA` and `None` as written and reads blank
+cells as empty strings. In numeric columns, `n/a`, `N/a`,
 `n/A` and `N/A` all become `NaN`.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame

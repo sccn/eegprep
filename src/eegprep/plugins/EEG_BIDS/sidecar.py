@@ -57,7 +57,7 @@ def read_bids_table(
 
 
 def read_bids_events(path: str | Path, *, dtype: dict[str, type] | None = None) -> pd.DataFrame:
-    """Return a BIDS events TSV, keeping ``n/a`` as text in text columns."""
+    """Return a BIDS events TSV, preserving literal text and blanks in text and mixed columns."""
     import pandas as pd
 
     # Like loadtxt.m, ignore trailing tabs before pandas can infer an index from the onset.
@@ -66,9 +66,9 @@ def read_bids_events(path: str | Path, *, dtype: dict[str, type] | None = None) 
     table = pd.read_csv(StringIO(text), sep="\t", index_col=False, dtype=dtype, na_values=missing)
     raw = pd.read_csv(StringIO(text), sep="\t", index_col=False, dtype=str, na_filter=False)
     for name in table.columns:
-        # bids_loadfile.m importtsv: n/a is NaN only when the other values are numbers.
+        # Like bids_loadfile.m, preserve text that pandas treats as missing.
         if name not in (dtype or ()) and any(isinstance(value, str) for value in table[name]):
-            table[name] = table[name].astype(object).mask(raw[name].isin(missing), raw[name])
+            table[name] = table[name].astype(object).mask(table[name].isna(), raw[name])
     return table
 
 

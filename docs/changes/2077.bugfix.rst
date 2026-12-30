@@ -1,0 +1,2 @@
+``pop_load_frombids`` now preserves words such as ``NA`` and ``None`` and reads
+blank cells as empty strings in text and mixed columns of ``events.tsv``.
