@@ -2186,36 +2186,38 @@ def test_mff_event_codes_do_not_add_channels(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("second_begin", "second_end", "expected_boundaries"),
+    ("bounds", "expected_boundaries"),
     [
-        (1100000, 2400000, []),
-        (1500000, 2800000, [(275.0, 100.0)]),
+        ([(0, 1_200_000), (1_200_000, 3_600_000), (3_600_000, 4_800_000)], []),
+        # At 250 Hz the second and third epochs begin between two samples (375.75 and 1125.75).
+        ([(0, 1_200_000), (1_503_000, 3_903_000), (4_503_000, 5_703_000)], [(300.0, 75.75), (900.0, 150.0)]),
     ],
 )
-def test_unequal_mff_epochs_fall_back_to_continuous_with_warning(
-    tmp_path, caplog, second_begin, second_end, expected_boundaries
-):
+def test_unequal_mff_epochs_fall_back_to_continuous_with_warning(tmp_path, caplog, bounds, expected_boundaries):
     pytest.importorskip("mne")
     pytest.importorskip("defusedxml")
     from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 
     source = Path(__file__).parent / "fixtures" / "testmff.mff"
-    folder = tmp_path / "unequal_epochs.mff"
-    shutil.copytree(source, folder)
-    for name in ("epochs.xml", "categories.xml"):
-        xml = folder / name
-        text = xml.read_text(encoding="utf-8")
-        text = text.replace("<endTime>1200000</endTime>", "<endTime>1100000</endTime>")
-        text = text.replace("<beginTime>1200000</beginTime>", f"<beginTime>{second_begin}</beginTime>")
-        text = text.replace("<endTime>2400000</endTime>", f"<endTime>{second_end}</endTime>")
-        xml.write_text(text, encoding="utf-8")
+    folder = shutil.copytree(source, tmp_path / "unequal_epochs.mff")
+    signal = (source / "signal1.bin").read_bytes()
+    (folder / "signal1.bin").write_bytes(signal * 2)
+    epochs = "".join(
+        f"<epoch><beginTime>{begin}</beginTime><endTime>{end}</endTime>"
+        f"<firstBlock>{first}</firstBlock><lastBlock>{last}</lastBlock></epoch>"
+        for (begin, end), (first, last) in zip(bounds, [(1, 1), (2, 3), (4, 4)])
+    )
+    (folder / "epochs.xml").write_text(
+        f'<epochs xmlns="http://www.egi.com/epochs_mff">{epochs}</epochs>', encoding="utf-8"
+    )
 
     eeg = pop_mffimport(folder)
     segmented = pop_mffimport(source)
     assert eeg["trials"] == 1
-    assert eeg["pnts"] == 600
+    assert eeg["pnts"] == 1200
     assert eeg["xmin"] == 0
-    np.testing.assert_array_equal(eeg["data"], np.concatenate(np.moveaxis(segmented["data"], 2, 0), axis=1))
+    recorded = np.concatenate(np.moveaxis(segmented["data"], 2, 0), axis=1)
+    np.testing.assert_array_equal(eeg["data"], np.tile(recorded, 2))
     assert "ULRN" not in {str(e["type"]) for e in eeg["event"]}
     boundaries = [(float(e["latency"]), float(e["duration"])) for e in eeg["event"] if e["type"] == "boundary"]
     assert boundaries == expected_boundaries

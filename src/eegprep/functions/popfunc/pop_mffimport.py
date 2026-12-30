@@ -217,12 +217,8 @@ def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, A
     continuous = np.asarray(raw.get_data(), dtype=np.float64) * _MICROVOLTS_PER_VOLT
     pieces = []
     for trial, (begin, _) in enumerate(trial_bounds, start=1):
-        # MNE pads pauses with zeros and truncates epoch starts to whole samples.
-        if bounds:
-            start_us = round(begin * _MICROSECONDS_PER_SECOND)
-            start = start_us * int(srate) // _MICROSECONDS_PER_SECOND
-        else:
-            start = (trial - 1) * pnts
+        # MNE pads pauses with zeros.
+        start = _mne_sample(begin, srate) if bounds else (trial - 1) * pnts
         last = start + pnts
         if pnts <= 0 or start < 0 or last > continuous.shape[1]:
             raise ValueError(
@@ -259,6 +255,11 @@ def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, A
         }
     )
     return eeg_checkset(eeg)
+
+
+def _mne_sample(seconds: float, srate: float) -> int:
+    """Round an epoch time down to a whole sample, as MNE does when it places the signal blocks."""
+    return round(seconds * _MICROSECONDS_PER_SECOND) * int(srate) // _MICROSECONDS_PER_SECOND
 
 
 def _mff_segments(path: Path, bounds: list[tuple[float, float]]) -> list[dict[str, Any]]:
@@ -341,7 +342,7 @@ def _gap_boundaries(bounds: list[tuple[float, float]], srate: float) -> list[dic
 def _remove_gap_samples(eeg: dict[str, Any], bounds: list[tuple[float, float]]) -> dict[str, Any]:
     """Drop the zeros MNE inserts between epochs; ``mff_import.m`` concatenates the blocks."""
     srate = float(eeg["srate"])
-    keep = np.concatenate([np.arange(round(begin * srate), round(end * srate)) for begin, end in bounds])
+    keep = np.concatenate([np.arange(_mne_sample(begin, srate), _mne_sample(end, srate)) for begin, end in bounds])
     eeg["data"] = np.asarray(eeg["data"])[:, keep]
     eeg["pnts"] = int(keep.size)
     eeg["xmax"] = (keep.size - 1) / srate
