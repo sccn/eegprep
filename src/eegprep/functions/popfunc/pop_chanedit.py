@@ -834,11 +834,23 @@ def _edit_locations(chanlocs, chaninfo, urchans, options):
             chaninfo[key] = value
         elif key == "rplurchanloc":
             if value is True or value == 1 or value == "on":
-                urchans = deepcopy(chanlocs)
+                urchans = _backup_data_locations(chanlocs, chaninfo)
         else:
             raise ValueError(f"Unsupported pop_chanedit option: {key}")
 
     return chanlocs, chaninfo, urchans
+
+
+def _backup_data_locations(chanlocs, chaninfo):
+    # eeg_checkchanlocs.m rotates datasets only, not lists of locations.
+    info = {key: value for key, value in chaninfo.items() if key != "nosedir"}
+    backup, _, _ = eeg_checkchanlocs(chanlocs, info)
+    for loc in backup:
+        if loc["urchan"] is None:
+            del loc["urchan"]
+        # pop_saveset would write missing coordinates as the text "None".
+        loc.update({field: np.array([]) for field in _LOCATION_FIELDS if loc[field] is None})
+    return backup
 
 
 def _change_field(chanlocs: list[dict[str, Any]], item: Any) -> None:

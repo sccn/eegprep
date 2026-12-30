@@ -27,6 +27,7 @@ from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_rmdat import pop_rmdat, pop_rmdat_dialog_spec
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selectevent_dialog_spec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
@@ -568,6 +569,35 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     assert len(loaded["chaninfo"]["nodatchans"]) == 3
     assert [loc["labels"] for loc in loaded["chaninfo"]["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
+
+
+def test_pop_chanedit_rplurchanloc_backs_up_only_data_channels():
+    eeg = _eeg()
+    eeg.update(data=np.arange(3300, dtype=float).reshape(33, 100), nbchan=33, chanlocs=[])
+    montage = Path(__file__).resolve().parents[1] / "src/eegprep/resources/montages/egi-gsn-hydrocell-32.sfp"
+    loaded = pop_chanedit(eeg, "load", montage, "nosedir", "+Y", "rplurchanloc", 1)
+
+    backup = loaded["urchanlocs"]
+    assert len(backup) == 33
+    assert backup[0]["labels"] == "E1"
+    assert not any(loc["labels"].startswith("Fid") for loc in backup)
+    assert backup[0]["X"] == pytest.approx(8.884820317)
+    assert backup[0]["Y"] == pytest.approx(2.695405558)
+
+
+def test_pop_chanedit_rplurchanloc_saves_blank_coordinates(tmp_path):
+    eeg = _eeg()
+    eeg["data"] = np.vstack((eeg["data"], np.zeros(100)))
+    eeg["nbchan"] = 3
+    eeg["chanlocs"].append({"labels": "Fz"})
+    edited = pop_chanedit(eeg, "rplurchanloc", 1)
+    path = tmp_path / "backup.set"
+    pop_saveset(edited, str(path))
+
+    backup = pop_loadset(str(path))["urchanlocs"]
+    assert backup[2]["labels"] == "Fz"
+    for field in ("X", "Y", "Z", "theta", "radius"):
+        assert np.size(backup[2][field]) == 0
 
 
 @pytest.mark.parametrize("location_type", [" FiD ", " iGnOrE "])

@@ -9,6 +9,9 @@ load/save, and coordinate conversion between Cartesian, spherical, and
 topographic fields. The `shrink` option records EEGLAB's display-only
 topographic shrink factor on the first channel-location record.
 
+Use `pop_chanedit(EEG, "rplurchanloc", 1)` to replace `EEG["urchanlocs"]`
+with the current data channels. Fiducials stay in `EEG["chaninfo"]["nodatchans"]`.
+
 Use `pop_chanedit(EEG, "lookup", filename)` to preserve the dataset's channel
 order while filling coordinates from matching, case-insensitive labels in a
 channel-location template. EEGPrep records the template filename and nose
