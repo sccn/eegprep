@@ -27,7 +27,6 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     channel_groups_holding,
     range_mask,
-    within_bounds,
 )
 from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.std_readdata import std_readdata
@@ -149,21 +148,24 @@ def std_measureplot(
 
     stats_config = _statistics_config(study, statistic_options, design=design)
     topography = _topography_requested(parameters, datatype)
-    if (
-        topography
-        and channels is not None
-        and datatype not in LINE_MEASURES
-        and not is_on(stats_config.get("singletrials"))
-    ):
-        target = grouped[0]
-        compare = (len(target.conditions) > 1 and is_on(stats_config.get("condstats"))) or (
-            len(target.groups) > 1 and is_on(stats_config.get("groupstats"))
+    averaged_tf = datatype in {"ersp", "itc"} and not is_on(stats_config.get("singletrials"))
+    statistics = []
+    warned = False
+    for item in grouped:
+        compare = (len(item.conditions) > 1 and is_on(stats_config.get("condstats"))) or (
+            len(item.groups) > 1 and is_on(stats_config.get("groupstats"))
         )
-        if compare and max(cell.shape[-1] for row in target.cells for cell in row) == 1:
-            if len(_subject_values(subject)) == 1:
-                logger.warning("No statistics for single subject/component")
-            stats_config.update(condstats="off", groupstats="off")
-    statistics = [std_stat(item.cells, stats_config, return_result=True) for item in grouped]
+        if averaged_tf and compare and max(cell.shape[-1] for row in item.cells for cell in row) == 1:
+            if not warned:
+                if len(_subject_values(subject)) == 1:
+                    logger.warning("No statistics for single subject/component")
+                elif not topography:
+                    logger.warning("No statistics possible for single subject STUDY")
+                warned = True
+            result = std_stat(item.cells, stats_config, condstats="off", groupstats="off", return_result=True)
+        else:
+            result = std_stat(item.cells, stats_config, return_result=True)
+        statistics.append(result)
     if topography and channels is None:
         raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
@@ -752,11 +754,11 @@ def _nearest_or_range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:
     values = np.asarray(bounds if bounds is not None else [], dtype=float).ravel()
     if values.size == 0:
         return np.ones(axis.size, dtype=bool)
-    if values.size == 1:
-        mask = np.zeros(axis.size, dtype=bool)
-        mask[int(np.argmin(np.abs(axis - values[0])))] = True
-        return mask
-    return within_bounds(axis, np.min(values), np.max(values))
+    first = int(np.argmin(np.abs(axis - values[0])))
+    last = first if values.size == 1 else int(np.argmin(np.abs(axis - values[-1])))
+    mask = np.zeros(axis.size, dtype=bool)
+    mask[first : last + 1] = True
+    return mask
 
 
 def _topoplot_options(value: Any) -> dict[str, Any]:
@@ -791,7 +793,12 @@ def _topography_requested(parameters: dict[str, Any], datatype: str) -> bool:
 
 
 def _measure_limits(parameters: dict[str, Any], datatype: str) -> Any:
-    return parameters.get({"erp": "ylim", "spec": "ylim", "ersp": "ersplim", "itc": "itclim"}[datatype])
+    limits = parameters.get({"erp": "ylim", "spec": "ylim", "ersp": "ersplim", "itc": "itclim"}[datatype])
+    if datatype == "itc" and _has_values(limits):
+        # std_erspplot.m lines 185 to 186: [-itclim(end) itclim(end)]
+        upper = float(np.asarray(limits, dtype=float).ravel()[-1])
+        return [-upper, upper]
+    return limits
 
 
 def _has_values(value: Any) -> bool:
