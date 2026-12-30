@@ -1178,6 +1178,30 @@ def test_rejects_output_at_parent_dataset_root(
     assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before
 
 
+def test_single_recording_in_undescribed_derivative_folder_is_rejected(tmp_path, bids_recording):
+    ds, recording = bids_recording
+    study = tmp_path / "study"
+    deriv = study / "derivatives" / "prev"
+    shutil.copytree(ds, study)
+    shutil.copytree(ds, deriv)
+    (deriv / "dataset_description.json").unlink()
+    inner_recording = deriv / recording.relative_to(ds)
+    before = {path: path.read_bytes() if path.is_file() else None for path in study.rglob("*")}
+
+    with pytest.raises(ValueError, match="dataset_description.json") as error:
+        bids_preproc(
+            str(inner_recording),
+            NumJobs=1,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    assert str(inner_recording) in str(error.value)
+    assert {path: path.read_bytes() if path.is_file() else None for path in study.rglob("*")} == before
+
+
 def test_reloads_event_latencies_of_epoched_folder_output(bids_recording):
     ds, _ = bids_recording
     bids_preproc(

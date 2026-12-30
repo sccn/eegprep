@@ -285,7 +285,9 @@ root.
 
 The dataset root is the folder that holds ``dataset_description.json``.
 ``bids_preproc`` treats a dataset stored under another dataset's ``derivatives/``
-folder as a separate dataset.
+folder as a separate dataset. That dataset needs its own
+``dataset_description.json``. Without it, ``bids_preproc`` stops with an error
+when you pass one of its recordings.
 
 Use capitalized option names for the current EEGPrep API:
 
