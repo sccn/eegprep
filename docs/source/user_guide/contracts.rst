@@ -18,6 +18,22 @@ Stored EEG dictionaries are normalized through ``eeg_checkset`` or an
 invariants. If you build a dataset dictionary by hand, pass it through
 ``eeg_checkset`` before handing it to other functions.
 
+When channels are present, ``eeg_checkset`` expands ``averef`` to ``average``.
+It copies a nonempty first channel reference to ``EEG["ref"]`` before
+replacing nontext channel references. If no channel has a ``ref`` field,
+only the first channel gets ``average`` for an average reference. The
+other channels get empty strings. For any other reference, all get
+empty strings.
+
+If the field exists, text is preserved, including empty strings and
+labels such as ``"02"``. Missing or nontext entries become empty strings
+unless the dataset started with an average reference and no channel
+had text. In that case, every channel gets ``average``.
+
+The ``pop_reref`` dialog shows the most frequent channel reference.
+If that value is empty, the dialog shows ``unknown`` even when
+``EEG["ref"]`` names a reference.
+
 If the dataset reference is still missing or empty after channel checks,
 ``eeg_checkset`` sets ``EEG["ref"]`` to ``"common"``. This sets the reference
 label without changing the samples.

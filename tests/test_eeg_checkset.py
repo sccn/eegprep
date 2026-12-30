@@ -20,6 +20,7 @@ sys.path.insert(0, 'src')
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.miscfunc.pinv import pinv
 from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
@@ -48,19 +49,24 @@ def create_minimal_eeg():
 
 @pytest.fixture(
     params=[
-        ('common', ('Cz', 'Cz'), 'Cz'),
-        ('common', ('EOG1', 'Cz'), 'EOG1'),
-        ('common', ('average', 'average'), 'average'),
-        ('common', ('02', '02'), '02'),
-        ('Fz', ('Cz', 'Cz'), 'Cz'),
-        ('common', ('', 'Cz'), 'common'),
-        ('Fz', None, 'Fz'),
-        ('averef', None, 'average'),
-        ('averef', (), 'averef'),
+        ('common', ('Cz', 'Cz'), 'Cz', ('Cz', 'Cz')),
+        ('common', ('EOG1', 'Cz'), 'EOG1', ('EOG1', 'Cz')),
+        ('common', ('average', 'average'), 'average', ('average', 'average')),
+        ('common', ('02', '02'), '02', ('02', '02')),
+        ('Fz', ('Cz', 'Cz'), 'Cz', ('Cz', 'Cz')),
+        ('common', ('', 'Cz'), 'common', ('', 'Cz')),
+        ('Fz', None, 'Fz', ('', '')),
+        ('average', None, 'average', ('average', '')),
+        ('averef', None, 'average', ('average', '')),
+        ('averef', (), 'averef', ()),
+        ('Fz', (5.0, 'Cz'), 5.0, ('', 'Cz')),
+        ('average', ([], []), 'average', ('average', 'average')),
+        ('average', ('', []), 'average', ('', '')),
+        ('average', (5.0, []), 5.0, ('average', 'average')),
     ]
 )
 def reference_case(request):
-    ref, channel_refs, expected = request.param
+    ref, channel_refs, expected, expected_channels = request.param
     recording = pop_loadset('sample_data/eeglab_data.set', loadmode=[1, 2])
     data = recording['data'][:, :32]
     srate = recording['srate']
@@ -84,20 +90,51 @@ def reference_case(request):
         if channel_refs is not None:
             channels['ref'] = channel_refs
         eeg['chanlocs'] = channels
-    return eeg, expected
+    return eeg, expected, expected_channels
+
+
+def _channel_refs(eeg):
+    refs = []
+    for channel in struct_records(eeg['chanlocs']) or []:
+        ref = channel['ref']
+        if isinstance(ref, np.ndarray) and ref.dtype.kind in 'SU' and not ref.size:
+            ref = ''
+        assert isinstance(ref, str)
+        refs.append(ref)
+    return tuple(refs)
 
 
 def test_first_channel_reference(reference_case):
-    eeg, expected = reference_case
-    assert eeg_checkset(eeg)['ref'] == expected
+    eeg, expected, expected_channels = reference_case
+    samples = eeg['data'].copy()
+    result = eeg_checkset(eeg)
+    assert result['ref'] == expected
+    assert _channel_refs(result) == expected_channels
+    np.testing.assert_array_equal(result['data'], samples)
+
+
+def test_first_channel_reference_loaded_empty_text():
+    eeg = pop_loadset('sample_data/eeglab_data.set', loadmode=[1, 2])
+    eeg['ref'] = 'average'
+    eeg['chanlocs'][1]['ref'] = np.array([])
+    labels = [loc['labels'] for loc in eeg['chanlocs']]
+    result = eeg_checkset(eeg)
+    assert result['ref'] == 'average'
+    assert _channel_refs(result) == ('', '')
+    assert [loc['labels'] for loc in result['chanlocs']] == labels
 
 
 def test_first_channel_reference_matches_matlab(reference_case, eeglab_matlab_engine):
-    eeg, _ = reference_case
+    eeg, _, _ = reference_case
+    samples = eeg['data'].copy()
     matlab_eeg = call_matlab(eeglab_matlab_engine, 'eeg_emptyset')
-    matlab_eeg.update(eeg)
+    matlab_eeg.update(copy.deepcopy(eeg))
     matlab = call_matlab(eeglab_matlab_engine, 'eeg_checkset', matlab_eeg)
-    assert eeg_checkset(eeg)['ref'] == matlab['ref']
+    result = eeg_checkset(eeg)
+    assert result['ref'] == matlab['ref']
+    assert _channel_refs(result) == _channel_refs(matlab)
+    np.testing.assert_array_equal(result['data'], samples)
+    np.testing.assert_array_equal(matlab['data'], samples)
 
 
 class TestEegChecksetTypeConversion(DebuggableTestCase):
