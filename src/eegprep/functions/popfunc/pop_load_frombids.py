@@ -120,7 +120,9 @@ def pop_load_frombids(
           EEG file.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
-        types; if not set, will be inferred heuristically.
+        types; if not set, will be inferred heuristically. If no column
+        supplies labels, each imported event keeps an empty string in
+        ``type``. The importer logs a warning and adds it to the report.
     infer_locations : bool or str or None
         Whether to infer channel locations if necessary from the
         channel labels (if 10-20 labeling system).
@@ -511,6 +513,7 @@ def pop_load_frombids(
                         f"bidsevent=False option when using pop_load_frombids, "
                         f"or equivalently ApplyEvents=False when using bids_preproc()."
                     )
+                    # bids_importeventfile.m:85-88 leaves type out here; EEGPrep keeps it empty so every event has the key.
                     ev_types = np.full_like(ev_lats, '', dtype=object)
 
                 ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]

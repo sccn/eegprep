@@ -232,7 +232,11 @@ Common loading options:
        ``type`` to ``trial_type``. This lets ``eventtype="trial_type"`` use
        those values as labels. If the requested column is still missing,
        labels come from ``type`` when the table contains both ``type`` and
-       ``trial_type``. Otherwise the labels are empty.
+       ``trial_type``. Otherwise, EEGPrep sets each imported event's
+       ``type`` to an empty string (``""``) and adds a warning to the import
+       report, while EEGLAB omits the ``type`` field. For example, with only
+       ``onset``, ``duration`` and ``type`` in the table, ``eventtype="value"``
+       leaves ``type`` empty and keeps the original labels in ``trial_type``.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
