@@ -278,7 +278,7 @@ def test_iclabel_stage_removes_flagged_components_without_dialog(tmp_path, monke
     def dialog_opened(*args, **kwargs):
         raise AssertionError("pop_subcomp opened a dialog")
 
-    monkeypatch.setattr(importlib.import_module("eegprep.functions.guifunc.questdlg2"), "questdlg2", dialog_opened)
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_subcomp"), "questdlg2", dialog_opened)
     monkeypatch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_subcomp"), "inputgui", dialog_opened)
 
     (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
