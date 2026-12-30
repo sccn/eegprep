@@ -8,7 +8,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from eegprep import pop_loadset, pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
+from eegprep import (
+    pop_loadset,
+    pop_select,
+    pop_study,
+    std_erpplot,
+    std_erspplot,
+    std_itcplot,
+    std_precomp,
+    std_specplot,
+)
 from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
 from eegprep.functions.studyfunc.pop_limo import pop_limo
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
@@ -279,6 +288,67 @@ def test_design_keeps_dataset_levels_separate_from_constant_event_label(factor):
 
     single, _ = pop_study(None, [pre], name=f"Constant {factor}")
     assert single["design"][0]["variable"] == []
+
+
+def _pooled_study(split, factor, savetrials, **params):
+    eeg = pop_loadset(str(Path(__file__).parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+    datasets = []
+    for start, stop in [(1, 5), (5, 10)] if split else [(1, 10)]:
+        part = pop_select(eeg, trial=list(range(start, stop)))
+        part.update(subject="S01", run=len(datasets) + 1)
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Pooled trials")
+    study = std_makedesign(study, alleeg, 1, variable1=factor)
+    return std_precomp(
+        study,
+        alleeg,
+        ["Cz"],
+        ersp="on",
+        savetrials=savetrials,
+        erspparams={"cycles": 0, "nfreqs": 4, "timesout": 12, **params},
+    )
+
+
+@pytest.mark.parametrize("savetrials", ["on", "off"])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"baseline": np.nan},
+        {"scale": "abs"},
+        {"basenorm": "on"},
+        {"trialbase": "on"},
+        {"trialbase": "full"},
+        {"trialbase": "full", "basenorm": "on"},
+        {"trialbase": "on", "basenorm": "on"},
+    ],
+)
+def test_pooled_channel_cells_match_unsplit_recording(double_precision, savetrials, params):
+    whole = _pooled_study(False, "", savetrials, **params)
+    study, alleeg = _pooled_study(True, "", savetrials, **params)
+    expected = std_erspplot(*whole, channels=["Cz"], noplot="on")[1]
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on")
+    study["datasetinfo"].reverse()
+    actual = std_erspplot(study, alleeg[::-1], channels=["Cz"], noplot="on")[1]
+    assert len(actual) == 1
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("field", ["ntrials", "erspparams", "erspmean"])
+def test_pooled_ersp_requires_current_cache(field):
+    study, alleeg = _pooled_study(True, "", "off", basenorm="on")
+    cache = study["changrp"][0]
+    (cache if field == "erspmean" else cache["measureinfo"]).pop(field, None)
+    with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
+        std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+
+
+def test_pooled_ersp_omits_missing_power_and_its_baseline():
+    study, alleeg = _pooled_study(True, "", "off")
+    cache = study["changrp"][0]
+    cache["erspdata"][0][0][0] = np.nan
+    cells = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")[1]
+    np.testing.assert_allclose(cells[0][0, 0, 0], cache["erspdata"][1][0][0], rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("component", [False, True], ids=["channel", "cluster"])

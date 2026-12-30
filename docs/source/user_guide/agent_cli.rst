@@ -103,7 +103,7 @@ Pipeline Configs
 ================
 
 Use YAML pipelines for multi-step preprocessing because they can be validated,
-planned, reviewed, and rerun.
+planned, reviewed, and rerun. Save pipeline files as UTF-8.
 
 .. code-block:: yaml
 
