@@ -237,27 +237,83 @@ def test_pop_load_frombids_skips_missing_onset_before_epoching(tmp_path: Path) -
     ]
 
 
+@pytest.fixture
+def bids_embedded_recording(tmp_path: Path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["event"] = np.array([{"type": "emb", "latency": lat} for lat in (10, 2000)], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, 128)
+    eeg["urevent"] = np.array([event.copy() for event in eeg["event"]], dtype=object)
+    for index, event in enumerate(eeg["event"], start=1):
+        event["urevent"] = index
+    pop_saveset(eeg, str(recording))
+    return recording, events
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge", "append"])
 @pytest.mark.parametrize(
     "rows",
     [
         "onset\tduration\ttrial_type\n",
+        "onset\tduration\ttrial_type\tsample\n",
         "onset\tduration\ttrial_type\nn/a\t0.1\tX\nn/a\t0.2\tY\n",
     ],
 )
-def test_pop_load_frombids_keeps_embedded_events_without_usable_onsets(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, rows: str
+def test_pop_load_frombids_without_usable_onsets(
+    bids_embedded_recording, caplog: pytest.LogCaptureFixture, rows: str, mode: str
 ) -> None:
-    eeg = pop_loadset(SAMPLE_DATASET_PATH)
-    embedded = [("A", 1), ("B", 15)]
-    eeg["event"] = np.array([{"type": kind, "latency": lat} for kind, lat in embedded], dtype=object)
-    recording, events = _save_bids_recording(tmp_path, eeg, 100)
+    recording, events = bids_embedded_recording
     events.write_text(rows)
-
     with caplog.at_level("ERROR", logger="eegprep.functions.popfunc.pop_load_frombids"):
-        loaded = pop_load_frombids(str(recording), bidsevent="replace", verbose=False)
+        loaded, report = pop_load_frombids(str(recording), bidsevent=mode, verbose=False, return_report=True)
 
-    assert [(e["type"], e["latency"]) for e in loaded["event"]] == embedded
-    assert "no usable onset" in caplog.text
+    embedded = [("emb", 10), ("emb", 2000)]
+    expected = [] if mode == "replace" else embedded
+    assert [(e["type"], e["latency"]) for e in loaded["event"]] == expected
+    assert [(e["type"], e["latency"]) for e in loaded["urevent"]] == embedded
+    assert report["NumEventsFromBids"] == 0
+    assert report["NumEventsFromEEGFile"] == len(expected)
+    assert not caplog.records
+    if mode == "replace":
+        assert len(report["Warnings"]) == 1
+        assert "removed the 2 events" in report["Warnings"][0]
+    else:
+        assert not report["Warnings"]
+
+
+@pytest.mark.parametrize("rows", ["duration\ttrial_type\n0.1\tX\n", ""])
+def test_pop_load_frombids_invalid_events_file(
+    bids_embedded_recording, caplog: pytest.LogCaptureFixture, rows: str
+) -> None:
+    recording, events = bids_embedded_recording
+    events.write_text(rows)
+    with caplog.at_level("ERROR", logger="eegprep.functions.popfunc.pop_load_frombids"):
+        loaded = pop_load_frombids(str(recording), verbose=False)
+
+    assert [(e["type"], e["latency"]) for e in loaded["event"]] == [("emb", 10), ("emb", 2000)]
+    assert "Failed to load BIDS events file" in caplog.text
+
+
+def test_pop_load_frombids_header_only_events_match_matlab(
+    bids_embedded_recording, eeglab_matlab_engine, tmp_path: Path
+) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    recording, events = bids_embedded_recording
+    events.write_text("onset\tduration\ttrial_type\n")
+    loaded = pop_load_frombids(str(recording), verbose=False)
+    output = tmp_path / "counts.mat"
+    file, tsv, mat = (path.as_posix().replace("'", "''") for path in (recording, events, output))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); "
+        f"EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type'); "
+        "EEG = eeg_checkset(EEG); "
+        "counts = [numel(EEG.event) numel(EEG.urevent)]; "
+        f"save('{mat}', 'counts', '-v7'); "
+        "clear EEG counts;",
+        nargout=0,
+    )
+    np.testing.assert_array_equal(
+        [len(loaded["event"]), len(loaded["urevent"])], scipy.io.loadmat(output)["counts"].ravel()
+    )
 
 
 def test_pop_load_frombids_merge_matches_rounded_onsets_at_512_hz(tmp_path: Path) -> None:
