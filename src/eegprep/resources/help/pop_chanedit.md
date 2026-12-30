@@ -31,9 +31,10 @@ named `cap.xyz`. History records the choice as `'filetype' 'sfp'` or, for
 automatic detection, `'filetype' 'autodetect'`. The list omits EEGLAB's `asc`
 and `dat` formats.
 
-**Look up locs** matches the existing channel labels to a template. Labels
-without coordinates trigger a lookup prompt with a packaged montage, so no
-EEGLAB installation is needed.
+**Look up locs** matches the existing channel labels to a template. If any
+channel has a label and no channel has a polar angle (theta) or all three
+coordinates (X, Y and Z), the editor offers a packaged montage for lookup.
+X alone does not prevent the prompt. No EEGLAB installation is needed.
 
 The action buttons also provide 2-D/3-D plots, head-center optimization,
 rotation, coordinate conversions, head-radius scaling, channel type/reference

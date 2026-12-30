@@ -28,7 +28,7 @@ from eegprep.functions.popfunc.pop_chancenter import pop_chancenter
 from eegprep.functions.popfunc.plot_utils import show_figures
 from eegprep.functions.sigprocfunc.forcelocs import forcelocs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, convertlocs
+from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, _has_coordinate, convertlocs
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.sigprocfunc.readlocs import READ_FORMAT_TYPESTRINGS, readlocs
 from eegprep.functions.sigprocfunc.writelocs import writelocs
@@ -261,7 +261,7 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[
     if (
         locs
         and any(loc.get("labels") for loc in locs)
-        and all(_is_blank(loc.get("theta")) and _is_blank(loc.get("X")) for loc in locs)
+        and not any(_has_coordinate(loc, "theta") or _has_coordinate(loc, "X", "Y", "Z") for loc in locs)
     ):
         commands = _prompt_chanedit_action("lookup", renderer)
         if commands:
