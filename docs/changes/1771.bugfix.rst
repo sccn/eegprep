@@ -1,0 +1,2 @@
+``std_erspplot`` and ``std_itcplot`` now warn and draw the images without
+significance masks when a requested comparison has only one case per cell.
