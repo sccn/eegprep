@@ -1487,6 +1487,7 @@ _LANDMARKS = {
 }
 _CAPTRAK = {**_FRAME, **_LANDMARKS}
 _OTHER = {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}
+_EEGLAB = {"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm", "EEGCoordinateSystemDescription": "ALS"}
 
 
 def _load_captrak(root: Path, files: dict, *, session: bool = False, space: bool = False):
@@ -1530,6 +1531,13 @@ def _load_captrak(root: Path, files: dict, *, session: bool = False, space: bool
         ),
         ("sub-01/eeg/sub-01_space-EEGLAB_coordsystem.json", {}, False, True),
         ("sub-01/sub-01_space-CapTrak_coordsystem.json", {}, False, False),
+        (
+            "sub-01/eeg/sub-01_coordsystem.json",
+            {"sub-01/eeg/sub-01_space-EEGLAB_coordsystem.json": _EEGLAB},
+            False,
+            False,
+        ),
+        ("sub-01/sub-01_coordsystem.json", {"sub-01/sub-01_space-EEGLAB_coordsystem.json": _EEGLAB}, False, False),
         ("sub-01/eeg/sub-01_coordsystem.json", {"sub-01/sub-01_coordsystem.json": _OTHER}, False, False),
         ("sub-01/sub-01_space-CapTrak_coordsystem.json", {"sub-01/sub-01_coordsystem.json": _OTHER}, False, True),
         ("sub-01/sub-01_coordsystem.json", {"sub-01/sub-01_space-Aligned_coordsystem.json": _OTHER}, False, True),

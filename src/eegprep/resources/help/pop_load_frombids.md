@@ -28,7 +28,10 @@ locations from known channel labels or a packaged montage resource.
 EEGPrep combines matching `*_coordsystem.json` files from the dataset root
 down to the electrode table's folder. A closer file overrides only the keys
 it supplies. For example, a local file can add landmarks while the subject
-file supplies the coordinate system and units.
+file supplies the coordinate system and units. For a table without a `space`
+label, EEGPrep uses a labeled coordinate file only if its folder has no
+matching file without that label.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

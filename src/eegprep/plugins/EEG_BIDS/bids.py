@@ -242,6 +242,10 @@ def _inherited_bids_files(
         relative = os.path.relpath(directory, root)
         depth = 0 if relative == '.' else len(relative.split(os.sep))
         matches.append((depth, _filename_entity_count(path), path, candidate))
+    if suffix == 'coordsystem' and 'space' not in data_entities:
+        # A space label is a fallback only within folders lacking a plain match.
+        plain_depths = {depth for depth, _, _, candidate in ranked if 'space' not in candidate.entities}
+        ranked = [item for item in ranked if item[0] not in plain_depths or 'space' not in item[3].entities]
     return sorted(ranked or local_fallback, key=lambda item: item[:3])
 
 
