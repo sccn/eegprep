@@ -1390,6 +1390,17 @@ OTHER = {
 }
 ALIGNED = OTHER | {"FiducialsCoordinates": {"NAS": [1, 2, 3]}, "IntendedFor": ["bids::sub-01/anat/sub-01_T2w.nii.gz"]}
 NO_LANDMARKS = {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}
+CAPTRAK_LANDMARK_FRAME = {
+    "AnatomicalLandmarkCoordinateSystem": "CapTrak",
+    "AnatomicalLandmarkCoordinateUnits": "m",
+    "AnatomicalLandmarkCoordinateSystemDescription": "RAS",
+}
+CTF_FRAMES = {
+    "EEGCoordinateSystem": "CTF",
+    "EEGCoordinateUnits": "cm",
+    "AnatomicalLandmarkCoordinateSystem": "CTF",
+    "AnatomicalLandmarkCoordinateUnits": "cm",
+}
 
 
 @pytest.mark.parametrize(
@@ -1448,11 +1459,30 @@ NO_LANDMARKS = {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}
             [],
             {
                 "sub-01/sub-01_coordsystem.json": NO_LANDMARKS | {"AnatomicalLandmarkCoordinateSystem": "Other"},
-                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK
-                | {"AnatomicalLandmarkCoordinateSystem": "CapTrak", "AnatomicalLandmarkCoordinateUnits": "m"}
-                | {"AnatomicalLandmarkCoordinateSystemDescription": "RAS"},
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK | CAPTRAK_LANDMARK_FRAME,
             },
             id="no-label-names-only-the-landmark-system",
+        ),
+        pytest.param(
+            [],
+            {
+                "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK | CAPTRAK_LANDMARK_FRAME,
+                "sub-01/eeg/sub-01_coordsystem.json": CTF_FRAMES,
+            },
+            id="closer-file-names-only-the-landmark-system",
+        ),
+        pytest.param(
+            [],
+            {"coordsystem.json": CTF_FRAMES, "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK},
+            id="no-label-names-the-landmark-system-of-an-electrode-frame",
+        ),
+        pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv"],
+            {
+                "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK | CAPTRAK_LANDMARK_FRAME,
+                "sub-01/eeg/sub-01_coordsystem.json": CTF_FRAMES,
+            },
+            id="space-of-electrodes-and-closer-landmark-system",
         ),
         pytest.param(
             ["sub-01_space-CapTrak_electrodes.tsv", "sub-01_space-Other_electrodes.tsv"],

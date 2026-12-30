@@ -203,8 +203,20 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, A
     ]
     inherited.sort(key=lambda item: (item[0].path.count(os.sep), _filename_entity_count(item[0].path), item[0].path))
 
-    def merge(*spaces: str) -> Dict[str, Any]:
-        return _merge_coordsystems([fields for file, fields in inherited if _space([file]) in spaces])
+    def merge(label: str) -> Dict[str, Any]:
+        """Merge the files of a space and those without a label. Landmarks of the space keep the frame stated there."""
+        files = [(_space([file]), fields) for file, fields in inherited if _space([file]) in ('', label)]
+        merged = _merge_coordsystems([fields for _, fields in files])
+        labelled = _merge_coordsystems([fields for name, fields in files if name == label])
+        unlabelled = _merge_coordsystems([fields for name, fields in files if not name])
+        framed = _merge_coordsystems([unlabelled, labelled])
+        for kind in _LANDMARKS:
+            frame = f'{kind}Coordinate'
+            closest = [name for name, fields in files if f'{frame}s' in fields][-1:]
+            if closest == [label] and labelled.keys() & {f'{frame}System', f'{frame}Units'}:
+                merged = {field: value for field, value in merged.items() if not field.startswith(frame)}
+                merged |= {field: value for field, value in framed.items() if field.startswith(frame)}
+        return merged
 
     # the same lookups as pop_load_frombids, which uses the first match
     lenient: Dict[str, Any] = {'return_type': 'object', 'expect_one': True}
@@ -232,7 +244,7 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, A
             loaded = coordsystem_fields(applied[0].path) or loaded
         else:
             loaded = {}
-    return _fill_in(_fill_in(merge('', space), merge('', other)), _merge_coordsystems([loaded]))
+    return _fill_in(_fill_in(merge(space), merge(other)), _merge_coordsystems([loaded]))
 
 
 def coords_to_mm(coords: np.ndarray, unit: str) -> np.ndarray:
