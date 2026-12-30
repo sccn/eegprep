@@ -82,6 +82,21 @@ def test_pop_loadset_names_the_file_unless_verbose_is_off(caplog, option, count)
     assert np.array_equal(eeg["data"], reference["data"])
 
 
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"verbose": "off"}, {"memmap": "on"}, {"loadmode": [1, 3]}],
+)
+def test_pop_loadset_names_the_float_file(caplog, options):
+    reference = pop_loadset(SAMPLE_DATASET_PATH, verbose="off")
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        eeg = pop_loadset(SAMPLE_DATASET_PATH, **options)
+
+    assert caplog.messages.count(f"Reading float file '{SAMPLE_DATASET_PATH.with_suffix('.fdt')}'...") == 1
+    expected = reference["data"][[0, 2]] if options == {"loadmode": [1, 3]} else reference["data"]
+    np.testing.assert_array_equal(np.asarray(eeg["data"]), expected)
+
+
 def test_reloading_in_set_file_data_does_not_name_the_file(tmp_path, caplog):
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
     onefile = tmp_path / "ica_onefile.set"

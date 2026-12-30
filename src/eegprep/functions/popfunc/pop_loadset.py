@@ -71,13 +71,20 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
         If no file name is given and the file chooser cannot open, because
         PySide6 is not installed or no display is available.
     """
-    from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
-
     if file_path is None and not args and not kwargs:
         file_path = choose_dataset_file()
         if not file_path:
             return (None, "") if return_com else None
     file_path, loadmode, use_memmap, verbose = _load_options(file_path, args, kwargs, loadmode, memmap)
+    EEG = _load_dataset(file_path, loadmode=loadmode, use_memmap=use_memmap, verbose=verbose)
+    if not return_com:
+        return EEG
+    return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, use_memmap)
+
+
+def _load_dataset(file_path, *, loadmode="all", use_memmap=False, verbose=True, log_float_file=True):
+    from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+
     # pop_loadset.m lines 127-129.
     if verbose:
         logger.info("pop_loadset(): loading file %s ...", file_path)
@@ -143,7 +150,7 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
         if info_data is not None:
             EEG["data"] = info_data
     else:
-        _load_sidecar_data(EEG, Path(file_path), use_memmap=use_memmap)
+        _load_sidecar_data(EEG, Path(file_path), use_memmap=use_memmap, verbose=log_float_file)
 
     # 1-based urchan/urevent become 0-based before eeg_checkset copies
     # event.urevent into epoch.eventurevent.
@@ -162,10 +169,7 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
         _select_loaded_channels(EEG, channel_selection)
     EEG.pop("changes_not_saved", None)
     EEG["saved"] = "justloaded"
-
-    if not return_com:
-        return EEG
-    return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, use_memmap)
+    return EEG
 
 
 def choose_dataset_file(parent=None) -> str:
@@ -282,7 +286,7 @@ def _select_loaded_channels(EEG, channel_selection) -> None:
         EEG[field] = np.array([])
 
 
-def _load_sidecar_data(EEG, file_path: Path, *, use_memmap: bool) -> None:
+def _load_sidecar_data(EEG, file_path: Path, *, use_memmap: bool, verbose: bool) -> None:
     # pop_loadset.m lines 155-160: numeric data is already in the .set file.
     data_value = EEG.get("data")
     data_name = data_value if isinstance(data_value, str) else ""
@@ -298,6 +302,9 @@ def _load_sidecar_data(EEG, file_path: Path, *, use_memmap: bool) -> None:
             "Restore the .fdt beside the .set file with the name recorded in the dataset."
         )
     EEG["datfile"] = sidecar.name
+    # eeg_getdatact.m line 225: printed even when pop_loadset has 'verbose', 'off'.
+    if verbose:
+        logger.info("Reading float file '%s'...", sidecar)
     EEG["data"] = memmap_fdt(sidecar, EEG) if use_memmap else read_fdt(sidecar, EEG)
 
 

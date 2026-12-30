@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from copy import deepcopy
+import logging
 from pathlib import Path
 from typing import Any
 import warnings
@@ -15,7 +16,9 @@ from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc.eeg_interp import eeg_interp
-from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_loadset import _load_dataset, pop_loadset
+
+logger = logging.getLogger(__name__)
 
 
 def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwargs: Any) -> Any:
@@ -29,7 +32,9 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     default the result has shape ``(signals, samples, trials)``; pass
     ``reshape="2d"`` to concatenate trials along the sample axis.
     A missing, empty, or ``None`` ``icaact`` is computed from the ICA
-    weights and sphere.
+    weights and sphere. Reading a ``.fdt`` or ``.dat`` sample file logs
+    ``Reading float file '<path>'...`` at INFO level unless ``verbose="off"``
+    is passed. Reads for component extraction keep the message.
 
     Args:
         EEG: One EEG dictionary, a ``.set`` path, or a sequence of datasets.
@@ -72,7 +77,11 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     if _is_dataset_sequence(EEG):
         data, boundaries = _concatenate_datasets(list(EEG), options)
     else:
-        dataset = pop_loadset(EEG) if isinstance(EEG, (str, Path)) else EEG
+        dataset = EEG
+        if isinstance(EEG, (str, Path)):
+            # eeg_getdatact.m computes component activity with a separate, verbose sample read.
+            log_float_file = verbose == "on" or not is_empty_value(options.get("component"))
+            dataset = _load_dataset(str(Path(EEG)), log_float_file=log_float_file)
         if not isinstance(dataset, dict):
             raise TypeError("EEG must be a dataset dictionary, .set path, or sequence of datasets")
         data, boundaries = _extract_one(dataset, options)
@@ -93,7 +102,7 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
             raise ValueError("interp cannot be used with component extraction")
         selected = _component_data(EEG, None, components, pnts, trials)
     else:
-        data3d = _as_3d(dataset_data(EEG), pnts, trials)
+        data3d = _as_3d(dataset_data(EEG, verbose=str(options.get("verbose", "on")).lower() == "on"), pnts, trials)
         select_after_interpolation = interpolation_locations is not None
         channel_indices = (
             list(range(data3d.shape[0]))
@@ -129,8 +138,11 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
     return selected, _continuous_boundaries(EEG, options.get("samples"))
 
 
-def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
-    """Return the samples of a dataset, read from disk when ``data`` is a file name or ``'in set file'``."""
+def dataset_data(EEG: dict[str, Any], *, verbose: bool = True) -> np.ndarray:
+    """Return the samples of a dataset, read from disk when ``data`` is a file name or ``'in set file'``.
+
+    When ``verbose`` is true, reading a ``.fdt`` or ``.dat`` file logs its path at INFO level.
+    """
     data = EEG.get("data")
     if not isinstance(data, str):
         array = np.asarray(data)
@@ -156,6 +168,8 @@ def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
         filename = filepath / Path(str(EEG["filename"])).with_suffix(".fdt")
     if not filename.is_file():
         raise FileNotFoundError(f"EEG data file not found: {filename}")
+    if verbose:
+        logger.info("Reading float file '%s'...", filename)
     nbchan = int(EEG["nbchan"])
     pnts = int(EEG["pnts"])
     trials = int(EEG.get("trials", 1))

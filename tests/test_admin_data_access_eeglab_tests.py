@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
 
 import numpy as np
 import pytest
@@ -12,6 +13,7 @@ from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from tests.eeglab_tests import eeglab_test
+from tests.fixtures import SAMPLE_DATASET_PATH
 
 
 @eeglab_test(
@@ -437,3 +439,44 @@ def test_eeg_getdatact_reads_external_component_activity(tmp_path):
     eeg["filename"] = "external.set"
 
     np.testing.assert_array_equal(eeg_getdatact(eeg, component=[2]), activity[[1]])
+
+
+def test_eeg_getdatact_names_the_float_file_unless_verbose_is_off(caplog):
+    expected_message = f"Reading float file '{SAMPLE_DATASET_PATH.with_suffix('.fdt')}'..."
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        info = pop_loadset(SAMPLE_DATASET_PATH, loadmode="info")
+    assert expected_message not in caplog.messages
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        data = eeg_getdatact(info)
+    assert caplog.messages == [expected_message]
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        silent = eeg_getdatact(info, verbose="off")
+    assert caplog.messages == []
+    np.testing.assert_array_equal(silent, data)
+
+    load_message = f"pop_loadset(): loading file {SAMPLE_DATASET_PATH} ..."
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        from_path = eeg_getdatact(SAMPLE_DATASET_PATH)
+    assert caplog.messages == [load_message, expected_message]
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        silent_from_path = eeg_getdatact(str(SAMPLE_DATASET_PATH), verbose="off")
+    assert caplog.messages == [load_message]
+    np.testing.assert_array_equal(silent_from_path, from_path, strict=True)
+    np.testing.assert_array_equal(from_path, data)
+
+
+def test_eeg_getdatact_component_read_keeps_the_float_file_message(caplog):
+    path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    expected = eeg_getdatact(path, component=[1, 2, 3])
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        actual = eeg_getdatact(path, component=[1, 2, 3], verbose="off")
+    assert caplog.messages.count(f"Reading float file '{path.with_suffix('.fdt')}'...") == 1
+    np.testing.assert_array_equal(actual, expected, strict=True)
