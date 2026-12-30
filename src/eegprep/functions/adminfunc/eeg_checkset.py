@@ -494,6 +494,18 @@ def _normalize_optional_fields(EEG):
         EEG[field] = value
 
 
+def _set_ref_from_first_channel(EEG) -> None:
+    """Follow the first channel's reference (eeg_checkset.m:1103-1126)."""
+    channels = struct_records(EEG['chanlocs'])
+    if not channels:
+        return
+    if isinstance(EEG.get('ref'), str) and EEG['ref'] == 'averef':
+        EEG['ref'] = 'average'
+    ref = channels[0].get('ref')
+    if not (_array_is_empty(ref) or (isinstance(ref, str) and ref == '')):
+        EEG['ref'] = ref
+
+
 def _refresh_icaact(EEG) -> None:
     """Recompute stored activations from the current data array."""
     if (
@@ -671,6 +683,7 @@ def eeg_checkset(EEG, *checks):
                     del channels[index]['urchan']
             EEG['chanlocs'] = np.asarray(channels, dtype=object)
     _normalize_optional_fields(EEG)
+    _set_ref_from_first_channel(EEG)
     # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
     # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
     nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']
