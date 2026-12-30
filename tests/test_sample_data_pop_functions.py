@@ -175,7 +175,7 @@ def test_pop_select_keeps_named_sample_channels(sample_eeg):
     assert [chan["labels"] for chan in selected["chanlocs"]] == ["FPz", "F3"]
     np.testing.assert_allclose(selected["data"][0], original_data[0])
     np.testing.assert_allclose(selected["data"][1], original_data[2])
-    assert command == "EEG = pop_select( EEG, 'channel', {'FPz' 'F3'});"
+    assert command == "EEG = pop_select( EEG, 'channel',{'FPz','F3'});"
 
 
 @eeglab_test("unittesting_popfunc/pop_select/popfunc_pop_select_wrapperTest.m", "test_test_pop_select")
