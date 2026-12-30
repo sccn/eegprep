@@ -194,10 +194,12 @@ dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 ``EEG.ref`` as average and removes ICA without changing the samples.
 
 For numeric references such as ``pop_reref(EEG, [2, 1])``, each channel's
-``ref`` field lists channel 2 before channel 1. Removed references appear in
-``chaninfo["nodatchans"]`` in the same order. Labels and text selections use
-channel number order. Typing ``2 1`` in the dialog records ``[1 2]`` in
-history so replay restores the same reference labels and removed channels.
+``ref`` field lists channel 2 before channel 1. When you reopen the dialog,
+the current reference line shows the labels in that order (``EOG1 FPz`` for
+``eeglab_data.set``). Removed references appear in ``chaninfo["nodatchans"]``
+in the same order. Labels and text selections use channel number order.
+Typing ``2 1`` in the dialog records ``[1 2]`` in history so replay restores
+the same reference labels and removed channels.
 Changing the order does not change the samples.
 
 When a location list contains exactly the dataset's channel labels, once each,
