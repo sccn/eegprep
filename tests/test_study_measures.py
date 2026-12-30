@@ -187,6 +187,74 @@ def test_std_precomp_drops_stale_measures(study_subjects, target, field):
     np.testing.assert_array_equal(result[field][0]["specdata"], expected[field][0]["specdata"])
 
 
+@pytest.fixture
+def position_study(tmp_path):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(subject="S01", filename="s01.set", filepath=str(tmp_path))
+    pop_saveset(eeg, str(tmp_path / "s01.set"))
+    study, alleeg = pop_study(None, [eeg], name="demo")
+    study, _ = eegprep.std_maketrialinfo(study, alleeg)
+    return study, alleeg
+
+
+@pytest.mark.parametrize(
+    ("filename", "levels", "counts"),
+    [
+        ("demo.study", [1, 2], [40, 40]),
+        ("demo.study", [1], [40]),
+        ("demo.study", [0], [0]),
+        ("demo.study", [[1, 2], 3], [80, 0]),
+        ("demo.json", [1, 2], [40, 40]),
+    ],
+)
+def test_loadstudy_numeric_position_cells(position_study, tmp_path, filename, levels, counts):
+    study, alleeg = position_study
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=levels)
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on", savetrials="on")
+    _, before, times, _ = std_erpplot(study, alleeg, channels=["Cz"], noplot="on")
+    pop_savestudy(study, alleeg, filename=filename, filepath=tmp_path)
+
+    loaded, datasets = pop_loadstudy(filename, filepath=tmp_path)
+    recomputed, alleeg = std_precomp(loaded, datasets, ["Cz"], erp="on", savetrials="on")
+    _, after, loaded_times, _ = std_erpplot(recomputed, alleeg, channels=["Cz"], noplot="on")
+
+    assert datasets[0]["trialinfo"][0] is not loaded["datasetinfo"][0]["trialinfo"][0]
+    values = loaded["design"][0]["variable"][0]["value"]
+    assert values == levels
+    assert str(values) == str(levels)
+    assert len(before) == len(after) == len(levels)
+    np.testing.assert_array_equal(loaded_times, times)
+    positions = [row["position"] for row in recomputed["changrp"][0]["erptrialinfo"][0]]
+    assert positions == [row["position"] for row in study["datasetinfo"][0]["trialinfo"]]
+    for level, count, original, restored in zip(levels, counts, before, after, strict=True):
+        assert np.count_nonzero(np.isin(positions, level)) == count
+        assert restored.shape == original.shape == (384, int(count > 0))
+        np.testing.assert_array_equal(restored, original)
+
+
+def test_loadstudy_ignores_mismatched_trialinfo(position_study, tmp_path):
+    study, alleeg = position_study
+    study["datasetinfo"][0]["trialinfo"].pop()
+    pop_savestudy(study, alleeg, filename="demo.study", filepath=tmp_path)
+
+    loaded, datasets = pop_loadstudy(tmp_path / "demo.study")
+    assert len(loaded["datasetinfo"][0]["trialinfo"]) == 79
+    assert not datasets[0].get("trialinfo")
+
+
+def test_loadstudy_numeric_and_text_levels_without_datasets(position_study, tmp_path):
+    study, alleeg = position_study
+    study = std_makedesign(
+        study, alleeg, 1, variable1="position", values1=[2.5, 0.5], variable2="type", values2=["square"]
+    )
+    pop_savestudy(study, alleeg, filename="demo.study", filepath=tmp_path)
+
+    loaded, _ = pop_loadstudy(tmp_path / "demo.study", load_datasets=False)
+    first, second = loaded["design"][0]["variable"]
+    assert first["value"] == [2.5, 0.5]
+    assert second["value"] == ["square"]
+
+
 @pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
 @pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
 def test_std_precomp_reuses_saved_dataset_identities(study_subjects, tmp_path, filename, target, field):
