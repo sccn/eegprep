@@ -44,6 +44,13 @@ def anova2_cell(data: Any, *, axis: int = -1) -> TwoWayAnovaResult:
     )
     interaction_ss = n_cases * np.sum(interaction_terms**2, axis=(-2, -1))
 
+    # Rounded means can differ even when all raw observations are identical.
+    identical = np.all(stacked == stacked[..., :1, :1, :1], axis=(-3, -2, -1))
+    error_ss = np.where(identical, 0.0, error_ss)
+    row_ss = np.where(identical, 0.0, row_ss)
+    column_ss = np.where(identical, 0.0, column_ss)
+    interaction_ss = np.where(identical, 0.0, interaction_ss)
+
     df_error = n_rows * n_columns * (n_cases - 1)
     df_rows = (n_rows - 1, df_error)
     df_columns = (n_columns - 1, df_error)
