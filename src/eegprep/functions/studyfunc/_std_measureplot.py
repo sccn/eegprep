@@ -793,7 +793,12 @@ def _topography_requested(parameters: dict[str, Any], datatype: str) -> bool:
 
 
 def _measure_limits(parameters: dict[str, Any], datatype: str) -> Any:
-    return parameters.get({"erp": "ylim", "spec": "ylim", "ersp": "ersplim", "itc": "itclim"}[datatype])
+    limits = parameters.get({"erp": "ylim", "spec": "ylim", "ersp": "ersplim", "itc": "itclim"}[datatype])
+    if datatype == "itc" and _has_values(limits):
+        # std_erspplot.m lines 185 to 186: [-itclim(end) itclim(end)]
+        upper = float(np.asarray(limits, dtype=float).ravel()[-1])
+        return [-upper, upper]
+    return limits
 
 
 def _has_values(value: Any) -> bool:
