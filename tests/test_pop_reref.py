@@ -5,6 +5,7 @@ This module tests the pop_reref function which re-references EEG data
 to average reference or to explicit common-reference channels.
 """
 
+import copy
 import os
 import unittest
 import sys
@@ -1056,6 +1057,26 @@ def test_pop_reref_refloc_on_empty_loaded_nodatchans_reports_missing_reference()
         match=r"Missing reference channel information\. Edit channels and add reference first\.",
     ):
         dispatch_python(case, eeg)
+
+
+@pytest.mark.parametrize("as_object", [False, True])
+def test_pop_reref_restores_reference_when_nodatchans_is_one_by_zero(as_object):
+    eeg = pop_loadset(os.path.join(os.path.dirname(__file__), "../sample_data/eeglab_data_hdf5.set"))
+    assert eeg["chaninfo"]["nodatchans"].shape == (1, 0)
+    if as_object:
+        eeg["chaninfo"]["nodatchans"] = np.empty((1, 0), dtype=object)
+    labels = [chan["labels"] for chan in eeg["chanlocs"]]
+    control = copy.deepcopy(eeg)
+    control["chaninfo"]["nodatchans"] = []
+
+    removed = pop_reref(eeg, [1])
+    assert [loc["labels"] for loc in removed["chaninfo"]["nodatchans"]] == labels[:1]
+    restored = pop_reref(removed, [], refloc=1)
+    assert [chan["labels"] for chan in restored["chanlocs"]] == labels[1:] + labels[:1]
+    assert restored["chaninfo"]["nodatchans"] == []
+
+    expected = pop_reref(pop_reref(control, [1]), [], refloc=1)
+    np.testing.assert_array_equal(restored["data"], expected["data"])
 
 
 def test_pop_reref_keepref_on_keeps_a_four_sample_nan_on_its_channel():
