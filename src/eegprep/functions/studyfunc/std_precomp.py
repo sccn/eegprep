@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 import logging
 from typing import Any
+import warnings
 
 import numpy as np
 from scipy.signal import detrend
@@ -230,9 +231,10 @@ def std_precomp(
         )
         for group in groups:
             group["measureinfo"]["dataset_ids"] = list(dataset_ids)
+        numbers = _channel_numbers(datasets)
         for name, group in original.items():
             if not measures_match_datasets(group, dataset_ids):
-                cached[name] = _align_measures(study, datasets, group, dataset_ids) or cached[name]
+                cached[name] = _align_measures(study, datasets, group, dataset_ids, numbers) or cached[name]
         study["changrp"] = _merge_channel_groups(cached, groups, computed, force=force)
     else:
         original_parent = _first_cluster(study.get("cluster"))
@@ -254,7 +256,7 @@ def std_precomp(
         )
         cluster["measureinfo"]["dataset_ids"] = list(dataset_ids)
         if not measures_match_datasets(original_parent, dataset_ids):
-            parent = _align_measures(study, datasets, original_parent, dataset_ids) or parent
+            parent = _align_measures(study, datasets, original_parent, dataset_ids, {}) or parent
         if not _has_component_pairs(parent, cluster["sets"][0], cluster["comps"]):
             parent = _without_measures(parent)
         clusters = list(study.get("cluster") or [parent])
@@ -1262,11 +1264,30 @@ def _without_measures(entry: dict[str, Any]) -> dict[str, Any]:
     return kept
 
 
+def _channel_numbers(datasets: list[dict[str, Any]]) -> dict[str, int]:
+    """Number the channels from 1 in the merged montage, as _precompute_channels does."""
+    montages = [[{"labels": label} for label in channel_labels(eeg)] for eeg in datasets]
+    with warnings.catch_warnings():
+        # _precompute_channels already warns about montages in a different order.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        merged, _ = eeg_mergelocs(*montages)
+    numbers: dict[str, int] = {}
+    for number, loc in enumerate(merged, start=1):
+        numbers.setdefault(loc["labels"].lower(), number)
+    return numbers
+
+
 def _align_measures(
-    study: dict[str, Any], datasets: list[dict[str, Any]], entry: dict[str, Any], dataset_ids: list[str]
+    study: dict[str, Any],
+    datasets: list[dict[str, Any]],
+    entry: dict[str, Any],
+    dataset_ids: list[str],
+    channel_numbers: dict[str, int],
 ) -> dict[str, Any] | None:
     info = entry.get("measureinfo")
     if not isinstance(info, dict) or info.get("kind") not in {"channels", "components"}:
+        return None
+    if info["kind"] == "channels" and entry["name"].lower() not in channel_numbers:
         return None
     aligned = None
     try:
@@ -1308,6 +1329,8 @@ def _align_measures(
         result["sets"] = [aligned.pair_sets]
         result["comps"] = aligned.pair_comps
         result["measureinfo"]["components"] = aligned.component_axis.tolist()
+    else:
+        result["inds"] = [channel_numbers[entry["name"].lower()]]
     for key in _ROW_FIELDS.intersection(entry):
         values = entry[key]
         if isinstance(values, np.ndarray):
@@ -1345,20 +1368,26 @@ def _restore_removed_dataset_measures(
     if not datasets:
         return
     dataset_ids = dataset_identities(study)
+    numbers = _channel_numbers(datasets)
     groups = _cached_by_name(study.get("changrp"))
     for name, group in _cached_by_name(original.get("changrp")).items():
-        aligned = _align_measures(study, datasets, group, dataset_ids)
+        aligned = _align_measures(study, datasets, group, dataset_ids, numbers)
         if aligned is None:
             continue
         target = groups.get(name)
         if target is None:
-            target = {key: group[key] for key in ("name", "channels", "inds") if key in group}
+            target = {key: group[key] for key in ("name", "channels") if key in group}
             study["changrp"].append(target)
         target["sets"] = aligned["sets"]
         target["measureinfo"] = group["measureinfo"]
         _carry(target, group, tuple(_CACHE_FIELDS))
+    # std_pac finds a group by its channel number, so groups without measures need the new number too.
+    named = _cached_by_name(study.get("changrp"))
+    study["changrp"] = [group for name, group in named.items() if name.lower() in numbers]
+    for group in study["changrp"]:
+        group["inds"] = [numbers[group["name"].lower()]]
     parent = _first_cluster(original.get("cluster"))
-    if _align_measures(study, datasets, parent, dataset_ids) is not None:
+    if _align_measures(study, datasets, parent, dataset_ids, {}) is not None:
         target = study["cluster"][0]
         target["measureinfo"] = parent["measureinfo"]
         _carry(target, parent, tuple(_CACHE_FIELDS))

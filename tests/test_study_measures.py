@@ -284,6 +284,66 @@ def test_partial_refresh_after_removal(precomputed_reader_pair, fresh_s2_reader_
         }
 
 
+def _channel_numbers(study):
+    return {group["name"]: group["inds"] for group in study["changrp"]}
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+@pytest.mark.parametrize("method", ["std_rmdat", "std_editset"])
+def test_partial_refresh_renumbers_channels_after_removal(method, refresh):
+    shared = ["EOG1", "F3", "Fz", "F4"]
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = [
+        pop_select(eeg, trial=list(range(1, 11)), channel=["FPz", *shared]),
+        pop_select(eeg, trial=list(range(11, 21)), channel=shared),
+    ]
+    for subject, dataset in zip(("S1", "S2"), datasets, strict=True):
+        dataset["subject"] = subject
+    study, alleeg = pop_study(None, datasets, name="Montages")
+    study, alleeg = std_precomp(study, alleeg, shared, erp="on", spec="on")
+    assert _channel_numbers(study) == {"EOG1": [2], "F3": [3], "Fz": [4], "F4": [5]}
+    if method == "std_rmdat":
+        study, alleeg, _ = std_rmdat(study, alleeg, datinds=1)
+    else:
+        study, alleeg = std_editset(study, alleeg, commands=[["remove", 1]])
+    if refresh:
+        study, alleeg = std_precomp(study, alleeg, ["EOG1"], erp="on")
+    assert _channel_numbers(study) == {"EOG1": [1], "F3": [2], "Fz": [3], "F4": [4]}
+
+    pac = dict(channels1=["Fz"], channels2=["EOG1"], freqs=[20, 40], freqphase=10, nfreqs=4)
+    study, _ = std_pac(study, alleeg, **pac)[:2]
+    fresh, _ = std_pac(*pop_study(None, alleeg, name="Fresh"), **pac)[:2]
+    stored = {group["name"]: group["pacdata"] for group in study["changrp"] if "pacdata" in group}
+    assert list(stored) == ["Fz"]
+    np.testing.assert_array_equal(stored["Fz"], fresh["changrp"][0]["pacdata"])
+
+
+def test_partial_refresh_drops_channels_missing_from_the_remaining_montage(study_subjects):
+    datasets = [
+        pop_select(eeg, channel=names)
+        for eeg, names in zip(study_subjects, (["FPz", "F3", "Fz", "F4"], ["F3", "Fz", "F4"]), strict=False)
+    ]
+    study, alleeg = pop_study(None, datasets, name="Interpolated")
+    study, alleeg = std_precomp(study, alleeg, ["FPz", "Fz"], spec="on", interp="on")
+    study, alleeg, _ = std_rmdat(study, alleeg, datinds=1)
+    assert _channel_numbers(study) == {"Fz": [2]}
+    study, _ = std_precomp(study, alleeg, ["F3"], erp="on")
+    assert _channel_numbers(study) == {"Fz": [2], "F3": [1]}
+
+
+@pytest.mark.filterwarnings("ignore:different channel montage:RuntimeWarning")
+def test_partial_refresh_renumbers_channels_after_reorder(study_subjects):
+    first, second = (pop_select(eeg, channel=["FPz", "F3", "Fz"]) for eeg in study_subjects[:2])
+    for field in ("data", "chanlocs"):
+        second[field] = np.asarray(second[field])[[1, 2, 0]]
+    study, alleeg = pop_study(None, [first, second], name="Reordered")
+    study, alleeg = std_precomp(study, alleeg, ["FPz", "F3", "Fz"], spec="on")
+    assert _channel_numbers(study) == {"FPz": [1], "F3": [2], "Fz": [3]}
+    study["datasetinfo"].reverse()
+    study, _ = std_precomp(study, alleeg[::-1], ["Fz"], erp="on")
+    assert _channel_numbers(study) == {"FPz": [3], "F3": [1], "Fz": [2]}
+
+
 def test_partial_refresh_mixed_edits_and_explicit_clear(precomputed_reader_pair):
     study, alleeg = precomputed_reader_pair
     edited, _ = std_editset(study, alleeg, commands=[["remove", 1], ["index", 2, "subject", "other"]])
