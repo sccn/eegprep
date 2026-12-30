@@ -139,6 +139,8 @@ planned, reviewed, and rerun.
 ``output`` section is present in the pipeline file, it must be a YAML mapping
 or the command stops with ``CONFIG_SCHEMA_ERROR``.
 
+A path in the pipeline file that starts with ``~/`` is in your home folder.
+
 Pipeline transform steps use the same defaults as the matching direct CLI
 commands. In particular, ``clean`` defaults to ASR burst correction with
 ``burst_criterion: 20`` and leaves flatline, channel, line-noise, window, and

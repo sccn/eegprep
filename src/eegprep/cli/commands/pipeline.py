@@ -593,7 +593,7 @@ def _output_path(value: Any, default: Path, base_dir: Path) -> Path:
 
 
 def _resolve_path(value: str | Path, base_dir: Path) -> Path:
-    path = Path(value)
+    path = Path(value).expanduser()
     if not path.is_absolute():
         path = base_dir / path
     return path.resolve()
