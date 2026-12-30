@@ -101,6 +101,22 @@ Build and inspect design variables:
        expanding=True,
    )
 
+The default design uses only ``condition`` and ``group``, and includes each
+only if it varies across datasets or across trials. For example, if datasets
+have conditions ``pre`` and ``post`` and every event has condition ``target``,
+the design uses only ``pre`` and ``post``. The trial rows keep ``target``.
+The same dataset levels apply when you name the factor without specifying
+values in ``std_makedesign`` or ``pop_addindepvar``.
+
+If a subject's datasets differ only in ``session`` or ``run``,
+``std_erpplot`` averages their ERPs into one curve for that subject.
+
+To see separate curves, choose ``session`` or ``run`` in ``pop_studydesign``
+or set ``variable1="session"`` or ``variable1="run"`` in ``std_makedesign``.
+Choose other trial factors, such as ``position``, explicitly. If a factor
+varies within a dataset, call ``std_precomp`` with ``savetrials="on"``
+before plotting by that factor.
+
 After editing metadata, call ``STUDY = std_rebuilddesign(STUDY, ALLEEG)`` to
 keep only the selected levels that still exist. For example, a design restricted
 to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.
@@ -543,9 +559,14 @@ Select datasets or trials from STUDY metadata:
 These helpers return EEGLAB-facing 1-based dataset and trial indices. Trial
 metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms
-before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
-each epoch's time-locking event, including custom fields such as reaction time,
-and later STUDY synchronization preserves those derived rows.
+before matching factor levels and numerical ranges.
+
+``pop_study`` and ``std_maketrialinfo`` take trial labels, including custom
+fields such as reaction time, from events at time zero. If there are fewer
+such events than trials, each epoch uses its first event less than 20 ms
+from zero, before or after it. If any epoch still lacks a match, EEGPrep
+keeps any saved trial labels and creates no new ones for that dataset.
+Only datasets without events use custom epoch fields as trial labels.
 
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous

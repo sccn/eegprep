@@ -12,15 +12,17 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_select import pop_select
 from tests.eeg_options_snapshot import require_single_precision
 from tests.eeglab_python_backend_xfails import PYTHON_BACKEND_SUBTEST_XFAILS, PYTHON_BACKEND_XFAILS
 from tests.eeglab_tests import EEGLAB_TESTS_EEGLAB_COMMIT, upstream_references
 from tests.eeglab_tests.backend import call_matlab, call_python
-from tests.fixtures import load_sample_ica_eeg
+from tests.fixtures import create_test_eeg, load_sample_ica_eeg
 from tools.eeglab_test_port_audit import validate_suite_checkout
 
 
@@ -228,6 +230,44 @@ def pytest_addoption(parser):
 def epochs() -> dict:
     """The ICA sample epochs (sample_data/eeglab_data_epochs_ica.set), loaded once per module."""
     return pop_loadset(str(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+
+
+@pytest.fixture(
+    params=[
+        pytest.param((128, 0, False, 20), id="unchanged"),
+        pytest.param((128, 2, False, 20), id="two-samples"),
+        pytest.param((128, 3, False, 0), id="three-samples"),
+        pytest.param((128, 13, False, 0), id="thirteen-samples"),
+        pytest.param((128, None, False, 0), id="deleted"),
+        pytest.param((128, 2, True, 20), id="first-in-event-order"),
+        pytest.param((250, 4, False, 2), id="16-ms"),
+        pytest.param((250, 5, False, 0), id="20-ms"),
+    ]
+)
+def trialinfo_case(epochs, request):
+    """Keep the valid dataset first for EEGLAB's HED check."""
+    rate, shift, early, expected_count = request.param
+    first = pop_select(epochs, trial=list(range(1, 18)))
+    if rate == 128:
+        second = pop_select(epochs, trial=list(range(18, 38)))
+    else:
+        second = create_test_eeg(n_channels=2, n_samples=101, n_trials=2, srate=250)
+        second.update(xmin=-0.2, xmax=0.2, times=(np.arange(101) - 50) * 4)
+        second["event"] = [
+            {"type": "square", "position": 1, "latency": 51, "epoch": 1},
+            {"type": "square", "position": 2, "latency": 152, "epoch": 2},
+        ]
+    events = list(second["event"])
+    if shift is None:
+        events.pop(0)
+    else:
+        events[0]["latency"] += shift
+    if early:
+        events.insert(2, dict(events[2], type="early", latency=events[2]["latency"] - 1))
+    second["event"] = events
+    first.update(subject="S01", condition="c1", setname="c1")
+    second.update(subject="S01", condition="c2", setname="c2")
+    return [first, second], expected_count, early
 
 
 @pytest.fixture
