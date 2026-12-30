@@ -11,6 +11,15 @@ STUDY, ALLEEG = pop_importbids("bids_root")
 STUDY, ALLEEG, com = pop_importbids("bids_root", return_com=True)
 ```
 
+After applying filters, `pop_importbids` takes all files of the first
+available format in each EEG folder, in this order: `.set`, BrainVision
+(`.vhdr`), `.edf`, then `.bdf`. It warns only when a skipped file has no
+matching recording in the chosen format. For example, if run 1 is only
+`.set` and run 2 is only `.edf`, the import skips run 2 and names its file
+in the warning. Use `runs=["2"]` to import it separately. You can also
+filter by `tasks` or `recordings`. A direct file path loads that file,
+and `bids_list_eeg_files` still lists every supported file.
+
 A single file returns that dataset. A directory returns `(STUDY, ALLEEG)`:
 EEGPrep scans for supported EEG files, copies each dataset into
 `derivatives/eeglab` (or `outputdir`), and writes a `.study` file there. The

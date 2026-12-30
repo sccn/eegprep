@@ -130,6 +130,15 @@ that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,
 and ``bidstask`` is used when both are given.
 
+After applying filters, ``pop_importbids`` takes all files of the first
+available format in each EEG folder, in this order: ``.set``, BrainVision
+(``.vhdr``), ``.edf``, then ``.bdf``. It warns only when a skipped file has no
+matching recording in the chosen format. For example, if run 1 is only
+``.set`` and run 2 is only ``.edf``, the import skips run 2 and names its file
+in the warning. Use ``runs=["2"]`` to import it separately. You can also
+filter by ``tasks`` or ``recordings``. A direct file path loads that file,
+and ``bids_list_eeg_files`` still lists every supported file.
+
 ``pop_importbids`` sets ``EEG["session"]`` to the position of the session
 folder among all of the participant's ``ses-*`` folders, sorted by name
 and numbered from 1. It reads ``EEG["run"]`` from the filename. Both

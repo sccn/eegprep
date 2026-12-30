@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,9 @@ from eegprep.functions.studyfunc._study_utils import ensure_study
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
+logger = logging.getLogger(__name__)
+
+_FORMAT_ORDER = (".set", ".vhdr", ".edf", ".bdf")
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
 _FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
 _DIALOG_KEYS = {
@@ -43,6 +47,10 @@ def pop_importbids(
     **kwargs: Any,
 ) -> Any:
     """Load one or more EEG files from a BIDS dataset.
+
+    After filtering, each EEG folder contributes all files of the first
+    available format in this order: SET, BrainVision, EDF, BDF. A warning
+    names any recordings available only in a skipped format.
 
     EDF and BDF files are decoded without an optional library, with the
     calibration and events of ``pop_biosig``. TSV sidecars are decoded
@@ -103,6 +111,8 @@ def pop_importbids(
             f"pop_importbids: no supported EEG files found in {source}. "
             "Point it at a BIDS folder that contains .set, .edf, .bdf, or .vhdr files."
         )
+    if source.is_dir():
+        files = _preferred_format_files(files)
     for key, token in (("sessions", "ses-"), ("recordings", "recording-"), ("tasks", "task-")):
         if any(isinstance(item, int) for item in list_filters.get(key, ())):
             # pop_importbids.m accepts only names here, so record those of the selected files.
@@ -228,6 +238,26 @@ def pop_importbids_dialog_spec(path: str | Path, type_fields: tuple[str, ...] | 
             "The raw BIDS folder is left unchanged.",
         ),
     )
+
+
+def _preferred_format_files(files: list[str]) -> list[str]:
+    paths = [Path(file) for file in files]
+    formats: dict[Path, set[str]] = {}
+    for path in paths:
+        formats.setdefault(path.parent, set()).add(path.suffix)
+
+    # pop_importbids.m selects a format per folder. BrainVision is listed by its header here.
+    preferred = {folder: min(extensions, key=_FORMAT_ORDER.index) for folder, extensions in formats.items()}
+    kept = [file for file, path in zip(files, paths, strict=True) if path.suffix == preferred[path.parent]]
+    stems = {Path(file).with_suffix("") for file in kept}
+    skipped = [str(path) for path in paths if path.with_suffix("") not in stems]
+    if skipped:
+        logger.warning(
+            "Only one format is imported per EEG folder. Skipped recordings: %s. "
+            "Use a tasks, runs or recordings filter to select only those files.",
+            ", ".join(skipped),
+        )
+    return kept
 
 
 def _import_dialog(source: Path, renderer: Any) -> dict[str, Any] | None:

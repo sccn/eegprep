@@ -761,6 +761,40 @@ def test_import_dialog_subject_history_replays_the_same_participants(tmp_path):
         pop_importbids(root, subjects=[3])
 
 
+@pytest.mark.parametrize(
+    "files, filters, shape, warn",
+    [
+        (("eeg.set", "eeg.edf"), {}, (32, 30504), False),
+        (("eeg.edf", "eeg.bdf"), {}, (24, 1228), False),
+        (("run-1_eeg.set", "run-2_eeg.edf"), {}, (32, 30504), True),
+        (("run-1_eeg.set", "run-2_eeg.edf"), {"runs": ["2"]}, (24, 1228), False),
+    ],
+)
+def test_import_bids_format_preference(tmp_path, caplog, files, filters, shape, warn):
+    root = tmp_path / "bids"
+    folder = root / "sub-01" / "eeg"
+    folder.mkdir(parents=True)
+    (root / "dataset_description.json").write_text('{"Name": "Rest", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    edf = Path(__file__).parent / "fixtures" / "edf"
+    sources = {
+        ".set": Path(SAMPLE_DATASET_PATH).parent / "eeglab_data_hdf5.set",
+        ".edf": edf / "test_edf_stim_channel.edf",
+        ".bdf": edf / "ds003343_sub-23_run-03_first2records.bdf",
+    }
+    for name in files:
+        shutil.copyfile(sources[Path(name).suffix], folder / f"sub-01_task-rest_{name}")
+
+    _, datasets = pop_importbids(root, outputdir=tmp_path / "out", **filters)
+
+    assert [dataset["data"].shape for dataset in datasets] == [shape]
+    warnings = [r.message for r in caplog.records if r.name == pop_importbids.__module__ and r.levelname == "WARNING"]
+    if warn:
+        assert len(warnings) == 1
+        assert "sub-01_task-rest_run-2_eeg.edf" in warnings[0]
+    else:
+        assert not warnings
+
+
 def test_unlabelled_bids_round_trip(tmp_path):
     root = tmp_path / "bids"
     folder = root / "sub-02" / "eeg"
