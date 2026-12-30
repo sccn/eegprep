@@ -58,7 +58,6 @@ from eegprep.functions.studyfunc.std_readdata import (
     std_readerp,
     std_readtopo,
 )
-from eegprep.functions.studyfunc.std_specplot import std_specplot
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
