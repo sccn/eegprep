@@ -549,6 +549,59 @@ class TestPopSaveset(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
 
+@pytest.fixture
+def removed_channel_eeg():
+    eeg = eeg_emptyset()
+    eeg.update(nbchan=1, pnts=8, trials=1, srate=100, data=np.arange(8).reshape(1, 8))
+    eeg['chanlocs'] = [{'labels': 'Pz'}]
+    eeg['urchanlocs'] = [{'labels': 'Cz'}, {'labels': 'Pz'}]
+    eeg['chaninfo'] = {'removedchans': [{'labels': 'Cz'}]}
+    return eeg
+
+
+@pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('value', [None, [], np.array([])])
+def test_saveset_keeps_empty_removed_urchan(tmp_path, removed_channel_eeg, version, value):
+    eeg = removed_channel_eeg
+    eeg['chaninfo']['removedchans'][0]['urchan'] = value
+    before = copy.deepcopy(eeg['chaninfo'])
+    path = tmp_path / 'removed.set'
+    pop_saveset(eeg, str(path), version=version)
+    np.testing.assert_equal(eeg['chaninfo'], before)
+
+    if version == '6':
+        removed = scipy.io.loadmat(path)['chaninfo'][0, 0]['removedchans'][0, 0]
+        assert removed['labels'].item() == 'Cz'
+        assert removed['urchan'].size == 0
+        assert removed['urchan'].dtype == np.float64
+    else:
+        with h5py.File(path) as handle:
+            removed = handle['chaninfo/removedchans']
+            np.testing.assert_array_equal(removed['labels'][()].ravel(), [ord('C'), ord('z')])
+            assert removed['urchan'].attrs['MATLAB_empty'] == 1
+            assert removed['urchan'].attrs['MATLAB_class'] == b'double'
+            np.testing.assert_array_equal(removed['urchan'][()], [0, 0])
+
+
+def test_saveset_omits_missing_removed_urchan(tmp_path, removed_channel_eeg):
+    path = tmp_path / 'missing.set'
+    pop_saveset(removed_channel_eeg, str(path), version='6')
+    removed = scipy.io.loadmat(path)['chaninfo'][0, 0]['removedchans']
+    assert 'urchan' not in removed.dtype.names
+
+
+def test_saveset_empty_urchan_without_originals(tmp_path, removed_channel_eeg):
+    eeg = removed_channel_eeg
+    eeg['urchanlocs'] = []
+    eeg['chaninfo']['removedchans'][0]['urchan'] = np.array([])
+    eeg['chaninfo']['nodatchans'] = [{'labels': 'EOG', 'urchan': np.array([])}]
+    path = tmp_path / 'no-originals.set'
+    pop_saveset(eeg, str(path), version='6')
+    info = scipy.io.loadmat(path)['chaninfo'][0, 0]
+    assert info['removedchans'][0, 0]['urchan'].size == 0
+    assert 'urchan' not in info['nodatchans'].dtype.names
+
+
 def _decorated_sample_eeg(dataset_name: str) -> dict:
     eeg = pop_loadset(os.path.join(local_url, dataset_name))
     sample_count = int(eeg['pnts']) * int(eeg['trials'])

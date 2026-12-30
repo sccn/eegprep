@@ -1,0 +1,1 @@
+Fix ``pop_saveset`` dropping the ``urchan`` field when every removed channel has an empty original channel index.
