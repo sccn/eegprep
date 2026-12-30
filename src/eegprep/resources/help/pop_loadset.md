@@ -33,6 +33,13 @@ a missing `.fdt`. An integer or sequence loads only those channels using
 EEGLAB's 1-based channel numbers and clears the ICA fields, which no longer
 describe the selected channel matrix.
 
+Use `check="off"` with `loadmode="info"` to inspect an incorrect `nbchan` or
+`xmax` or a missing `urevent` before repair. A channel selection also skips
+repair but sets `nbchan` to the number selected. Stored counts such as
+`nbchan`, `pnts` and `trials` can be floats. The `chanlocs` and `event`
+fields are lists. Run `eeg_checkset(EEG)` before processing. A full load
+always checks the dataset.
+
 A length-1 channel, sample, or trial axis is kept. A one-channel recording
 reloads as `(1, pnts)`, and a one-component or one-channel ICA matrix stays
 two-dimensional, including a 1-by-1 sphere. A multi-dimensional cell or

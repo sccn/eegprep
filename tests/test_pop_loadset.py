@@ -749,6 +749,38 @@ def test_urchan_when_originals_are_empty_or_missing(tmp_path, loadmode, missing)
         assert all("urchan" not in chan for chan in loaded["chanlocs"])
 
 
+@pytest.mark.parametrize(
+    ("loadmode", "check", "repaired"),
+    [
+        ("info", "on", True),
+        ("info", "off", False),
+        ("all", "on", True),
+        ("all", "off", True),
+        ([1, 2], "on", True),
+        ([1, 2], "off", False),
+    ],
+)
+def test_pop_loadset_check_off_returns_the_header_as_saved(tmp_path, loadmode, check, repaired):
+    source = scipy.io.loadmat("sample_data/eeglab_data.set")["EEG"][0, 0]
+    eeg = {name: source[name] for name in source.dtype.names}
+    eeg["data"] = pop_loadset("sample_data/eeglab_data.set")["data"]
+    eeg["nbchan"] = 31.0
+    eeg["xmax"] = 999.0
+    del eeg["urevent"]
+    path = tmp_path / "bad.set"
+    scipy.io.savemat(path, {"EEG": eeg})
+
+    loaded = pop_loadset(path, loadmode=loadmode, check=check)
+    assert loaded["nbchan"] == (2 if loadmode == [1, 2] else 32 if repaired else 31)
+    assert loaded["xmax"] == (238.3046875 if repaired else 999)
+    assert ("urevent" in loaded) == repaired
+    assert loaded["event"][0]["urevent"] == 0
+    assert loaded["saved"] == "justloaded"
+    if not repaired:
+        checked = eeg_checkset(loaded)
+        assert (checked["xmax"], "urevent" in checked) == (238.3046875, True)
+
+
 def test_pop_loadset_index_fields_and_integral_labels_are_ints(tmp_path):
     path = tmp_path / "indices.set"
     scipy.io.savemat(

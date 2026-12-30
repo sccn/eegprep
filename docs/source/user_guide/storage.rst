@@ -168,6 +168,12 @@ contains a numeric array, that array is kept. Passing an integer or sequence as
 ``loadmode`` loads those 1-based channels and clears ICA fields that no longer
 describe the selected channel matrix.
 
+With ``check="off"``, use ``loadmode="info"`` to inspect a faulty ``nbchan``,
+``xmax`` or missing ``urevent`` as saved, or select channels to skip repairs
+while updating ``nbchan`` to the selected count. Run ``eeg_checkset(EEG)``
+before processing because stored counts such as ``nbchan``, ``pnts`` and
+``trials`` can be floats and ``chanlocs`` and ``event`` are lists.
+
 Derived caches such as ``icaact`` are not managed by a separate lazy-storage
 layer, and EEGPrep does not provide multi-process write coordination for shared
 ``.fdt`` files.

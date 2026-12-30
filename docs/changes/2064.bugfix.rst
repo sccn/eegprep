@@ -1,0 +1,2 @@
+``pop_loadset`` no longer runs ``eeg_checkset`` when ``check="off"`` and
+``loadmode`` is ``"info"`` or a channel list.
