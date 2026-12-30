@@ -523,6 +523,9 @@ subject with the same session and task need distinct run numbers. (#1889)</p></l
 <li><p>Unpaired one way ANOVA (<code class="docutils literal notranslate"><span class="pre">anova1_cell</span></code> and <code class="docutils literal notranslate"><span class="pre">statcond(...,</span> <span class="pre">paired=&quot;off&quot;)</span></code>)
 with unequal group sizes now keeps its precision when complex observations are
 nearly constant. (#1848)</p></li>
+<li><p>When a BIDS events table has only a header or no usable onsets,
+<code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now clears stored events in replace mode and warns
+if it removes any. Merge and append modes leave stored events unchanged. (#1844)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps optional MATLAB v7.3 stage files that another
 program has open for writing. It logs the file path and continues processing
 the recording. (#1837)</p></li>
@@ -836,8 +839,8 @@ you can delete the copies with the old hashes. <code class="docutils literal not
 still affect the hash because they can change the cleaned data. (#1474)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now preserves fractional event latencies and avoids
 shifting events by one sample when importing BIDS onsets in seconds.
-It skips missing onsets, keeps the recording’s events when no usable onset
-remains, and matches duplicate events within 0.5 sample in merge mode. (#1471)</p></li>
+It skips missing onsets and matches duplicate events within 0.5 sample
+in merge mode. (#1471)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">UseHashes=True</span></code>, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now uses the same file names for
 equivalent NumPy and Python options, such as <code class="docutils literal notranslate"><span class="pre">SamplingRate=np.int64(100)</span></code>
 and <code class="docutils literal notranslate"><span class="pre">SamplingRate=100</span></code>. NumPy arrays match tuples, except for

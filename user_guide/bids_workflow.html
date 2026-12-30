@@ -777,8 +777,12 @@ latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
 If the events file provides a <code class="docutils literal notranslate"><span class="pre">sample</span></code> column, the loader uses it instead and
 stores each event’s <code class="docutils literal notranslate"><span class="pre">latency</span></code> as <code class="docutils literal notranslate"><span class="pre">sample</span> <span class="pre">+</span> <span class="pre">1</span></code>, keeping decimals so
 <code class="docutils literal notranslate"><span class="pre">128.0087</span></code> loads as <code class="docutils literal notranslate"><span class="pre">129.0087</span></code>.
-When timing comes from <code class="docutils literal notranslate"><span class="pre">onset</span></code>, the loader skips rows with a missing onset
-and keeps the recording’s events if no usable onset remains.</p>
+When timing comes from <code class="docutils literal notranslate"><span class="pre">onset</span></code>, the loader skips rows with a missing onset.
+If the table has only a header or no usable rows, the default
+<code class="docutils literal notranslate"><span class="pre">&quot;replace&quot;</span></code> mode removes the recording’s events and warns if it removes
+any. The original events in <code class="docutils literal notranslate"><span class="pre">urevent</span></code> remain available.
+In <code class="docutils literal notranslate"><span class="pre">&quot;merge&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;append&quot;</span></code> modes the table adds nothing.
+Use <code class="docutils literal notranslate"><span class="pre">bidsevent=False</span></code> to ignore the table and keep the recording’s events.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">bidsevent=&quot;merge&quot;</span></code>, the loader keeps the recording’s events. It adds
 a table event unless an existing event has the same type and a latency
 within 0.5 sample. This absorbs rounded <code class="docutils literal notranslate"><span class="pre">onset</span></code> values in seconds without
