@@ -1,0 +1,1 @@
+Restored the separator between the plugins submenu and the BIOSIG interface in **File > Import data**.

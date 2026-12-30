@@ -1,1 +1,1 @@
-Include outer channels through radius 0.55 in STUDY component and cluster scalp maps and center each color scale on zero.
+Include outer channels through radius 0.55 in STUDY component and cluster scalp maps.

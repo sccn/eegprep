@@ -1,0 +1,3 @@
+Unpaired one way ANOVA (``anova1_cell`` and ``statcond(..., paired="off")``)
+with unequal group sizes now keeps its precision when complex observations are
+nearly constant.
