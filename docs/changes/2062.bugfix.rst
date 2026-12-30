@@ -1,0 +1,1 @@
+When an epoch lacks a matching event, ``std_maketrialinfo`` now clears the affected dataset's saved trial labels in both STUDY and EEG.

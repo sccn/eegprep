@@ -557,8 +557,10 @@ before matching factor levels and numerical ranges.
 ``pop_study`` and ``std_maketrialinfo`` take trial labels, including custom
 fields such as reaction time, from events at time zero. If there are fewer
 such events than trials, each epoch uses its first event less than 20 ms
-from zero, before or after it. If any epoch still lacks a match, EEGPrep
-keeps any saved trial labels and creates no new ones for that dataset.
+from zero, before or after it. If any epoch still lacks a match,
+``std_maketrialinfo`` clears that dataset's saved trial labels from both
+STUDY and EEG, including labels entered by hand. In the same case,
+``pop_study`` and ``std_checkset`` keep saved labels.
 Only datasets without events use custom epoch fields as trial labels.
 
 The Study design editor edits subjects, design names, and independent

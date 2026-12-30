@@ -8,6 +8,7 @@ import pytest
 from eegprep import (
     pop_select,
     std_checkconsist,
+    std_checkset,
     std_checkdesign,
     std_combtrialinfo,
     std_findsameica,
@@ -64,7 +65,7 @@ def test_time_locking_events_must_cover_every_epoch(trialinfo_case):
     assert [info.get("trialinfo", []) for info in updated["datasetinfo"]] == initial
 
 
-def test_rejected_events_preserve_saved_labels_with_custom_epoch_fields(epochs):
+def test_rejected_events_clear_saved_labels_with_custom_epoch_fields(epochs):
     eeg = pop_select(epochs, trial=[1, 2])
     study, alleeg = pop_study(None, [eeg])
     study, saved = std_maketrialinfo(study, alleeg)
@@ -76,12 +77,48 @@ def test_rejected_events_preserve_saved_labels_with_custom_epoch_fields(epochs):
     with pytest.warns(UserWarning, match="trial info ignored"):
         updated, rows = std_maketrialinfo(study, alleeg)
     assert rows == [[]]
-    assert updated["datasetinfo"][0]["trialinfo"] == saved[0]
-    assert alleeg[0]["trialinfo"] == saved[0]
+    assert updated["datasetinfo"][0]["trialinfo"] == []
+    assert "trialinfo" not in alleeg[0]
 
     with pytest.warns(UserWarning, match="trial info ignored"):
         fresh, _ = pop_study(None, alleeg)
     assert "trialinfo" not in fresh["datasetinfo"][0]
+
+
+def test_failed_rebuild_clears_only_the_unmatched_dataset():
+    first = {
+        "trials": 2,
+        "srate": 250,
+        "xmin": -0.2,
+        "xmax": 0.2,
+        "pnts": 101,
+        "nbchan": 1,
+        "setname": "x",
+        "epoch": [{"event": [1]}, {"event": [2]}],
+        "event": [
+            {"epoch": 1, "latency": 51, "type": "left"},
+            {"epoch": 2, "latency": 152, "type": "right"},
+        ],
+    }
+    alleeg = [first, deepcopy(first)]
+    study = {"datasetinfo": [{"subject": "S1", "index": 1}, {"subject": "S2", "index": 2}]}
+    labels = [{"type": "left"}, {"type": "right"}]
+    study, saved = std_maketrialinfo(study, alleeg)
+    assert saved == [labels, labels]
+
+    first["event"][0].update(latency=76, type="response")
+    first["event"][1]["type"] = "left"
+    first["event"].append({"epoch": 2, "latency": 152, "type": "right"})
+    first["epoch"][1]["event"] = [2, 3]
+    with pytest.warns(UserWarning, match="trial info ignored"):
+        updated, rows = std_maketrialinfo(study, alleeg)
+    assert rows == [[], labels]
+    assert [info["trialinfo"] for info in updated["datasetinfo"]] == rows
+    assert "trialinfo" not in first
+    assert alleeg[1]["trialinfo"] == labels
+
+    checked, _ = std_checkset(updated, alleeg)
+    assert [info["trialinfo"] for info in checked["datasetinfo"]] == rows
 
 
 def test_epoch_fields_supply_trialinfo_without_events(epochs):
