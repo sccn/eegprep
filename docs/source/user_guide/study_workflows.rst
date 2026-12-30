@@ -251,6 +251,20 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+Set the ERSP units in ``erspparams``. The default, ``scale="log"``, reports
+decibels. Use ``scale="abs"`` for a linear power ratio to baseline, or
+``basenorm="on"`` for signed z scores. With ``trialbase="on"``, each trial
+uses its own baseline and the average needs no second correction. With
+``trialbase="full"``, each trial first uses its entire time range and the
+average then uses the requested baseline. Setting ``baseline=np.nan`` with
+``trialbase="off"`` gives raw power on the requested scale.
+
+When several whole recordings from one subject share a design cell,
+``std_erspplot`` weights each channel's mean power by the number of trials
+before applying the cell baseline and output scale. This also works with
+``savetrials="off"``. After changing options or loading older measures,
+rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
+
 ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
 stops if any dataset has only one trial or is continuous. Disregard an ITC
 of 1 stored by an earlier version for such a dataset because a single trial
@@ -492,11 +506,9 @@ trials. ``std_precomp`` stores the trial counts, the spectrum averaging rule
 and the phase of the mean ITC vector in ``itcangle``. If an older cache lacks
 these values, rerun ``std_precomp`` with ``recompute="on"``.
 
-For whole datasets, ERSP plots pool power and baseline power separately,
-weighting both by trial count. They divide the pooled power by the pooled
-baseline before converting to decibels. With ``baseline=np.nan``, they skip
-the division. Pooling ERSP across whole datasets requires ``scale="log"``,
-``basenorm="off"`` and ``trialbase="off"`` in ``erspparams`` (the defaults).
+For whole datasets, ERSP plots correct the pooled power with the pooled
+baseline before converting it to the units set in ``erspparams``.
+
 For ``std_erspplot`` and ``std_itcplot``, set ``maskdata="on"`` to show
 nonsignificant pixels as zero. Set a finite ``threshold`` and turn on either
 ``condstats`` or ``groupstats``. With both on, EEGPrep warns and draws the
@@ -530,11 +542,12 @@ each trial's power to decibels before averaging. With ``logtrials="off"``
 decibels. In both cases, ``specdatatrials`` stores linear power (spectral
 density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 
-``erpdatatrials`` stores baseline-corrected amplitudes. EEGPrep averages the
-linear, baseline-corrected power in ``erspdatatrials`` before converting it
-to decibels. When a design selects individual trials, ERSP still uses the
-baseline of each full dataset. ITC uses circular averaging of the phases in
-``itcdatatrials``, stored in radians. These EEGPrep-owned cache fields remain
+``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials``
+stores power ratios, signed z scores or raw power, depending on the baseline
+settings. EEGPrep averages these values before any conversion to decibels.
+When a design selects individual trials, ERSP still uses the baseline of each
+full dataset. ITC uses circular averaging of the phases in ``itcdatatrials``,
+stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
