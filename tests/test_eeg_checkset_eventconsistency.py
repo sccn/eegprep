@@ -315,6 +315,30 @@ class TestEventconsistencyOperations:
             (2, 10.0, 1.0),
         ]
 
+    @pytest.mark.parametrize(
+        ('epochs', 'kept'),
+        [
+            (['1', '1'], []),
+            ([1, 1], ['s1', 's2']),
+            (['1', 1], ['s2']),
+            ([1, '1'], ['s1']),
+            (['12'], []),
+            (['a', np.nan], ['s2']),
+            (['', 1], ['s1', 's2']),
+            ([None, 1], ['s1', 's2']),
+            ([np.nan], ['s1']),
+        ],
+    )
+    def test_single_trial_removes_events_with_text_epoch(self, epochs, kept):
+        EEG = eeg_emptyset()
+        EEG.update(nbchan=1, pnts=100, trials=1, srate=100, xmin=0, xmax=0.99, data=np.zeros((1, 100), np.float32))
+        EEG['event'] = [
+            {'type': f's{index}', 'latency': 10 * index, 'epoch': epoch} for index, epoch in enumerate(epochs, 1)
+        ]
+        checked = eeg_checkset(EEG, 'eventconsistency')
+        assert [event['type'] for event in checked['event']] == kept
+        assert all('epoch' not in event for event in checked['event'])
+
     def test_empty_event_list_stays_empty(self):
         eeg = {'event': [], 'pnts': 10, 'trials': 1}
         _eventconsistency(eeg)

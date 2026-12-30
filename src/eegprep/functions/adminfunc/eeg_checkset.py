@@ -165,6 +165,12 @@ def _eventconsistency(EEG):
             removed,
             total,
         )
+    # EEGLAB checks event.epoch before single-trial cleanup removes the field.
+    if trials == 1:
+        total = len(events)
+        events = [event for event in events if not _epoch_is_text(event.get('epoch'))]
+        if len(events) < total:
+            logger.info(f"eeg_checkset: {total - len(events)} events with invalid epoch removed")
     if not events:
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
@@ -275,6 +281,10 @@ def _event_type_is_text(value) -> bool:
 
 def _event_type_is_number(value) -> bool:
     return _real_number(value) is not None
+
+
+def _epoch_is_text(epoch) -> bool:
+    return isinstance(epoch, (str, bytes)) and len(epoch) > 0
 
 
 def _matlab_num2str(value) -> str:
