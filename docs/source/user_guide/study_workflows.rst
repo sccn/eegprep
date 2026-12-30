@@ -483,8 +483,12 @@ run ``pop_precomp(..., recompute="on")`` before plotting them again.
 Changing ``freqrange`` or ``subtractsubjectmean`` in ``pop_specparams`` keeps
 stored spectra. With ``subtractsubjectmean="on"``, ``std_specplot`` subtracts
 each subject's mean spectrum across nonempty design cells for each channel
-before computing statistics or plotting. The nonempty cells must have matching
-subject counts. Component spectra stay unchanged. Set the option back to
+before computing statistics or plotting. Include the same subjects in the
+same order in every nonempty cell. Unequal counts raise an error. If the
+order differs, subtraction can pair spectra from different subjects without
+warning.
+
+Component spectra stay unchanged. Set the option back to
 ``"off"`` to see the original spectra without running ``std_precomp`` again.
 
 Use ``std_checkfiles``, ``std_checkdatasession``, ``std_uniformfiles``, and
