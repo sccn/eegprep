@@ -234,6 +234,31 @@ def _matlab_quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+@pytest.mark.matlab
+@pytest.mark.skipif(os.environ.get("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")
+def test_time_locking_labels_match_eeglab(trialinfo_case, tmp_path):
+    datasets, _, _ = trialinfo_case
+    study, alleeg = pop_study(None, datasets)
+    _, rows = std_maketrialinfo(study, alleeg)
+    engine = get_eeglab("MAT", auto_file_roundtrip=False)
+    try:
+        engine.eval("clear ALLEEG; STUDY = struct();", nargout=0)
+        for index, eeg in enumerate(datasets, start=1):
+            path = tmp_path / f"c{index}.set"
+            pop_saveset(eeg, str(path))
+            engine.eval(
+                f"ALLEEG({index}) = load({_matlab_quote(str(path))}, '-mat', "
+                "'event', 'epoch', 'srate', 'xmin', 'xmax', 'trials');",
+                nargout=0,
+            )
+        engine.eval("[STUDY, alltrialinfo] = std_maketrialinfo(STUDY, ALLEEG);", nargout=0)
+        reference = read_matlab_value(engine, "alltrialinfo", tmp_path)
+    finally:
+        engine.eval("clear STUDY ALLEEG alltrialinfo;", nargout=0)
+
+    assert rows == [_struct_rows(dataset) for dataset in reference]
+
+
 @pytest.mark.skipif(os.environ.get("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")
 def test_pop_studydesign_history_matches_eeglab_designs(tmp_path):
     datasets = []
