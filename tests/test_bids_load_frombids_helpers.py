@@ -392,6 +392,43 @@ def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> Non
     ]
 
 
+@pytest.mark.parametrize("mode", ["replace", "merge", "append"])
+def test_pop_load_frombids_formats_mixed_event_columns(tmp_path: Path, mode: str) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tcond\n0\t0\tX\t01\n1.5\t0\tY\t1.50\n2\t0\tZ\tA\n"
+    )
+    imported = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent=mode, verbose=False)
+
+    for key in ("event", "urevent"):
+        rows = [e for e in imported[key] if e["type"] in ("X", "Y", "Z")]
+        assert [e["type"] for e in rows] == ["X", "Y", "Z"]
+        assert [e["latency"] for e in rows] == [1, 151, 201]
+        assert [e["cond"] for e in rows] == ["1", "1.5", "A"]
+
+
+def test_pop_load_frombids_formats_mixed_types_without_rounding_timing(tmp_path: Path) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\tcond\tscore\n"
+        "0\t0\t01\t-0.0\t01\n"
+        "1.234567\t0.123456\t1.50\t3.14159\t1.50\n"
+        "2\t0\tA\t1e3\t2\n"
+        "3\t0\t1_000\tinfinity\t3\n"
+        "4\t0\tB\t 01 \t4\n"
+        "5\t0\tC\tA\t5\n"
+    )
+    imported = pop_load_frombids(str(recording), eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        rows = imported[key]
+        assert [e["type"] for e in rows] == ["1", "1.5", "A", "1_000", "B", "C"]
+        assert [e["cond"] for e in rows] == ["0", "3.1416", "1000", "infinity", "1", "A"]
+        assert [e["score"] for e in rows] == [1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
+        assert rows[1]["latency"] == pytest.approx(124.4567)
+        assert rows[1]["duration"] == pytest.approx(12.3456)
+
+
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 

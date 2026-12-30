@@ -232,6 +232,9 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
+In ``events.tsv`` columns that mix numbers and text, EEGPrep uses MATLAB
+``num2str`` formatting for numbers, so ``01`` becomes ``1`` and ``1.50`` becomes ``1.5``.
+
 A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
