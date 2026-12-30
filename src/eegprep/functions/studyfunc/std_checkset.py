@@ -8,7 +8,12 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.studyfunc._cluster_utils import sets_array, shared_cluster_components
-from eegprep.functions.studyfunc._study_utils import store_consistency, sync_study_datasets
+from eegprep.functions.studyfunc._study_utils import (
+    count_datasets_without_epochs,
+    store_consistency,
+    sync_study_datasets,
+    trialinfo_rows,
+)
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
 logger = logging.getLogger(__name__)
@@ -22,10 +27,12 @@ def std_checkset(
 ) -> Any:
     """Normalize a STUDY dict and refresh dataset/design consistency metadata.
 
-    Logs a warning when datasets were removed after clustering or for each pair
-    of unrelated clusters that share an ICA component.
+    Logs a warning when datasets were removed after clustering, when trial
+    labels are removed, or for each pair of unrelated clusters that share an
+    ICA component.
     """
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
+    _remove_unmatched_trialinfo(study, datasets)
     if not study.get("design") and study.get("datasetinfo"):
         study, _command = std_makedesign(study, datasets, 1, return_com=True)
     elif study.get("design") and not study.get("currentdesign"):
@@ -55,6 +62,24 @@ def std_checkdatasetinfo(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]] | N
     if "dataset_consistency" not in study["etc"]["eegprep"]:
         study = store_consistency(study, datasets)
     return study["etc"]["eegprep"]["dataset_consistency"]
+
+
+def _remove_unmatched_trialinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> None:
+    """Without epochs, keep trial labels only if every dataset has one row per trial."""
+    if not count_datasets_without_epochs(datasets):
+        return
+    infos = study["datasetinfo"]
+    label_counts = [len(trialinfo_rows(info.get("trialinfo"))) for info in infos]
+    trial_counts = [int(eeg.get("trials", 1) or 1) for eeg in datasets]
+    if label_counts == trial_counts:
+        return
+    if any(label_counts):
+        logger.warning(
+            "Some datasets lack epoch information, and the saved trial labels do not match the trials of every "
+            "dataset. Removing all STUDY trial labels, including manual ratings."
+        )
+    for info in infos:
+        info.pop("trialinfo", None)
 
 
 def _prune_removed_design_subjects(study: dict[str, Any]) -> None:

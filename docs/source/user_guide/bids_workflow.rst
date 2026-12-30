@@ -87,7 +87,9 @@ without downloading a public BIDS dataset:
 The export writes ``dataset_description.json``, ``README``, ``participants.tsv``,
 an EEGLAB ``.set``, ``*_channels.tsv``, ``*_events.tsv``, ``*_electrodes.tsv``,
 ``*_coordsystem.json``, and ``*_eeg.json``. ``events.tsv`` uses ``onset``,
-``duration``, ``sample``, and ``value``. ``value`` is the event type, written
+``duration``, ``sample``, and ``value``. ``sample`` is ``latency - 1`` (zero
+based) and keeps decimals the way MATLAB ``num2str`` writes them, so latency
+``129.00875`` is written ``128.0087``. ``value`` is the event type, written
 the way MATLAB ``num2str`` does, so a numeric type ``1`` stays ``1``. A
 ``trial_type`` column is added only when the dataset events already have that
 field. The electrodes and coordinate-system file names omit ``task-`` and
@@ -127,6 +129,30 @@ Running that command again rebuilds the same study.
 that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,
 and ``bidstask`` is used when both are given.
+
+``pop_importbids`` sets ``EEG["session"]`` to the position of the session
+folder among all of the participant's ``ses-*`` folders, sorted by name
+and numbered from 1. It reads ``EEG["run"]`` from the filename. Both
+numbers appear in ``STUDY["datasetinfo"]``. The original session label
+stays in ``EEG["etc"]["BIDS"]["session"]``. Derivatives keep the source
+layout, either ``sub-XX/ses-YY/eeg`` or ``sub-XX/eeg``.
+
+With ``ses-post`` and ``ses-pre``, selecting only ``sessions=["pre"]`` still
+gives session 2. EEGLAB numbers sessions after filtering, so it gives
+session 1.
+
+Like EEGLAB, EEGPrep assigns session 1 when there is no session folder
+and run 1 when there is no run label. These defaults replace any values
+stored in the file.
+
+``pop_exportbids`` writes the ``ses-`` folder and label only if at least one
+subject has multiple sessions. It writes the ``run-`` label only if at
+least one subject has multiple runs. Each rule applies to the whole study.
+For example, if every subject has only ``ses-02`` and ``run-03``, the export
+omits both labels.
+
+A blank session becomes the position of the dataset among those of its
+subject, numbered from 1, and a blank run becomes 1.
 
 This export is useful for learning EEGPrep's BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.
@@ -251,7 +277,13 @@ Preprocess a BIDS Dataset
 =========================
 
 ``bids_preproc`` can process one EEG file or every supported file under a BIDS
-root. Use capitalized option names for the current EEGPrep API:
+root.
+
+The dataset root is the folder that holds ``dataset_description.json``.
+``bids_preproc`` treats a dataset stored under another dataset's ``derivatives/``
+folder as a separate dataset.
+
+Use capitalized option names for the current EEGPrep API:
 
 .. code-block:: python
 
@@ -289,7 +321,10 @@ Important processing options:
        ``derivatives/`` start at the dataset root. Other relative paths, including
        ``.``, ``..`` and ``./eegprep``, start in the current working directory.
        Windows accepts both slash styles. Absolute paths are used as given.
-       To protect raw files, EEGPrep rejects the dataset root as a destination.
+       To protect raw files, EEGPrep rejects the input dataset root as a
+       destination. It also rejects a folder if its ``derivatives/`` directory
+       is or contains the input dataset, even without a
+       ``dataset_description.json``.
    * - ``Subjects`` / ``Sessions`` / ``Runs`` / ``Tasks``
      - Filter which BIDS files are processed.
    * - ``SamplingRate``
@@ -385,8 +420,9 @@ Load Derivatives
 ================
 
 Derivative files written as EEGLAB ``.set`` files can be loaded directly with
-``pop_loadset``. When the derivative folder also contains BIDS sidecars, use
-``bids_list_eeg_files`` plus ``pop_load_frombids``:
+``pop_loadset``. To load the derivative folder's BIDS sidecars, the folder
+needs its own ``dataset_description.json``, which ``bids_preproc`` writes.
+Use ``bids_list_eeg_files`` plus ``pop_load_frombids``:
 
 .. code-block:: python
 
@@ -460,8 +496,9 @@ continues with the next recording. This repair keeps the existing
 ``desc-epoch`` file is then rebuilt as described in the next section. The
 repair does not replace a file that it has no permission to read, or a MATLAB
 v7.3 file that another program is writing. With ``ReturnData=False``,
-``bids_preproc`` skips matching outputs without reading them, so it cannot
-detect a damaged file.
+``bids_preproc`` checks the header and that the sample file exists, and repairs
+the ``desc-final`` file in the same way. It does not read the samples, so it
+cannot detect damaged ones.
 
 Stale Derivative Results
 ------------------------
@@ -470,6 +507,10 @@ Stale Derivative Results
 changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
+
+The next run rebuilds a stage if its header is truncated or its external
+samples are missing. If a ``.set`` file stores its own samples, the pipeline
+reuses it even when the header still names an old ``.fdt`` file.
 
 When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
 removes its matching files for later stages and rebuilds the stages you

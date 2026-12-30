@@ -181,7 +181,7 @@ def test_missing_epochs_allow_only_complete_saved_trialinfo(trial_datasets, trim
 
 @pytest.mark.parametrize("columnar", [False, True])
 @pytest.mark.parametrize("missing_all", [False, True])
-def test_manual_trial_ratings_survive_checks_and_design_until_rebuilt(trial_datasets, columnar, missing_all):
+def test_manual_trial_ratings_survive_checks_and_design_until_rebuilt(trial_datasets, columnar, missing_all, caplog):
     for eeg in trial_datasets if missing_all else trial_datasets[1:]:
         eeg.update(event=[], urevent=[], epoch=[])
     study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
@@ -201,6 +201,7 @@ def test_manual_trial_ratings_survive_checks_and_design_until_rebuilt(trial_data
     for model in results["models"]:
         high = model["parameter_names"].index("rating=high")
         np.testing.assert_array_equal(model["design"][:, high], [0, 1] * 10)
+    assert "trial labels" not in caplog.text
 
     rebuilt, rows = std_maketrialinfo(fitted, datasets)
     _assert_no_trialinfo(rebuilt)
@@ -214,6 +215,29 @@ def test_missing_epochs_do_not_fill_partial_saved_labels_from_other_epochs(trial
     c2.update(event=[], urevent=[], epoch=[])
     checked, _ = std_checkset(study, [c1, c2])
     _assert_no_trialinfo(checked)
+
+
+@pytest.mark.parametrize("trimmed", [True, False])
+def test_only_std_checkset_removes_unmatched_labels_and_warns(trial_datasets, trimmed, caplog):
+    c1, c2 = trial_datasets
+    study, datasets = std_maketrialinfo(None, deepcopy([c1, c2]))[0], [c1, c2]
+    if trimmed:
+        datasets[1] = pop_select(c2, trial=list(range(1, 16)))
+    else:
+        study["datasetinfo"][1].pop("trialinfo")
+    for eeg in datasets:
+        eeg.update(event=[], urevent=[], epoch=[])
+
+    designed = std_makedesign(study, datasets, 1, variable1="num")
+    assert [variable["label"] for variable in designed["design"][0]["variable"]] == ["num"]
+    assert [len(info.get("trialinfo", [])) for info in designed["datasetinfo"]] == [20, 20 if trimmed else 0]
+    assert "trial labels" not in caplog.text
+
+    checked, _ = std_checkset(designed, datasets)
+    _assert_no_trialinfo(checked)
+    assert caplog.text.count("Removing all STUDY trial labels") == 1
+    std_checkset(checked, datasets)
+    assert caplog.text.count("Removing all STUDY trial labels") == 1
 
 
 def _assert_no_trialinfo(study):
@@ -355,7 +379,10 @@ def test_substudy_and_rmdat_remap_dataset_membership_and_clear_caches():
 def test_rmdat_can_remove_by_event_counts_and_rmalldatafields_targets():
     study, alleeg = _long_tail_study()
     study, alleeg = pop_precomp(study, alleeg, "channels", erp="on")
+    topokey = [[1], ["abc"], ["1,2"], ["def"]]
     study["cluster"][0]["erpdata"] = [[[1.0]]]
+    study["cluster"][0]["topo"] = 1
+    study["cluster"][0]["topokey"] = topokey
 
     event_filtered, _alleeg, removed, command = std_rmdat(
         study,
@@ -365,12 +392,24 @@ def test_rmdat_can_remove_by_event_counts_and_rmalldatafields_targets():
         return_com=True,
     )
     channels_only = std_rmalldatafields(study, "chan")
+    data_only = std_rmalldatafields(study, "data")
     clusters_only = std_rmalldatafields(study, "clust")
+    both = std_rmalldatafields(study, "both")
 
     assert removed == [2, 3]
     assert [info["subject"] for info in event_filtered["datasetinfo"]] == ["S01"]
     assert command.startswith("STUDY, ALLEEG, RMDATS = std_rmdat(")
     assert "erpdata" not in channels_only["changrp"][0]
     assert "erpdata" in channels_only["cluster"][0]
+    assert "erpdata" not in data_only["changrp"][0]
+    assert data_only["cluster"][0]["topo"] == 1
+    assert data_only["cluster"][0]["topokey"] == topokey
     assert "erpdata" in clusters_only["changrp"][0]
     assert "erpdata" not in clusters_only["cluster"][0]
+    assert "topo" not in clusters_only["cluster"][0]
+    assert "topokey" not in clusters_only["cluster"][0]
+    assert "erpdata" not in both["changrp"][0]
+    assert "topo" not in both["cluster"][0]
+    assert "topokey" not in both["cluster"][0]
+    assert study["cluster"][0]["topo"] == 1
+    assert study["cluster"][0]["topokey"] == topokey
