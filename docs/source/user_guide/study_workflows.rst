@@ -342,6 +342,11 @@ you want to compare. To use the same scale across figures, set
 To hide the bar while keeping the shared scale, pass
 ``topoplotopt={"colorbar": "off"}``.
 
+For ITC scalp maps and time frequency plots, ``std_itcplot`` uses the last
+value of ``itclim`` to set both ends of the color scale. For example,
+``itclim=[0, 0.5]`` and ``itclim=0.5`` both give a scale from −0.5 to 0.5,
+with zero in the middle. To start the scale at zero, use ``caxis=[0, 0.5]``.
+
 ERP images
 ----------
 
@@ -434,6 +439,18 @@ Store reusable plot and statistics choices on the STUDY before plotting:
    STUDY = pop_erpparams(STUDY, timerange=[-200, 800], plotconditions="together")
    STUDY = pop_statparams(STUDY, condstats="on", method="perm", naccu=2000)
 
+For channel scalp maps, use ``topotime`` in milliseconds for ERP, ``topofreq``
+in Hz for spectra, and both for ERSP and ITC. Each limit selects the nearest
+sample on its axis. An exact tie selects the first sample. The map averages
+both selected samples and all samples between them. For example, on a 128 Hz
+grid with a sample at zero, ``topotime=[100, 200]`` includes 14 samples from
+101.5625 through 203.125 ms.
+
+A single limit or two limits nearest the same sample select just that sample.
+If the first selected index exceeds the second, the range is empty and the
+map values are NaN. This rule applies only to scalp maps. The ``timerange``
+and ``freqrange`` filters still restrict the data to the requested interval.
+
 Pass ``return_stats=True`` to ``std_erpplot``, ``std_specplot``,
 ``std_erspplot``, or ``std_itcplot`` to receive ``pgroup``, ``pcond``, and
 ``pinter`` before the returned figure. These are p-values when ``threshold``
@@ -481,9 +498,16 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
-For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
-member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+For component clusters, ``std_topoplot`` draws the mean scalp map or the
+individual member maps. It aligns their signs in three passes. Each pass
+compares the interpolated maps with their current mean and reverses maps
+with a negative Pearson correlation. Changing the display radius does not
+affect this calculation.
+
+Each plotted cluster stores the final signs in ``topopol`` in member order.
+A value of +1 keeps the original map and −1 reverses it. Each row of
+``topoall`` holds the signed channel values for one member. The cluster
+centroid ``topo`` is the mean of these rows at each channel.
 
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on

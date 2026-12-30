@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 from scipy.io import loadmat, savemat
 
+from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
@@ -718,6 +719,28 @@ def test_rerun_report_matches_fresh_run_and_keeps_error_history(tmp_path):
     assert final["Errors"] == fresh_a["Errors"] + fresh_b["Errors"] + fresh_a["Errors"]
 
 
+@pytest.mark.parametrize("keep_report", [True, False])
+def test_report_lists_resampling_of_loaded_cleaned_file(sidecar_recording, keep_report):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "eegprep"
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    options = dict(OutputDir=str(out), **common)
+
+    assert bids_preproc(str(src), SamplingRate=100, **options) is not None
+    (report_path,) = out.rglob("*desc-report*_eeg.json")
+    if not keep_report:
+        report_path.unlink()
+    eeg = bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **options)
+
+    assert eeg["srate"] == 100
+    assert json.loads(report_path.read_text())["Resample"] == {"Applied": True, "SamplingRate": 100}
+    assert json.loads(sidecar.read_text())["SoftwareFilters"]["pop_resample"] == {"SamplingRate": 100}
+
+    eeg = bids_preproc(str(src), SkipIfPresent=False, **options)
+    assert eeg["srate"] == 128
+    assert json.loads(report_path.read_text())["Resample"] == {"Applied": False}
+
+
 def test_creates_missing_output_folder(tmp_path):
     pytest.importorskip("bids")
     (tmp_path / "dataset_description.json").write_text(
@@ -1258,6 +1281,76 @@ def test_rejects_output_at_dataset_root(bids_recording, monkeypatch, outputdir, 
 
     assert str(ds) in str(exc.value)
     assert {p: p.read_bytes() for p in ds.rglob("*") if p.is_file()} == before
+
+
+def test_output_in_working_directory_above_dataset(tmp_path, bids_recording, monkeypatch):
+    ds, _ = bids_recording
+    monkeypatch.chdir(tmp_path)
+    for _ in range(2):
+        bids_preproc(
+            ds.name,
+            OutputDir=".",
+            NumJobs=1,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+        assert (tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_desc-final_eeg.set").is_file()
+
+
+@pytest.mark.parametrize("folder", ["derivatives/prev", "derivatives"])
+@pytest.mark.parametrize("parent_description", [False, True])
+@pytest.mark.parametrize("single_file", [False, True])
+def test_rejects_output_at_parent_dataset_root(
+    tmp_path, bids_recording, monkeypatch, single_file, parent_description, folder
+):
+    ds, recording = bids_recording
+    (recording.parent / "sub-01_task-rest_events.tsv").write_text("onset\tduration\ttrial_type\n1\t0\tA\n2\t0\tB\n")
+    (recording.parent / "sub-01_task-rest_channels.tsv").write_text("name\ttype\tunits\nFPz\tEEG\tuV\n")
+    study = tmp_path / "study"
+    dataset = study / folder
+    shutil.copytree(ds, study)
+    shutil.copytree(ds, dataset)
+    if not parent_description:
+        (study / "dataset_description.json").unlink()
+    monkeypatch.chdir(study)
+    before = {p: p.read_bytes() for p in study.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="bids_preproc.*OutputDir") as exc:
+        bids_preproc(
+            str(dataset / recording.relative_to(ds) if single_file else dataset),
+            OutputDir=".",
+            NumJobs=1,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    assert str(study) in str(exc.value)
+    assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before
+
+
+def test_reloads_event_latencies_of_epoched_folder_output(bids_recording):
+    ds, _ = bids_recording
+    bids_preproc(
+        str(ds),
+        NumJobs=1,
+        EpochEvents=["square"],
+        EpochLimits=(-0.5, 1),
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    final_set = next((ds / "derivatives" / "eegprep").rglob("*desc-final_eeg.set"))
+    saved, loaded = pop_loadset(str(final_set)), pop_load_frombids(str(final_set))
+    assert saved["trials"] == 80
+    np.testing.assert_allclose(
+        [event["latency"] for event in loaded["event"]], [event["latency"] for event in saved["event"]], atol=1e-6
+    )
 
 
 def _dataset_with_stored_ica(tmp_path):
@@ -2793,6 +2886,52 @@ def test_continuous_rerun_removes_epoch_length(tmp_path, rerun):
     assert content["RecordingType"] == "continuous"
     assert content["RecordingDuration"] == continuous["xmax"] - continuous["xmin"]
     assert "EpochLength" not in content
+
+
+@pytest.mark.parametrize("target", ["recording", "folder", "relative folder"])
+@pytest.mark.parametrize("folder", ["prev", "eeg"])
+def test_preproc_nested_dataset(tmp_path, monkeypatch, folder, target):
+    pytest.importorskip("bids")
+    study = tmp_path / "study"
+    dataset = study / "derivatives" / folder
+    recording = dataset / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    for root, path in ((study, study / "sub-02" / "eeg" / "sub-02_task-rest_eeg.set"), (dataset, recording)):
+        path.parent.mkdir(parents=True)
+        (root / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+        (root / "README").write_text("Test dataset")
+        pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(path))
+    monkeypatch.chdir(dataset.parent)
+    path = {"recording": str(recording), "folder": str(dataset), "relative folder": folder}[target]
+    if target != "recording":
+        assert bids_list_eeg_files(path) == [str(recording)]
+
+    def input_files():
+        return {
+            path: path.read_bytes()
+            for path in dataset.rglob("*")
+            if path.is_file() and not path.is_relative_to(dataset / "derivatives")
+        }
+
+    before = input_files()
+    bids_preproc(
+        path,
+        NumJobs=1,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    output = dataset / "derivatives" / "eegprep"
+    eeg = output / "sub-01" / "eeg"
+    assert (eeg / "sub-01_task-rest_desc-final_eeg.set").is_file()
+    report = json.loads((eeg / "sub-01_task-rest_desc-report_eeg.json").read_text())
+    assert report["Errors"] == []
+    if target != "recording":
+        assert (output / "dataset_description.json").is_file()
+    assert not (study / "derivatives" / "eegprep").exists()
+    assert not (output / "derivatives").exists()
+    assert input_files() == before
 
 
 if __name__ == '__main__':
