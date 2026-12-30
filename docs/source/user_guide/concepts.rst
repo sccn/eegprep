@@ -106,9 +106,15 @@ Practical rules:
   empty is saved without one. The same rule applies to a channel whose
   ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
   original channels, an existing ``urchan`` field stays in the file even
-  when every index is empty.
+  when every index is empty. The other indices are saved as MATLAB doubles.
+* If events remain after checking and none has a ``urevent`` field,
+  ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
+  An empty event list leaves the original records unchanged.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
+  The optional ``eeg_checkset(EEG, "eventconsistency")`` check first
+  removes events whose epoch is below or above 1. Events with epoch 1,
+  a missing epoch or NaN pass this check.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
@@ -123,13 +129,24 @@ Practical rules:
   your selection follows the dataset it was on rather than the number. Editing a STUDY design, precomputing measures, and
   preclustering leave ``ALLEEG`` untouched, as in EEGLAB.
 
-Two deliberate differences from EEGLAB:
+Deliberate differences from EEGLAB:
 
 * After a delete, EEGPrep selects the nearest remaining dataset at or above the
   deleted number, while EEGLAB always falls back to the lowest-numbered dataset.
   Staying near the deleted dataset is friendlier when you delete from a long list.
 * EEGLAB refuses to delete when only one dataset is loaded and tells you to clear
   all datasets instead. EEGPrep deletes it and leaves an empty ``ALLEEG``.
+* When you delete a dataset from memory, EEGPrep keeps the current STUDY and
+  clears the dataset's row in ``STUDY["datasetinfo"]``. If another dataset
+  follows it, the empty row stays in place as ``{}``. Skip empty rows when
+  reading ``row["subject"]``. The STUDY returned by ``std_checkset`` omits empty
+  rows. If you delete all datasets, EEGPrep keeps the STUDY with no rows.
+  The file on disk stays unchanged until you save the STUDY again.
+
+  EEGLAB clears the STUDY if an empty slot remains before another dataset.
+  It first offers to save any unsaved changes to the STUDY. If you delete all
+  datasets, EEGLAB restores the selected datasets from ``EEG`` when it redraws
+  the main window and keeps the STUDY.
 * ``pop_saveset`` writes the MATLAB classes EEGLAB expects: integer fields
   become ``double``, boolean masks stay ``logical``, and ``epoch`` event fields
   are cell arrays when any epoch holds more than one event.
