@@ -973,9 +973,15 @@ stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code>
 with <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> instead of silently grouping dataset averages.</p>
-<p>For component clusters, <code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> draws polarity-aligned centroid or
-member scalp maps and caches <code class="docutils literal notranslate"><span class="pre">topo</span></code>, <code class="docutils literal notranslate"><span class="pre">topoall</span></code>, and <code class="docutils literal notranslate"><span class="pre">topopol</span></code> on each
-plotted cluster.</p>
+<p>For component clusters, <code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> draws the mean scalp map or the
+individual member maps. It aligns their signs in three passes. Each pass
+compares the interpolated maps with their current mean and reverses maps
+with a negative Pearson correlation. Changing the display radius does not
+affect this calculation.</p>
+<p>Each plotted cluster stores the final signs in <code class="docutils literal notranslate"><span class="pre">topopol</span></code> in member order.
+A value of +1 keeps the original map and −1 reverses it. Each row of
+<code class="docutils literal notranslate"><span class="pre">topoall</span></code> holds the signed channel values for one member. The cluster
+centroid <code class="docutils literal notranslate"><span class="pre">topo</span></code> is the mean of these rows at each channel.</p>
 <p>Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on
 different maps, so compare magnitudes only within a map.</p>

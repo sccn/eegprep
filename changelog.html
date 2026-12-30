@@ -597,6 +597,9 @@ range of channel values before interpolation. (#1679)</p></li>
 <li><p>STUDY channel scalp maps now average from the sample nearest the first
 <code class="docutils literal notranslate"><span class="pre">topotime</span></code> or <code class="docutils literal notranslate"><span class="pre">topofreq</span></code> limit through the sample nearest the second.
 This includes both endpoints even when they fall outside the requested range. (#1678)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> now aligns component signs by correlating interpolated scalp
+maps with the cluster mean, matching EEGLAB. This corrects the signs in
+<code class="docutils literal notranslate"><span class="pre">topopol</span></code>, the member maps in <code class="docutils literal notranslate"><span class="pre">topoall</span></code>, and the mean map in <code class="docutils literal notranslate"><span class="pre">topo</span></code>. (#1677)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> with <code class="docutils literal notranslate"><span class="pre">erpim=&quot;on&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> now removes earlier
 ERP images for omitted channels while keeping their other measures and saved
 trials. Include every channel whose image you want to keep. (#1674)</p></li>
