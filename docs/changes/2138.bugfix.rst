@@ -1,0 +1,3 @@
+For float32 data with multiple explicit references and up to eight included
+channels, ``pop_reref`` and ``reref`` now follow EEGLAB's rounding more closely
+on long recordings. Short segments can still differ.

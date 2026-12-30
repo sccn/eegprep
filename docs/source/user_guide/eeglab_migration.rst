@@ -429,11 +429,21 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        lock the EEGPrep result. The nightly comparison already treats this
        matrix spread as a match when the finite samples agree.
    * - Float32 reference
-     - ``pop_reref`` and ``reref`` sum the reference in float64 and cast once
-       back to float32. The EEGLAB develop branch does the same for an average
-       reference since November 2026 (``reref.m``, sccn/eeglab#998), and still
-       multiplies a single-precision reference matrix for an explicit reference,
-       as it did for both before. For an average reference before that change,
+     - With multiple explicit reference channels and at most eight channels
+       after exclusions, ``pop_reref`` and ``reref`` use two float32 partial sums.
+       Zero weights are skipped so that a NaN on a channel outside the reference
+       affects only that channel. For one reference or more than eight included
+       channels, EEGPrep still subtracts the reference in float64 and casts once.
+
+       EEGLAB uses a matrix product whose rounding depends on the matrix size
+       and BLAS library. With MATLAB R2025b and MKL AVX2, both two and three
+       references matched exactly on the first six channels of ``eeglab_data.set``.
+       On just the first 256 samples with three references, the maximum error
+       rose from 0.00000477 to 0.00000763 µV.
+
+       For average reference, EEGPrep sums in float64 and casts once to float32.
+       EEGLAB does the same since November 2026 (``reref.m``, sccn/eeglab#998).
+       For an average reference before that change,
        on ds003061 sub-001 (64 channels, 194048 samples, peak
        259369.28125 µV), that single-precision product differed from the
        correctly rounded float32 result by at most 0.15625 µV (RMS
