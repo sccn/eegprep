@@ -1044,9 +1044,6 @@ def test_chanedit_standard_lookup_orientation_and_matching(tmp_path, extension):
     assert out["chaninfo"]["nosedir"] == "+X"
 
 
-_CHANEDIT_FIELDS = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius")
-
-
 @pytest.mark.parametrize(
     ("direction", "x", "y", "theta"),
     [("+Y", 10, -80, 82.8749836510982), ("-X", -80, -10, 172.874983651098), ("-Y", -10, 80, -97.1250163489018)],
@@ -1056,7 +1053,7 @@ def test_chanedit_nose_direction(direction, x, y, theta):
     eeg.update(nbchan=1, data=np.ones((1, 100)), chanlocs=[{"labels": "A", "X": 80, "Y": 10, "Z": 50}])
     out = pop_chanedit(eeg, "convert", "cart2all", "nosedir", direction)
     np.testing.assert_allclose(
-        [out["chanlocs"][0][field] for field in _CHANEDIT_FIELDS],
+        _location_row(out["chanlocs"][0]),
         [x, y, 50, theta, 0.32329944433678615, -theta, 31.806100019378498, 94.86832980505137],
         rtol=0,
         atol=1e-12,
@@ -1168,8 +1165,8 @@ def test_matlab_chanedit_nose_direction_matches_eeglab(eeglab_matlab_engine, dir
     assert len(python_locs) == 32
     assert [str(ch["labels"]) for ch in matlab_locs] == [ch["labels"] for ch in python_locs]
     np.testing.assert_allclose(
-        [[ch[field] for field in _CHANEDIT_FIELDS] for ch in python_locs],
-        [[np.asarray(ch[field]).item() for field in _CHANEDIT_FIELDS] for ch in matlab_locs],
+        [_location_row(ch) for ch in python_locs],
+        [_location_row(ch) for ch in matlab_locs],
         rtol=0,
         atol=1e-12,
     )
@@ -1239,7 +1236,7 @@ _LOCATION_FIELDS = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "s
 
 def _location_row(chan: dict) -> list[float]:
     values = [chan[field] for field in _LOCATION_FIELDS]
-    return [np.nan if isinstance(value, str) or np.size(value) == 0 else float(value) for value in values]
+    return [np.nan if isinstance(value, str) or np.size(value) == 0 else np.asarray(value).item() for value in values]
 
 
 # Expected rows: sample_data/eeglab_data.set, which stores no sph_radius, after the same
