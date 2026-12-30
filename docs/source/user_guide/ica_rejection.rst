@@ -186,8 +186,11 @@ rejection marks. With full rank ICA, only rounding changes the data
 (about 0.000061 µV at most on the cleaned sample ``eeglab_data.set``).
 With fewer components than channels, reconstruction removes any signal the
 components cannot represent, just as it does when a component is flagged.
-Explicitly listing every component with ``keepcomp=1`` leaves the dataset
-unchanged in EEGPrep and raises an error in EEGLAB.
+
+For a single dataset, listing every component with ``keepcomp=1`` leaves the
+dataset unchanged in both EEGPrep and EEGLAB. Both return an empty history
+command (use ``return_com=True`` in EEGPrep). EEGLAB versions before
+sccn/eeglab#1327 raise an error for this call.
 
 ``pop_iclabel`` stores class probabilities in
 ``EEG["etc"]["ic_classification"]["ICLabel"]["classifications"]``. The class

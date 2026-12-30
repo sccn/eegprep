@@ -1,0 +1,2 @@
+The ICA rejection guide now explains that keeping all components in a single
+dataset leaves it unchanged in both EEGPrep and EEGLAB.
