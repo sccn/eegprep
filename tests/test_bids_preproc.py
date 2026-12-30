@@ -634,6 +634,28 @@ def test_rerun_report_matches_fresh_run_and_keeps_error_history(tmp_path):
     assert final["Errors"] == fresh_a["Errors"] + fresh_b["Errors"] + fresh_a["Errors"]
 
 
+@pytest.mark.parametrize("keep_report", [True, False])
+def test_report_lists_resampling_of_loaded_cleaned_file(sidecar_recording, keep_report):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "eegprep"
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    options = dict(OutputDir=str(out), **common)
+
+    assert bids_preproc(str(src), SamplingRate=100, **options) is not None
+    (report_path,) = out.rglob("*desc-report*_eeg.json")
+    if not keep_report:
+        report_path.unlink()
+    eeg = bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **options)
+
+    assert eeg["srate"] == 100
+    assert json.loads(report_path.read_text())["Resample"] == {"Applied": True, "SamplingRate": 100}
+    assert json.loads(sidecar.read_text())["SoftwareFilters"]["pop_resample"] == {"SamplingRate": 100}
+
+    eeg = bids_preproc(str(src), SkipIfPresent=False, **options)
+    assert eeg["srate"] == 128
+    assert json.loads(report_path.read_text())["Resample"] == {"Applied": False}
+
+
 def test_creates_missing_output_folder(tmp_path):
     pytest.importorskip("bids")
     (tmp_path / "dataset_description.json").write_text(
@@ -725,6 +747,25 @@ def test_sidecar_lists_steps_loaded_from_cache(sidecar_recording, step, use_hash
     filters = json.loads((reused / sidecar).read_text())["SoftwareFilters"]
     assert step in filters
     assert filters == json.loads((fresh / sidecar).read_text())["SoftwareFilters"]
+
+
+def test_rerun_without_events_removes_old_events_file(sidecar_recording):
+    root, src, common = sidecar_recording
+    events_file = root / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_events.tsv"
+
+    first = bids_preproc(str(src), SkipIfPresent=False, **common)
+    assert len(first["event"]) > 0
+    assert len(events_file.read_text().splitlines()) == len(first["event"]) + 1
+
+    eeg = pop_loadset(str(src))
+    eeg["event"] = []
+    eeg["urevent"] = []
+    pop_saveset(eeg, str(src))
+    second = bids_preproc(str(src), SkipIfPresent=False, **common)
+
+    assert second is not None
+    assert len(second["event"]) == 0
+    assert not events_file.exists()
 
 
 @pytest.mark.parametrize("use_hashes, select", [(False, True), (True, True), (False, False)])
@@ -1448,6 +1489,30 @@ def test_rejects_output_at_parent_dataset_root(
 
     assert str(study) in str(exc.value)
     assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before
+
+
+def test_single_recording_in_undescribed_derivative_folder_is_rejected(tmp_path, bids_recording):
+    ds, recording = bids_recording
+    study = tmp_path / "study"
+    deriv = study / "derivatives" / "prev"
+    shutil.copytree(ds, study)
+    shutil.copytree(ds, deriv)
+    (deriv / "dataset_description.json").unlink()
+    inner_recording = deriv / recording.relative_to(ds)
+    before = {path: path.read_bytes() if path.is_file() else None for path in study.rglob("*")}
+
+    with pytest.raises(ValueError, match="dataset_description.json") as error:
+        bids_preproc(
+            str(inner_recording),
+            NumJobs=1,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+
+    assert str(inner_recording) in str(error.value)
+    assert {path: path.read_bytes() if path.is_file() else None for path in study.rglob("*")} == before
 
 
 def test_reloads_event_latencies_of_epoched_folder_output(bids_recording):

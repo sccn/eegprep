@@ -1,0 +1,3 @@
+When a BIDS events table has only a header or no usable onsets,
+``pop_load_frombids`` now clears stored events in replace mode and warns
+if it removes any. Merge and append modes leave stored events unchanged.

@@ -18,6 +18,7 @@ from eegprep.functions.miscfunc.matlab_inputs import (
 )
 from eegprep.functions.miscfunc.misc import matlab_mtimes, round_mat
 from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._event_utils import event_field_names
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules, normalize_icachansind
 
 logger = logging.getLogger(__name__)
@@ -168,18 +169,24 @@ def _eventconsistency(EEG):
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
 
-    # 4. Remove events with invalid epoch numbers (MATLAB lines 456-477)
-    if trials > 1:
+    # 4. Check epoch numbers before single-trial cleanup removes the field.
+    if trials >= 1:
         keep = []
         for event in events:
             epoch = event.get('epoch')
             if epoch is None:
                 keep.append(event)
-            elif _real_number(epoch) is not None and 1 <= epoch <= trials:
+            elif _real_number(epoch) is None:
+                if trials == 1:
+                    keep.append(event)
+            elif 1 <= epoch <= trials:
                 keep.append(event)
         if len(keep) < len(events):
             logger.info(f"eeg_checkset: {len(events) - len(keep)} events with invalid epoch removed")
         events = keep
+        if not events:
+            EEG['event'] = np.asarray(events, dtype=object)
+            return EEG
 
     # 5. Chain durations of consecutive equal-latency boundary-list entries (MATLAB lines 521-546)
     boundary_idx = eeg_findboundaries(EEG={'event': events, 'setname': '_'})
@@ -487,6 +494,18 @@ def _normalize_optional_fields(EEG):
         EEG[field] = value
 
 
+def _set_ref_from_first_channel(EEG) -> None:
+    """Follow the first channel's reference (eeg_checkset.m:1103-1126)."""
+    channels = struct_records(EEG['chanlocs'])
+    if not channels:
+        return
+    if isinstance(EEG.get('ref'), str) and EEG['ref'] == 'averef':
+        EEG['ref'] = 'average'
+    ref = channels[0].get('ref')
+    if not (_array_is_empty(ref) or (isinstance(ref, str) and ref == '')):
+        EEG['ref'] = ref
+
+
 def _refresh_icaact(EEG) -> None:
     """Recompute stored activations from the current data array."""
     if (
@@ -664,6 +683,7 @@ def eeg_checkset(EEG, *checks):
                     del channels[index]['urchan']
             EEG['chanlocs'] = np.asarray(channels, dtype=object)
     _normalize_optional_fields(EEG)
+    _set_ref_from_first_channel(EEG)
     # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
     # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
     nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']
@@ -750,6 +770,15 @@ def eeg_checkset(EEG, *checks):
         records = struct_records(event)
         if records is not None:
             EEG['event'] = np.asarray([dict(item) for item in records], dtype=object)
+
+    # eeg_checkset.m:892-895 keeps urevent if the optional checks removed every event.
+    if (
+        not _array_is_empty(EEG['urevent'])
+        and not _array_is_empty(EEG['event'])
+        and 'urevent' not in event_field_names(EEG['event'], include_urevent=True)
+    ):
+        logger.warning('Inconsistency between urevent (backup) and event structures, removing urevent structure')
+        EEG['urevent'] = np.array([])
 
     # Build epoch structure from events (for epoched data)
     # This matches MATLAB's eeg_checkset behavior (lines 611-670 in eeg_checkset.m)
@@ -870,6 +899,11 @@ def eeg_checkset(EEG, *checks):
             EEG['times'] = linspace(EEG['xmin'] * 1000, EEG['xmax'] * 1000, EEG['pnts'])
 
     _fill_reject_stats_defaults(EEG)
+
+    # eeg_checkset.m:1283. MATLAB isempty also covers empty text.
+    ref = EEG.get('ref')
+    if _array_is_empty(ref) or (isinstance(ref, str) and ref == ''):
+        EEG['ref'] = 'common'
 
     expected_types = {
         'setname': str,
