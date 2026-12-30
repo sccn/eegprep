@@ -10,6 +10,7 @@ from time import perf_counter
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from scipy.io import savemat
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
@@ -27,6 +28,7 @@ from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_rmdat import pop_rmdat, pop_rmdat_dialog_spec
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selectevent_dialog_spec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
@@ -570,6 +572,50 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
 
 
+@pytest.mark.parametrize("explicit_type", [False, True])
+def test_pop_chanedit_load_replaces_source_and_survives_save(tmp_path, explicit_type):
+    eeg = _eeg()
+    eeg["chaninfo"] = {
+        "filename": "old.ced",
+        "filecontent": np.array(["old"], dtype=object),
+        "plotrad": 0.7,
+        "originalnosedir": "+Y",
+    }
+    loc_file = tmp_path / "cap.sfp"
+    loc_file.write_text("FidNz 0 1 0\nFidT9 -1 0 0\nFidT10 1 0 0\n\n   \nCz 0 0 1\nPz 0 -1 0\n")
+    filename = f"{tmp_path}/./cap.sfp"
+    loaded = pop_chanedit(eeg, "load", [filename, "filetype", "sfp"] if explicit_type else filename)
+
+    info = loaded["chaninfo"]
+    assert info["filename"] == filename
+    assert list(info["filecontent"]) == ["FidNz 0 1 0 ", "FidT9 -1 0 0", "FidT10 1 0 0", "Cz 0 0 1    ", "Pz 0 -1 0   "]
+    assert "originalnosedir" not in info
+    assert info.get("plotrad") != 0.7
+
+    saved = str(tmp_path / "loaded.set")
+    pop_saveset(loaded, saved)
+    reloaded = pop_loadset(saved)["chaninfo"]
+    assert reloaded["filename"] == filename
+    np.testing.assert_array_equal(reloaded["filecontent"], info["filecontent"])
+
+
+def test_pop_chanedit_load_binary_location_file(tmp_path):
+    eeg = _eeg()
+    path = tmp_path / "locs.mat"
+    fields = ("labels", "X", "Y", "Z")
+    records = np.array(
+        [tuple(loc[field] for field in fields) for loc in eeg["chanlocs"]],
+        dtype=[(field, object) for field in fields],
+    )
+    savemat(path, {"chanlocs": records})
+
+    loaded = pop_chanedit(eeg, "load", str(path))
+
+    assert [loc["labels"] for loc in loaded["chanlocs"]] == ["Cz", "Pz"]
+    assert loaded["chaninfo"]["filename"] == str(path)
+    assert len(loaded["chaninfo"]["filecontent"]) == 0
+
+
 @pytest.mark.parametrize("location_type", [" FiD ", " iGnOrE "])
 def test_pop_chanedit_classifies_location_types_unless_datachan_is_explicit(location_type):
     eeg = _eeg()
@@ -1100,6 +1146,20 @@ def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
     assert sorted(unmatched) == ["EOG1", "EOG2"]
     assert len(python_values) == 30
     np.testing.assert_allclose(python_values, matlab_values, rtol=0, atol=1e-12)
+
+
+def test_matlab_chanedit_load_source_matches_eeglab(eeglab_matlab_engine, tmp_path):
+    sample_path = str(SAMPLE_DATASET_PATH.with_name("eeglab_data.set"))
+    eeg = pop_loadset(sample_path)
+    loc_file = tmp_path / "cap.sfp"
+    loc_file.write_text("".join(f"{loc['labels']} {i} 1 2\n" for i, loc in enumerate(eeg["chanlocs"])))
+    matlab_eeg = call_matlab(eeglab_matlab_engine, "pop_loadset", sample_path)
+    expected = call_matlab(eeglab_matlab_engine, "pop_chanedit", matlab_eeg, "load", str(loc_file))["chaninfo"]
+    actual = pop_chanedit(eeg, "load", str(loc_file))["chaninfo"]
+
+    assert actual["filename"] == expected["filename"] == str(loc_file)
+    assert len(actual["filecontent"]) == 32
+    np.testing.assert_array_equal(actual["filecontent"], np.ravel(expected["filecontent"]))
 
 
 def test_chanedit_lookup_without_matches_preserves_locations(tmp_path):
