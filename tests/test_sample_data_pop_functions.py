@@ -1007,7 +1007,7 @@ def test_pop_importbids_sets_task_on_datasets_and_datasetinfo(tmp_path, sample_e
         json.dumps({"Name": "Multi-task study", "BIDSVersion": "1.9.0"}),
         encoding="utf-8",
     )
-    expected = {"01": "rest", "02": "oddball", "03": "007"}
+    expected = {"01": "rest", "02": "oddball", "03": "007", "04": "go-nogo"}
     participants = "\n".join(["participant_id", *(f"sub-{subject}" for subject in expected)]) + "\n"
     (root / "participants.tsv").write_text(participants, encoding="utf-8")
     for subject, task in expected.items():

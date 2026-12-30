@@ -1,6 +1,7 @@
 """Module for loading EEG data from BIDS datasets."""
 
 import os
+import re
 import copy
 from typing import Dict, Any, Tuple, Union, Optional
 import logging
@@ -194,8 +195,10 @@ def pop_load_frombids(
         metadata: Dict[str, Any] = metadata_for_bids_file(layout, filename, include_entities=True)
 
         EEG['subject'] = metadata.get('subject', '')
-        if metadata.get('task'):
-            EEG['task'] = metadata['task']
+        # PyBIDS cuts a label at a hyphen. pop_importbids.m reads up to the next underscore.
+        task = re.search(r'_task-([^_]+)_', basename)
+        if task:
+            EEG['task'] = task[1]
         if EEG['ref'] == 'unknown':
             EEG['ref'] = metadata.get('EEGReference', 'unknown')
         EEG['etc']['BIDS'] = metadata
