@@ -46,7 +46,7 @@ def test_mat7_string_metadata(filename):
     assert etc['empty'].dtype == object
     for key, kind in [('category', b'categorical'), ('date', b'datetime')]:
         assert isinstance(etc[key], MatlabOpaque)
-        assert etc[key][0]['s2'] == kind
+        assert etc[key][0][-2] in (kind, kind.decode())
     np.testing.assert_array_equal(eeg['data'], np.arange(1, 17).reshape((2, 8), order='F'))
 
 
@@ -57,7 +57,7 @@ def test_mat7_string_reference_error(damage):
     if damage == 'missing_workspace':
         del loaded['__function_workspace__']
     else:
-        loaded['chaninfo'][0, 0].nosedir[0]['arr'].flat[4] = 999
+        loaded['chaninfo'][0, 0].nosedir[0][-1].flat[4] = 999
     with pytest.raises(ValueError, match='MCOS'):
         dataset_from_mat(loaded)
 

@@ -38,6 +38,15 @@ _WORKSPACE = "__function_workspace__"
 _MAT_META = frozenset({"__header__", "__version__", "__globals__", _WORKSPACE})
 
 
+def _mcos_payload(value, class_name):
+    if isinstance(value, MatlabOpaque):
+        # SciPy 1.16 prefixes a name and uses bytes. 1.18 returns three text/data fields.
+        *_, system, kind, payload = value[0]
+        if system in (b"MCOS", "MCOS") and kind in (class_name, class_name.encode()):
+            return payload
+    return None
+
+
 def _mat5_string_table(workspace):
     if workspace is None:
         raise ValueError("Missing MCOS workspace")
@@ -49,10 +58,10 @@ def _mat5_string_table(workspace):
         BytesIO(stream), struct_as_record=False, squeeze_me=False, mat_dtype=True, variable_names=[_WORKSPACE]
     )
     try:
-        wrapper = data[_WORKSPACE].item().MCOS
-        if not isinstance(wrapper, MatlabOpaque) or wrapper[0]["s1"] != b"MCOS" or wrapper[0]["s2"] != b"FileWrapper__":
+        wrapper = _mcos_payload(data[_WORKSPACE].item().MCOS, "FileWrapper__")
+        if wrapper is None:
             raise ValueError("Invalid MCOS file wrapper")
-        cells = wrapper[0]["arr"].ravel(order="F")
+        cells = wrapper.ravel(order="F")
         return mcos_string_table(cells[0].tobytes(), lambda i: cells[i].ravel(order="F"))
     except (AttributeError, KeyError, IndexError) as exc:
         raise ValueError("Invalid MCOS workspace") from exc
@@ -189,10 +198,10 @@ def normalize_numeric(field: str | None, value):
 
 
 def _unwrap(value, field, lookup):
-    if lookup is not None and isinstance(value, MatlabOpaque):
-        record = value[0]
-        if record["s1"] == b"MCOS" and record["s2"] == b"string":
-            return lookup(record["arr"].ravel(order="F"), field)
+    if lookup is not None:
+        stub = _mcos_payload(value, "string")
+        if stub is not None:
+            return lookup(stub.ravel(order="F"), field)
     if isinstance(value, mat_struct):
         return _struct_dict(value, lookup)
     if isinstance(value, np.ndarray):
