@@ -251,6 +251,20 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+Set the ERSP units in ``erspparams``. The default, ``scale="log"``, reports
+decibels. Use ``scale="abs"`` for a linear power ratio to baseline, or
+``basenorm="on"`` for signed z scores. With ``trialbase="on"``, each trial
+uses its own baseline and the average needs no second correction. With
+``trialbase="full"``, each trial first uses its entire time range and the
+average then uses the requested baseline. Setting ``baseline=np.nan`` with
+``trialbase="off"`` gives raw power on the requested scale.
+
+When several whole recordings from one subject share a design cell,
+``std_erspplot`` weights each channel's mean power by the number of trials
+before applying the cell baseline and output scale. This also works with
+``savetrials="off"``. After changing options or loading older measures,
+rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
+
 ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
 stops if any dataset has only one trial or is continuous. Disregard an ITC
 of 1 stored by an earlier version for such a dataset because a single trial
@@ -516,9 +530,10 @@ each trial's power to decibels before averaging. With ``logtrials="off"``
 decibels. In both cases, ``specdatatrials`` stores linear power (spectral
 density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 
-``erpdatatrials`` stores baseline-corrected amplitudes. EEGPrep averages the
-linear, baseline-corrected power in ``erspdatatrials`` before converting it
-to decibels. ITC uses circular averaging of the phases in ``itcdatatrials``,
+``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials``
+stores power ratios, signed z scores or raw power, depending on the baseline
+settings. EEGPrep averages these values before any conversion to decibels.
+ITC uses circular averaging of the phases in ``itcdatatrials``,
 stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
