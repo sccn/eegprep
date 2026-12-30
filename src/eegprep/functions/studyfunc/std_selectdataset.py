@@ -91,12 +91,8 @@ def _all_trials(infos: list[dict[str, Any]], datasets: list[dict[str, Any]]) -> 
 
 
 def _unique(values: list[int]) -> list[int]:
-    output: list[int] = []
-    for value in values:
-        value = int(value)
-        if value not in output:
-            output.append(value)
-    return output
+    # EEGLAB's union_bc returns indices in dataset or trial order across levels.
+    return sorted({int(value) for value in values})
 
 
 __all__ = ["std_selectdataset"]

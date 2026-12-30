@@ -86,8 +86,10 @@ the blank label first in both default and explicitly named designs. For
 example, groups ``"patient"`` and ``""`` give two levels, ``["", "patient"]``.
 Use ``std_selectdataset(STUDY, ALLEEG, "group", "")`` to select the unlabelled
 datasets. Saving and reloading a STUDY preserves blank labels, including
-those pooled with other levels. Empty numeric entries, such as a missing
-session, add no level.
+those pooled with other levels. When selecting several levels,
+``std_selectdataset`` returns each matching dataset or trial once, in
+ascending index order. Empty numeric entries, such as a missing session,
+add no level.
 
 If datasets and trials use the same factor name, ``std_makedesign`` uses
 the dataset labels when they vary. If every dataset has the same label,

@@ -253,7 +253,9 @@ def test_loadstudy_blank_group_cells(epochs, tmp_path):
     assert [cell.shape[-1] for cell in before] == [2, 2]
     for original, restored in zip(before, after, strict=True):
         np.testing.assert_array_equal(restored, original)
-    assert loaded["design"][0]["variable"][0]["value"] == ["", "patient"]
+    levels = loaded["design"][0]["variable"][0]["value"]
+    assert levels == ["", "patient"]
+    assert eegprep.std_selectdataset(loaded, datasets, "group", levels)[0] == [1, 2, 3, 4]
 
 
 def test_loadstudy_blank_pooled_level(position_study, tmp_path):
@@ -277,6 +279,9 @@ def test_loadstudy_blank_trial_level(epochs, tmp_path):
     pop_savestudy(study, alleeg, filename="trials.study", filepath=tmp_path)
 
     loaded, _ = pop_loadstudy(tmp_path / "trials.study", load_datasets=False)
+    levels = loaded["design"][0]["variable"][0]["value"]
+    _, trials = eegprep.std_selectdataset(loaded, alleeg, "cue", levels)
+    assert trials == [list(range(1, epochs["trials"] + 1))] * 2
     _, _, results = eegprep.pop_limo(loaded, alleeg, method="OLS", timelim=[0, 100])
     for model in results["models"]:
         assert model["parameter_names"] == ["cue=", "cue=target", "constant"]
