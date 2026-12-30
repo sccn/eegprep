@@ -10,6 +10,7 @@ import pytest
 
 from eegprep import pop_loadset, pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
 from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
+from eegprep.functions.studyfunc.pop_limo import pop_limo
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 
@@ -239,6 +240,11 @@ def test_pop_study_uses_time_locking_event_trialinfo_and_plots_default_design():
     result = std_erpplot(study, alleeg, channels=[first_label], noplot="on")
     assert np.asarray(result[1]).size > 0
     assert np.asarray(result[2]).size == int(eeg["pnts"])
+
+    _, _, model_files = pop_limo(study, alleeg)
+    (model,) = model_files["models"]
+    np.testing.assert_array_equal(model["design"], np.ones((eeg["trials"], 1)))
+    assert np.isfinite(model["betas"]).all()
 
 
 @pytest.mark.parametrize("factor", ["condition", "group"])

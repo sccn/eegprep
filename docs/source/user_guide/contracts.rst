@@ -18,6 +18,10 @@ Stored EEG dictionaries are normalized through ``eeg_checkset`` or an
 invariants. If you build a dataset dictionary by hand, pass it through
 ``eeg_checkset`` before handing it to other functions.
 
+If the dataset reference is still missing or empty after channel checks,
+``eeg_checkset`` sets ``EEG["ref"]`` to ``"common"``. This sets the reference
+label without changing the samples.
+
 You can supply lists or NumPy arrays for original event and channel records
 (``urevent``, ``urchanlocs``), event and epoch descriptions, spectral caches
 (``specdata``, ``specicaact``), and ICA channel indices. The checked dataset
