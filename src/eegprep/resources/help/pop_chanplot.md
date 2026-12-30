@@ -31,6 +31,10 @@ Supported measures are ERP, spectrum, ERSP, and ITC. Component plotting is
 parent-cluster based until Phase 5c adds preclustering, clustering, and cluster
 editing.
 
+For spectra computed with `specmode='fft'`, the y axis shows power
+(`Power 10*log10(uV^2)`). With `specmode='psd'`, it shows power per hertz
+(`Power 10*log10(uV^2/Hz)`).
+
 Use `std_erpplot`, `std_specplot`, `std_erspplot`, and `std_itcplot` for direct
 script-level access to the same cached measure plotting helpers.
 

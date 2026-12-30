@@ -27,6 +27,7 @@ def _study_with_cached_measures() -> dict:
         "erptimes": [0.0],
         "specdata": [[2.0]],
         "specfreqs": [10.0],
+        "specmode": "fft",
         "erspdata": [[[3.0]]],
         "ersptimes": [0.0],
         "erspfreqs": [10.0],
@@ -143,6 +144,7 @@ def test_pop_specparams_stores_every_current_option_and_invalidates_spectrum_cac
     for collection in (study["cluster"], study["changrp"]):
         assert "specdata" not in collection[0]
         assert "specfreqs" not in collection[0]
+        assert "specmode" not in collection[0]
 
 
 # Keep each source's option order: later calls operate on the modified STUDY.

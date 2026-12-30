@@ -25,6 +25,7 @@ from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
     all_channels_requested,
     build_python_call,
+    cached_specmode,
     channel_groups_holding,
     range_mask,
 )
@@ -130,7 +131,7 @@ def std_measureplot(
         if averagemode not in {"rms", "ave"}:
             raise ValueError("averagemode must be 'rms' or 'ave'")
 
-    study, grouped, x_axis, y_axis, target_titles = _read_grouped(
+    study, grouped, x_axis, y_axis, target_titles, specmode = _read_grouped(
         STUDY,
         ALLEEG,
         datatype,
@@ -179,6 +180,7 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
+            specmode=specmode,
             channel_names=channel_names,
             topotime=parameters.get("topotime"),
             topofreq=parameters.get("topofreq"),
@@ -270,7 +272,7 @@ def _read_grouped(
     components: Any,
     design: int,
     subject: Any,
-) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
+) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str], str | None]:
     if channels is not None:
         study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
@@ -280,8 +282,9 @@ def _read_grouped(
             if isinstance(group, dict)
         }
         caches = [cache_lookup[name.lower()] for name in names]
+        specmode = cached_specmode(caches) if datatype == "spec" else None
         grouped = group_channel_measures(study, raw, datatype, design=design, subject=subject, caches=caches)
-        return study, [grouped], x_axis, y_axis, [", ".join(names)]
+        return study, [grouped], x_axis, y_axis, [", ".join(names)], specmode
 
     cluster_indices = _cluster_indices(study, clusters)
     grouped_targets = []
@@ -310,7 +313,8 @@ def _read_grouped(
             )
         )
         target_titles.append(str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))
-    return study, grouped_targets, x_axis, y_axis, target_titles
+    specmode = cached_specmode(cluster_list(study)[:1]) if datatype == "spec" else None
+    return study, grouped_targets, x_axis, y_axis, target_titles, specmode
 
 
 def _shared_axis(existing: np.ndarray, current: np.ndarray, name: str) -> np.ndarray:
@@ -369,12 +373,21 @@ def _plot_grouped_measures(
     return _plot_grouped_images(grouped, datatype, x_axis, y_axis, statistics[0], title=target_titles[0], **options)
 
 
+def _line_ylabel(datatype: str, unit: str = "uV", *, specmode: str | None = None) -> str:
+    if datatype == "erp":
+        return unit[1:-1] if unit.startswith("(") and unit.endswith(")") else unit
+    if (specmode or "").lower() == "fft":
+        return f"Power 10*log10({unit}^2)"
+    return f"Power 10*log10({unit}^2/Hz)"
+
+
 def _plot_grouped_lines(
     grouped: GroupedMeasure,
     datatype: str,
     x_axis: np.ndarray,
     statistics: StudyStatistics,
     *,
+    specmode: str | None = None,
     title: str,
     plotconditions: str,
     plotgroups: str,
@@ -402,7 +415,7 @@ def _plot_grouped_lines(
     for row in axes:
         for axis in row:
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
-            axis.set_ylabel("uV" if datatype == "erp" else "Power 10*log10(uV^2/Hz)")
+            axis.set_ylabel(_line_ylabel(datatype, specmode=specmode))
             axis.grid(True, alpha=0.25)
             if caxis is not None and np.asarray(caxis).size == 2:
                 axis.set_ylim(np.asarray(caxis, dtype=float).ravel())
@@ -622,6 +635,7 @@ def _plot_multiple_targets(
     statistics: list[StudyStatistics],
     titles: list[str],
     *,
+    specmode: str | None = None,
     averagemode: str,
     **options: Any,
 ) -> Any:
@@ -643,6 +657,8 @@ def _plot_multiple_targets(
         mean = np.nanmean(np.stack(cell_means), axis=0)
         if datatype in LINE_MEASURES:
             axis.plot(x_axis, mean)
+            if datatype == "spec":
+                axis.set_ylabel(_line_ylabel(datatype, specmode=specmode))
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
         else:
             _draw_time_frequency_image(axis, mean, x_axis, y_axis)
@@ -874,12 +890,13 @@ def plot_measure_data(
     x_axis: np.ndarray,
     y_axis: np.ndarray,
     *,
+    specmode: str | None = None,
     title: str | None = None,
     line_labels: list[str] | None = None,
 ) -> Any:
     """Plot raw cached arrays (the compact contract used by ``pop_chanplot``)."""
     if datatype in LINE_MEASURES:
-        return _plot_lines(data, datatype, x_axis, title=title, line_labels=line_labels)
+        return _plot_lines(data, datatype, x_axis, title=title, line_labels=line_labels, specmode=specmode)
     return _plot_image(data, datatype, x_axis, y_axis, title=title)
 
 
@@ -888,6 +905,7 @@ def _plot_lines(
     datatype: str,
     x_axis: np.ndarray,
     *,
+    specmode: str | None = None,
     title: str | None,
     line_labels: list[str] | None,
 ) -> Any:
@@ -895,7 +913,7 @@ def _plot_lines(
     for label, values in _line_series(data, line_labels):
         ax.plot(x_axis, values, label=label)
     ax.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
-    ax.set_ylabel("uV" if datatype == "erp" else "Power 10*log10(uV^2/Hz)")
+    ax.set_ylabel(_line_ylabel(datatype, specmode=specmode))
     ax.set_title(title or f"STUDY {datatype.upper()}")
     ax.grid(True, alpha=0.25)
     ax.legend(fontsize=8)

@@ -50,6 +50,7 @@ from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
 from eegprep.functions.studyfunc.std_specplot import std_specplot
 from eegprep.functions.studyfunc.std_stat import StudyStatistics
 from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes, std_preclust
@@ -138,6 +139,58 @@ def study_subjects():
         subject.update(setname=f"Set {index + 1}", subject=f"S{index + 1}", session=1, run=index + 1)
         subjects.append(subject)
     return subjects
+
+
+@pytest.mark.parametrize(("mode", "label"), [("fft", "Power 10*log10(uV^2)"), ("psd", "Power 10*log10(uV^2/Hz)")])
+def test_spectrum_labels(study_subjects, mode, label):
+    study, alleeg = pop_study(None, deepcopy(study_subjects[:2]), name="Spectra")
+    for target in (["Fz"], "components"):
+        study, alleeg = std_precomp(study, alleeg, target, spec="on", specparams={"specmode": mode})
+    study["cluster"].extend(
+        [
+            {"name": "First", "sets": [[1, 2]], "comps": [1, 1]},
+            {"name": "Second", "sets": [[1, 2]], "comps": [2, 2]},
+        ]
+    )
+    for selection in ({"channels": ["Fz"]}, {"clusters": 1}, {"clusters": [2, 3]}):
+        _, _, _, fig = std_specplot(study, alleeg, **selection)
+        plt.close(fig)
+        assert {ax.get_ylabel() for ax in fig.axes} == {label}
+    for target in ("channels", "components"):
+        _, _, fig = pop_chanplot(
+            study, alleeg, **{target: [1]}, measure="spec", mode=target, plot="off", return_com=True
+        )
+        plt.close(fig)
+        assert fig.axes[0].get_ylabel() == label
+
+
+@pytest.mark.parametrize(
+    ("target", "field", "selection"),
+    [(["Fz"], "changrp", {"channels": ["Fz"]}), ("components", "cluster", {"clusters": 1})],
+)
+def test_spectrum_mode_follows_cached_data(study_subjects, target, field, selection):
+    study, alleeg = pop_study(None, deepcopy(study_subjects[:2]), name="Spectra")
+    study, alleeg = std_precomp(study, alleeg, target, spec="on", specparams={"specmode": "fft"})
+    study, alleeg = std_precomp(study, alleeg, target, erp="on")
+    assert study[field][0]["specmode"] == "fft"
+    for recompute, mode, label in (("off", "fft", "Power 10*log10(uV^2)"), ("on", "psd", "Power 10*log10(uV^2/Hz)")):
+        study, alleeg = std_precomp(
+            study, alleeg, target, spec="on", recompute=recompute, specparams={"specmode": "psd"}
+        )
+        assert study[field][0]["specmode"] == mode
+        _, _, _, fig = std_specplot(study, alleeg, **selection)
+        plt.close(fig)
+        assert fig.axes[0].get_ylabel() == label
+    assert "specmode" not in std_rmalldatafields(study)[field][0]
+
+
+def test_spectrum_rejects_mixed_modes(study_subjects):
+    study, alleeg = pop_study(None, deepcopy(study_subjects[:2]), name="Spectra")
+    study, alleeg = std_precomp(study, alleeg, ["Fz", "Pz"], spec="on")
+    study["changrp"][0]["specmode"] = "fft"
+    study["changrp"][1]["specmode"] = "psd"
+    with pytest.raises(ValueError, match="matching specmode"):
+        std_specplot(study, alleeg, channels=["Fz", "Pz"], noplot="on")
 
 
 @pytest.mark.parametrize("measure", ["erp", "spec", "ersp", "itc", "erpim"])

@@ -26,6 +26,7 @@ from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
     align_component_cache,
     all_channels_requested,
+    cached_specmode,
     channel_groups_holding,
 )
 from eegprep.functions.studyfunc.std_readdata import component_measure_axis, component_measure_selection, std_readdata
@@ -244,6 +245,7 @@ def _plot_channel_measure(
             y_axis,
             title=str(study.get("name") or "STUDY channel measures"),
             line_labels=labels,
+            specmode=cached_specmode(groups) if measure == "spec" else None,
         )
         dataset_labels = channel_labels(datasets[0]) if datasets else []
         return fig, [_group_channel_index(group, index, dataset_labels) for index, group in enumerate(groups, start=1)]
@@ -271,6 +273,7 @@ def _plot_component_measure(study: dict[str, Any], components: Any, measure: str
         y_axis,
         title=str(study.get("name") or f"STUDY component {measure.upper()}"),
         line_labels=[f"IC {index}" for index in selected],
+        specmode=cached_specmode([parent]) if measure == "spec" else None,
     )
     return fig, selected
 
