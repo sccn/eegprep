@@ -1,0 +1,3 @@
+``pop_chanedit`` now rotates electrodes and fiducials when a dataset's nose
+points along +Y, -X or -Y. The nose then points along +X, and
+``chaninfo.originalnosedir`` records the previous direction.

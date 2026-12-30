@@ -9,6 +9,10 @@ load/save, and coordinate conversion between Cartesian, spherical, and
 topographic fields. The `shrink` option records EEGLAB's display-only
 topographic shrink factor on the first channel-location record.
 
+On a dataset, `nosedir` rotates electrodes and fiducials so the nose points
+to `+X` and records the previous direction in `chaninfo.originalnosedir`
+when a rotation occurs. A list of channel locations is left in its original orientation.
+
 Use `pop_chanedit(EEG, "lookup", filename)` to preserve the dataset's channel
 order while filling coordinates from matching, case-insensitive labels in a
 channel-location template. EEGPrep records the template filename and nose

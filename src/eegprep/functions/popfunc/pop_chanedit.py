@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
-from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
+from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, _normalize_nose_direction, eeg_checkchanlocs
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
@@ -763,6 +763,9 @@ def _apply_chanedit(
         return chans, eeg.get("chaninfo", {}), chanlocs_as_list(eeg.get("urchanlocs"))
     if eeg is not None:
         chanlocs = data_locs
+        # pop_chanedit.m:1108 calls eeg_checkset to orient data channels and fiducials together.
+        chaninfo.setdefault("nosedir", "+X")
+        _, chaninfo = _normalize_nose_direction(chanlocs + chaninfo["nodatchans"], chaninfo, eeg)
         eeg["chanlocs"] = chanlocs
         eeg["urchanlocs"] = urchans
         eeg["chaninfo"] = chaninfo
