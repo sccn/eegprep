@@ -106,9 +106,10 @@ Practical rules:
   empty is saved without one. The same rule applies to a channel whose
   ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
   original channels, an existing ``urchan`` field stays in the file even
-  when every index is empty. If ``urchanlocs`` is empty, ``pop_saveset``
-  omits ``urchan`` from the saved channels. Saving leaves the channels in
-  memory unchanged.
+  when every index is empty. If ``urchanlocs`` exists but is empty,
+  ``pop_saveset`` omits ``urchan`` from the saved channels. A dataset without
+  an ``urchanlocs`` field keeps ``urchan`` in the file. Saving leaves the
+  channels in memory unchanged.
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
   An empty event list leaves the original records unchanged.

@@ -647,11 +647,16 @@ def test_saveset_urchan_without_originals(tmp_path, version, kind):
 
 @pytest.mark.parametrize('version', ['6', '7.3'])
 @pytest.mark.parametrize('kind', ['dict', 'numeric', 'empty'])
-def test_saveset_urchan_with_originals(tmp_path, version, kind):
+@pytest.mark.parametrize('originals', ['present', 'missing'])
+def test_saveset_keeps_urchan(tmp_path, version, kind, originals):
     eeg = _urchan_eeg(kind)
-    eeg['urchanlocs'] = np.array([('Cz',), ('Pz',)], dtype=[('labels', 'U2')])
+    if originals == 'present':
+        eeg['urchanlocs'] = np.array([('Cz',), ('Pz',)], dtype=[('labels', 'U2')])
+    else:
+        # eeg_checkchanlocs.m:111 tests isfield before isempty.
+        del eeg['urchanlocs']
     before = copy.deepcopy(eeg['chanlocs'])
-    path = tmp_path / 'with_originals.set'
+    path = tmp_path / 'keeps_urchan.set'
     for _ in range(2):
         pop_saveset(eeg, str(path), savemode='onefile', version=version)
         _assert_value_equal(before, eeg['chanlocs'], 'chanlocs')

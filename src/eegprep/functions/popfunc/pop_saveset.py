@@ -503,8 +503,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     channel's ``urchan``. With original channel locations, an explicitly
     supplied ``urchan`` field is kept even when every index is empty.
 
-    When the original channel table ``urchanlocs`` is empty, the file omits
-    ``chanlocs.urchan``. Saving leaves channel indices unchanged in memory.
+    When the original channel table ``urchanlocs`` exists but is empty, the file
+    omits ``chanlocs.urchan``. A dataset without an ``urchanlocs`` field keeps it.
+    Saving leaves channel indices unchanged in memory.
 
     Parameters
     ----------
@@ -583,9 +584,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
 
     # urchan is 0-based in memory. A structured chanlocs record compares
     # ``'urchan' in record`` against field values, which raises when a field is itself a struct.
-    # eeg_checkchanlocs.m:111 removes the field when the original channel table is empty.
+    # eeg_checkchanlocs.m:111 removes the field when the original channel table exists and is empty.
     chanlocs = eeglab_dict['chanlocs']
-    no_originals = is_matlab_empty(eeglab_dict['urchanlocs'])
+    no_originals = 'urchanlocs' in EEG and is_matlab_empty(EEG['urchanlocs'])
     has_urchan = False
     if isinstance(chanlocs, np.ndarray) and chanlocs.dtype.names:
         if 'urchan' in chanlocs.dtype.names:
