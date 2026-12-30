@@ -498,9 +498,16 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
-For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
-member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+For component clusters, ``std_topoplot`` draws the mean scalp map or the
+individual member maps. It aligns their signs in three passes. Each pass
+compares the interpolated maps with their current mean and reverses maps
+with a negative Pearson correlation. Changing the display radius does not
+affect this calculation.
+
+Each plotted cluster stores the final signs in ``topopol`` in member order.
+A value of +1 keeps the original map and −1 reverses it. Each row of
+``topoall`` holds the signed channel values for one member. The cluster
+centroid ``topo`` is the mean of these rows at each channel.
 
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on
@@ -539,6 +546,12 @@ metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
 and later STUDY synchronization preserves those derived rows.
+
+When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
+creates a separate cell for each combination of condition and group.
+To pool groups within each condition, pass ``variable2="none"`` or
+``variable2=""``. If you remove group in the editor, replaying the recorded
+command keeps it removed.
 
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous
