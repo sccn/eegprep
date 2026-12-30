@@ -919,6 +919,16 @@ clearly.</p>
 <span class="n">STUDY</span> <span class="o">=</span> <span class="n">pop_statparams</span><span class="p">(</span><span class="n">STUDY</span><span class="p">,</span> <span class="n">condstats</span><span class="o">=</span><span class="s2">&quot;on&quot;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">&quot;perm&quot;</span><span class="p">,</span> <span class="n">naccu</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>For channel scalp maps, use <code class="docutils literal notranslate"><span class="pre">topotime</span></code> in milliseconds for ERP, <code class="docutils literal notranslate"><span class="pre">topofreq</span></code>
+in Hz for spectra, and both for ERSP and ITC. Each limit selects the nearest
+sample on its axis. An exact tie selects the first sample. The map averages
+both selected samples and all samples between them. For example, on a 128 Hz
+grid with a sample at zero, <code class="docutils literal notranslate"><span class="pre">topotime=[100,</span> <span class="pre">200]</span></code> includes 14 samples from
+101.5625 through 203.125 ms.</p>
+<p>A single limit or two limits nearest the same sample select just that sample.
+If the first selected index exceeds the second, the range is empty and the
+map values are NaN. This rule applies only to scalp maps. The <code class="docutils literal notranslate"><span class="pre">timerange</span></code>
+and <code class="docutils literal notranslate"><span class="pre">freqrange</span></code> filters still restrict the data to the requested interval.</p>
 <p>Pass <code class="docutils literal notranslate"><span class="pre">return_stats=True</span></code> to <code class="docutils literal notranslate"><span class="pre">std_erpplot</span></code>, <code class="docutils literal notranslate"><span class="pre">std_specplot</span></code>,
 <code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code>, or <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> to receive <code class="docutils literal notranslate"><span class="pre">pgroup</span></code>, <code class="docutils literal notranslate"><span class="pre">pcond</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">pinter</span></code> before the returned figure. These are p-values when <code class="docutils literal notranslate"><span class="pre">threshold</span></code>
