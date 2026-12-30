@@ -188,8 +188,9 @@ With fewer components than channels, reconstruction removes any signal the
 components cannot represent, just as it does when a component is flagged.
 
 On one dataset, listing every component with ``keepcomp=1`` leaves the dataset
-unchanged. With several datasets selected, accepting the dialog with both
-fields blank leaves all datasets unchanged if none has a flagged component.
+unchanged. If you select several datasets and none has a flagged component,
+``pop_subcomp(EEG)`` warns you to flag components first and returns without
+opening the component dialog.
 In these cases and when ``[]`` finds no flag vector on one dataset, the console
 preserves the saved status and adds no command to ``ALLCOM``. The function
 returns the original input, so editing it in place also changes the input.

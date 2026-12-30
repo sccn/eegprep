@@ -565,7 +565,10 @@ def test_console_async_iclabel_preserves_ordered_multi_dataset_selection(sample_
 
 
 class _BlankSubcompDialog:
+    opened = False
+
     def run(self, spec, initial_values=None):
+        self.opened = True
         return {"remove": "", "retain": ""}
 
 
@@ -575,7 +578,6 @@ class _BlankSubcompDialog:
     [
         ("list(range(1, 33)), 0, 1", "false", False),
         ("[], 0, 0", "empty", False),
-        ("renderer=dialog", "false", False),
         ("renderer=dialog", "flagged", True),
         ("[], 0, 0", "false", True),
     ],
@@ -585,8 +587,7 @@ def test_console_subcomp_saved_and_history(epochs, prefix, arguments, flags, cha
     session.store_current(copy.deepcopy(epochs), new=True, mark_saved=True)
     if arguments == "renderer=dialog":
         session.store_current(copy.deepcopy(epochs), new=True, mark_saved=True)
-        if flags == "flagged":
-            session.ALLEEG[1]["reject"]["gcompreject"].flat[0] = True
+        session.ALLEEG[1]["reject"]["gcompreject"].flat[0] = True
         session.retrieve([1, 2])
     elif flags == "empty":
         session.EEG["reject"]["gcompreject"] = []
@@ -605,6 +606,34 @@ def test_console_subcomp_saved_and_history(epochs, prefix, arguments, flags, cha
                 np.testing.assert_array_equal(dataset["data"], original)
         if flags == "flagged":
             assert session.ALLEEG[1]["icaweights"].shape[0] == 31
+    finally:
+        workspace.close()
+
+
+@pytest.mark.parametrize("prefix", ["", "EEG = "])
+def test_console_subcomp_unflagged_group_warns_without_changes(epochs, prefix, qt_dialogs):
+    session = EEGPrepSession()
+    for _ in range(2):
+        session.store_current(copy.deepcopy(epochs), new=True, mark_saved=True)
+    session.retrieve([1, 2])
+    workspace = EEGPrepConsoleWorkspace(session)
+    dialog = _BlankSubcompDialog()
+    workspace.namespace["dialog"] = dialog
+    source = f"{prefix}pop_subcomp(EEG, renderer=dialog)"
+    try:
+        exec(source, workspace.namespace)
+        workspace.after_execute(source)
+        assert qt_dialogs.messages == [
+            (
+                "Warning",
+                "You have multiple datasets selected and no components\nflagged for rejection. Flag components first.",
+            )
+        ]
+        assert not dialog.opened
+        assert session.ALLCOM == []
+        for dataset in session.ALLEEG:
+            assert dataset["saved"] == "yes"
+            np.testing.assert_array_equal(dataset["data"], epochs["data"])
     finally:
         workspace.close()
 

@@ -12,6 +12,7 @@ import numpy as np
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.miscfunc.misc import finite_pinv, matlab_mtimes
 from eegprep.functions.popfunc._pop_utils import format_history_value, is_on as _is_on
 from eegprep.functions.popfunc.plot_utils import show_figures
@@ -48,9 +49,6 @@ def pop_subcomp(
             return (EEG, "") if return_com else EEG
         components = result["components"]
         keepcomp = result["keepcomp"]
-        if isinstance(EEG, list) and len(EEG) > 1 and not components and not any(map(_flagged_components, EEG)):
-            logger.warning("No components flagged for rejection in the selected datasets, no rejection performed")
-            return (EEG, "") if return_com else EEG
 
     if isinstance(EEG, list):
         results = [pop_subcomp(item, components, plotag, keepcomp, gui=False, return_com=True) for item in EEG]
@@ -92,6 +90,9 @@ def pop_subcomp_dialog_spec(EEG: dict | list[dict]) -> DialogSpec:
 
 
 def _run_gui(EEG: dict | list[dict], renderer: Any | None = None) -> dict[str, Any] | None:
+    if isinstance(EEG, list) and len(EEG) > 1 and not any(_flagged_components(item) for item in EEG):
+        warndlg2("You have multiple datasets selected and no components\nflagged for rejection. Flag components first.")
+        return None
     if renderer is None and not isinstance(EEG, list) and _flagged_components(EEG):
         from eegprep.functions.guifunc.questdlg2 import questdlg2
 

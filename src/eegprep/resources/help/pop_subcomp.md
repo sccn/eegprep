@@ -18,6 +18,10 @@ Calling `pop_subcomp(EEG)` opens a compact EEGLAB-style dialog. The first
 field lists components to remove. The second field lists components to retain
 and overrides the removal field when filled.
 
+If you select multiple datasets and none has components flagged for rejection,
+EEGPrep asks you to flag components first. It returns without opening the
+component dialog, changing the datasets, or recording a history command.
+
 Behavior:
 
 - ICA weights and sphere matrices must already be present.
@@ -26,8 +30,6 @@ Behavior:
   If the vector contains only false values, EEGPrep still rebuilds the data
   from all components.
 - On one dataset, retaining every component leaves the dataset unchanged.
-- With several datasets selected, accepting a blank dialog changes nothing
-  if no dataset has a flagged component.
 - When no reconstruction occurs in these cases, the console keeps the saved
   status and adds no history command.
 - After reconstruction, EEGPrep appends " pruned with ICA" to the set name
