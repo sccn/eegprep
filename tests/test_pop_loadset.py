@@ -735,7 +735,7 @@ def test_urchan_round_trip_tracks_original_channels(tmp_path, version, with_orig
 def test_loadset_check(tmp_path, loadmode, check):
     source = "sample_data/eeglab_data.set"
     eeg = scipy.io.loadmat(source)["EEG"]
-    eeg["xmax"][0, 0] = 1
+    eeg["xmax"][0, 0] = 1.0
     path = tmp_path / "eeglab_data.set"
     scipy.io.savemat(path, {"EEG": eeg})
     shutil.copy("sample_data/eeglab_data.fdt", tmp_path)
