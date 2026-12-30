@@ -57,6 +57,14 @@ Values proposed by the dialog:
 | ERSPs and ITCs | `nfreqs` | Number of frequencies | `100` |
 | ERSPs and ITCs | `ntimesout` | Number of time points | `200` |
 
+ERSP averages use decibels by default. In the ERSP parameters, use
+`'scale', 'abs'` for a linear power ratio or `'basenorm', 'on'` for signed
+z scores. Use `'trialbase', 'on'` to correct each trial separately, or
+`'trialbase', 'full'` to normalize each whole trial before applying the
+baseline to the average. With trial correction off, `'baseline', NaN`
+keeps raw power on the requested scale. Recompute after changing options
+(`recompute="on"` in `std_precomp`).
+
 If you omit ERSP or ITC parameters, `std_precomp` uses `cycles=[3, 0.5]`,
 `padratio=1`, 200 time points and logarithmic spacing from 3 Hz to the
 Nyquist frequency (half the sampling rate). A lower limit of 0 also becomes
