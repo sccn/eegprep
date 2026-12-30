@@ -296,6 +296,13 @@ def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
     EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(json_safe(steps)), allow_nan=False)
 
 
+def _restore_recorded_steps(EEG: dict, report: dict, skipped: list) -> None:
+    # A stage recorded in a loaded file is part of the data, whatever the current options ask for.
+    steps = _recorded_steps(EEG)
+    report.update(steps)
+    skipped[:] = [stage for stage in skipped if stage not in steps]
+
+
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
     """Handle overrides with values from legacy parameters and a default if both the new and legacy parameter are None."""
     new, new_name = new_and_name
@@ -406,7 +413,9 @@ def bids_preproc(
     Parameters
     ----------
     root : str
-        The root directory containing BIDS data or a single EEG file path.
+        The root directory containing BIDS data or a single EEG file path. A path
+        inside another dataset's ``derivatives/`` tree must belong to a derivative
+        dataset with its own ``dataset_description.json``.
 
     ApplyMetadata : bool
         Whether to apply metadata from BIDS sidecar files when loading raw EEG data.
@@ -657,7 +666,7 @@ def bids_preproc(
         pop_subcomp,
     )
     from eegprep.functions.popfunc.eeg_amica import eeg_amica
-    from .bids import gen_derived_fpath
+    from .bids import checked_root_for_fpath, gen_derived_fpath
 
     def hash_suffix(ignore: Optional[set] = None, *, prefix='#') -> str:
         """Get a hash for all options that affect results minus the ones listed in ignore.
@@ -831,7 +840,7 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
-        source_root = root_for_fpath(fn)
+        source_root = checked_root_for_fpath(fn)
         OutputDir = _checked_outputdir(OutputDir, source_root)
         if _n_skipped is None:
             # Folder calls already checked every selected recording before starting workers.
@@ -1015,9 +1024,12 @@ def bids_preproc(
                     sidecars = sidecar_paths(fn, OutputDir, stage)
 
                     # rewrite the events file
+                    fpath_events = sidecars['events']
                     if len(EEG['event']):
-                        fpath_events = sidecars['events']
                         _write_events_tsv(EEG, fpath_events)
+                    elif os.path.exists(fpath_events):
+                        logger.info(f"Removing {fpath_events} because the new data have no events.")
+                        os.remove(fpath_events)
 
                     # rewrite the channels file
                     fpath_channels = sidecars['channels']
@@ -1220,7 +1232,7 @@ def bids_preproc(
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")
                 if EEG is not None:
-                    report.update(_recorded_steps(EEG))
+                    _restore_recorded_steps(EEG, report, SkippedStages)
                     # The cached file already went through every stage up to CleanArtifacts.
                     del StagesToGo[: StagesToGo.index('CleanArtifacts') + 1]
                 else:
@@ -1290,7 +1302,7 @@ def bids_preproc(
                         logger.info(f"Found {fpath_cln}, skipping cleaning stage.")
                         try:
                             EEG = pop_loadset(fpath_cln)
-                            report.update(_recorded_steps(EEG))
+                            _restore_recorded_steps(EEG, report, SkippedStages)
                             needs_recalc = False
                         except (OSError, ValueError):
                             logger.warning(
@@ -1353,7 +1365,7 @@ def bids_preproc(
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
                             EEG = pop_loadset(fpath_picard)
-                            report.update(_recorded_steps(EEG))
+                            _restore_recorded_steps(EEG, report, SkippedStages)
                             ica_loaded = True
                         except PermissionError:
                             # the files may be intact, so do not overwrite them
@@ -1403,7 +1415,7 @@ def bids_preproc(
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
                             EEG = pop_loadset(fpath_iclabel)
-                            report.update(_recorded_steps(EEG))
+                            _restore_recorded_steps(EEG, report, SkippedStages)
                             iclabel_loaded = True
                         except PermissionError:
                             # the files may be intact, so do not overwrite them
