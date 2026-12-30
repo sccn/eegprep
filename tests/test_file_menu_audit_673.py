@@ -809,6 +809,84 @@ def test_pop_savestudy_replay_keeps_alleeg_as_datasets(tmp_path):
     assert replayed and isinstance(replayed[0], dict)
 
 
+def _submit_event_table(qapp, eeg, edits):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QTableWidget
+
+    rows = {}
+
+    def submit():
+        dialog = qapp.activeModalWidget()
+        try:
+            table = dialog.findChild(QTableWidget, "bids-table")
+            for i in range(table.rowCount()):
+                field = table.item(i, 0).text()
+                rows[field] = (table.item(i, 1).text(), table.item(i, 2).text())
+                for column, text in edits.get(field, {}).items():
+                    table.item(i, column).setText(text)
+        finally:
+            dialog.accept()
+
+    QTimer.singleShot(0, submit)
+    pop_eventinfo(eeg, gui=True)
+    return rows
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_event_table_defaults_do_not_create_overrides(qapp, tmp_path):
+    eeg = pop_loadset(SAMPLE)
+    data = eeg["data"].copy()
+    events = [dict(event) for event in eeg["event"]]
+    before = Path(pop_exportbids(eeg, tmp_path / "before", task="comparison"))
+    rows = _submit_event_table(qapp, eeg, {})
+    after = Path(pop_exportbids(eeg, tmp_path / "after", task="comparison"))
+    assert list(rows) == ["duration", "sample", "trial_type", "response_time", "stim_file", "onset", "value"]
+    assert rows == {
+        "duration": ("", "n/a"),
+        "sample": ("latency", "n/a"),
+        "trial_type": ("", "Click to specify below"),
+        "response_time": ("", "Click to specify below"),
+        "stim_file": ("", "Click to specify below"),
+        "onset": ("From sample", "n/a"),
+        "value": ("type", "Click to specify below"),
+    }
+    assert not eeg.get("etc", {}).get("bids", {}).get("event")
+    np.testing.assert_array_equal(eeg["data"], data)
+    np.testing.assert_equal(eeg["event"].tolist(), events)
+    for suffix in ("*_events.tsv", "*_events.json"):
+        assert next(after.rglob(suffix)).read_bytes() == next(before.rglob(suffix)).read_bytes()
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_event_table_description_edits_exclude_prompts(qapp, tmp_path):
+    eeg = pop_loadset(SAMPLE)
+    edits = {field: {4: f"Edited {field}"} for field in ("onset", "sample", "trial_type")}
+    _submit_event_table(qapp, eeg, edits)
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", task="comparison"))
+    sidecar = json.loads(next(root.rglob("*_events.json")).read_text())
+    saved = eeg["etc"]["bids"]["event"]
+    assert saved.keys() == edits.keys()
+    for field in edits:
+        for row in (saved[field], sidecar[field]):
+            assert row["Description"] == f"Edited {field}"
+            assert not {"eeglab_field", "EEGLABField", "Levels"}.intersection(row)
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_event_table_explicit_mapping_and_levels_survive_reopening(qapp, tmp_path):
+    eeg = pop_loadset(SAMPLE)
+    levels = "1=first, 2=second"
+    _submit_event_table(qapp, eeg, {"trial_type": {1: "position", 2: levels}})
+    assert _submit_event_table(qapp, eeg, {})["trial_type"] == ("position", levels)
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", task="comparison"))
+    sidecar = json.loads(next(root.rglob("*_events.json")).read_text())
+    assert sidecar["trial_type"]["EEGLABField"] == "position"
+    assert sidecar["trial_type"]["Levels"] == {"1": "first", "2": "second"}
+
+
 def test_event_info_reopen_keeps_levels_longname_and_units():
     from eegprep.plugins.EEG_BIDS.bids_tools import _event_rows, pop_eventinfo
 
@@ -2301,6 +2379,7 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
             {"bids_field": "rate", "Units": "hertz", "UnitPrefix": "milli"},
             {"bids_field": "jitter", "Units": "second", "UnitPrefix": "pico"},
             {"bids_field": "warmth", "Units": "degree Celsius"},
+            {"bids_field": "condition", "eeglab_field": "type"},
         ],
     )
     cells = []
@@ -2320,14 +2399,15 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     assert sidecar["onset"] == {"Description": "Event onset", "Units": "s"}
     assert sidecar["sample"]["Description"] == "0-based sample index of the event onset"
     assert sidecar["duration"] == {"Units": "s"}
+    for field in ("duration", "trial_type", "stim_file", "response_time"):
+        assert "EEGLABField" not in sidecar.get(field, {})
     assert sidecar["delay"] == {"Units": "ms"}
     assert sidecar["amplitude"] == {"Units": "uV"}
     assert sidecar["rate"] == {"Units": "mHz"}
     assert sidecar["jitter"] == {"Units": "ps"}
     assert sidecar["warmth"] == {"Units": "oC"}
     assert sidecar["rt"] == {"Units": "ms", "TermURL": term}
-    for field in ("trial_type", "stim_file", "response_time"):
-        assert sidecar[field]["EEGLABField"] == field
+    assert sidecar["condition"] == {"EEGLABField": "type"}
 
 
 @pytest.mark.gui

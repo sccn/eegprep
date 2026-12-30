@@ -1,0 +1,1 @@
+The BIDS event editor now leaves unmapped sources blank and excludes timing and Levels prompts from saved metadata.

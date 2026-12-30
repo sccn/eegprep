@@ -59,14 +59,19 @@ _PARTICIPANT_FIELDS = (
     ("SubjectArtefactDescription", "Subject artefact description"),
 )
 _EVENT_FIELDS = (
-    ("onset", "onset"),
     ("duration", "duration"),
     ("sample", "sample"),
-    ("value", "value"),
     ("trial_type", "trial_type"),
-    ("stim_file", "stim_file"),
     ("response_time", "response_time"),
+    ("stim_file", "stim_file"),
+    ("onset", "onset"),
+    ("value", "value"),
 )
+_ONSET_SOURCE_PROMPT = "From sample"
+_SAMPLE_SOURCE_PROMPT = "latency"
+_CONTINUOUS_LEVELS_PROMPT = "n/a"
+_CATEGORICAL_LEVELS_PROMPT = "Click to specify below"
+_CONTINUOUS_LEVELS_FIELDS = frozenset({"onset", "sample", "duration"})
 
 
 def bids_exporter(
@@ -1019,10 +1024,27 @@ def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
     )
     table.verticalHeader().hide()
     core = {name for name, _ in _EVENT_FIELDS}
+    source_prompts = {"onset": _ONSET_SOURCE_PROMPT, "sample": _SAMPLE_SOURCE_PROMPT}
     for i, row in enumerate(rows):
-        if row["bids_field"] in core:
+        field = row["bids_field"]
+        if field in core:
             item = table.item(i, 0)
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        if field in source_prompts:
+            source = table.item(i, 1)
+            source.setFlags(source.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            if not row["eeglab_field"]:
+                source.setText(source_prompts[field])
+                source.setData(Qt.ItemDataRole.UserRole, source_prompts[field])
+        if not row["Levels"]:
+            levels = table.item(i, 2)
+            prompt = _CATEGORICAL_LEVELS_PROMPT
+            if field in _CONTINUOUS_LEVELS_FIELDS:
+                prompt = _CONTINUOUS_LEVELS_PROMPT
+                levels.setFlags(levels.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            levels.setText(prompt)
+            levels.setData(Qt.ItemDataRole.UserRole, prompt)
+    table.resizeColumnToContents(2)
     add = QPushButton("Add BIDS field")
     remove = QPushButton("Remove BIDS field")
     remove.setObjectName("remove-bids-field")
@@ -1069,11 +1091,7 @@ def _event_table(stored: dict[str, Any]) -> list[dict[str, str]] | None:
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
     result = _read_table(table, _EVENT_COLUMNS)
-    initial = {
-        row["bids_field"]: {key: text for key, text in row.items() if text}
-        for row in rows
-        if row["bids_field"] in EVENT_SIDECAR_DEFAULTS
-    }
+    initial = {row["bids_field"]: {key: text for key, text in row.items() if text} for row in rows}
     return [row for row in result if row.get("bids_field") in stored or row != initial.get(row.get("bids_field"))]
 
 
@@ -1083,17 +1101,15 @@ def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
     fields = list(_EVENT_FIELDS) + [
         (name, name) for name in stored if name not in known and stored[name] not in (None, "")
     ]
-    mappings = {"onset": "", "duration": "duration", "sample": "latency", "value": "type"}
+    mappings = {"value": "type"}
     for bids_field, _ in fields:
         defaults = EVENT_SIDECAR_DEFAULTS.get(bids_field, {})
-        default_field = mappings.get(bids_field, bids_field if bids_field in known else "")
+        default_field = mappings.get(bids_field, "")
         current = stored.get(bids_field)
-        if not isinstance(current, dict):
-            current = {
-                "Description": defaults.get("Description", "") if current is None else str(current),
-                "eeglab_field": default_field,
-                "Units": defaults.get("Units", ""),
-            }
+        if current is None:
+            current = {**defaults, "eeglab_field": default_field}
+        elif not isinstance(current, dict):
+            current = {"Description": str(current), "eeglab_field": default_field}
         rows.append(
             {
                 "bids_field": bids_field,
@@ -1182,13 +1198,17 @@ def _qt_widgets(function: str) -> tuple[Any, Any, Any, Any, Any]:
 
 
 def _read_table(table: Any, columns: tuple[str, ...]) -> list[dict[str, str]]:
+    from PySide6.QtCore import Qt
+
     collected = []
     for row_index in range(table.rowCount()):
         item: dict[str, str] = {}
         for column_index, key in enumerate(columns):
             cell = table.item(row_index, column_index)
-            text = cell.text().strip() if cell is not None else ""
-            if text:
+            if cell is None:
+                continue
+            text = cell.text().strip()
+            if text and text != cell.data(Qt.ItemDataRole.UserRole):
                 item[key] = text
         collected.append(item)
     return collected
