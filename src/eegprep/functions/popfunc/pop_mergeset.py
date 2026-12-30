@@ -12,7 +12,7 @@ from eegprep.functions.adminfunc.eeg_retrieve import eeg_retrieve
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.session import normalize_dataset_indices
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
-from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list
+from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, is_matlab_empty
 from eegprep.functions.popfunc._event_utils import events_as_list
 from eegprep.functions.popfunc._pop_utils import format_history_value, is_empty_value as _is_empty
 
@@ -187,7 +187,7 @@ def _merge_events(
         updated = deepcopy(event)
         if "latency" in updated:
             updated["latency"] = float(updated["latency"]) + offset
-        if "epoch" in updated:
+        if not is_matlab_empty(updated.get("epoch")):
             updated["epoch"] = int(updated["epoch"]) + first_trials
         if "urevent" in updated and not _is_empty(updated["urevent"]):
             updated["urevent"] = (
