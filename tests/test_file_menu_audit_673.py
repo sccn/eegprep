@@ -1077,7 +1077,7 @@ def test_importbids_history_and_sessionless_derivative_path(tmp_path):
 
 
 @pytest.mark.parametrize("version", ["v6", "v7.3"])
-@pytest.mark.parametrize("mode", [0o600, 0o400])
+@pytest.mark.parametrize("mode", [0o600, 0o400, 0o200])
 def test_pop_savestudy_overwrites_only_writable_files_in_read_only_folder(tmp_path, version, mode):
     if os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0:
         pytest.skip("directory mode 0o555 is not enforced here")
@@ -1097,16 +1097,18 @@ def test_pop_savestudy_overwrites_only_writable_files_in_read_only_folder(tmp_pa
     folder.chmod(0o555)
     try:
         study["name"] = "Second"
-        if mode == 0o400:
+        if mode != 0o600:
             with pytest.raises(ValueError, match="pop_savestudy: could not write"):
                 pop_savestudy(study, alleeg, filename=path)
+            assert path.stat().st_mode & 0o777 == mode
+            path.chmod(0o600)
             assert path.read_bytes() == original
         else:
             pop_savestudy(study, alleeg, filename=path)
             assert path.read_bytes().startswith(header)
             loaded, _ = pop_loadstudy(path, load_datasets="off")
             assert loaded["name"] == "Second"
-        assert path.stat().st_mode & 0o777 == mode
+            assert path.stat().st_mode & 0o777 == mode
         assert list(folder.iterdir()) == [path]
     finally:
         folder.chmod(0o755)

@@ -141,6 +141,8 @@ def _overwrite(path: Path, temporary: Path, write: Callable[[Path], None]) -> No
         if not path.is_file():
             raise
         # MATLAB can overwrite a writable study even when its folder is read-only.
+        # Like MATLAB, refuse a file that cannot be both read and written. Opening it changes nothing.
+        path.open("r+b").close()
         with tempfile.TemporaryDirectory() as folder:
             staged = Path(folder) / path.name
             write(staged)
