@@ -1,0 +1,3 @@
+``pop_select`` now silently skips missing channel labels in calls with arguments.
+If none of the labels in ``channel`` match, the result has zero channels.
+The dialog reports an error for a label absent from all selected datasets.
