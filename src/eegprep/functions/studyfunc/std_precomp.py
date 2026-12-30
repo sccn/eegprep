@@ -133,11 +133,16 @@ def std_precomp(
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
 
-    ERSP averages retain linear power by default. With ``trialbase="on"`` or
-    ``"full"``, they contain power ratios or, with ``basenorm="on"``, z-scores.
+    ERSP averages and saved trials are stored as linear power. The plotting
+    functions apply the baseline and the units set in ``erspparams``: decibels
+    by default, linear power ratios with ``scale="abs"`` and signed z scores
+    with ``basenorm="on"``. With ``baseline=np.nan`` and ``trialbase="off"``,
+    they show raw power on the requested scale.
+    With ``trialbase="on"`` or ``"full"``, each trial is normalized before the
+    average, which then holds power ratios or, with ``basenorm="on"``, z scores.
     These modes always retain the ERSP trials, since each time range needs its
-    own normalization. Saved trials are linear power in all modes. Run with
-    ``ersp="on"`` to replace older caches without matching unit metadata.
+    own normalization. Set ``recompute="on"`` after changing these options.
+    Run with ``ersp="on"`` to replace older caches without matching units.
 
     Omitted ``erspparams`` keys default to ``cycles=[3, 0.5]``, ``padratio=1``,
     logarithmic spacing from 3 Hz to Nyquist and 200 time points. On epochs
@@ -486,7 +491,7 @@ def _precompute_channels(
         else:
             tf = None
         if "ersp" in computed:
-            _store_ersp(entry, prior, None if ersp_cached else tf, erspparams)
+            _store_ersp(entry, prior, None if ersp_cached else tf)
         if "itc" in computed:
             if itc_cached:
                 _carry(
@@ -608,7 +613,7 @@ def _precompute_components(
     else:
         tf = None
     if "ersp" in computed:
-        _store_ersp(cluster, cached, None if ersp_cached else tf, erspparams)
+        _store_ersp(cluster, cached, None if ersp_cached else tf)
     if "itc" in computed:
         if itc_cached:
             _carry(
@@ -928,6 +933,8 @@ def _power_to_db(power: np.ndarray) -> np.ndarray:
 def _channel_time_frequency(
     datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any], *, savetrials: bool
 ) -> dict[str, Any]:
+    settings = _ersp_settings(params)
+    counts = []
     values = []
     itc_values = []
     powbase_values = []
@@ -935,13 +942,14 @@ def _channel_time_frequency(
     freqs = None
     trial_power = []
     trial_phase = []
-    keep_power = savetrials or normalizes_ersp_trials(params)
+    keep_power = savetrials or normalizes_ersp_trials(settings)
     for eeg, row in zip(datasets, channel_rows):
-        result = _newtimef(eeg_epoch_data(eeg)[row, :, :], eeg, params)
+        result = _newtimef(eeg_epoch_data(eeg)[row, :, :], eeg, params, settings)
+        counts.append(result.tfdata.shape[-1])
         times = _check_axis(times, result.times, "time-frequency times")
         freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
         power = np.abs(result.tfdata) ** 2
-        values.append(np.mean(normalize_ersp_trials(power, result.times, params), axis=-1))
+        values.append(np.mean(normalize_ersp_trials(power, result.times, settings), axis=-1))
         itc_values.append(np.abs(result.itc))
         powbase_values.append(result.powbase)
         if keep_power:
@@ -950,6 +958,8 @@ def _channel_time_frequency(
             trial_phase.append(np.angle(result.tfdata))
     output = {
         "erspdata": np.asarray(values, dtype=float).tolist(),
+        "erspparams": settings,
+        "ntrials": counts,
         "itcdata": np.asarray(itc_values, dtype=float).tolist(),
         "powbase": np.asarray(powbase_values, dtype=float).tolist(),
         "times": np.asarray(times, dtype=float).tolist(),
@@ -969,6 +979,7 @@ def _component_time_frequency(
     *,
     savetrials: bool,
 ) -> dict[str, Any]:
+    settings = _ersp_settings(params)
     values: list[list[np.ndarray | None]] = []
     itc_values: list[list[np.ndarray | None]] = []
     powbase_values: list[list[np.ndarray | None]] = []
@@ -976,7 +987,7 @@ def _component_time_frequency(
     freqs = None
     trial_power: list[list[np.ndarray | None]] = []
     trial_phase: list[list[np.ndarray | None]] = []
-    keep_power = savetrials or normalizes_ersp_trials(params)
+    keep_power = savetrials or normalizes_ersp_trials(settings)
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
         _log_component_dataset("ersp/itc", dataset_index, datasets)
         dataset_ersp = []
@@ -992,11 +1003,11 @@ def _component_time_frequency(
                 dataset_trial_power.append(None)
                 dataset_trial_phase.append(None)
                 continue
-            result = _newtimef(acts[component_index, :, :], eeg, params)
+            result = _newtimef(acts[component_index, :, :], eeg, params, settings)
             times = _check_axis(times, result.times, "time-frequency times")
             freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
             power = np.abs(result.tfdata) ** 2
-            dataset_ersp.append(np.mean(normalize_ersp_trials(power, result.times, params), axis=-1))
+            dataset_ersp.append(np.mean(normalize_ersp_trials(power, result.times, settings), axis=-1))
             dataset_itc.append(np.abs(result.itc))
             dataset_powbase.append(result.powbase)
             if keep_power:
@@ -1014,6 +1025,7 @@ def _component_time_frequency(
         raise ValueError("component time-frequency precompute has no selected components")
     tf_shape = (len(freqs), len(times))
     output = {
+        "erspparams": settings,
         "erspdata": _fill_missing_component_rows(values, tf_shape).tolist(),
         "itcdata": _fill_missing_component_rows(itc_values, tf_shape).tolist(),
         "powbase": _fill_missing_component_rows(powbase_values, (1, len(freqs))).tolist(),
@@ -1025,23 +1037,28 @@ def _component_time_frequency(
     return output
 
 
-def _store_ersp(
-    entry: dict[str, Any], prior: dict[str, Any], tf: dict[str, Any] | None, params: dict[str, Any]
-) -> None:
+def _ersp_settings(params: dict[str, Any]) -> dict[str, Any]:
+    baseline = params.get("baseline")
+    return {
+        "baseline": np.asarray(0 if baseline is None else baseline, dtype=float).tolist(),
+        "scale": str(params.get("scale", "log")).lower(),
+        "basenorm": str(params.get("basenorm", "off")).lower(),
+        "trialbase": str(params.get("trialbase", "off")).lower(),
+    }
+
+
+def _store_ersp(entry: dict[str, Any], prior: dict[str, Any], tf: dict[str, Any] | None) -> None:
     if tf is None:
         _carry(entry, prior, ("erspdata", "ersptimes", "erspfreqs", "erspbase", *_TRIAL_FIELDS["ersp"]))
-        entry["measureinfo"]["ersp"] = prior["measureinfo"]["ersp"]
+        _carry(entry["measureinfo"], prior["measureinfo"], ("ersp", "ntrials"))
     else:
         entry["erspdata"] = tf["erspdata"]
         entry["ersptimes"] = tf["times"]
         entry["erspfreqs"] = tf["freqs"]
         entry["erspbase"] = tf["powbase"]
-        entry["measureinfo"]["ersp"] = {
-            "unit": ersp_trial_unit(params),
-            "baseline": np.asarray(0 if params.get("baseline") is None else params["baseline"], dtype=float).tolist(),
-            "trialbase": params.get("trialbase", "off"),
-            "basenorm": params.get("basenorm", "off"),
-        }
+        entry["measureinfo"]["ersp"] = {"unit": ersp_trial_unit(tf["erspparams"]), **tf["erspparams"]}
+        if "ntrials" in tf:
+            entry["measureinfo"]["ntrials"] = {"ersp": tf["ntrials"]}
         if "erspdatatrials" in tf:
             entry["erspdatatrials"] = tf["erspdatatrials"]
             entry["erspsubjinds"] = tf["subjinds"]
@@ -1143,7 +1160,7 @@ def _ersp_freqs(freqs: Any, cycles: Any, padratio: float, srate: float, limits: 
     return freqs
 
 
-def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
+def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any], settings: dict[str, Any]):
     limits = [float(eeg.get("xmin", 0) or 0) * 1000.0, float(eeg.get("xmax", 0) or 0) * 1000.0]
     srate = float(eeg.get("srate", 1.0) or 1.0)
     cycles = _ERSP_CYCLES if params.get("cycles") is None else params["cycles"]
@@ -1161,8 +1178,8 @@ def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
         timesout=params.get("timesout"),
         ntimesout=params.get("ntimesout"),
         padratio=padratio,
-        baseline=params.get("baseline", 0),
         plot="off",
+        **settings,
     )
 
 

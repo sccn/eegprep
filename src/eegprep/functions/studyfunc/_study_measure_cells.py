@@ -66,7 +66,7 @@ def group_channel_measures(
         design=design,
         subject=subject,
         component_cases=False,
-        logtrials={cache.get("speclogtrials") for cache in caches or []},
+        caches=caches or [],
         trial_values=trial_values,
         trialinfo=trialinfo,
     )
@@ -150,7 +150,7 @@ def group_component_measures(
         design=design,
         subject=subject,
         component_cases=True,
-        logtrials={cache.get("speclogtrials")},
+        caches=[cache],
         case_labels=case_labels,
         trial_values=trial_values,
         trialinfo=trialinfo,
@@ -166,7 +166,7 @@ def _group_cases(
     design: int,
     subject: Any,
     component_cases: bool,
-    logtrials: set[str | None],
+    caches: list[dict[str, Any]],
     case_labels: list[str] | None = None,
     trial_values: list[np.ndarray | None] | None = None,
     trialinfo: list[list[dict[str, Any]]] | None = None,
@@ -187,6 +187,7 @@ def _group_cases(
         row = []
         row_labels = []
         for group_label, group_value in groups:
+            by_subject: dict[str, list[tuple[int, np.ndarray | None]]] = {}
             selected_values = []
             labels_for_cell = []
             for position, dataset_id in enumerate(dataset_ids.tolist()):
@@ -204,14 +205,18 @@ def _group_cases(
                 matches, trial_mask = _case_selection(info, variables, levels, trial_rows, trial_value)
                 if not matches:
                     continue
-                value = raw[position]
-                if trial_mask is not None:
-                    value = _aggregate_trials(trial_value[..., trial_mask], datatype, logtrials)
-                selected_values.append(value)
-                labels_for_cell.append(case_labels[position] if case_labels else subject_name)
+                if component_cases:
+                    value = raw[position]
+                    if trial_mask is not None:
+                        value = _aggregate_trials(trial_value[..., trial_mask], datatype, caches)
+                    selected_values.append(value)
+                    labels_for_cell.append(case_labels[position])
+                else:
+                    by_subject.setdefault(subject_name, []).append((position, trial_mask))
+            for name, selections in by_subject.items():
+                selected_values.append(_subject_mean(study, raw, selections, datatype, trial_values, caches))
+                labels_for_cell.append(name)
             selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
-            if not component_cases:
-                selected, labels_for_cell = _average_repeated_subjects(selected, labels_for_cell)
             row.append(_case_last(selected, datatype))
             row_labels.append(labels_for_cell)
         cells.append(row)
@@ -255,8 +260,9 @@ def _has_dataset_value(value: Any) -> bool:
     return value is not None and not (isinstance(value, str) and value == "")
 
 
-def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | None]) -> np.ndarray:
+def _aggregate_trials(values: np.ndarray, datatype: str, caches: list[dict[str, Any]]) -> np.ndarray:
     if datatype == "spec":
+        logtrials = {cache.get("speclogtrials") for cache in caches}
         if None in logtrials:
             raise ValueError(
                 "Spectrum trials lack logtrials, rerun std_precomp with savetrials='on' and recompute='on'."
@@ -267,6 +273,46 @@ def _aggregate_trials(values: np.ndarray, datatype: str, logtrials: set[str | No
     if datatype == "itc":
         return np.abs(np.nanmean(np.exp(1j * values), axis=-1))
     return np.nanmean(values, axis=-1)
+
+
+def _subject_mean(
+    study: dict[str, Any],
+    raw: np.ndarray,
+    selections: list[tuple[int, np.ndarray | None]],
+    datatype: str,
+    trial_values: list[np.ndarray | None],
+    caches: list[dict[str, Any]],
+) -> np.ndarray:
+    if datatype != "ersp" or any(mask is not None for _, mask in selections):
+        values = [
+            raw[position] if mask is None else _aggregate_trials(trial_values[position][..., mask], datatype, caches)
+            for position, mask in selections
+        ]
+        return values[0] if len(values) == 1 else np.nanmean(values, axis=0)
+    if len(selections) == 1:
+        return raw[selections[0][0]]
+    positions = [position for position, _ in selections]
+    if not caches:
+        raise ValueError('Pooling ERSP requires trial counts. Rerun std_precomp with recompute="on".')
+    if len(caches) == 1:
+        return _pool_stored(study, raw[positions], positions, caches[0])
+    return np.stack(
+        [_pool_stored(study, raw[positions, channel], positions, cache) for channel, cache in enumerate(caches)]
+    )
+
+
+def _pool_stored(study: dict[str, Any], values: np.ndarray, positions: list[int], cache: dict[str, Any]) -> np.ndarray:
+    # The cache holds the mean power of the trials, so counts are enough. The plot applies the baseline afterwards.
+    counts = cache["measureinfo"].get("ntrials", {}).get("ersp", [])
+    stored = stored_dataset_positions(study, cache, "ERSP")[positions]
+    if any(i >= len(counts) or not counts[i] for i in stored):
+        raise ValueError('Pooling ERSP requires trial counts. Rerun std_precomp with recompute="on".')
+    return _weighted_mean(values, [counts[i] for i in stored])
+
+
+def _weighted_mean(values: np.ndarray, weights: list[int]) -> np.ndarray:
+    masked = np.ma.array(values, mask=np.isnan(values))
+    return np.ma.average(masked, axis=0, weights=weights).filled(np.nan)
 
 
 def _channel_trial_cases(
@@ -382,14 +428,6 @@ def _equal(left: Any, right: Any) -> bool:
         return bool(float(left) == float(right))
     except (TypeError, ValueError):
         return str(left) == str(right)
-
-
-def _average_repeated_subjects(values: np.ndarray, labels: list[str]) -> tuple[np.ndarray, list[str]]:
-    ordered = list(dict.fromkeys(labels))
-    if len(ordered) == len(labels):
-        return values, labels
-    averaged = [np.nanmean(values[np.asarray([label == subject for label in labels])], axis=0) for subject in ordered]
-    return np.asarray(averaged), ordered
 
 
 def _case_last(values: np.ndarray, datatype: str) -> np.ndarray:

@@ -259,7 +259,8 @@ def _ersp_plot_values(
     # std_erspplot.m zscorescale: a disabled baseline still permits trial normalization.
     limits = np.asarray(baseline, dtype=float).ravel()
     disabled = limits.size and np.isnan(limits[0])
-    if basenorm == "on" and (trialbase != "off" or not disabled):
+    zscored = basenorm == "on" and (trialbase != "off" or not disabled)
+    if zscored or str(params.get("scale", "log")).lower() != "log":
         return corrected
     return [_power_to_db(values) for values in corrected]
 

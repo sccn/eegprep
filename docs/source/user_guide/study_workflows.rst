@@ -251,6 +251,20 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+Set the units of ERSP plots in ``erspparams``. The default, ``scale="log"``, reports
+decibels. Use ``scale="abs"`` for a linear power ratio to baseline, or
+``basenorm="on"`` for signed z scores. With ``trialbase="on"``, each trial
+uses its own baseline and the average needs no second correction. With
+``trialbase="full"``, each trial first uses its entire time range and the
+average then uses the requested baseline. Setting ``baseline=np.nan`` with
+``trialbase="off"`` gives raw power on the requested scale.
+
+When several whole recordings from one subject share a design cell,
+``std_erspplot`` weights each channel's mean power by the number of trials
+before applying the cell baseline and output scale. This also works with
+``savetrials="off"``. After changing options or loading older measures,
+rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
+
 ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
 stops if any dataset has only one trial or is continuous. Disregard an ITC
 of 1 stored by an earlier version for such a dataset because a single trial
@@ -567,7 +581,7 @@ density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 ``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials`` stores
 linear power before any baseline. EEGPrep normalizes these trials if ``trialbase``
 asks for it, then averages them in each cell before the plot applies the baseline
-and converts them to decibels. ITC uses circular averaging of the phases in
+and the scale. ITC uses circular averaging of the phases in
 ``itcdatatrials``, stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``

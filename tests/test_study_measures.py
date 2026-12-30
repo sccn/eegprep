@@ -1088,6 +1088,110 @@ def test_channel_reads_reject_mixed_axes():
         assert data[0].shape[-1] == times.size == count
 
 
+_ERSP_GRID = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 20}
+_ERSP_OPTIONS = (
+    {},
+    {"trialbase": "on"},
+    {"basenorm": "on"},
+    {"scale": "abs"},
+    {"baseline": [-500, 0]},
+    {"baseline": np.nan},
+    {"trialbase": "full"},
+    {"basenorm": "on", "baseline": np.nan},
+)
+
+
+def _ersp_study(recordings):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index, trials in enumerate((range(1, 18), range(18, 38))[:recordings], start=1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(subject="S01", session=1, condition=f"c{index}")
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="ERSP options")
+    if recordings == 1:
+        study = std_makedesign(study, alleeg, 1, variable1="")
+    else:
+        study = std_makedesign(study, alleeg, 1, variable1="condition", values1=[["c1", "c2"]])
+    return study, alleeg
+
+
+@pytest.mark.parametrize("target", ["Cz", "components"])
+@pytest.mark.parametrize("options", _ERSP_OPTIONS)
+def test_ersp_options(double_precision, target, options):
+    study, alleeg = _ersp_study(1)
+    study["datasetinfo"][0]["comps"] = [1]
+    field = "cluster" if target == "components" else "changrp"
+    args = {"ersp": "on", "itc": "on", "savetrials": "on"}
+    raw, _ = std_precomp(study, alleeg, target, **args, erspparams={**_ERSP_GRID, "baseline": np.nan})
+    original = raw[field][0]
+    power = np.asarray(original["erspdatatrials"]).reshape(8, 20, 17)
+    trials = power
+    times = np.asarray(original["ersptimes"])
+    baseline = options.get("baseline", 0)
+    disabled = np.isnan(baseline).all()
+    mask = times < 0
+    if isinstance(baseline, list):
+        mask = (times >= baseline[0]) & (times <= baseline[1])
+    elif disabled:
+        mask = np.ones(times.size, dtype=bool)
+    mode = options.get("trialbase", "off")
+    if mode != "off":
+        reference = trials if mode == "full" else trials[:, mask]
+        trials = trials / reference.mean(axis=1, keepdims=True)
+    average = trials.mean(axis=2)
+    base = trials.mean(axis=2)[:, mask]
+    mean = base.mean(axis=1, keepdims=True)
+    zscore = options.get("basenorm") == "on" and not disabled
+    if zscore:
+        trials = (trials - mean[..., None]) / base.std(axis=1, ddof=1)[:, None, None]
+    elif mode != "on" and not disabled:
+        trials = trials / mean[..., None]
+    expected = trials.mean(axis=2)
+    if options.get("scale") != "abs" and not zscore:
+        expected = 10 * np.log10(expected)
+        if not disabled and mode == "off":
+            mean = 10 * np.log10(mean)
+
+    params = {**_ERSP_GRID, **options}
+    reused, _ = std_precomp(raw, alleeg, target, **args, erspparams=params)
+    np.testing.assert_array_equal(reused[field][0]["erspdata"], original["erspdata"])
+    updated, _ = std_precomp(raw, alleeg, target, **args, recompute="on", erspparams=params)
+    cache = updated[field][0]
+    np.testing.assert_array_equal(cache["itcdata"], original["itcdata"])
+    np.testing.assert_allclose(np.squeeze(cache["erspbase"]), mean.ravel(), rtol=0, atol=1e-10)
+    np.testing.assert_array_equal(np.squeeze(cache["erspdatatrials"]), power)
+    np.testing.assert_allclose(np.squeeze(cache["erspdata"]), average, rtol=1e-12)
+    selection = {"channels": ["Cz"]}
+    if target == "components":
+        updated["cluster"].append({"name": "IC1", "sets": [[1]], "comps": [1], "child": []})
+        selection = {"clusters": 2}
+    _, [plotted], *_ = std_erspplot(updated, alleeg, noplot="on", **selection)
+    np.testing.assert_allclose(plotted[..., 0], expected, rtol=0, atol=1e-10)
+
+
+# R2025b, 8f38b7bd5, Cz: maximum absolute error 6.10e-6, relative error 1.64e-3.
+@pytest.mark.parity
+def test_matlab_std_erspplot_options(eeglab_matlab_engine, double_precision):
+    maps, times, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_erspplot_options", str(_SAMPLE_EPOCHS), True, nargout=3
+    )
+    assert np.isrealobj(maps) and np.isfinite(maps).all()
+    for recordings in (1, 2):
+        study, alleeg = _ersp_study(recordings)
+        for index, options in enumerate(_ERSP_OPTIONS):
+            study, alleeg = std_precomp(
+                study, alleeg, ["Cz"], ersp="on", recompute="on", erspparams={**_ERSP_GRID, **options}
+            )
+            _, [actual], t, f, _ = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+            np.testing.assert_array_equal(t, np.ravel(times))
+            np.testing.assert_array_equal(f, np.ravel(freqs))
+            assert actual.shape == (8, 20, 1) and np.isrealobj(actual) and np.isfinite(actual).all()
+            np.testing.assert_allclose(
+                actual[..., 0], maps[:, :, index, recordings - 1], rtol=0, atol=1e-5, err_msg=str((recordings, options))
+            )
+
+
 def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
     params = _SMALL_GRID
     erp, spectra, specfreqs, ersp, itc, times, freqs = call_matlab(
