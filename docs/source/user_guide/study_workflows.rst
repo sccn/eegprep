@@ -175,9 +175,11 @@ montage order from ``eeg_mergelocs``. Repeated channel labels raise an error.
 With ``interp='off'``, each dataset must contain at least one requested channel.
 For example, if you request Fz and Pz and only the first of two subjects has Pz,
 ``std_readdata`` returns one row for Pz and two for Fz. It leaves out missing
-observations. Plot channels together only when the same datasets contribute
-to each channel. If interpolation changes which datasets contribute to a
-channel, ``std_precomp`` discards that channel's previous measures and trials.
+observations. If you later remove every dataset that has Pz, reading or
+plotting Pz raises an error. Plot channels together only when the same
+datasets contribute to each channel. If interpolation changes which datasets
+contribute to a channel, ``std_precomp`` discards that channel's previous
+measures and trials.
 
 If you change the component selection with ``allcomps='on'`` or by editing
 ``STUDY['datasetinfo'][n]['comps']``, ``std_precomp`` recomputes the requested

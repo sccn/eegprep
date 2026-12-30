@@ -2722,8 +2722,11 @@ def test_partial_channel_spectral_measures_and_trials(distinct_ica_subjects):
             field = measure + suffix
             np.testing.assert_array_equal(study["changrp"][0][field], reference["changrp"][0][field])
     current, _ = std_checkset(study, alleeg[:1])
-    _, [values], *_ = std_readdata(current, channels=["FPz"], datatype="spec")
-    assert values.shape[0] == 0
+    for measure in ("spec", "ersp", "itc"):
+        with pytest.raises(ValueError, match="Channel FPz.*current STUDY dataset"):
+            std_readdata(current, channels=["FPz"], datatype=measure)
+    with pytest.raises(ValueError, match="Channel FPz.*current STUDY dataset"):
+        std_specplot(current, alleeg[:1], channels=["FPz"], noplot="on")
     current["datasetinfo"][0]["subject"] = "unknown"
     with pytest.raises(ValueError, match="std_precomp"):
         std_readdata(current, channels=["FPz"], datatype="spec")

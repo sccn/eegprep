@@ -48,6 +48,7 @@ def std_readdata(
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
     Each channel returns only its contributing datasets in current
     ``STUDY.datasetinfo`` order. Unknown datasets require a new ``std_precomp`` call.
+    A channel that no current dataset contains raises an error.
     """
     study = ensure_study(STUDY)
     _ = design, ALLEEG, kwargs
@@ -71,6 +72,11 @@ def std_readdata(
         for group in groups:
             raw = _data_array(group, measure)
             positions, sets = channel_dataset_positions(study, group, measure.upper(), expected_rows=raw.shape[0])
+            if not sets.size:
+                raise ValueError(
+                    f"Channel {group['name']} is not in any current STUDY dataset, "
+                    f"so its {measure.upper()} measures cannot be read. Select other channels."
+                )
             datasetinfo = [study["datasetinfo"][number - 1] for number in sets]
             values = _subject_filter(raw[positions, ...], datasetinfo, subject)
             data.append(_slice_measure_data(values, group, measure, timerange, freqrange))
