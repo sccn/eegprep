@@ -553,24 +553,6 @@ def test_pop_chanedit_changes_fields_converts_coordinates_and_round_trips_files(
     assert loaded["chanlocs"][0]["labels"] == "Fz"
 
 
-@pytest.mark.parametrize("lookup", [False, True])
-def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, lookup):
-    eeg = _eeg()
-    loc_file = tmp_path / "fiducials.sfp"
-    loc_file.write_text("FidNz 0 1 0\nFidT9 -1 0 0\nFidT10 1 0 0\nCz 0 0 1\nPz 0 -1 0\n")
-    options = ["load", loc_file]
-    if lookup:
-        options.extend(["lookup", loc_file])
-
-    loaded = pop_chanedit(eeg, *options)
-
-    assert loaded["nbchan"] == eeg["nbchan"] == 2
-    assert [loc["labels"] for loc in loaded["chanlocs"]] == ["Cz", "Pz"]
-    assert len(loaded["chaninfo"]["nodatchans"]) == 3
-    assert [loc["labels"] for loc in loaded["chaninfo"]["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
-    np.testing.assert_array_equal(loaded["data"], eeg["data"])
-
-
 def test_pop_chanedit_rplurchanloc_backs_up_only_data_channels():
     eeg = _eeg()
     eeg.update(data=np.arange(3300, dtype=float).reshape(33, 100), nbchan=33, chanlocs=[])
@@ -598,6 +580,24 @@ def test_pop_chanedit_rplurchanloc_saves_blank_coordinates(tmp_path):
     assert backup[2]["labels"] == "Fz"
     for field in ("X", "Y", "Z", "theta", "radius"):
         assert np.size(backup[2][field]) == 0
+
+
+@pytest.mark.parametrize("lookup", [False, True])
+def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, lookup):
+    eeg = _eeg()
+    loc_file = tmp_path / "fiducials.sfp"
+    loc_file.write_text("FidNz 0 1 0\nFidT9 -1 0 0\nFidT10 1 0 0\nCz 0 0 1\nPz 0 -1 0\n")
+    options = ["load", loc_file]
+    if lookup:
+        options.extend(["lookup", loc_file])
+
+    loaded = pop_chanedit(eeg, *options)
+
+    assert loaded["nbchan"] == eeg["nbchan"] == 2
+    assert [loc["labels"] for loc in loaded["chanlocs"]] == ["Cz", "Pz"]
+    assert len(loaded["chaninfo"]["nodatchans"]) == 3
+    assert [loc["labels"] for loc in loaded["chaninfo"]["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
+    np.testing.assert_array_equal(loaded["data"], eeg["data"])
 
 
 @pytest.mark.parametrize("location_type", [" FiD ", " iGnOrE "])
