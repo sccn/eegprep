@@ -1,0 +1,1 @@
+``bids_preproc`` now writes its report and sidecar when an option is a NumPy scalar or array, for example ``SamplingRate=np.int64(100)``. It used to stop with a ``TypeError``.

@@ -1,0 +1,3 @@
+``bids_preproc`` no longer keeps ``EpochLength`` in the output BIDS sidecar
+when a rerun returns continuous or discontinuous data after an earlier epoched
+run.

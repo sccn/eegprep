@@ -115,6 +115,46 @@ def test_eeglab_clean_artifacts_roundtrip_uses_private_tempdir(monkeypatch, tmp_
     assert {path.name for values in paths.values() for path in values} == {"input.set", "output.set"}
 
 
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (None, "off"),
+        (False, "off"),
+        (np.False_, "off"),
+        ("off", "off"),
+        ("OFF", "off"),
+        (True, "on"),
+        (np.True_, "on"),
+        ("on", "on"),
+        ("ON", "on"),
+    ],
+)
+def test_eeglab_clean_artifacts_sends_burst_rejection_like_eegprep(monkeypatch, value, expected):
+    sent = {}
+
+    class RecordingEeglab:
+        pop_loadset = staticmethod(pop_loadset)
+        pop_saveset = staticmethod(eeglabcompat.pop_saveset)
+
+        def clean_artifacts(self, EEG, *args):
+            sent.update(zip(args[::2], args[1::2], strict=True))
+            return EEG
+
+    monkeypatch.setattr(eeglabcompat, "get_eeglab", lambda **_kwargs: RecordingEeglab())
+    eeglabcompat.clean_artifacts(pop_loadset(fixtures.SAMPLE_DATASET_PATH), BurstRejection=value)
+    assert sent["BurstRejection"] == expected
+
+
+@pytest.mark.parametrize("value", ["yes", "", 0, 1, 0.0, []])
+def test_eeglab_clean_artifacts_refuses_unknown_burst_rejection(monkeypatch, value):
+    def no_engine(**_kwargs):
+        pytest.fail("the engine must not start for a refused value")
+
+    monkeypatch.setattr(eeglabcompat, "get_eeglab", no_engine)
+    with pytest.raises(ValueError, match="BurstRejection"):
+        eeglabcompat.clean_artifacts(pop_loadset(fixtures.SAMPLE_DATASET_PATH), BurstRejection=value)
+
+
 def test_picard_plugin_paths_follow_the_installed_folder_name(tmp_path):
     plugin = tmp_path / "plugins" / "PICARD"
     sources = plugin / "matlab_octave"

@@ -1,0 +1,4 @@
+``bids_list_eeg_files`` and ``bids_preproc`` now accept NumPy arrays for
+subjects, sessions, runs and tasks. This also applies to recording filters
+in ``bids_list_eeg_files``. Previously, arrays with multiple values raised
+a ``ValueError``, and an array containing only ``0`` silently dropped the filter.
