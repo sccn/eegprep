@@ -12,6 +12,12 @@ surrogate replications.
 Condition Tests
 ===============
 
+In a one-way unpaired ANOVA with unequal group sizes, the F statistic is
+undefined at any point where all observations across all groups are identical.
+Both ``anova1_cell`` and ``statcond`` return ``NaN`` for F at that point.
+The parametric p-value from ``statcond`` is also ``NaN``. Other points in the
+same arrays are unaffected.
+
 ``statcond(..., return_resampling_array=True)`` returns a
 ``SurrogateDistribution``. With ``arraycomp="on"`` (the default), it contains
 ``naccu`` condition grids; every condition keeps its original feature and case
