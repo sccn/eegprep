@@ -1458,8 +1458,10 @@ def test_shared_electrode_sidecars_match_acquisition(montage_dataset):
         assert report["CoordsystemFrom"] == os.path.join("sub-01", "eeg", f"{stem}_coordsystem.json")
 
 
-@pytest.mark.parametrize(("stem", "x"), [("sub-01_acq-hi", 41), ("sub-01", 11)])
-def test_lone_acquisition_sidecar(montage_dataset, caplog, stem, x):
+@pytest.mark.parametrize(
+    ("stem", "x", "several"), [("sub-01_acq-hi", 41, False), ("sub-01", 11, False), ("sub-01_acq-hi", 41, True)]
+)
+def test_acquisition_sidecar_fallback(montage_dataset, caplog, stem, x, several):
     _, folder, _, _ = montage_dataset
     recording = folder / "sub-01_task-rest_eeg.set"
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
@@ -1470,6 +1472,10 @@ def test_lone_acquisition_sidecar(montage_dataset, caplog, stem, x):
     electrodes.write_text(f"name\tx\ty\tz\n{label}\t{x}\t2\t3\n")
     coordsystem = folder / "sub-01_acq-hi_coordsystem.json"
     coordsystem.write_text(json.dumps({"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"}))
+    if several:
+        # EEG-BIDS keeps the first of several files labelled with other acquisitions.
+        (folder / "sub-01_acq-lo_electrodes.tsv").write_text(f"name\tx\ty\tz\n{label}\t51\t2\t3\n")
+        shutil.copyfile(coordsystem, folder / "sub-01_acq-lo_coordsystem.json")
 
     loaded, report = pop_load_frombids(str(recording), return_report=True)
 
