@@ -1,0 +1,2 @@
+The BIDS export dialog now applies edits to all recordings. A later
+recording no longer overwrites the first event descriptions for a task.

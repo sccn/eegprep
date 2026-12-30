@@ -42,6 +42,11 @@ subject, numbered from 1, and a blank run becomes 1.
 
 The export wizard opens with `Continue`. It then shows 10 numbered files per page, with a `browse` header and no header over the `Clear` column. Each row has a browse button and a `Clear` button that empties that row.
 
+The export dialog’s edit buttons apply to all recordings in the export.
+Accepting the event table replaces any differences between tasks.
+For each task, `task-<task>_events.json` uses the first recording
+with event metadata, or the defaults if none has any.
+
 The dialog records a command that includes the dataset list, task, license,
 changes, and createids, so running it in `eegprep-console` repeats the export.
 EEGLAB leaves this command empty (`pop_exportbids.m` lines 247-252).
