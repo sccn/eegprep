@@ -306,9 +306,13 @@ lists the factor applied to each channel.
 
 ``estimate_units=True`` picks one unit, V, mV or uV, for all the EEG and untyped
 channels that state none, from the typical size of their signal within one
-second. Slow drift therefore does not count. It raises ``ValueError`` when the
+second. Slow drift therefore does not count. The estimate is refused when the
 window is shorter than one second, when no such channel has a signal to
-measure, or when no choice gives a typical size of 0.6 to 600 microvolts.
+measure, or when no choice gives a typical size of 0.6 to 600 microvolts. If
+another EEG or untyped channel states V, mV or uV, the channels without a unit
+then keep their values, and the record gives them the factor ``None`` and the
+source ``estimate_refused``: leave them out before you use the amplitudes. If
+none does, ``to_eeg`` raises ``ValueError``.
 
 The estimate does not measure the true unit. It trusts the channel types: a
 respiration or event-marker channel typed EEG joins the estimate, as in the
