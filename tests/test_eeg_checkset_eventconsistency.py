@@ -44,6 +44,36 @@ def test_urevent_depends_on_remaining_event_fields(events, plain_count, checked_
     assert caplog.messages.count(warning) == (1 if expected == 0 else 0)
 
 
+@pytest.mark.parametrize('options', [(), ('eventconsistency',)])
+@pytest.mark.parametrize('case', ['separate', 'shared', 'empty'])
+def test_remove_nested_urevent_preserves_event_pointers(case, options):
+    originals = [{'type': 'a', 'latency': 10}, {'type': 'b', 'latency': 20}]
+    events = [dict(record, urevent=i) for i, record in enumerate(originals)]
+    urevents = [events[0].copy(), originals[1].copy()]
+    if case == 'shared':
+        urevents = events
+    elif case == 'empty':
+        events = []
+        urevents = urevents[:1]
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=1,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100), np.float32),
+        event=events,
+        urevent=urevents,
+    )
+
+    result = eeg_checkset(eeg, *options)
+
+    assert list(result['urevent']) == (originals[:1] if case == 'empty' else originals)
+    assert [event['urevent'] for event in result['event']] == ([] if case == 'empty' else [0, 1])
+
+
 class TestEventconsistencyOperations:
     """Unit tests for _eventconsistency helper."""
 

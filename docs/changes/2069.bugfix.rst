@@ -1,0 +1,1 @@
+Fixed ``eeg_checkset`` to remove nested ``urevent`` fields from original records while preserving event pointers.

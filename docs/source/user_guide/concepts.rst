@@ -109,7 +109,10 @@ Practical rules:
   when every index is empty.
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
-  An empty event list leaves the original records unchanged.
+  An empty event list keeps the original records.
+* ``eeg_checkset`` removes the ``urevent`` field from records in
+  ``EEG["urevent"]`` even when the event list is empty. Events in
+  ``EEG["event"]`` keep their ``urevent`` pointers.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
   The optional ``eeg_checkset(EEG, "eventconsistency")`` check first
