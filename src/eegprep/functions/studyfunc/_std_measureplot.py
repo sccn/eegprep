@@ -28,9 +28,9 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     channel_groups_holding,
     range_mask,
-    within_bounds,
 )
 from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
+from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
@@ -161,6 +161,10 @@ def std_measureplot(
         grouped[0] = replace(grouped[0], cells=cells)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
+    maskdata = is_on(parameters.get("maskdata", "off"))
+    effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
+    if effect not in {"main", "marginal"}:
+        raise ValueError("effect must be 'main' or 'marginal'")
     averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
     statistics = []
     warned = False
@@ -192,12 +196,15 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
+            maskdata=maskdata,
+            effect=effect,
             channel_names=channel_names,
             topotime=parameters.get("topotime"),
             topofreq=parameters.get("topofreq"),
             plotconditions=plotconditions,
             plotgroups=plotgroups,
             averagemode=averagemode,
+            components=channels is None,
             plotsubjects=is_on(plotsubjects),
             plotstderr=is_on(plotstderr),
             caxis=caxis if caxis is not None else _measure_limits(parameters, datatype),
@@ -550,8 +557,34 @@ def _plot_grouped_images(
     plotsubjects: bool,
     averagemode: str,
     channel_names: list[str] | None = None,
+    components: bool = False,
+    maskdata: bool = False,
+    effect: str = "marginal",
     **_options: Any,
 ) -> Any:
+    limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
+    if maskdata and statistics.pcond and statistics.pgroup:
+        logger.warning("Cannot use 'maskdata' option with both condition stat. and group stat. on")
+    elif maskdata and statistics.alpha is not None and (statistics.condmask or statistics.groupmask):
+        # std_plottf masks every subject before averaging them.
+        cells = []
+        peak = 0.0
+        for condition_index, row in enumerate(grouped.cells):
+            masked_row = []
+            for group_index, cell in enumerate(row):
+                (mask,) = _image_masks(statistics, condition_index, group_index, effect)
+                masked = np.where(mask[..., None] != 0, cell, 0.0)
+                masked_row.append(masked)
+                if not limits.size:
+                    # std_plottf averages a component cluster before it looks for the largest value.
+                    shown = _mean_image(masked, averagemode) if components and not plotsubjects else masked
+                    peak = max(peak, np.max(np.abs(shown), where=np.isfinite(shown), initial=0.0))
+            cells.append(masked_row)
+        grouped = replace(grouped, cells=cells)
+        if not limits.size:
+            peak = peak or 1.0
+            limits = np.array([-peak, peak])
+
     panels = _image_panels(grouped, channel_names, plotsubjects=plotsubjects, averagemode=averagemode)
     columns = int(np.ceil(np.sqrt(len(panels))))
     rows = int(np.ceil(len(panels) / columns))
@@ -564,16 +597,19 @@ def _plot_grouped_images(
                 title = f"Average of {title}"
     compact = height / rows < 2.5
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(width, height))
-    limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     for axis, panel in zip(axes.flat, panels):
         condition_index, group_index, channel_index, label, image = panel
         kwargs = {"vmin": limits[0], "vmax": limits[1]} if limits.size == 2 else {}
         mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
-        mask = _image_mask(statistics, condition_index, group_index, channel_index)
-        if mask is not None and mask.shape == image.shape and np.any(mask):
-            drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
-            outline = _mask_outline(mesh.get_coordinates(), drawn)
-            axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
+        masks = [] if maskdata else _image_masks(statistics, condition_index, group_index, effect)
+        if channel_index is not None:
+            masks = [mask[..., channel_index] for mask in masks]
+        if masks:
+            mask = np.logical_or.reduce(masks)
+            if mask.shape == image.shape and np.any(mask):
+                drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
+                outline = _mask_outline(mesh.get_coordinates(), drawn)
+                axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
         colorbar = fig.colorbar(mesh, ax=axis)
         if compact:
             if channel_names and channel_index is not None and not plotsubjects:
@@ -612,7 +648,6 @@ def _image_panels(
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             cell = grouped.cells[condition_index][group_index]
-            cases = grouped.cases[condition_index][group_index]
             channels = enumerate(channel_names) if channel_names and cell.ndim == 4 else [(None, None)]
             for channel_index, name in channels:
                 values = cell if channel_index is None else cell[:, :, channel_index, :]
@@ -621,7 +656,7 @@ def _image_panels(
                     label = f"{name} / {label}"
                 indices = condition_index, group_index, channel_index
                 if plotsubjects and values.shape[-1]:
-                    for case_index, case in enumerate(cases):
+                    for case_index, case in enumerate(grouped.cases[condition_index][group_index]):
                         panels.append((*indices, f"{label} — {case}", values[..., case_index]))
                 else:
                     panels.append((*indices, label, _mean_image(values, averagemode)))
@@ -645,19 +680,14 @@ def _mean_image(values: np.ndarray, averagemode: str) -> np.ndarray:
     return _average(array, -1, averagemode)
 
 
-def _image_mask(
-    statistics: StudyStatistics, condition_index: int, group_index: int, channel_index: int | None
-) -> np.ndarray | None:
+def _image_masks(statistics: StudyStatistics, condition_index: int, group_index: int, effect: str) -> list[np.ndarray]:
+    main = effect == "main" and len(statistics.intermask) == 3
     masks = []
-    if group_index < len(statistics.condmask):
-        masks.append(statistics.condmask[group_index])
-    if condition_index < len(statistics.groupmask):
-        masks.append(statistics.groupmask[condition_index])
-    if not masks:
-        return None
-    if channel_index is not None:
-        masks = [mask[..., channel_index] for mask in masks]
-    return np.logical_or.reduce(masks)
+    if statistics.condmask:
+        masks.append(statistics.intermask[0] if main else statistics.condmask[group_index])
+    if statistics.groupmask:
+        masks.append(statistics.intermask[1] if main else statistics.groupmask[condition_index])
+    return masks
 
 
 def _plot_multiple_targets(
@@ -800,11 +830,11 @@ def _nearest_or_range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:
     values = np.asarray(bounds if bounds is not None else [], dtype=float).ravel()
     if values.size == 0:
         return np.ones(axis.size, dtype=bool)
-    if values.size == 1:
-        mask = np.zeros(axis.size, dtype=bool)
-        mask[int(np.argmin(np.abs(axis - values[0])))] = True
-        return mask
-    return within_bounds(axis, np.min(values), np.max(values))
+    first = int(np.argmin(np.abs(axis - values[0])))
+    last = first if values.size == 1 else int(np.argmin(np.abs(axis - values[-1])))
+    mask = np.zeros(axis.size, dtype=bool)
+    mask[first : last + 1] = True
+    return mask
 
 
 def _topoplot_options(value: Any) -> dict[str, Any]:
@@ -839,7 +869,12 @@ def _topography_requested(parameters: dict[str, Any], datatype: str) -> bool:
 
 
 def _measure_limits(parameters: dict[str, Any], datatype: str) -> Any:
-    return parameters.get({"erp": "ylim", "spec": "ylim", "ersp": "ersplim", "itc": "itclim"}[datatype])
+    limits = parameters.get({"erp": "ylim", "spec": "ylim", "ersp": "ersplim", "itc": "itclim"}[datatype])
+    if datatype == "itc" and _has_values(limits):
+        # std_erspplot.m lines 185 to 186: [-itclim(end) itclim(end)]
+        upper = float(np.asarray(limits, dtype=float).ravel()[-1])
+        return [-upper, upper]
+    return limits
 
 
 def _has_values(value: Any) -> bool:
