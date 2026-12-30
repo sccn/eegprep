@@ -219,7 +219,9 @@ def _loaded_design_levels(value: Any) -> list[Any]:
         levels = [levels]
     # A vector inside a MATLAB cell represents one pooled level.
     for index, level in enumerate(levels):
-        if isinstance(level, (list, tuple, np.ndarray)):
+        if isinstance(level, np.ndarray) and level.size == 0 and level.dtype.kind in "SU":
+            levels[index] = ""
+        elif isinstance(level, (list, tuple, np.ndarray)):
             levels[index] = _loaded_design_levels(level)
         elif isinstance(level, float) and level.is_integer():
             levels[index] = int(level)
