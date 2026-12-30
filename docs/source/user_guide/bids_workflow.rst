@@ -272,6 +272,10 @@ BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
 
+In ``events.tsv``, the importer ignores trailing tabs. It preserves the spelling
+of ``n/a`` in text and mixed columns. In numeric columns, ``n/a``, ``N/a``,
+``n/A`` and ``N/A`` all become ``NaN``.
+
 On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
 ``"derivative"``, ``pop_load_frombids`` stores derivative entities such as
 ``desc`` in ``EEG["etc"]["BIDS"]`` and prefers sidecars with the same ``desc``
