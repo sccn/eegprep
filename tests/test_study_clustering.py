@@ -32,6 +32,7 @@ from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_moveoutlier import std_moveoutlier
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rejectoutliers import std_rejectoutliers
+from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from tests.eeglab_tests.backend import call_matlab
 
 
@@ -942,6 +943,66 @@ def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans(
     assert shared_cluster_components(two_row_shared) == [(2, "Cls 1", 3, "Cls 2", [(1, 3), (2, 3)])]
 
 
+@pytest.mark.parametrize(("mode", "count"), [("together", 1), ("apart", 5)])
+def test_std_topoplot_color_limits_are_symmetric(mode, count):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    _, figure = std_topoplot(study, alleeg, clusters=1, components=[1, 2, 3, 4], mode=mode)
+    try:
+        images = [image for axis in figure.axes for image in axis.images]
+        assert len(images) == count
+        for image in images:
+            limit = np.nanmax(np.abs(image.get_array().compressed()))
+            assert image.get_clim() == (-limit, limit)
+    finally:
+        plt.close(figure)
+
+
+def test_std_topoplot_draws_maps_of_a_loaded_dataset():
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    winv = np.asarray(alleeg[0]["icawinv"])
+    result, figure = std_topoplot(study, alleeg, clusters=1, components=[1])
+    np.testing.assert_allclose(result["cluster"][0]["topo"], winv[:, 0])
+    assert [axis.get_title() for axis in figure.axes] == ["ParentCluster (1 ICs)"]
+    plt.close(figure)
+
+    study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 3, "norm": 1, "weight": 1}])
+    study = pop_clust(study, alleeg, clus_num=2, random_state=11)
+    comps = study["cluster"][1]["comps"]
+    result, figure = std_topoplot(study, alleeg, clusters=2, mode="apart")
+    cluster = result["cluster"][1]
+    maps = np.asarray(cluster["topoall"]) * np.asarray(cluster["topopol"])[:, None]
+    np.testing.assert_allclose(maps, winv[:, np.asarray(comps) - 1].T)
+    titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
+    assert titles == [f"{cluster['name']} mean", *(f"S1/IC{comp}" for comp in comps)]
+    plt.close(figure)
+
+
+# EEGLAB 7620314b, std_readtopoclust on fresh clusters of ICs 1 through 8 and 1 through 32.
+@pytest.mark.parametrize(
+    "polarity",
+    [
+        [1] * 8,
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 1, 1],
+    ],
+)
+def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    count = len(polarity)
+    study["cluster"].append({"name": "Sample", "comps": list(range(1, count + 1)), "sets": [[1] * count]})
+
+    result, figure = std_topoplot(study, alleeg, clusters=2)
+    plt.close(figure)
+
+    cluster = result["cluster"][1]
+    assert cluster["topopol"] == polarity
+    signed = np.asarray(alleeg[0]["icawinv"])[:, :count].T * np.asarray(polarity)[:, None]
+    np.testing.assert_array_equal(cluster["topoall"], signed)
+    np.testing.assert_allclose(cluster["topo"], signed.mean(axis=0))
+
+
 @pytest.mark.parametrize("removed", [1, 3])
 @pytest.mark.parametrize("emptied_slot", [True, False])
 def test_removing_a_dataset_resets_the_clusters(removed, emptied_slot, caplog):
@@ -962,3 +1023,25 @@ def test_removing_a_dataset_resets_the_clusters(removed, emptied_slot, caplog):
     assert study["cluster"][0]["comps"] == [1, 2, 3, 1, 2, 3]
     assert "preclust" not in study["etc"]
     assert caplog.text.count("clusters have been reinitialized") == 1
+
+
+@pytest.mark.parametrize("emptied_slot", [True, False])
+def test_clusters_never_use_old_dataset_numbers(emptied_slot):
+    study, alleeg = pop_study(None, [_ica_eeg("s1"), _ica_eeg("s2", 4.0), _ica_eeg("s3", 8.0)], name="Clusters")
+    study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 2, "norm": 1, "weight": 1}])
+    study = std_createclust(study, alleeg, clusterind=[1, 1, 2, 1, 2, 2, 1, 2, 2])
+
+    def without(removed):
+        if emptied_slot:
+            return pop_delset(alleeg, removed)[0]
+        return [eeg for number, eeg in enumerate(alleeg, start=1) if number != removed]
+
+    with pytest.raises(ValueError):
+        std_mergeclust(study, without(1), [2, 3])
+
+    for cluster in study["cluster"]:
+        keep = np.asarray(cluster["sets"])[0] < 3
+        cluster["sets"] = np.asarray(cluster["sets"])[:, keep].tolist()
+        cluster["comps"] = np.asarray(cluster["comps"])[keep].tolist()
+    assert [cluster["name"] for cluster in std_checkset(study, without(1))[0]["cluster"]] == ["ParentCluster"]
+    assert std_checkset(study, without(3))[0]["cluster"] == study["cluster"]
