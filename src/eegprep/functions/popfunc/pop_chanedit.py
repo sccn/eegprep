@@ -775,7 +775,8 @@ def _apply_chanedit(
         return chans, eeg.get("chaninfo", {}), chanlocs_as_list(eeg.get("urchanlocs"))
     chanlocs = data_locs
     eeg["chanlocs"] = chanlocs
-    eeg["urchanlocs"] = urchans
+    if urchans and any(key == "rplurchanloc" and value in (1, "on") for key, value in options):
+        eeg["urchanlocs"] = urchans
     eeg["chaninfo"] = chaninfo
     eeg["nbchan"] = len(chanlocs)
     eeg["saved"] = "no"
@@ -810,6 +811,10 @@ def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False
             chanlocs = _read_chanloc_file(value)
             if location_list:
                 _mark_data_channels(chanlocs)
+            # pop_chanedit.m 775 to 778 saves all rows before assigning their indices.
+            urchans = eeg_checkchanlocs(chanlocs)[2]
+            for index, chan in enumerate(chanlocs):
+                chan["urchan"] = index
         elif key == "lookup":
             value = _resolve_lookup_alias(value)
             chanlocs, nose = _lookup_chanlocs(chanlocs, value)
@@ -853,7 +858,7 @@ def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False
         elif key in {"plotrad", "nosedir"}:
             chaninfo[key] = value
         elif key == "rplurchanloc":
-            if value is True or value == 1 or value == "on":
+            if value in (1, "on"):
                 urchans = deepcopy(chanlocs)
         else:
             raise ValueError(f"Unsupported pop_chanedit option: {key}")

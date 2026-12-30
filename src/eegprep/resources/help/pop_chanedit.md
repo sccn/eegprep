@@ -38,7 +38,9 @@ In `eegprep-console`, the history command is included automatically, so use
 In Python, add `return_com=True` for the same four outputs.
 
 Data channels are in `locs` and fiducials are in `chaninfo["nodatchans"]`.
-Only `rplurchanloc` fills `urchans` (`urchanlocs`).
+Loading a file fills `urchans` with every row in file order, including fiducials.
+Each channel's `urchan` is its zero based row index in that file.
+A dataset keeps its existing `urchanlocs` unless `rplurchanloc` is on.
 
 **Look up locs** matches the existing channel labels to a template. Labels
 without coordinates trigger a lookup prompt with a packaged montage, so no

@@ -571,6 +571,17 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
 
 
+def test_pop_chanedit_load_preserves_dataset_original_locations(tmp_path):
+    eeg = _eeg()
+    eeg["urchanlocs"] = [{"labels": "old1"}, {"labels": "old2"}]
+    loc_file = tmp_path / "channels.sfp"
+    loc_file.write_text("Cz 0 0 1\nPz 0 -1 0\n")
+
+    loaded = pop_chanedit(eeg, "load", loc_file)
+
+    assert [loc["labels"] for loc in loaded["urchanlocs"]] == ["old1", "old2"]
+
+
 def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
     sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
 
@@ -579,7 +590,10 @@ def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
     assert len(locs) == 33
     assert locs[0]["labels"] == "E1"
     assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
-    assert urchans == []
+    assert len(urchans) == 36
+    assert [loc["labels"] for loc in urchans[:4]] == ["FidNz", "FidT9", "FidT10", "E1"]
+    assert locs[0]["urchan"] == 3
+    assert [loc["urchan"] for loc in chaninfo["nodatchans"]] == [0, 1, 2]
     assert "'load'" in command
     assert pop_chanedit([], "load", sfp) == (locs, chaninfo, urchans)
 
