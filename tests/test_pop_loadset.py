@@ -128,6 +128,27 @@ def test_pop_loadset_marks_loaded_dataset_justloaded():
     assert eeg["saved"] == "justloaded"
 
 
+@pytest.mark.parametrize("name", ["check", "verbose"])
+@pytest.mark.parametrize("value", ["maybe", "", 1, None])
+def test_pop_loadset_rejects_invalid_on_off_options(name, value):
+    with pytest.raises(ValueError, match=rf"{name}.*'on'.*'off'"):
+        pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", name, value)
+
+
+def test_pop_loadset_rejects_invalid_verbose_keyword():
+    with pytest.raises(ValueError, match=r"verbose.*'on'.*'off'"):
+        pop_loadset("sample_data/eeglab_data.set", verbose="maybe")
+
+
+@pytest.mark.parametrize("name", ["check", "verbose"])
+@pytest.mark.parametrize("value", ["on", "OFF", False])
+def test_pop_loadset_accepts_valid_on_off_options(name, value):
+    eeg = pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", name, value)
+
+    assert eeg["nbchan"] == 32
+    assert len(eeg["event"]) == 154
+
+
 def test_pop_loadset_keeps_embedded_data_when_datfile_sidecar_is_missing(tmp_path):
     data = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
     set_file = tmp_path / "embedded.set"

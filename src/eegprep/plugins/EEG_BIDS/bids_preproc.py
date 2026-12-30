@@ -408,7 +408,9 @@ def bids_preproc(
     Parameters
     ----------
     root : str
-        The root directory containing BIDS data or a single EEG file path.
+        The root directory containing BIDS data or a single EEG file path. A path
+        inside another dataset's ``derivatives/`` tree must belong to a derivative
+        dataset with its own ``dataset_description.json``.
 
     ApplyMetadata : bool
         Whether to apply metadata from BIDS sidecar files when loading raw EEG data.
@@ -657,7 +659,7 @@ def bids_preproc(
         pop_subcomp,
     )
     from eegprep.functions.popfunc.eeg_amica import eeg_amica
-    from .bids import gen_derived_fpath
+    from .bids import checked_root_for_fpath, gen_derived_fpath
 
     def hash_suffix(ignore: Optional[set] = None, *, prefix='#') -> str:
         """Get a hash for all options that affect results minus the ones listed in ignore.
@@ -768,7 +770,7 @@ def bids_preproc(
 
     if not os.path.isdir(root) and root.endswith(eeg_extensions):
         fn = os.path.abspath(root)  # process a single file
-        source_root = root_for_fpath(fn)
+        source_root = checked_root_for_fpath(fn)
         OutputDir = _checked_outputdir(OutputDir, source_root)
         if _n_skipped is None:
             _n_skipped = multiprocessing.Value('i', 0)
@@ -1392,9 +1394,12 @@ def bids_preproc(
                     pop_saveset(EEG, fpath_final)
 
                 # rewrite the events file
+                fpath_events = gen_derived_fpath(fn, outputdir=OutputDir, suffix='events', extension='.tsv')
                 if len(EEG['event']):
-                    fpath_events = gen_derived_fpath(fn, outputdir=OutputDir, suffix='events', extension='.tsv')
                     _write_events_tsv(EEG, fpath_events)
+                elif os.path.exists(fpath_events):
+                    logger.info(f"Removing {fpath_events} because the new data have no events.")
+                    os.remove(fpath_events)
 
                 # rewrite the channels file
                 fpath_channels = gen_derived_fpath(fn, outputdir=OutputDir, suffix='channels', extension='.tsv')
