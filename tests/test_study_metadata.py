@@ -321,6 +321,17 @@ def test_std_makedesign_separates_dataset_and_trial_conditions(conditions, trial
         assert [(v["label"], v["value"]) for v in variables] == ([("condition", expected)] if expected else [])
 
 
+def test_std_makedesign_rejects_invalid_vartype_for_constant_condition():
+    study, alleeg = pop_study(None, [_eeg(str(i), subject="S1", condition="pre", session=i) for i in (1, 2)])
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"condition": "a"}, {"condition": "a"}]
+    study = std_makedesign(study, alleeg, 1, variable1="session", variable2="none")
+
+    with pytest.raises(ValueError, match="vartype"):
+        std_makedesign(study, [], 1, variable1="condition", variable2="none", vartype1="catgorical")
+    assert study["design"][0]["variable"][0]["value"] == [1, 2]
+
+
 def test_std_makedesign_delfiles_off_preserves_cached_measures():
     study, alleeg = pop_study(
         None,
