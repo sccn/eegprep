@@ -528,6 +528,11 @@ program has open for writing. It logs the file path and continues processing
 the recording. (#1837)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> now centers the color scale of each cluster and component
 scalp map on zero. (#1823)</p></li>
+<li><p>Existing ITC scalp maps and time frequency plots made with <code class="docutils literal notranslate"><span class="pre">itclim</span></code> will
+change color when redrawn if the original scale was asymmetric.
+<code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> now centers the scale on zero using the last value, so
+<code class="docutils literal notranslate"><span class="pre">itclim=[0,</span> <span class="pre">0.5]</span></code> gives a range from −0.5 to 0.5.
+Use <code class="docutils literal notranslate"><span class="pre">caxis=[0,</span> <span class="pre">0.5]</span></code> to keep the scale starting at zero. (#1814)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_select</span></code> now matches channel labels made of digits, including leading
 zeros. For example, <code class="docutils literal notranslate"><span class="pre">rmchannel=[&quot;5&quot;]</span></code> removes the channel labeled <code class="docutils literal notranslate"><span class="pre">&quot;5&quot;</span></code>.
 The numeric index <code class="docutils literal notranslate"><span class="pre">rmchannel=[5]</span></code> still removes the sixth channel. (#1803)</p></li>

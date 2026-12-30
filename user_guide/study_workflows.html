@@ -838,6 +838,10 @@ you want to compare. To use the same scale across figures, set
 (<code class="docutils literal notranslate"><span class="pre">ylim</span></code> for ERPs and spectra, <code class="docutils literal notranslate"><span class="pre">ersplim</span></code> for ERSP, or <code class="docutils literal notranslate"><span class="pre">itclim</span></code> for ITC).
 To hide the bar while keeping the shared scale, pass
 <code class="docutils literal notranslate"><span class="pre">topoplotopt={&quot;colorbar&quot;:</span> <span class="pre">&quot;off&quot;}</span></code>.</p>
+<p>For ITC scalp maps and time frequency plots, <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> uses the last
+value of <code class="docutils literal notranslate"><span class="pre">itclim</span></code> to set both ends of the color scale. For example,
+<code class="docutils literal notranslate"><span class="pre">itclim=[0,</span> <span class="pre">0.5]</span></code> and <code class="docutils literal notranslate"><span class="pre">itclim=0.5</span></code> both give a scale from −0.5 to 0.5,
+with zero in the middle. To start the scale at zero, use <code class="docutils literal notranslate"><span class="pre">caxis=[0,</span> <span class="pre">0.5]</span></code>.</p>
 </section>
 <section id="erp-images">
 <h3>ERP images<a class="headerlink" href="#erp-images" title="Link to this heading">#</a></h3>
