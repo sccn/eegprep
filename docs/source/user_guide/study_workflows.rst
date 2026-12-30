@@ -470,6 +470,18 @@ at least 2,840 permutations.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+For ``std_erspplot`` and ``std_itcplot``, set ``maskdata="on"`` to show
+nonsignificant pixels as zero. Set a finite ``threshold`` and turn on either
+``condstats`` or ``groupstats``. With both on, EEGPrep warns and draws the
+full images without outlines. Masking leaves the returned data unchanged.
+By default, masked panels share symmetric color limits.
+
+In designs with multiple conditions and groups, ``effect="main"`` (the
+default) uses one mask for the selected factor across all panels.
+``effect="marginal"`` compares conditions within each group or groups
+within each condition. The same choice controls the white outlines when
+``maskdata="off"``.
+
 When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
 still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
 If you request a condition or group comparison, they warn once with
