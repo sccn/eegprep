@@ -61,6 +61,9 @@ def pop_chanedit(
     EEG dictionary returns an updated EEG dictionary; passing a chanloc list
     returns ``(chanlocs, chaninfo, urchanlocs)`` like EEGLAB's lower-level path.
     """
+    # EEGLAB records the first window as one leading cell (pop_chanedit.m, bug 843).
+    if args and isinstance(args[0], (list, tuple)) and args[0] and isinstance(args[0][0], str):
+        args = (*args[0], *args[1:])
     if len(args) % 2:
         raise ValueError("pop_chanedit: options must be name/value pairs. Supply a value after each option name.")
     options = [(str(key).lower(), value) for key, value in zip(args[::2], args[1::2])]
@@ -790,6 +793,9 @@ def _edit_locations(chanlocs, chaninfo, urchans, options):
             _convert_locations(chanlocs, value)
         elif key == "load":
             chanlocs = _read_chanloc_file(value)
+        elif key == "addfiducials":
+            # Only EEGLAB's lookupgui uses this option.
+            continue
         elif key == "lookup":
             value = _resolve_lookup_alias(value)
             chanlocs, nose = _lookup_chanlocs(chanlocs, value)
