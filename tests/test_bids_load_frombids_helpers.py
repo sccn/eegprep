@@ -223,6 +223,21 @@ def test_pop_load_frombids_onsets_match_matlab(bids_onset_recording, eeglab_matl
     np.testing.assert_array_equal(epochs["data"], reference["data"])
 
 
+@pytest.mark.parametrize("mode", ["replace", "merge", "append"])
+def test_continuous_bids_epoch_column_keeps_time_order(tmp_path: Path, mode: str) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["data"] = eeg["data"][:, :1000]
+    eeg["pnts"] = 1000
+    eeg["event"] = np.array([], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, EDF_SRATE)
+    events.write_text("onset\tduration\ttrial_type\tepoch\n1\t0\tA\t1\n2\t0\tB\t2\n3\t0\tC\t1\n4\t0\tD\t2\n")
+
+    imported = pop_load_frombids(str(recording), bidsevent=mode, verbose=False)
+
+    assert [e["latency"] for e in imported["event"]] == [101, 201, 301, 401]
+    assert [e["epoch"] for e in imported["urevent"]] == [1, 2, 1, 2]
+
+
 @pytest.fixture
 def epoched_bids_recording(tmp_path: Path) -> tuple[Path, Path]:
     eeg = pop_loadset(SAMPLE_DATASET_PATH)

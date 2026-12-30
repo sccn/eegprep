@@ -211,6 +211,9 @@ If the events file provides a ``sample`` column, the loader uses it instead.
 When timing comes from ``onset``, the loader skips rows with a missing onset
 and keeps the recording's events if no usable onset remains.
 
+For a continuous recording, events stay in time order even if the table
+has an ``epoch`` column. The original values remain in ``EEG["urevent"]``.
+
 For an epoched recording, onsets count from the first sample of the first
 trial with the trials end to end. Each event belongs to the trial of its
 nearest sample, ``epoch = floor((latency - 0.5) / pnts) + 1``. For example,

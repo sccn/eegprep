@@ -603,7 +603,10 @@ def pop_load_frombids(
 
                     report["NumEventsFromEEGFile"] = len(EEG['event']) - int(count)
                     num_events = len(EEG['event'])
-                    # bids_importeventfile.m:97; urevent keeps every row, as after makeur (line 96).
+                    # EEGLAB's makeur clears event.epoch on continuous data before eventconsistency sorts.
+                    if EEG['trials'] == 1:
+                        for ev in EEG['event']:
+                            ev.pop('epoch', None)
                     EEG = eeg_checkset(EEG, 'eventconsistency')
                     if num_removed := num_events - len(EEG['event']):
                         warning(
