@@ -1,18 +1,20 @@
 import copy
 import logging
 import sys
+from pathlib import Path
 
 import h5py
 import numpy as np
 import pytest
 import scipy.io
+from scipy.io.matlab import MatlabOpaque
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.main_window import build_main_window
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
-from eegprep.functions.popfunc._matlab_fields import apply_field_rules
+from eegprep.functions.popfunc._matlab_fields import apply_field_rules, dataset_from_mat
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
@@ -24,6 +26,40 @@ from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
 from eegprep.plugins.clean_rawdata.clean_flatlines import clean_flatlines
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
+
+
+# MATLAB R2025b saved the contents of mat73_strings.set with -v7, using
+# -struct for the flat layout and a single EEG variable for the other.
+@pytest.mark.parametrize('filename', ['mat7_strings.set', 'mat7_wrapped.set'])
+def test_mat7_string_metadata(filename):
+    eeg = pop_loadset(Path(__file__).parent / 'fixtures' / filename)
+    assert eeg['chaninfo']['nosedir'] == '+X'
+    assert eeg['chaninfo']['topoplot'] == ['conv', 'on']
+    assert '__function_workspace__' not in eeg
+    assert [event['type'] for event in eeg['event']] == ['start', 'stop']
+    etc = eeg['etc']
+    assert etc['after'] == 'after'
+    assert etc['blank'] == etc['absent'] == ''
+    assert etc['unicode'] == 'hello 💖'
+    np.testing.assert_array_equal(etc['matrix'], [['r1c1', 'r1c2', 'r1c3'], ['r2c1', '', '']])
+    assert etc['empty'].shape == (0, 2)
+    assert etc['empty'].dtype == object
+    for key, kind in [('category', b'categorical'), ('date', b'datetime')]:
+        assert isinstance(etc[key], MatlabOpaque)
+        assert etc[key][0]['s2'] == kind
+    np.testing.assert_array_equal(eeg['data'], np.arange(1, 17).reshape((2, 8), order='F'))
+
+
+@pytest.mark.parametrize('damage', ['missing_workspace', 'invalid_id'])
+def test_mat7_string_reference_error(damage):
+    path = Path(__file__).parent / 'fixtures' / 'mat7_strings.set'
+    loaded = scipy.io.loadmat(path, struct_as_record=False, squeeze_me=False, mat_dtype=True)
+    if damage == 'missing_workspace':
+        del loaded['__function_workspace__']
+    else:
+        loaded['chaninfo'][0, 0].nosedir[0]['arr'].flat[4] = 999
+    with pytest.raises(ValueError, match='MCOS'):
+        dataset_from_mat(loaded)
 
 
 @pytest.mark.parametrize(

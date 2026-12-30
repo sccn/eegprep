@@ -36,6 +36,10 @@ array's dtype. ``pop_subcomp`` subtracts components with those stored
 activations. Event and channel indices load as integers, and integral
 ``run`` and ``session`` labels stay integers.
 
+In MATLAB v7 (MAT5) files, ``pop_loadset`` reads MATLAB ``string`` scalars
+as Python text, including event types and channel metadata. String arrays
+keep their MATLAB shape. Missing strings load as empty strings.
+
 When an existing two-file dataset is saved with ``savemode="resave"``,
 EEGPrep keeps writing the same ``.fdt`` sidecar. Resave requires a ``.set``
 filename. A dataset imported from a raw file (``.vhdr``, ``.edf``, and the

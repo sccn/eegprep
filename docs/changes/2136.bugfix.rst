@@ -1,0 +1,2 @@
+``pop_loadset`` now reads MATLAB ``string`` metadata in version 7 ``.set`` files,
+including channel information and event types.
