@@ -1,0 +1,2 @@
+The console now records ``pop_loadcnt`` and ``pop_loadeeg`` once per dataset
+in ``EEG.history``, including when replaying a File menu import.

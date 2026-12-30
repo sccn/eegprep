@@ -49,6 +49,10 @@ def std_makedesign(
 ) -> Any:
     """Create or replace a 1-based STUDY design.
 
+    When only ``variable1`` is named, a varying ``group`` becomes the second
+    factor unless it is already first or ``defaultdesign="forceoff"``.
+    Set ``variable2="none"`` or ``variable2=""`` to keep one factor.
+
     Design metadata and factor selections are stored. ``delfiles`` controls
     cached measure arrays: ``'on'`` or ``'limited'`` clear them on the design
     change, while ``'off'`` preserves any precomputed ``changrp``/``cluster``
@@ -136,12 +140,14 @@ def _design_variables(
     defaultdesign: str,
 ) -> list[dict[str, Any]]:
     labels = available_variables(study)
-    # Omitted variables fall back to condition/group. An explicit '' or 'none'
-    # clears that slot, matching EEGLAB, and must not restore the fallback.
-    omitted = all(label is None for label, _values, _vartype in specs)
-    if omitted and defaultdesign != "forceoff":
-        specs = _default_specs(study, labels)
     factors, _factor_values, _subjects, paired = std_getindvar(study)
+    first = specs[0][0]
+    if defaultdesign != "forceoff" and all(label is None for label, _, _ in specs[1:]):
+        if first is None:
+            specs = _default_specs(study, labels)
+        elif not _empty_label(first) and first != "group" and "group" in factors:
+            # Avoid duplicating group when it is already first (sccn/eeglab#1323).
+            specs = (specs[0], ("group", *specs[1][1:]), *specs[2:])
     paired_by_label = dict(zip(factors, paired, strict=True))
     variables = []
     for label, values, vartype in specs:
@@ -203,10 +209,10 @@ def _history_command(
 ) -> str:
     kwargs: dict[str, Any] = {"name": design["name"], "delfiles": delfiles, "defaultdesign": defaultdesign}
     variables = [variable for variable in design.get("variable") or [] if variable.get("label")]
-    # EEGLAB's recorded command omits empty labels. Re-running it restores the
-    # default condition variable, so an empty design records explicit 'none'.
+    # Explicit clears keep replay from restoring omitted default factors.
     if not variables:
         kwargs["variable1"] = "none"
+    if len(variables) < 2:
         kwargs["variable2"] = "none"
     for index, variable in enumerate(variables, start=1):
         kwargs[f"variable{index}"] = variable["label"]

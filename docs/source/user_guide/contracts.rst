@@ -18,6 +18,10 @@ Stored EEG dictionaries are normalized through ``eeg_checkset`` or an
 invariants. If you build a dataset dictionary by hand, pass it through
 ``eeg_checkset`` before handing it to other functions.
 
+If the dataset reference is still missing or empty after channel checks,
+``eeg_checkset`` sets ``EEG["ref"]`` to ``"common"``. This sets the reference
+label without changing the samples.
+
 You can supply lists or NumPy arrays for original event and channel records
 (``urevent``, ``urchanlocs``), event and epoch descriptions, spectral caches
 (``specdata``, ``specicaact``), and ICA channel indices. The checked dataset
@@ -31,6 +35,16 @@ negative values raise a ``ValueError``. An index above ``nbchan - 1`` raises
 while the dataset holds ICA weights. After the weights are removed, for
 example when re-referencing drops a channel of a partial decomposition, the
 old indices may remain and are ignored, as in EEGLAB.
+
+Each channel's ``urchan`` index points to a record in ``urchanlocs``. Indices
+start at zero in Python and one in SET files. When ``urchanlocs`` is empty,
+``eeg_checkset`` removes ``urchan`` from every channel. A populated table
+preserves the indices, even when the channel order differs.
+
+If ``urchanlocs`` is missing, the first check adds an empty table and keeps
+the indices. The next check removes them. A full ``pop_loadset`` load removes
+them immediately. Loading metadata only (``loadmode="info"``) or selecting
+channels keeps them until the next check.
 
 Channel locations can be normalized independently with
 ``eeg_checkchanlocs``. It fills the standard location fields, converts
@@ -46,6 +60,13 @@ arguments are 1-based at the public API boundary, while stored
 column-major order for EEGLAB-compatible numerical workflows. A missing
 ``icaact``, an empty ``icaact``, and ``icaact`` set to ``None`` all compute
 component activity from ``icaweights``, ``icasphere``, and the channel data.
+
+In ``eeg_getdatact``, omit ``channel`` or pass an empty list to select all
+channels. Otherwise, use positive channel numbers. The function returns
+each available channel once in ascending order and ignores numbers beyond
+the channel count after any interpolation. For example, on five channels,
+``channel=[7, 5, 2, 5]`` returns rows 2 and 5, and ``channel=[7]`` returns
+zero rows with the original sample and trial dimensions.
 
 ``event`` entries keep EEGLAB-facing ``latency`` values and, when available,
 ``urevent`` pointers back to ``urevent`` entries. ``urevent`` is the

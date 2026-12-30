@@ -234,6 +234,8 @@ def _options_from_gui(
             options[values_key] = parse_design_values(result.get(values_key))
     variables = result.get("variable_summary")
     if _is_variable_list(variables):
+        if len(variables) == 1:
+            options["variable2"] = "none"
         design = _selected_design(study or {}, int(result.get("designind") or designind or 1))
         if design.get("name"):
             options["name"] = str(design["name"])
@@ -690,6 +692,7 @@ def _options_from_editor_design(design: dict[str, Any]) -> dict[str, Any]:
     }
     if not labeled:
         options["variable1"] = "none"
+    if len(labeled) < 2:
         options["variable2"] = "none"
     for index, variable in enumerate(labeled[:_STORED_DESIGN_VARIABLES], start=1):
         raw_vartype = variable.get("vartype")
