@@ -1237,6 +1237,23 @@ def test_statcond_supplied_flat_replay(replay_grid, cluster):
                 np.testing.assert_array_equal(result.matlab_primary[field], original.matlab_primary[field])
 
 
+def test_statcond_cluster_single_supplied_effect(replay_grid):
+    # EEGLAB applies the column design's cutoff to a single array, even on a two-way grid.
+    draws = np.zeros((20, 99))
+    draws[:2, :10] = 10
+    draws[2, 10:50] = 10
+    observed = np.zeros((20, 1))
+    observed[:2] = 2.25
+    observed[3] = 5
+    opts = dict(method="perm", cluster="on", tail="one", alpha=0.05, surrog=draws, stats=observed)
+    with pytest.raises(ValueError, match="MATLAB:innerdim"):
+        statcond(replay_grid, paired="off", **opts)
+    result = statcond(replay_grid, paired="on", **opts)
+    expected = np.ones((4, 5))
+    expected[:, 0] = [0.11, 0.11, 1, 0.51]
+    np.testing.assert_array_equal(result.pvalue, expected)
+
+
 @pytest.mark.parametrize("method", ["param", "perm"])
 def test_statcond_empty_surrogates(replay_grid, method):
     data = list(replay_grid[:, 0])

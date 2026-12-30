@@ -138,8 +138,9 @@ def statcond(
             output. Set ``"off"`` to silence these messages.
         structoutput: Accepted for EEGLAB calls. The Python return is still a
             :class:`StatcondResult`; a single MATLAB output is the struct.
-        cluster: For one-way resampling tests, ``"on"`` groups consecutive
-            absolute statistics above a fixed t or F cutoff. For k conditions,
+        cluster: For one-way tests or a single supplied effect on a paired
+            two-way grid, ``"on"`` groups consecutive absolute statistics above
+            a fixed t or F cutoff. Three effects use pointwise tests. For k conditions,
             F has k - 1 numerator degrees of freedom. The denominator uses
             ``(k - 1) * (cases per condition - 1)`` for paired data and total
             cases minus k for unpaired data. The t cutoff is the square root
@@ -248,10 +249,14 @@ def statcond(
             pvalue_tail = "one" if statistic_kind.startswith("f") else tail
             pvalue = _surrogate_pvalues(surrogate_stat, observed_stat, pvalue_tail)
 
-    if cluster and method_name != "param" and len(grid) == 1:
+    if cluster and method_name != "param" and not isinstance(surrogate_stat, TwoWayEffects):
         if alpha is None:
             alpha = 0.05
             logger.warning("Alpha value set to 0.05 automatically")
+        # statcond.m uses the column count for one supplied effect. With unpaired
+        # rows, sum(nCases) gives a vector and the cutoff calculation fails.
+        if len(grid) > 1 and not paired_flag_value:
+            raise ValueError("MATLAB:innerdim: Cannot cluster a single supplied effect on an unpaired two-way grid.")
         cutoff = _cluster_cutoff(grid[0], paired=paired_flag_value, forceanova=forceanova, alpha=alpha)
         pvalue = _cluster_pvalues(observed_stat, surrogate_stat, cutoff)
 

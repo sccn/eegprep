@@ -68,6 +68,11 @@ draw counts. Use ``TwoWayEffects`` for named effects. Lists, tuples of arrays
 and NumPy object cells follow the MATLAB output order above for both
 ``surrog`` and ``stats``. Replay returns no degrees of freedom.
 
+With ``cluster="on"``, replaying one effect on a paired two-factor grid
+uses the number of columns as the condition count for the cutoff.
+An unpaired grid rejects this call. Replaying all three effects together
+always gives pointwise p values.
+
 ``statcond`` accepts the same options as keywords or as positional name/value
 pairs. ``mode`` selects the method when it is non-empty.
 
