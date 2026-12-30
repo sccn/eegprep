@@ -10,9 +10,15 @@ import numpy as np
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
 from eegprep.functions.adminfunc.storage import MemmapData, OffloadedData
 from eegprep.functions.miscfunc.linspace import linspace
-from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, restore_dataset_container, struct_records
+from eegprep.functions.miscfunc.matlab_inputs import (
+    as_dataset_list,
+    is_matlab_empty,
+    restore_dataset_container,
+    struct_records,
+)
 from eegprep.functions.miscfunc.misc import matlab_mtimes, round_mat
 from eegprep.functions.miscfunc.pinv import pinv
+from eegprep.functions.popfunc._event_utils import event_field_names
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules, normalize_icachansind
 
 logger = logging.getLogger(__name__)
@@ -146,27 +152,41 @@ def _eventconsistency(EEG):
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
 
-    # 3. Remove out-of-bounds events (MATLAB lines 439-449)
+    # 3. Remove out-of-bounds events (MATLAB lines 452-462)
     pnts = int(EEG.get('pnts', 0))
     trials = int(EEG.get('trials', 1))
     upper_bound = pnts * trials + 1
+    total = len(events)
     events = [event for event in events if _latency_in_bounds(event, upper_bound)]
+    removed = total - len(events)
+    if removed:
+        logger.warning(
+            "eeg_checkset warning: %d/%d events had out-of-bounds latencies and were removed",
+            removed,
+            total,
+        )
     if not events:
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
 
-    # 4. Remove events with invalid epoch numbers (MATLAB lines 456-477)
-    if trials > 1:
+    # 4. Check epoch numbers before single-trial cleanup removes the field.
+    if trials >= 1:
         keep = []
         for event in events:
             epoch = event.get('epoch')
             if epoch is None:
                 keep.append(event)
-            elif _real_number(epoch) is not None and 1 <= epoch <= trials:
+            elif _real_number(epoch) is None:
+                if trials == 1:
+                    keep.append(event)
+            elif 1 <= epoch <= trials:
                 keep.append(event)
         if len(keep) < len(events):
             logger.info(f"eeg_checkset: {len(events) - len(keep)} events with invalid epoch removed")
         events = keep
+        if not events:
+            EEG['event'] = np.asarray(events, dtype=object)
+            return EEG
 
     # 5. Chain durations of consecutive equal-latency boundary-list entries (MATLAB lines 521-546)
     boundary_idx = eeg_findboundaries(EEG={'event': events, 'setname': '_'})
@@ -641,6 +661,15 @@ def eeg_checkset(EEG, *checks):
         apply_option_single(EEG)
 
     _match_counts_to_data(EEG)
+    # eeg_checkchanlocs.m:111 checks for an existing table before eeg_checkset.m:1275 supplies it.
+    if 'urchanlocs' in EEG and is_matlab_empty(EEG['urchanlocs']):
+        channels = struct_records(EEG['chanlocs'])
+        if channels and any('urchan' in chan for chan in channels):
+            for index, chan in enumerate(channels):
+                if 'urchan' in chan:
+                    channels[index] = chan.copy()
+                    del channels[index]['urchan']
+            EEG['chanlocs'] = np.asarray(channels, dtype=object)
     _normalize_optional_fields(EEG)
     # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
     # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
@@ -728,6 +757,15 @@ def eeg_checkset(EEG, *checks):
         records = struct_records(event)
         if records is not None:
             EEG['event'] = np.asarray([dict(item) for item in records], dtype=object)
+
+    # eeg_checkset.m:892-895 keeps urevent if the optional checks removed every event.
+    if (
+        not _array_is_empty(EEG['urevent'])
+        and not _array_is_empty(EEG['event'])
+        and 'urevent' not in event_field_names(EEG['event'], include_urevent=True)
+    ):
+        logger.warning('Inconsistency between urevent (backup) and event structures, removing urevent structure')
+        EEG['urevent'] = np.array([])
 
     # Build epoch structure from events (for epoched data)
     # This matches MATLAB's eeg_checkset behavior (lines 611-670 in eeg_checkset.m)

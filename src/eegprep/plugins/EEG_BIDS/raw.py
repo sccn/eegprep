@@ -15,7 +15,7 @@ def load_raw_eeg_file(
     filename: str,
     *,
     dtype: np.dtype,
-) -> tuple[dict[str, Any], float, np.ndarray, dict[str, Any]]:
+) -> tuple[dict[str, Any], float, dict[str, Any]]:
     """Load a supported BIDS raw EEG file into an EEG dictionary."""
     _path, ext = os.path.splitext(filename)
     ext = ext.lower()
@@ -27,16 +27,13 @@ def load_raw_eeg_file(
         eeg["data"] = eeg["data"].astype(dtype)
         report = {"ImporterUsed": "pop_loadset"}
         srate = eeg["srate"]
-        times_sec = eeg["times"] / 1000.0
-        return eeg, srate, times_sec, report
+        return eeg, srate, report
 
     if ext == ".vhdr":
-        eeg, srate, times_sec, raw_report = _load_brainvision_file(filename, dtype=dtype)
-        return eeg, srate, times_sec, raw_report
+        return _load_brainvision_file(filename, dtype=dtype)
 
     if ext in {".edf", ".bdf"}:
-        eeg, srate, times_sec, raw_report = _load_edf_bdf_file(filename, dtype=dtype)
-        return eeg, srate, times_sec, raw_report
+        return _load_edf_bdf_file(filename, dtype=dtype)
 
     if ext in [".fdt", ".vmrk", ".eeg"]:
         raise ValueError(
@@ -49,24 +46,22 @@ def _load_brainvision_file(
     filename: str,
     *,
     dtype: np.dtype,
-) -> tuple[dict[str, Any], float, np.ndarray, dict[str, Any]]:
+) -> tuple[dict[str, Any], float, dict[str, Any]]:
     eeg = pop_loadbv(filename)
     eeg["data"] = np.asarray(eeg["data"], dtype=dtype)
     srate = float(np.asarray(eeg["srate"]).reshape(-1)[0])
-    times_sec = np.asarray(eeg["times"], dtype=float) / 1000.0
     eeg["chaninfo"].setdefault("nosedir", "+X")
-    return eeg, srate, times_sec, {"ImporterUsed": "pop_loadbv"}
+    return eeg, srate, {"ImporterUsed": "pop_loadbv"}
 
 
 def _load_edf_bdf_file(
     filename: str,
     *,
     dtype: np.dtype,
-) -> tuple[dict[str, Any], float, np.ndarray, dict[str, Any]]:
+) -> tuple[dict[str, Any], float, dict[str, Any]]:
     """Read EDF or BDF without BioSig, with the calibration and events of ``pop_biosig``."""
     eeg, importer = read_edf_bdf(filename)
     eeg["data"] = np.asarray(eeg["data"], dtype=dtype)
     srate = float(np.asarray(eeg["srate"]).reshape(-1)[0])
-    times_sec = np.asarray(eeg["times"], dtype=float) / 1000.0
     eeg["chaninfo"].setdefault("nosedir", "+X")
-    return eeg, srate, times_sec, {"ImporterUsed": importer}
+    return eeg, srate, {"ImporterUsed": importer}
