@@ -1,0 +1,2 @@
+``pop_reref`` now records channel numbers in the history when you
+reference one dataset by channel label.

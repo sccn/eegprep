@@ -419,6 +419,7 @@ class TestPopReref(DebuggableTestCase):
             (-1.0, 0.0, 0.0),
             (0.0, -1.0, 0.0),
             (0.5, 0.5, 0.7071),
+            (-0.5, 0.5, 0.7071),
         ]
         chanlocs = []
         for idx in range(nbchan):
@@ -554,6 +555,7 @@ class TestPopReref(DebuggableTestCase):
         {removed_code}
         {nodatchans_code}
         [EEG, com] = pop_reref(EEG, {ref_expr}{option_expr});
+        com_ml = com;
         data_ml = EEG.data;
         nbchan_ml = EEG.nbchan;
         labels_ml = {{EEG.chanlocs.labels}};
@@ -562,7 +564,7 @@ class TestPopReref(DebuggableTestCase):
         if isempty(EEG.icasphere), icasphere_ml = []; else, icasphere_ml = EEG.icasphere; end
         if isempty(EEG.icaact), icaact_ml = []; else, icaact_ml = EEG.icaact; end
         if isempty(EEG.icachansind), icachansind_ml = []; else, icachansind_ml = EEG.icachansind; end
-        save({self._matlab_string(temp_output)}, 'data_ml', 'nbchan_ml', 'labels_ml', ...
+        save({self._matlab_string(temp_output)}, 'com_ml', 'data_ml', 'nbchan_ml', 'labels_ml', ...
             'icawinv_ml', 'icaweights_ml', 'icasphere_ml', 'icaact_ml', 'icachansind_ml');
         """
         self.eeglab.engine.eval(matlab_code, nargout=0)
@@ -700,7 +702,16 @@ class TestPopReref(DebuggableTestCase):
 
         _out, com = pop_reref(EEG, ref='Ch2', keepref='on', return_com=True)
 
-        self.assertEqual(com, "EEG = pop_reref( EEG, {'Ch2'}, 'keepref', 'on');")
+        self.assertEqual(com, "EEG = pop_reref( EEG, 2, 'keepref', 'on');")
+
+        _out, com = pop_reref(EEG, ref=['Ch3', 'Ch1'], return_com=True)
+        self.assertEqual(com, "EEG = pop_reref( EEG, [1 3]);")
+
+        _out, com = pop_reref(EEG, ref=[3, 1], return_com=True)
+        self.assertEqual(com, "EEG = pop_reref( EEG, [3 1]);")
+
+        _out, com = pop_reref([EEG, EEG], ref=['Ch3', 'Ch1'], return_com=True)
+        self.assertEqual(com, "EEG = pop_reref( EEG, {'Ch3','Ch1'});")
 
     def test_history_command_formats_numeric_channels_as_matlab_indices(self):
         EEG = self.create_simple_eeg(nbchan=4, pnts=20)
@@ -825,6 +836,16 @@ class TestPopReref(DebuggableTestCase):
         np.testing.assert_allclose(
             py_result['data'], data_ml, rtol=1e-3, atol=1e-3, err_msg="Data re-referencing differs from MATLAB"
         )
+
+    def test_parity_label_reference_history_with_matlab(self):
+        EEG = self.create_simple_eeg(nbchan=6, pnts=20)
+        EEG['chanlocs'][0]['labels'] = 'FPz'
+        EEG['chanlocs'][1]['labels'] = 'EOG1'
+
+        for ref, ref_expr in [(['EOG1', 'FPz'], "{'EOG1','FPz'}"), ('EOG1', "'EOG1'")]:
+            ml_result = self._matlab_pop_reref(EEG, ref_expr)
+            _out, com = pop_reref(EEG, ref=ref, return_com=True)
+            self.assertEqual(com, ml_result['com_ml'].item().replace("] )", "])"))
 
     def test_parity_explicit_reference_keepref_with_matlab(self):
         """Test MATLAB parity for explicit common reference with keepref."""

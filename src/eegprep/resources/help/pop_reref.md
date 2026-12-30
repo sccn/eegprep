@@ -24,7 +24,7 @@ Numeric channel numbers are 1-based in the GUI, Python API, and command history.
 Inputs:
 
 - `EEG`: input EEG dataset.
-- `ref`: `[]` or `None` for average reference, a 1-based channel number, a sequence of 1-based channel numbers, a channel label, or a sequence of channel labels.
+- `ref`: `[]` or `None` for average reference, a 1-based channel number, a sequence of 1-based channel numbers, a channel label, or a sequence of channel labels. When you supply labels, history records channel numbers for one dataset and keeps the labels for multiple datasets.
 
 Optional inputs:
 
