@@ -12,6 +12,12 @@ surrogate replications.
 Condition Tests
 ===============
 
+In a one-way unpaired ANOVA with unequal group sizes, the F statistic is
+undefined at any point where all observations across all groups are identical.
+Both ``anova1_cell`` and ``statcond`` return ``NaN`` for F at that point.
+The parametric p-value from ``statcond`` is also ``NaN``. Other points in the
+same arrays are unaffected.
+
 ``statcond(..., return_resampling_array=True)`` returns a
 ``SurrogateDistribution``. With ``arraycomp="on"`` (the default), it contains
 ``naccu`` condition grids; every condition keeps its original feature and case
@@ -73,12 +79,27 @@ on a third line. Set ``verbose="off"`` to silence these messages. Supplying
 
 Unpaired ``variance`` defaults to Welch's inhomogenous formula,
 matching EEGLAB ``statcond`` ``finputcheck``. ``ttest2_cell`` itself still
-defaults to equal variance. ``cluster="on"`` replaces one-way permutation
-p-values with cluster-extent results. The cluster-forming threshold uses the
-t or F degrees of freedom of the test. EEGLAB's ``statcond.m`` lines 470 and
-490 pass the feature count to ``tcdf``:
-``tcdf(-abs(surrogval), size(surrogval,1))`` and
-``tcdf(-abs(ori_vals), length(ori_vals))``.
+defaults to equal variance.
+
+Conditions must match along every axis except the case axis, even when
+you supply ``stats`` and ``surrog``. Unpaired groups may have different
+numbers of cases.
+
+For one-way resampling tests, ``cluster="on"`` groups consecutive points
+whose absolute statistic exceeds a fixed cutoff. Observed and surrogate
+data use the same cutoff. For k conditions, the critical F value uses
+``k - 1`` numerator degrees of freedom. The denominator degrees of freedom
+are ``(k - 1) * (cases per condition - 1)`` for paired data and the total
+number of cases minus k for unpaired data. The t cutoff is the square root
+of the critical F for two conditions. Welch's test keeps its pointwise
+degrees of freedom in the result.
+
+If b surrogates have a longest run at least as long as an observed cluster,
+each point in that cluster gets ``p = (1 + b) / (1 + naccu)``. Other points
+get 1. With supplied surrogates, ``naccu`` is the length of their last axis.
+The mask selects ``p < alpha``, so use at least ``1 / alpha`` surrogates
+(20 at the default ``alpha=0.05``) for a cluster to reach significance.
+
 ``returnresamplingarray`` is the name/value form of
 ``return_resampling_array``. Those cells are drawn from a MATLAB
 ``rng('default')`` Twister. The Python ``samples`` stream is the ``rng``
@@ -105,14 +126,19 @@ permutation inference are available. Multiple-comparison options are ``none``,
 correction; ``bonferoni`` and ``holms`` remain accepted migration spellings.
 
 As in FieldTrip, Bonferroni, Holm, and FDR leave the reported pointwise
-``pvalue`` unchanged and apply their correction to ``mask``. Monte Carlo
-probabilities use a plus-one estimate, so finite randomization runs cannot
-report zero probability. Max-statistic correction returns family-wise
-corrected probabilities and masks; two-condition tests use absolute t values
-for conventional two-sided inference. This fulfills the EEGLAB wrapper's
-documented two-tailed output contract directly; FieldTrip's internal
-``correcttail='alpha'`` representation instead pairs a one-tail probability
-with a halved alpha threshold.
+``pvalue`` unchanged and apply their correction to ``mask``.
+
+For two-condition Monte Carlo tests, count ties in both tails and double the
+smaller tail probability, capped at 1. With ``N`` random draws, each tail uses
+``(count + 1) / (N + 1)``, so the smallest possible p-value is ``2 / (N + 1)``.
+With all permutations, each tail uses ``count / N`` and the minimum is ``2 / N``.
+For example, groups of three and four cases give 35 permutations, so no exact
+two-sided p-value can reach 0.05.
+
+The ``max`` correction compares each observed t value with the largest t value
+in each draw for the right tail and the smallest for the left. Undefined
+tests are ignored when finding these extremes and retain a NaN p-value.
+The corrected p-values are compared directly with ``alpha`` to form ``mask``.
 
 With ``mcorrect="fdr"``, ``statcondfieldtrip`` uses FieldTrip's Benjamini-Yekutieli
 correction. It is stricter than the default Benjamini-Hochberg correction in
@@ -136,12 +162,12 @@ connectivity explicitly when those dimensions are present.
 The supported cluster policy is a parametric cluster-forming threshold and
 FieldTrip's default ``clusterstatistic="maxsum"``. Set ``clusteralpha`` to
 derive the critical t or F value, or provide a positive ``clustercritval``
-directly. Positive and negative t-value clusters are formed separately. The
-largest absolute cluster mass across both signs is retained for every
-permutation, giving one direct two-sided family-wise null distribution; F tests
-use their right tail. This is intentionally more explicit than FieldTrip's
-internal representation using separate one-tail probabilities and a corrected
-alpha threshold.
+directly. Positive and negative t-value clusters are formed separately. Each
+cluster's mass is compared with the largest mass of its own sign in each
+draw, using zero when no cluster of that sign forms. The resulting tail
+probability is doubled and capped at 1. The reported ``cluster_null`` keeps
+the largest mass across both signs per draw, so it cannot reproduce these
+p-values on its own. F tests use only the right tail.
 
 Paired two-condition permutations swap labels independently within each case;
 unpaired permutations pool case labels and split them back into the original
