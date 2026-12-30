@@ -50,6 +50,33 @@ def test_reference_pop_reref_original_average_reference_recording(eeglab_backend
     eeglab_backend("pop_reref", eeg, np.empty((0, 0)))
 
 
+@pytest.mark.parametrize("ref", ["1", ["1"], np.array(["1"])])
+def test_pop_reref_digit_label(ref):
+    eeg = pop_loadset("sample_data/eeglab_data.set")
+    with pytest.raises(ValueError, match="channel '1' was not found"):
+        pop_reref(eeg, ref)
+    assert eeg["chanlocs"][0]["labels"] == "FPz"
+    assert "FPz" not in [loc["labels"] for loc in pop_reref(eeg, 1)["chanlocs"]]
+
+    labels = [str(i) for i in range(32, 0, -1)]
+    for loc, label in zip(eeg["chanlocs"], labels, strict=True):
+        loc["labels"] = label
+    out = pop_reref(eeg, ref)
+    assert [loc["labels"] for loc in out["chanlocs"]] == labels[:-1]
+    np.testing.assert_array_equal(out["data"], pop_reref(eeg, 32)["data"])
+
+
+def test_pop_reref_numeric_position_and_exclusion_with_digit_labels():
+    eeg = pop_loadset("sample_data/eeglab_data.set")
+    labels = [str(i) for i in range(32, 0, -1)]
+    for loc, label in zip(eeg["chanlocs"], labels, strict=True):
+        loc["labels"] = label
+    out = pop_reref(eeg, 1)
+    assert [loc["labels"] for loc in out["chanlocs"]] == labels[1:]
+    np.testing.assert_array_equal(out["data"], eeg["data"][1:] - eeg["data"][0])
+    np.testing.assert_array_equal(pop_reref(eeg, [], exclude="1")["data"], pop_reref(eeg, [], exclude=1)["data"])
+
+
 def test_pop_reref_current_suite_standard_method_with_multiple_references():
     eeg = {
         "data": np.arange(1, 61, dtype=float).reshape(3, 20),

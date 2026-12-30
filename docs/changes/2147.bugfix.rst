@@ -1,0 +1,2 @@
+``pop_reref(EEG, "1")`` now selects the channel labeled ``1`` and raises
+``ValueError`` if it is missing. Use ``pop_reref(EEG, 1)`` for the first channel.
