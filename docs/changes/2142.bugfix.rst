@@ -1,0 +1,1 @@
+With legacy ``.dat`` files, ``eeg_getdatact`` now reads intact channels even when a later channel is incomplete. Errors identify the requested channel that could not be read.

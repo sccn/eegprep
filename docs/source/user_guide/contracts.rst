@@ -62,7 +62,11 @@ channels. Otherwise, use positive channel numbers. The function returns
 each available channel once in ascending order and ignores numbers beyond
 the channel count after any interpolation. For example, on five channels,
 ``channel=[7, 5, 2, 5]`` returns rows 2 and 5, and ``channel=[7]`` returns
-zero rows with the original sample and trial dimensions.
+zero rows with the original sample and trial dimensions. For a legacy
+``.dat`` file, a channel subset request without interpolation reads only
+the requested rows. If a requested row is incomplete, the error names
+the channel. A request with as many entries as channels counts as a full
+read, even if it repeats a channel number.
 
 ``event`` entries keep EEGLAB-facing ``latency`` values and, when available,
 ``urevent`` pointers back to ``urevent`` entries. ``urevent`` is the
