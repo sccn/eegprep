@@ -279,25 +279,18 @@ def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> d
     study = ensure_study(study)
     existing = _datasetinfo_list(study.get("datasetinfo"))
     infos: list[dict[str, Any]] = []
-    # Without epochs, EEGLAB keeps complete saved labels until an explicit rebuild.
-    clear_trialinfo = count_datasets_without_epochs(datasets) > 0 and (
-        len(existing) != len(datasets)
-        or any(
-            len(trialinfo_rows(info.get("trialinfo"))) != int(eeg.get("trials", 1) or 1)
-            for info, eeg in zip(existing, datasets, strict=True)
-        )
-    )
+    missing_epochs = count_datasets_without_epochs(datasets) > 0
     for index, eeg in enumerate(datasets, start=1):
         previous = existing[index - 1] if index <= len(existing) else {}
         info = dataset_info_from_eeg(index, eeg)
+        if missing_epochs:
+            info.pop("trialinfo", None)
         for field in ("subject", "condition", "group", "session", "run", "comps", "trialinfo"):
             if not _empty_value(previous.get(field)):
                 info[field] = previous[field]
         for key, value in previous.items():
             if key not in info:
                 info[key] = deepcopy(value)
-        if clear_trialinfo:
-            info.pop("trialinfo", None)
         infos.append(info)
     if not datasets:
         infos = existing
