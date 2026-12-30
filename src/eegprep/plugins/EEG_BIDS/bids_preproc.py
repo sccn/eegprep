@@ -301,7 +301,7 @@ def _write_sidecars(EEG, fn, OutputDir, report, SkippedStages, EpochBaseline):
         }
     )
     with open(fpath_coordsystem, 'w', newline='\n') as fp:
-        json.dump(coordsystem, fp, indent=4)
+        json.dump(_json_safe(json_safe(coordsystem)), fp, indent=4, allow_nan=False)
 
     # rewrite/update the _eeg.json file
     fpath_eeg = gen_derived_fpath(fn, outputdir=OutputDir, suffix='eeg', extension='.json')

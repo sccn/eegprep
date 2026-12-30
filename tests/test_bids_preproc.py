@@ -816,6 +816,27 @@ def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
     assert rerun == fresh | extra
 
 
+@pytest.mark.parametrize("return_data", [True, False])
+def test_cached_run_preserves_fiducials(sidecar_recording, return_data):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    common.update(OutputDir=str(out), CommonAverageReference=False, ReturnData=return_data)
+    src.with_name("sub-01_task-rest_channels.tsv").write_text("name\ttype\tunits\nFPz\tEEG\tuV\n")
+    src.with_name("sub-01_electrodes.tsv").write_text("name\tx\ty\tz\nFPz\t80\t30\t5\n")
+    fiducials = {"NAS": [90, 0, 0], "LPA": [0, 75, 0], "RPA": [0, -75, 0]}
+    coords = {"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm", "FiducialsCoordinates": fiducials}
+    src.with_name("sub-01_coordsystem.json").write_text(json.dumps(coords))
+    sidecar = out / src.parent.relative_to(root) / "sub-01_task-rest_coordsystem.json"
+
+    bids_preproc(str(src), **common)
+    original = _strict_loads(sidecar.read_text())
+    assert original["FiducialsCoordinates"] == fiducials
+    sidecar.unlink()
+    cached = bids_preproc(str(src), **common)
+    assert (cached is not None) == return_data
+    assert _strict_loads(sidecar.read_text()) == original
+
+
 def test_cached_run_restores_sidecars(sidecar_recording):
     root, src, common = sidecar_recording
     out = root / "derivatives" / "cached"
