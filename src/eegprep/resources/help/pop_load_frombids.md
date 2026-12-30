@@ -31,11 +31,15 @@ locations from known channel labels or a packaged montage resource.
 
 With `bidschanloc=True`, a `recording-head` file uses its own
 `electrodes.tsv` if available, then a shared table. The selected table
-determines which `coordsystem.json` applies. A head table can use a shared
-JSON file, but a shared table cannot use a recording specific JSON file.
-For both lookups, recording, task and run labels must match the source
-or be absent. Among files with the same recording priority, the most
-matching task and run labels win.
+determines which `coordsystem.json` applies. A head table prefers a head
+JSON file, then a shared one. A shared table prefers a shared JSON file.
+In each search, a matching recording label takes priority, followed by
+the most matching task and run labels.
+
+If no match or shared file exists, the importer can use a file for a
+different task or run. It can also use a labeled file when the source
+has no recording label. A warning names the file it uses. A head recording
+never takes positions or units from a file labeled `recording-arm`.
 
 If no compatible table exists or `bidschanloc=False`, the recording keeps
 its embedded positions. Without a compatible JSON file, the importer warns

@@ -237,15 +237,20 @@ With ``bidschanloc=True``, a file named
 ``sub-01_recording-head_electrodes.tsv`` in preference to
 ``sub-01_electrodes.tsv``. The selected table determines which
 ``coordsystem.json`` supplies the frame and units. A head table prefers
-a head JSON file and can use a shared one. A shared table uses only a
-shared JSON file. Neither lookup needs a ``channels.tsv`` file.
+a head JSON file, then a shared one. A shared table prefers a shared
+JSON file. Neither lookup needs a ``channels.tsv`` file.
 
-Each recording, task or run label on a candidate must match its source
-(the EEG file for the table, the table for the JSON file). A candidate
-may omit these labels. A matching recording takes priority, followed by
-the greatest number of matching task and run labels. Unlike the first
-file fallback in EEGLAB, this excludes positions or units labeled
-``recording-arm`` for a head recording.
+The importer first looks for files whose recording, task and run labels
+match the source or are absent. The source is the EEG file for the table
+and the table for the JSON file. A matching recording takes priority,
+followed by the greatest number of matching task and run labels.
+
+If that search fails, the importer relaxes the task and run filters.
+It can also use a labeled file when the source lacks a recording label.
+A warning names the file it uses. For example, a shared electrode table
+can use the only ``task-rest_coordsystem.json`` file in the folder.
+A ``recording-head`` EEG never takes positions or units from
+``recording-arm``, even if those are the only files available.
 
 Without a compatible table or with ``bidschanloc=False``, embedded positions
 are preserved. If no compatible JSON file exists, the importer warns and

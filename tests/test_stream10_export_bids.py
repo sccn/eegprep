@@ -447,7 +447,15 @@ def test_bids_import_prefers_the_value_column(tmp_path):
         ("other_task", {"": 60, "_task-sleep_recording-head": 90}, [""], "", "", 60),
         ("no_channels", {"": 60}, [""], "", "", 60),
         ("plain_no_channels", {"": 60}, [""], "", "", 60),
-        ("plain_foreign", {"_recording-arm": 90}, ["_recording-arm"], None, None, 6),
+        ("plain_foreign", {"_recording-arm": 90}, ["_recording-arm"], "_recording-arm", "_recording-arm", 90),
+        ("plain_task", {"_task-sleep": 60}, ["_task-sleep"], "_task-sleep", "_task-sleep", 60),
+        ("different_run", {"_run-01": 60}, ["_run-01"], "_run-01", "_run-01", 60),
+        ("plain_run", {"_run-01": 60}, ["_run-01"], "_run-01", "_run-01", 60),
+        ("plain_task_json", {"": 60}, ["_task-rest"], "", "_task-rest", 60),
+        ("run_json", {"": 60}, ["_run-01"], "", "_run-01", 60),
+        ("desc", {"": 60}, [""], "", "", 60),
+        ("desc_json", {"_desc-cleaned": 60}, [""], "_desc-cleaned", "", 60),
+        ("head_json", {"": 60}, ["_recording-head"], "", "_recording-head", 60),
         ("disabled", {"_recording-head": 70}, ["_recording-head"], None, None, 6),
         ("recording_first", {"_task-rest": 60, "_recording-head": 70}, [""], "_recording-head", "", 70),
         (
@@ -465,8 +473,17 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
     eeg["chanlocs"] = [{"labels": "Fz", "X": 1, "Y": 2, "Z": 3}, {"labels": "Cz", "X": 4, "Y": 5, "Z": 6}]
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="rest"))
     folder = root / "sub-01" / "eeg"
+    if case.startswith("desc"):
+        description = root / "dataset_description.json"
+        metadata = json.loads(description.read_text(encoding="utf-8"))
+        metadata.update(DatasetType="derivative", GeneratedBy=[{"Name": "eegprep"}])
+        description.write_text(json.dumps(metadata), encoding="utf-8")
     if not case.startswith("plain"):
-        tag = "_run-01_recording-head" if case == "run" else "_recording-head"
+        tag = {"run": "_run-01_recording-head", "different_run": "_run-02", "run_json": "_run-01"}.get(
+            case, "_recording-head"
+        )
+        if case.startswith("desc"):
+            tag += "_desc-cleaned"
         for path in folder.glob("*_task-rest_*"):
             path.rename(path.with_name(path.name.replace("_task-rest_", f"_task-rest{tag}_")))
     if case.endswith("no_channels"):
@@ -498,6 +515,13 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
         else:
             assert Path(report[key]) == folder.relative_to(root) / f"sub-01{tag}_{suffix}"
     assert not any("Found multiple BIDS" in message for message in report["Warnings"])
+    fallbacks = [message for message in report["Warnings"] if "Falling back" in message]
+    if case in ("plain_foreign", "plain_task", "different_run", "plain_run"):
+        assert len(fallbacks) == 1 and Path(report["ElectrodesFrom"]).name in fallbacks[0]
+    elif case in ("plain_task_json", "run_json", "head_json"):
+        assert len(fallbacks) == 1 and Path(report["CoordsystemFrom"]).name in fallbacks[0]
+    else:
+        assert not fallbacks
 
 
 def test_imported_bids_dataset_can_be_saved(tmp_path):

@@ -257,22 +257,18 @@ def pop_load_frombids(
 
             break
 
+        eeg_recording = query_entities.get('recording')
+
         def _location_file(source, suffix, extension):
             query = query_for_adjacent_fpath(source, suffix=suffix, extension=extension)
             run = query.get('run')
-            # Omitting a filter would also admit files for a different recording, task or run.
             missing = bids.layout.Query.NONE
+            strict = query.copy()
             for key in ('recording', 'task', 'run'):
-                query[key] = [query[key], missing] if key in query else missing
+                strict[key] = [query[key], missing] if key in query else missing
 
-            files = layout_get_lenient(
-                layout,
-                **query,
-                return_type='object',
-                tolerate_missing=('desc', 'space') if suffix == 'coordsystem' else ('desc',),
-            )
-            if not files:
-                return None
+            space = ('space',) if suffix == 'coordsystem' else ()
+            files = layout_get_lenient(layout, **strict, return_type='object', tolerate_missing=('desc', *space))
 
             def priority(candidate):
                 entities = candidate.entities
@@ -283,8 +279,30 @@ def pop_load_frombids(
                     run is not None and str(entities.get('run')) == str(run),
                 )
 
-            best = max(map(priority, files))
-            matches = [file for file in files if priority(file) == best]
+            if files:
+                best = max(map(priority, files))
+                matches = [file for file in files if priority(file) == best]
+            else:
+                # EEGLAB takes the first available file. Even for a shared table,
+                # keep the EEG recording constraint when looking up its units.
+                if eeg_recording is None:
+                    query.pop('recording', None)
+                else:
+                    query['recording'] = [eeg_recording, missing]
+                matches = layout_get_lenient(
+                    layout,
+                    **query,
+                    return_type='object',
+                    tolerate_missing=('desc', 'task', 'run', *space),
+                    expect_one=True,
+                )
+                if not matches:
+                    return None
+                warning(
+                    f"Falling back to {matches[0].filename} because no {suffix} file matches "
+                    f"the recording, task and run labels of {os.path.basename(source)}."
+                )
+
             if len(matches) > 1:
                 warning(
                     f"Found multiple BIDS {suffix.removesuffix('s')} files for {source}: "
