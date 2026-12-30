@@ -769,6 +769,9 @@ def test_saveset_write_only_mode_200_matches_eeglab(tmp_path, version):
         with pytest.raises(ValueError, match="pop_saveset: could not write") as exc_info:
             pop_saveset(updated, str(target), savemode="twofiles", version=version)
         assert isinstance(exc_info.value.__cause__, PermissionError)
+        assert stat.S_IMODE(target.stat().st_mode) == 0o200
+        assert updated["saved"] == "no"
+        assert not list(tmp_path.glob("*.tmp"))
         assert sidecar.read_bytes() == samples
         target.chmod(0o644)
         assert target.read_bytes() == header
