@@ -510,7 +510,7 @@ def test_eeg_getdatact_removal_without_second_float_message(source, tmp_path, ca
     original = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
     path = tmp_path / original.name
     loaded = pop_loadset(original)
-    eeg = loadmat(original)["EEG"]
+    eeg = loadmat(original, mat_dtype=True)["EEG"]
     if source == "embedded":
         eeg["data"][0, 0] = loaded["data"]
         eeg["datfile"][0, 0] = ""
