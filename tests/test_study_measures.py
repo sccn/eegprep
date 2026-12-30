@@ -258,8 +258,10 @@ def test_loadstudy_blank_group_cells(epochs, tmp_path):
 
 def test_loadstudy_blank_pooled_level(position_study, tmp_path):
     study, alleeg = position_study
+    for index, row in enumerate(study["datasetinfo"][0]["trialinfo"]):
+        row["cue"] = ("", "square", "circle")[index % 3]
     levels = [["", "square"], "circle"]
-    study = std_makedesign(study, alleeg, 1, variable1="type", values1=levels)
+    study = std_makedesign(study, alleeg, 1, variable1="cue", values1=levels)
     pop_savestudy(study, alleeg, filename="pooled.study", filepath=tmp_path)
 
     loaded, _ = pop_loadstudy(tmp_path / "pooled.study", load_datasets=False)
