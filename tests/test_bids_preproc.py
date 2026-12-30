@@ -1934,6 +1934,53 @@ def test_intermediate_file_open_in_another_process_is_kept(bids_recording, tmp_p
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize("protected", [True, False])
+def test_intermediate_samples_without_set(bids_recording, tmp_path, caplog, protected):
+    ds, recording = bids_recording
+    stages = tmp_path / "stages"
+    stages.mkdir()
+    samples = stages / "sub-01_task-rest_eeg_stage14_reref_py.fdt"
+    samples.write_bytes(b"protected")
+    inode = samples.stat().st_ino
+    stage = samples.with_suffix(".set")
+    try:
+        if protected:
+            samples.chmod(0)
+            if os.access(samples, os.R_OK):
+                pytest.skip("Current user can read files with mode 000")
+
+        result = bids_preproc(
+            str(recording),
+            NumJobs=1,
+            SkipIfPresent=True,
+            ReturnData=True,
+            SaveIntermediateStages=True,
+            IntermediateDir=str(stages),
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+        saved = samples.stat()
+    finally:
+        if protected:
+            samples.chmod(0o600)
+
+    assert result is not None
+    (report,) = ds.rglob("*desc-report*_eeg.json")
+    assert json.loads(report.read_text())["Errors"] == []
+    if protected:
+        assert saved.st_ino == inode
+        assert saved.st_mode & 0o777 == 0
+        assert samples.read_bytes() == b"protected"
+        assert not stage.exists()
+        assert sum(str(samples) in msg and "Permission denied" in msg for msg in caplog.messages) == 1
+    else:
+        assert stage.exists()
+        np.testing.assert_array_equal(pop_loadset(str(stage))["data"], result["data"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
 @pytest.mark.parametrize(("stage", "rebuilt"), [("desc-cleaned", False), ("desc-epoch", True)])
 def test_repair_of_the_final_file_keeps_protected_earlier_files(tmp_path, stage, rebuilt):
     epochs = dict(EpochEvents=["square"], EpochLimits=(-0.2, 0.5))

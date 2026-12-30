@@ -1,0 +1,1 @@
+``bids_preproc`` now keeps unreadable intermediate ``.set`` and ``.fdt`` files in ``IntermediateDir`` and logs the path before continuing.
