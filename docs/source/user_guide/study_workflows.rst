@@ -525,6 +525,9 @@ shapes before saving or plotting group-level results. ``std_savedat`` writes
 explicit EEGPrep-owned JSON or MATLAB-compatible measure sidecars when a
 workflow needs a durable array file alongside the ``.study`` file.
 
+If any dataset has a blank group or condition label, the corresponding
+STUDY summary (``group`` or ``condition``) lists the blank once, first.
+
 Select datasets or trials from STUDY metadata:
 
 .. code-block:: python

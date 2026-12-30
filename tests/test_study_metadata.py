@@ -817,6 +817,23 @@ def test_std_findgroupvars_requires_one_unique_value_within_each_subject():
     assert std_findgroupvars(study) == ["group"]
 
 
+@pytest.mark.parametrize("field", ["group", "condition"])
+def test_std_checkset_keeps_blank_labels_first(field):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", **{field: ""}),
+            _eeg("two", subject="S02", session=2, run=2, **{field: "b"}),
+        ],
+    )
+
+    checked, _ = std_checkset(study, alleeg)
+
+    assert checked[field] == ["", "b"]
+    assert checked["session"] == [2]
+    assert checked["run"] == [2]
+
+
 def test_std_checkset_drops_the_datasetinfo_row_of_a_deleted_dataset():
     # Deleting a dataset leaves an empty ALLEEG slot. Its STUDY row must go with it instead
     # of shifting onto the next dataset, as std_editset.m removes both arrays together.
