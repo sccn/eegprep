@@ -230,8 +230,10 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
-When a recording has no ``acq-`` label, EEGPrep reads electrode positions and
-coordinate metadata only from files without that label.
+For a recording without an ``acq-`` label, EEGPrep prefers an electrode table
+without that label. The same rule applies when looking up the coordinate
+system for an unlabelled electrode table. If the only available file has
+an ``acq-`` label, EEGPrep uses it and logs a warning naming the file.
 
 A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``

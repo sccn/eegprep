@@ -1458,6 +1458,29 @@ def test_shared_electrode_sidecars_match_acquisition(montage_dataset):
         assert report["CoordsystemFrom"] == os.path.join("sub-01", "eeg", f"{stem}_coordsystem.json")
 
 
+@pytest.mark.parametrize(("stem", "x"), [("sub-01_acq-hi", 41), ("sub-01", 11)])
+def test_lone_acquisition_sidecar(montage_dataset, caplog, stem, x):
+    _, folder, _, _ = montage_dataset
+    recording = folder / "sub-01_task-rest_eeg.set"
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(recording))
+    label = eeg["chanlocs"][0]["labels"]
+    (folder / "sub-01_task-rest_channels.tsv").write_text(f"name\ttype\tunits\n{label}\tEEG\tuV\n")
+    electrodes = folder / f"{stem}_electrodes.tsv"
+    electrodes.write_text(f"name\tx\ty\tz\n{label}\t{x}\t2\t3\n")
+    coordsystem = folder / "sub-01_acq-hi_coordsystem.json"
+    coordsystem.write_text(json.dumps({"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"}))
+
+    loaded, report = pop_load_frombids(str(recording), return_report=True)
+
+    assert loaded["chanlocs"][0]["X"] == x
+    assert not report["CoordUnitsWereGuessed"]
+    assert report["ElectrodesFrom"] == os.path.join("sub-01", "eeg", electrodes.name)
+    assert report["CoordsystemFrom"] == os.path.join("sub-01", "eeg", coordsystem.name)
+    fallback = electrodes if stem == "sub-01_acq-hi" else coordsystem
+    assert any(r.levelno == logging.WARNING and fallback.name in r.getMessage() for r in caplog.records)
+
+
 def test_parallel_shared_electrode_sidecars(montage_dataset):
     root, folder, out, options = montage_dataset
     for task in ("rest_run-01", "motor_run-02"):

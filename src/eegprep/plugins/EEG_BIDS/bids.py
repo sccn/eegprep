@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import TYPE_CHECKING, Sequence, Dict, Any, Optional
@@ -24,6 +25,8 @@ __all__ = [
     'query_for_adjacent_fpath',
 ]
 
+
+logger = logging.getLogger(__name__)
 
 # cache of BIDS layout objects, by root path
 layout_cache = {}
@@ -303,6 +306,16 @@ def layout_get_lenient(
         results = layout.get(**query_entities, return_type=return_type)
         if results:
             break
+    if not results and filters.get('suffix') in ('electrodes', 'coordsystem'):
+        # EEG-BIDS also accepts a lone digitization labelled with its own acquisition.
+        bids = import_optional_dependency("bids", feature="layout_get_lenient")
+        if query_entities.get('acquisition') is bids.layout.Query.NONE:
+            del query_entities['acquisition']
+            matches = layout.get(**query_entities, return_type=return_type)
+            if len(matches) == 1:
+                name = matches[0].filename if return_type == 'object' else matches[0]
+                logger.warning("No matching file without an acq- label. Using %s.", name)
+                return matches
     if expect_one and len(results) > 1:
         if 'run' in query_entities:
             # (this helps disambiguate 001 vs 1 etc)
