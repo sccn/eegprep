@@ -183,6 +183,13 @@ In Python, add ``return_com=True`` for the same four outputs.
 Data channels are in ``locs`` and fiducials are in ``chaninfo["nodatchans"]``.
 Only ``rplurchanloc`` fills ``urchans`` (``urchanlocs``).
 
+Pass the returned ``chaninfo`` as the second argument to keep fiducials on the next edit.
+
+.. code-block:: python
+
+    locs, info, _ = pop_chanedit([], "load", "cap.sfp")
+    locs, info, _ = pop_chanedit(locs, info, "changefield", [1, "labels", "Test"])
+
 ICA and ICLabel Fields
 ======================
 

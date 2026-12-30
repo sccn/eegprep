@@ -40,6 +40,13 @@ In Python, add `return_com=True` for the same four outputs.
 Data channels are in `locs` and fiducials are in `chaninfo["nodatchans"]`.
 Only `rplurchanloc` fills `urchans` (`urchanlocs`).
 
+Pass the returned `chaninfo` as the second argument to keep fiducials on the next edit.
+
+```python
+locs, info, _ = pop_chanedit([], "load", "cap.sfp")
+locs, info, _ = pop_chanedit(locs, info, "changefield", [1, "labels", "Test"])
+```
+
 **Look up locs** matches the existing channel labels to a template. Labels
 without coordinates trigger a lookup prompt with a packaged montage, so no
 EEGLAB installation is needed.
