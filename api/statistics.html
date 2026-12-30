@@ -552,6 +552,11 @@ noted otherwise, condition arrays use their final axis for cases, subjects, or
 surrogate replications.</p>
 <section id="condition-tests">
 <h2>Condition Tests<a class="headerlink" href="#condition-tests" title="Link to this heading">#</a></h2>
+<p>In a one-way unpaired ANOVA with unequal group sizes, the F statistic is
+undefined at any point where all observations across all groups are identical.
+Both <code class="docutils literal notranslate"><span class="pre">anova1_cell</span></code> and <code class="docutils literal notranslate"><span class="pre">statcond</span></code> return <code class="docutils literal notranslate"><span class="pre">NaN</span></code> for F at that point.
+The parametric p-value from <code class="docutils literal notranslate"><span class="pre">statcond</span></code> is also <code class="docutils literal notranslate"><span class="pre">NaN</span></code>. Other points in the
+same arrays are unaffected.</p>
 <p><code class="docutils literal notranslate"><span class="pre">statcond(...,</span> <span class="pre">return_resampling_array=True)</span></code> returns a
 <code class="docutils literal notranslate"><span class="pre">SurrogateDistribution</span></code>. With <code class="docutils literal notranslate"><span class="pre">arraycomp=&quot;on&quot;</span></code> (the default), it contains
 <code class="docutils literal notranslate"><span class="pre">naccu</span></code> condition grids; every condition keeps its original feature and case
