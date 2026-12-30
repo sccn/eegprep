@@ -27,12 +27,14 @@ and **Cancel** records no history while keeping already opened figures open. The
 right column buttons currently plot the same average across subjects as the left
 column buttons.
 
-Supported measures are ERP, spectrum, ERSP, and ITC. ERP and spectrum curves
-label the y axis with the shared MEG sensor unit when every contributing sensor
-is MEG with the same unit, `unit` when MEG units are mixed or missing, and `uV`
-otherwise. Component plotting is
-parent-cluster based until Phase 5c adds preclustering, clustering, and cluster
-editing.
+Supported measures are ERP, spectrum, ERSP, and ITC. For ERP and spectrum
+curves, the y axis uses `uV` when no contributing sensor is MEG. If all
+contributing sensors are MEG and share a known unit, the axis uses that unit.
+The label uses `unit` for mixed EEG and MEG sensors, differing MEG units,
+or missing or unknown MEG units.
+
+Component plotting is parent-cluster based until Phase 5c adds preclustering,
+clustering, and cluster editing.
 
 Use `std_erpplot`, `std_specplot`, `std_erspplot`, and `std_itcplot` for direct
 script-level access to the same cached measure plotting helpers.
