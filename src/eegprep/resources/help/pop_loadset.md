@@ -47,6 +47,9 @@ When a version 6 or 7 `.set` file stores each field separately and includes
 If either field is missing, `pop_loadset` reports the file as incomplete.
 Restore an intact copy or save the dataset again from its source.
 
+`check` and `verbose` accept `"on"` or `"off"` in any letter case, or a Python
+boolean (`True` or `False`). Any other value raises a `ValueError`.
+
 With `memmap=True`, two-file datasets saved with an
 `.fdt` sidecar load through a NumPy-compatible memory map. Single-file `.set`
 datasets still load into memory.
