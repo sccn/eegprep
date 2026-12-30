@@ -1,5 +1,6 @@
 import copy
 import logging
+import shutil
 import sys
 
 import h5py
@@ -729,6 +730,25 @@ def test_urchan_round_trip_tracks_original_channels(tmp_path, version, with_orig
         assert all("urchan" not in chan for chan in loaded["chanlocs"])
 
 
+@pytest.mark.parametrize("loadmode", ["info", [3, 5], "all"])
+@pytest.mark.parametrize("check", ["off", "on", None])
+def test_loadset_check(tmp_path, loadmode, check):
+    source = "sample_data/eeglab_data.set"
+    eeg = scipy.io.loadmat(source)["EEG"]
+    eeg["xmax"][0, 0] = 1
+    path = tmp_path / "eeglab_data.set"
+    scipy.io.savemat(path, {"EEG": eeg})
+    shutil.copy("sample_data/eeglab_data.fdt", tmp_path)
+
+    options = {} if check is None else {"check": check}
+    loaded = pop_loadset(path, loadmode=loadmode, **options)
+    expected = 1 if check == "off" and loadmode != "all" else 238.3046875
+    assert loaded["xmax"] == expected
+    if loadmode == [3, 5]:
+        assert loaded["nbchan"] == 2
+        np.testing.assert_array_equal(loaded["data"], pop_loadset(source)["data"][[2, 4]])
+
+
 @pytest.mark.parametrize("loadmode", ["all", "info", [1, 2]])
 @pytest.mark.parametrize("missing", [False, True])
 def test_urchan_when_originals_are_empty_or_missing(tmp_path, loadmode, missing):
@@ -743,6 +763,9 @@ def test_urchan_when_originals_are_empty_or_missing(tmp_path, loadmode, missing)
     loaded = pop_loadset(path, loadmode=loadmode)
     assert loaded["urchanlocs"].size == 0
     assert len(loaded["chanlocs"]) == (2 if loadmode == [1, 2] else 32)
+    if missing and loadmode == "all":
+        unchecked = pop_loadset(path, check="off")
+        assert [chan["urchan"] for chan in unchecked["chanlocs"]] == list(range(32))
     if missing and loadmode != "all":
         assert [chan["urchan"] for chan in loaded["chanlocs"]] == list(range(loaded["nbchan"]))
     else:

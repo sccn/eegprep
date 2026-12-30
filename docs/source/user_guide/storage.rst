@@ -168,6 +168,10 @@ contains a numeric array, that array is kept. Passing an integer or sequence as
 ``loadmode`` loads those 1-based channels and clears ICA fields that no longer
 describe the selected channel matrix.
 
+By default, ``pop_loadset`` checks the dataset. Pass ``check="off"`` with
+``loadmode="info"`` or a channel selection to keep stored values such as
+``xmax`` without correction. A full load always checks the dataset.
+
 Derived caches such as ``icaact`` are not managed by a separate lazy-storage
 layer, and EEGPrep does not provide multi-process write coordination for shared
 ``.fdt`` files.

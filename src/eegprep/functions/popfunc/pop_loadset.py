@@ -52,6 +52,9 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
     loadmode : {"all", "info"} or int or sequence of int, optional
         Load all data, metadata without sample data, or selected channels.
         Channel numbers are 1-based, as in EEGLAB.
+    check : {"on", "off"}, optional
+        By default, check the dataset. With "off", metadata and channel loads
+        keep stored values such as xmax. Full loads are always checked.
     verbose : {"on", "off"}, optional
         Log the file path at INFO level before loading it (default "on").
     return_com : bool, optional
@@ -77,7 +80,7 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
         file_path = choose_dataset_file()
         if not file_path:
             return (None, "") if return_com else None
-    file_path, loadmode, use_memmap, verbose = _load_options(file_path, args, kwargs, loadmode, memmap)
+    file_path, loadmode, use_memmap, verbose, check = _load_options(file_path, args, kwargs, loadmode, memmap)
     # pop_loadset.m lines 127-129.
     if verbose:
         logger.info("pop_loadset(): loading file %s ...", file_path)
@@ -153,11 +156,13 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 
     ur_indices_to_zero_based(EEG)
 
-    # A full load runs eeg_checkset twice in pop_loadset.m:250-256. The first check
-    # supplies missing urchanlocs, so the second sees an empty table.
-    if loadmode == "all":
+    # pop_loadset.m:249-254 always checks full loads via 'loaddata'. With check on,
+    # an earlier check supplies missing urchanlocs, so the second sees an empty table.
+    full_load = loadmode == "all"
+    if full_load and check:
         EEG.setdefault("urchanlocs", [])
-    EEG = eeg_checkset(EEG)
+    if full_load or check:
+        EEG = eeg_checkset(EEG)
     if channel_selection:
         _select_loaded_channels(EEG, channel_selection)
     EEG.pop("changes_not_saved", None)
@@ -247,7 +252,7 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
         if not loadmode or any(index < 1 for index in loadmode):
             raise ValueError("loadmode channel indices must be positive and 1-based")
     memmap = options.pop("memmap", memmap)
-    options.pop("check", None)
+    check = is_on(options.pop("check", "on"))
     verbose = is_on(options.pop("verbose", "on"))
     if "eeg" in options:
         eeg = options.pop("eeg")
@@ -260,7 +265,7 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
     if filepath not in {None, ""} and not path.is_absolute():
         path = Path(os.fspath(filepath)) / path
     use_memmap = memmap is not None and is_on(memmap)
-    return str(path), loadmode, use_memmap, verbose
+    return str(path), loadmode, use_memmap, verbose, check
 
 
 def _select_loaded_channels(EEG, channel_selection) -> None:
