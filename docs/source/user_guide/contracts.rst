@@ -67,6 +67,8 @@ each available channel once in ascending order and ignores numbers beyond
 the channel count after any interpolation. For example, on five channels,
 ``channel=[7, 5, 2, 5]`` returns rows 2 and 5, and ``channel=[7]`` returns
 zero rows with the original sample and trial dimensions.
+With ``interp``, the numbers are positions in the location list, even when
+they cover every recorded channel.
 
 ``event`` entries keep EEGLAB-facing ``latency`` values and, when available,
 ``urevent`` pointers back to ``urevent`` entries. ``urevent`` is the
