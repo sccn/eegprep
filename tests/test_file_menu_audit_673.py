@@ -21,6 +21,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.pophelp import pophelp_text
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.plugins.EEG_BIDS.pop_importbids import _event_columns, pop_importbids_dialog_spec
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
@@ -1012,9 +1013,34 @@ def test_segmented_mff_splits_categories_without_mocking_mne(tmp_path):
     assert not isinstance(caught.value, AttributeError)
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        ("type",),
+        ("trial_type",),
+        ("type\ttrial_type",),
+        ("",),
+        ("Type",),
+        ("TRIAL_TYPE",),
+        ("type", "trial_type"),
+    ],
+)
+def test_importbids_dialog_label_choices(tmp_path, headers):
+    folder = tmp_path / "sub-01" / "eeg"
+    folder.mkdir(parents=True)
+    for run, header in enumerate(headers, 1):
+        stem = f"sub-01_task-x_run-{run}"
+        (folder / f"{stem}_eeg.set").touch()
+        columns = "onset\tduration\tfeedback\tvalue"
+        if header:
+            columns += "\t" + header
+        (folder / f"{stem}_events.tsv").write_text(columns + "\n")
+    choices = controls_by_tag(pop_importbids_dialog_spec(tmp_path))["typefield"].string.split("|")
+    assert choices == (["value", "feedback", "trial_type"] if any(headers) else ["value", "feedback"])
+
+
 def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qapp, tmp_path):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.plugins.EEG_BIDS.pop_importbids import _event_columns, pop_importbids_dialog_spec
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
     eeg_dir.mkdir(parents=True)
@@ -1037,7 +1063,6 @@ def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qa
 
 def test_importbids_without_visible_event_fields_disables_type_menu(qapp, tmp_path):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids_dialog_spec
 
     cache = tmp_path / ".cache"
     cache.mkdir()

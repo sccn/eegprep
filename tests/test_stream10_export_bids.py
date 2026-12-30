@@ -370,6 +370,23 @@ def test_pop_writeeeg_warns_for_bdf_and_rejects_an_impossible_length(tmp_path, m
         pop_writeeeg(one, tmp_path / "nope.edf")
 
 
+def test_import_dialog_trial_type_per_file(tmp_path):
+    recordings = [dict(_eeg(events=[{"type": "original", "latency": 1.0}]), subject=f"{i:02d}") for i in range(1, 5)]
+    root = Path(pop_exportbids(recordings, tmp_path / "bids", task="oddball"))
+    rows = [("type", "A"), ("trial_type", "B"), ("trial_type\ttype", "C\tother"), ("value", "D")]
+    for path, (header, labels) in zip(sorted(root.rglob("*_events.tsv")), rows, strict=True):
+        path.write_text(f"onset\tduration\t{header}\n0\t0\t{labels}\n")
+    choices = controls_by_tag(pop_importbids_dialog_spec(root))["typefield"].string.split("|")
+    _, datasets, command = pop_importbids(
+        root,
+        gui=True,
+        return_com=True,
+        renderer=_Renderer({"events": True, "typefield": choices.index("trial_type") + 1}),
+    )
+    assert [[event["type"] for event in eeg["event"]] for eeg in datasets] == [["A"], ["B"], ["C"], [""]]
+    assert "'eventtype', 'trial_type'" in command
+
+
 def test_bids_import_prefers_the_value_column(tmp_path):
     eeg = _eeg(events=[{"type": "stimulus", "latency": 1.0, "duration": 0.0}, {"type": "response", "latency": 50.0}])
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="oddball"))
