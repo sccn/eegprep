@@ -31,16 +31,19 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     A missing, empty, or ``None`` ``icaact`` is computed from the ICA
     weights and sphere.
 
+    For a list in 2D, sample numbers restart at 1 in each flattened
+    dataset. Each join boundary counts the columns returned so far.
+
     Args:
         EEG: One EEG dictionary, a ``.set`` path, or a sequence of datasets.
         *args: Optional EEGLAB-style key/value pairs.
-        return_boundaries: Also return continuous boundary offsets.
+        return_boundaries: Also return boundary offsets.
         **kwargs: ``channel``, ``component``, ``rmcomps``, ``projchan``,
             ``trialindices``, ``samples``, ``interp``, ``reshape``, and
             ``verbose``.
 
     Returns:
-        The selected data, optionally paired with continuous boundary offsets.
+        The selected data, optionally paired with boundary offsets.
     """
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
     allowed = {
@@ -350,17 +353,16 @@ def _concatenate_datasets(datasets: list[dict[str, Any]], options: dict[str, Any
     remove_options = _per_dataset_option(options.get("rmcomps"), len(datasets))
     parts: list[np.ndarray] = []
     boundaries: list[float] = []
-    continuous = all(continuous_flags)
+    join_columns = all(continuous_flags) or str(options.get("reshape", "3d")).lower() == "2d"
     offset = 0
     for index, dataset in enumerate(datasets):
         current_options = dict(options)
         current_options["trialindices"] = trial_options[index]
         current_options["rmcomps"] = remove_options[index]
-        current_options["reshape"] = "3d"
         part, inner_boundaries = _extract_one(dataset, current_options)
         if parts and part.shape[0] != parts[0].shape[0]:
             raise ValueError("Datasets to be concatenated do not have the same number of signals")
-        if continuous:
+        if join_columns:
             if parts:
                 boundaries.append(float(offset))
             boundaries.extend((inner_boundaries + offset).tolist())
@@ -369,10 +371,8 @@ def _concatenate_datasets(datasets: list[dict[str, Any]], options: dict[str, Any
             if parts and part.shape[1] != parts[0].shape[1]:
                 raise ValueError("Epoched datasets must have the same number of samples")
         parts.append(part)
-    axis = 1 if continuous else 2
+    axis = 1 if join_columns else 2
     result = np.concatenate(parts, axis=axis)
-    if str(options.get("reshape", "3d")).lower() == "2d":
-        result = result.reshape(result.shape[0], result.shape[1] * result.shape[2], order="F")
     return result, np.asarray(boundaries, dtype=float)
 
 

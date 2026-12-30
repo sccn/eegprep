@@ -332,6 +332,20 @@ def test_eeg_getdatact_concatenates_datasets_and_reports_continuous_boundaries()
     np.testing.assert_array_equal(boundaries, [3.0, 5.0, 8.0])
 
 
+@pytest.mark.parametrize(
+    ("options", "columns", "width"),
+    [({"samples": [1, 385]}, [0, 384], 2), ({"samples": [1, 384]}, [0, 383], 2), ({}, slice(None), 30720)],
+)
+def test_eeg_getdatact_joins_selected_columns_of_flattened_datasets(epochs, options, columns, width):
+    data, boundaries = eeg_getdatact([epochs, epochs], reshape="2d", return_boundaries=True, **options)
+
+    expected = epochs["data"].reshape(32, 30720, order="F")[:, columns]
+    assert data.dtype == np.float32
+    assert data.shape == (32, 2 * width)
+    np.testing.assert_array_equal(boundaries, [width])
+    np.testing.assert_array_equal(data, np.concatenate([expected, expected], axis=1))
+
+
 def test_eeg_checkchanlocs_separates_fiducials_and_rotates_nose_direction():
     eeg = _eeg()
     eeg["chanlocs"] = [
