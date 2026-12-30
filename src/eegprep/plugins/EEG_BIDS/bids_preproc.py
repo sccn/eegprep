@@ -37,7 +37,7 @@ from ...functions.miscfunc.misc import (
 )
 from ...functions.popfunc._file_io import json_safe
 from ...functions.popfunc._matlab_fields import dataset_from_mat
-from ...functions.popfunc.pop_loadset import _is_hdf5_file, pop_loadset
+from ...functions.popfunc.pop_loadset import _is_hdf5_file, _is_numeric_data, pop_loadset
 from ...functions.popfunc.pop_loadset_h5 import _read_value
 from ...functions.popfunc.pop_saveset import _save_two_files
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
@@ -49,6 +49,7 @@ pop_rmbase_in_ms = True
 
 logger = logging.getLogger(__name__)
 
+_MAT_HEADER_BYTES = 128
 _CACHED_STEPS_KEY = 'bids_preproc_steps'
 _CLEAN_ID_FIELD = 'eegprep_clean_id'
 
@@ -67,6 +68,36 @@ all_stages = [
     'Epoching',
     'CommonAverageReference',
 ]
+
+
+def _stage_file_complete(fpath: str) -> bool:
+    """Check that a stage has embedded samples or an available sample file."""
+    try:
+        # SciPy can raise IndexError or TypeError on a partial MAT header.
+        if os.path.getsize(fpath) < _MAT_HEADER_BYTES:
+            raise ValueError("Incomplete MAT header")
+        with eeg_checkset_strict_mode(False):
+            info = pop_loadset(fpath, loadmode="info")
+    except FileNotFoundError:
+        return False
+    except ValueError as e:
+        # Rebuilding a damaged header would also replace its companion samples.
+        _check_read_access(fpath)
+        logger.warning(f"Cannot read {fpath}: {e}. Recomputing.")
+        return False
+
+    # Embedded samples can leave datfile as an empty MATLAB array.
+    datfile = info.get("datfile")
+    if not isinstance(datfile, str) or not datfile:
+        return True
+    if os.path.isfile(os.path.join(os.path.dirname(fpath), datfile)):
+        return True
+    # EEGLAB can leave the old datfile name when resaving with embedded samples.
+    data = info["data"]
+    if _is_numeric_data(data) and data.size:
+        return True
+    logger.warning(f"{fpath} names the sample file {datfile}, which is missing. Recomputing.")
+    return False
 
 
 def _checked_outputdir(outputdir: str, root: str) -> str:
@@ -194,11 +225,13 @@ def _derived_description(root: str, *, epoched: bool) -> dict:
 def _check_read_access(fpath: str, EEG: Optional[dict] = None) -> None:
     """Raise PermissionError if a stored .set or .fdt file cannot be opened, or another program is writing the .set.
 
-    With EEG, the .fdt file is checked only if saving EEG would replace it.
+    With EEG, the .fdt file matters only if saving EEG would replace it, or replace the .set file that describes it.
     """
     paths = [fpath]
     if EEG is None or _save_two_files(EEG, ''):
         paths.append(os.path.splitext(fpath)[0] + '.fdt')
+    else:
+        _check_removable(fpath)
     for path in paths:
         if os.path.exists(path):
             with open(path, 'rb'):
@@ -479,15 +512,14 @@ def bids_preproc(
         a recording, its matching later files are removed and the requested
         stages are rebuilt. Later stages must also match the cleaning ID of the
         cleaned file on disk. Older files that all lack an ID are reused together.
-        If a .set file to remove or replace, or its .fdt file, cannot be read, none
-        is removed and the recording stops with an error. An unreadable .fdt file
-        that no .set file uses is kept while the others are removed. The recording
-        then stops only if a requested stage would replace that .fdt file.
+        If one of these .set files or its .fdt file cannot be read, none is removed
+        and the recording stops with an error. An unreadable .fdt file that no .set
+        file uses is kept while the others are removed. The recording then stops
+        only if a requested stage would replace that .fdt file. A stage with a
+        damaged header or a missing sample file is rebuilt too. The samples of the
+        last output are read, and checked for damage, only with ReturnData=True.
         Regardless of SkipIfPresent, a write lock on a later MATLAB v7.3 .set file
         stops removal and fails the recording.
-        With ReturnData=True, a damaged final output triggers reprocessing. With
-        ReturnData=False, only the cleaning IDs of skipped outputs are read, so
-        other damage is not detected.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -922,37 +954,44 @@ def bids_preproc(
             needed_files += [fpath_final]
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
-        # whether only the _final.set file has to be written again
-        repair_final = False
-        all_present = SkipIfPresent and all(os.path.exists(fn) for fn in needed_files)
-        if all_present:
-            EEG = None
-            last_file_readable = True
-            if ReturnData:
-                try:
-                    with eeg_checkset_strict_mode(False):
-                        EEG = pop_loadset(needed_files[-1])
-                except PermissionError:
-                    # the files may be intact, so do not overwrite them
-                    raise
-                except (OSError, ValueError) as e:
-                    _check_read_access(needed_files[-1])
-                    logger.error(f"Failed to load existing file {needed_files[-1]}: {e}. Recomputing.")
-                    last_file_readable = False
-                    repair_final = need_final and _same_cleaning(needed_files[:-1])
-            if last_file_readable and _same_cleaning(needed_files):
-                logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
-                with _lock:
-                    _n_skipped.value += 1
-                return EEG
+        EEG = None
+        last_file = needed_files[-1]
+        last_file_readable = True
+        if SkipIfPresent and ReturnData and all(os.path.exists(fn) for fn in needed_files):
+            try:
+                with eeg_checkset_strict_mode(False):
+                    EEG = pop_loadset(last_file)
+            except PermissionError:
+                # the files may be intact, so do not overwrite them
+                raise
+            except (OSError, ValueError) as e:
+                _check_read_access(last_file)
+                logger.error(f"Failed to load existing file {last_file}: {e}. Recomputing.")
+                last_file_readable = False
 
         try:
+            reuse_cleaned = SkipIfPresent and _stage_file_complete(fpath_cln)
+            others_complete = reuse_cleaned and all(
+                _stage_file_complete(fn) for fn in needed_files[:-1] if fn != fpath_cln
+            )
+            if (
+                others_complete
+                and last_file_readable
+                and (last_file == fpath_cln or _stage_file_complete(last_file))
+                and _same_cleaning(needed_files)
+            ):
+                logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
+                WithReport = False  # Keep the original report when skipping the recording.
+                with _lock:
+                    _n_skipped.value += 1
+                    return EEG
+            # whether only the _final.set file has to be written again
+            repair_final = (
+                others_complete and need_final and os.path.exists(fpath_final) and _same_cleaning(needed_files[:-1])
+            )
+
             # if we get here we need to process at least one stage
             EEG = None
-            if all_present:
-                # The cleaning ID of a locked file cannot be read. That is no reason to compute its stage again.
-                for needed_file in needed_files:
-                    _check_not_open_for_writing(needed_file)
 
             # calc new ETA
             elapsed = now() - _t0
@@ -1081,7 +1120,7 @@ def bids_preproc(
                         report["ChannelSelection"] = {"Applied": False}
                     return EEG
 
-                if os.path.exists(fpath_cln) and SkipIfPresent:
+                if reuse_cleaned:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
                         with eeg_checkset_strict_mode(False):
@@ -1142,6 +1181,8 @@ def bids_preproc(
                         EEG = select_channels(EEG, report)
                         StagesToGo.remove('ChannelSelection')
                         save_stage(EEG, 2, 'chansel')
+                    else:
+                        report["ChannelSelection"] = {"Applied": False}
 
                     if SamplingRate:
                         EEG = pop_resample(EEG, SamplingRate)
@@ -1159,7 +1200,7 @@ def bids_preproc(
                     old_chanlocs = EEG['chanlocs']
 
                     needs_recalc = True
-                    if os.path.exists(fpath_cln) and SkipIfPresent:
+                    if reuse_cleaned:
                         logger.info(f"Found {fpath_cln}, skipping cleaning stage.")
                         try:
                             EEG = pop_loadset(fpath_cln)
@@ -1216,7 +1257,7 @@ def bids_preproc(
                             "Distance": Distance,
                         }
 
-                        _record_steps(EEG, report, ('Resample', 'CleanArtifacts'))
+                        _record_steps(EEG, report, ('Import', 'ChannelSelection', 'Resample', 'CleanArtifacts'))
                         EEG['etc'][_CLEAN_ID_FIELD] = uuid.uuid4().hex
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
@@ -1226,7 +1267,11 @@ def bids_preproc(
 
                 if WithICA:
                     ica_loaded = False
-                    if SkipIfPresent and _same_cleaning([fpath_cln, fpath_picard]):
+                    if (
+                        SkipIfPresent
+                        and _stage_file_complete(fpath_picard)
+                        and _same_cleaning([fpath_cln, fpath_picard])
+                    ):
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
                             EEG = pop_loadset(fpath_picard)
@@ -1242,6 +1287,7 @@ def bids_preproc(
                         WithICLabel
                         and MinimizeDiskUsage
                         and SkipIfPresent
+                        and _stage_file_complete(fpath_iclabel)
                         # An ICLabel file of an older cleaning cannot stand in for the ICA of this one.
                         and _same_cleaning([fpath_cln, fpath_iclabel])
                     ):
@@ -1290,7 +1336,11 @@ def bids_preproc(
 
                 if WithICLabel:
                     iclabel_loaded = False
-                    if SkipIfPresent and _same_cleaning([fpath_cln, fpath_iclabel]):
+                    if (
+                        SkipIfPresent
+                        and _stage_file_complete(fpath_iclabel)
+                        and _same_cleaning([fpath_cln, fpath_iclabel])
+                    ):
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
                             EEG = pop_loadset(fpath_iclabel)
@@ -1330,9 +1380,9 @@ def bids_preproc(
 
                         drop_stale(fpath_epoch, fpath_final)
                         pop_saveset(EEG, fpath_iclabel)
-                        report["ICLabel"] = {
-                            "Applied": True,
-                        }
+                    report["ICLabel"] = {
+                        "Applied": True,
+                    }
                     StagesToGo.remove('ICLabel')
                 else:
                     report["ICLabel"] = {

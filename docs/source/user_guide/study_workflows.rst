@@ -453,6 +453,17 @@ at least 2,840 permutations.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
+still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
+If you request a condition or group comparison, they warn once with
+``No statistics possible for single subject STUDY``. If you select one subject
+explicitly, for example with ``subject="C01"``, the warning is
+``No statistics for single subject/component``.
+
+The images have no significance masks. With ``return_stats=True``, ``pgroup``,
+``pcond`` and ``pinter`` are empty lists. The saved statistics settings stay
+in effect for later plots.
+
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
@@ -473,6 +484,10 @@ with ``savetrials="on"`` instead of silently grouping dataset averages.
 For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
 member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
 plotted cluster.
+
+Each map has its own color scale, symmetric around zero. The middle color
+always means zero. The same color can represent different magnitudes on
+different maps, so compare magnitudes only within a map.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
