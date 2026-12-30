@@ -634,6 +634,10 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
             empty_indices.fill(default_empty)
             columns = [channels[name] for name in fields]
             channels = np.rec.fromarrays([*columns, empty_indices], names=[*fields, 'urchan'])
+        # Mixed empty and populated indices use an object field inside a struct,
+        # which the final _matlab_double pass leaves untouched.
+        elif 'urchan' in fields and channels['urchan'].dtype == object:
+            channels['urchan'] = _matlab_double(channels['urchan'])
         eeglab_dict['chanlocs'] = channels
 
     # Normalize event latencies to float before saving so MATLAB loads them
