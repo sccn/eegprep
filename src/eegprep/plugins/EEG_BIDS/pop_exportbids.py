@@ -510,12 +510,17 @@ def _write_recordings(
     # bids_export.m:759-773 decides each label for the whole export from per-subject counts.
     mult_session = any(len(values) > 1 for values in sessions_by_subject.values())
     mult_run = any(len(values) > 1 for values in runs_by_subject.values())
-    for eeg, info, subject_label, (session, run) in zip(datasets, infos, exported, entities):
+
+    # bids_export.m:551-575 checks all recording names before copying any files.
+    planned = []
+    dataset_by_target: dict[str, int] = {}
+    for index, (eeg, info, subject_label, (session, run)) in enumerate(
+        zip(datasets, infos, exported, entities), start=1
+    ):
         eeg_dir = root / f"sub-{subject_label}"
         if mult_session:
             eeg_dir = eeg_dir / f"ses-{session}"
         eeg_dir = eeg_dir / "eeg"
-        eeg_dir.mkdir(parents=True, exist_ok=True)
         file_task = str(eeg.get("task") or info.get("task") or task).strip() or task
         _check_task_name(file_task)
         prefix = f"sub-{subject_label}"
@@ -525,16 +530,28 @@ def _write_recordings(
         if mult_run:
             prefix += f"_run-{run}"
         target = eeg_dir / f"{prefix}_eeg.set"
+        # BIDS forbids collisions even on systems that distinguish case.
+        first = dataset_by_target.setdefault(str(target).casefold(), index)
+        if first != index:
+            raise ValueError(
+                f"pop_exportbids: datasets {first} and {index} would both be written as {target.name}. "
+                "Set a distinct EEG['session'] or EEG['run'] on each dataset, then export again."
+            )
         if target.exists():
             raise ValueError(
                 f"pop_exportbids: {prefix}_eeg.set already exists. Set a distinct EEG['session'] "
                 "or EEG['run'] on each dataset, then export again."
             )
+        planned.append((eeg, target, file_task, prefix, _events_sidecar(eeg)))
+
+    for eeg, target, file_task, prefix, events_sidecar in planned:
+        eeg_dir = target.parent
+        eeg_dir.mkdir(parents=True, exist_ok=True)
         pop_saveset(deepcopy(eeg), str(target))
         _write_channels(eeg_dir / f"{prefix}_channels.tsv", eeg)
         _write_events(eeg_dir / f"{prefix}_events.tsv", eeg)
         # bids_export.m writes one task events sidecar at the dataset root.
-        _write_events_json(root / f"task-{file_task}_events.json", eeg)
+        write_json(root / f"task-{file_task}_events.json", events_sidecar)
         file_info = dict(task_info)
         file_info["TaskName"] = file_task
         _write_eeg_json(eeg_dir / f"{prefix}_eeg.json", eeg, file_info)
@@ -769,7 +786,7 @@ def _write_participants_json(path: Path, fields: list[str], datasets: list[dict[
     write_json(path, payload)
 
 
-def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
+def _events_sidecar(eeg: dict[str, Any]) -> dict[str, Any]:
     etc = eeg.get("etc")
     event_info = {}
     if isinstance(etc, dict) and isinstance(etc.get("bids"), dict) and isinstance(etc["bids"].get("event"), dict):
@@ -792,7 +809,7 @@ def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
             payload[key] = entry or {"Description": key}
         else:
             payload[key] = {"Description": str(value)}
-    write_json(path, payload)
+    return payload
 
 
 def _format_bids_unit(unit: str, prefix: Any) -> str:

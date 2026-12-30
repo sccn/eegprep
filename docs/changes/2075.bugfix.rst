@@ -1,0 +1,3 @@
+``pop_exportbids`` now checks recording names, task labels and event units
+before writing any recordings, so you can correct these errors and retry
+in the same folder without leaving extra recordings.

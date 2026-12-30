@@ -608,6 +608,47 @@ def test_export_bids_session_and_run_labels(tmp_path, recordings, expected):
     assert sorted(path.relative_to(root).as_posix() for path in root.rglob("*_eeg.set")) == expected
 
 
+@pytest.mark.parametrize(
+    ("runs", "second_task", "second_etc", "message"),
+    [
+        (("", ""), "rest", {}, "datasets 1 and 2"),
+        (("", ""), "Rest", {}, "datasets 1 and 2"),
+        ((1, 2), "a b", {}, "space or underscore"),
+        ((1, 2), "rest", {"bids": {"event": {"value": {"UnitPrefix": "milli"}}}}, "unit name"),
+    ],
+)
+def test_refused_export_writes_no_recording(tmp_path, runs, second_task, second_etc, message):
+    first, second = _eeg(), _eeg()
+    first.update(subject="S1", session=1, run=runs[0], task="rest")
+    second.update(subject="S1", session=1, run=runs[1], task=second_task, etc=second_etc)
+
+    with pytest.raises(ValueError, match=message):
+        pop_exportbids([first, second], tmp_path, task="rest")
+    assert not list(tmp_path.glob("sub-*"))
+
+    for session, eeg in enumerate((first, second), start=1):
+        eeg.update(session=session, run="", task="rest", etc={})
+    pop_exportbids([first, second], tmp_path, task="rest")
+    assert sorted(path.name for path in tmp_path.rglob("*_eeg.set")) == [
+        "sub-S1_ses-01_task-rest_eeg.set",
+        "sub-S1_ses-02_task-rest_eeg.set",
+    ]
+
+
+def test_export_keeps_a_recording_already_in_the_folder(tmp_path):
+    existing, new = _eeg(), _eeg()
+    existing["subject"] = "S1"
+    new["subject"] = "S2"
+    pop_exportbids(existing, tmp_path, task="rest")
+    recording = tmp_path / "sub-S1/eeg/sub-S1_task-rest_eeg.set"
+    original = recording.read_bytes()
+
+    with pytest.raises(ValueError, match="already exists"):
+        pop_exportbids([new, existing], tmp_path, task="rest")
+    assert not (tmp_path / "sub-S2").exists()
+    assert recording.read_bytes() == original
+
+
 def test_pop_exportbids_createids_keeps_one_id_per_subject(tmp_path):
     first = _eeg()
     second = _eeg()

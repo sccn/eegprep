@@ -154,6 +154,10 @@ omits both labels.
 A blank session becomes the position of the dataset among those of its
 subject, numbered from 1, and a blank run becomes 1.
 
+EEGPrep checks all recording names before writing the first recording.
+The export stops if two recordings have the same name, ignoring case,
+or if a target recording already exists in the output folder.
+
 This export is useful for learning EEGPrep's BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.
 
