@@ -54,9 +54,11 @@ explicitly. New datasets are saved in one file.
 On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 ``.fdt`` inherits the permissions of the existing ``.set``.
-If the folder does not allow new files, EEGPrep updates existing writable
-``.set`` and ``.fdt`` files in place. All files needed for the save must already
-exist. An interrupted copy can leave a file incomplete.
+
+On macOS and Linux, if the folder does not allow new files, EEGPrep updates
+existing writable ``.set`` and ``.fdt`` files in place.
+All files needed for the save must already exist.
+An interrupted copy can leave a file incomplete.
 
 ``pop_saveset`` writes MATLAB v6 ``.set`` files by default
 (``EEG_OPTIONS["option_saveversion6"] == 1``) and writes MATLAB v7.3 (HDF5)

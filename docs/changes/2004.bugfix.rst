@@ -1,2 +1,2 @@
-Allow saving over writable EEG dataset files in folders that do not allow
-new files.
+On macOS and Linux, EEGPrep now updates writable dataset files in place
+when the folder does not allow new files.

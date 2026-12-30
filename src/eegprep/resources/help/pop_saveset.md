@@ -37,9 +37,11 @@ A missing parent folder is created. If the path still cannot be written,
 On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 `.fdt` inherits the permissions of the existing `.set`.
-If the folder does not allow new files, EEGPrep updates existing writable
-`.set` and `.fdt` files in place. All files needed for the save must already
-exist. An interrupted copy can leave a file incomplete.
+
+On macOS and Linux, if the folder does not allow new files, EEGPrep updates
+existing writable `.set` and `.fdt` files in place.
+All files needed for the save must already exist.
+An interrupted copy can leave a file incomplete.
 
 The saved dataset stores `icaact` as `[]`. The dataset kept in memory still
 has its activations, and loading the file recomputes them.
