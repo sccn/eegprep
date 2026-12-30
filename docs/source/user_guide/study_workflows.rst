@@ -326,6 +326,19 @@ measures one after another. **Ok** closes the window and records one
 ``pop_chanplot`` history line for each plot you opened, while **Cancel** records
 no history and leaves open figures on screen.
 
+Averaging channels in ERP and spectrum curves
+---------------------------------------------
+
+When selecting multiple channels in ``std_erpplot`` or ``std_specplot``, use
+``averagechan="on"`` for the arithmetic mean or ``averagechan="rms"`` for
+the unsigned root mean square. For example, values of +3 and −3 at the
+same time point give a mean of 0 and an RMS of 3.
+
+Both options combine channels separately for each subject before statistics
+and plotting. The returned cells contain one column per subject. The default
+``"off"`` keeps the channel dimension in the returned data. Single channel
+curves and scalp maps keep their original values.
+
 Channel scalp maps
 ------------------
 
