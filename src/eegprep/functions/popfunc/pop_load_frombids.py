@@ -23,7 +23,7 @@ from eegprep.plugins.EEG_BIDS.coords import (
 )
 from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
-from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import read_bids_events, read_bids_json, read_bids_table
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
@@ -434,7 +434,7 @@ def pop_load_frombids(
                     logger.info(f"  applying BIDS events from {fo.filename}...")
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
                 # Parsing onset text directly avoids rounding below a sample boundary before epoching.
-                events = read_bids_table(fo.path, dtype={'onset': str})
+                events = read_bids_events(fo.path, dtype={'onset': str})
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files

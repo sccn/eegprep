@@ -1,0 +1,3 @@
+``pop_load_frombids`` now keeps ``n/a`` as the text ``"n/a"`` in text columns
+of BIDS ``events.tsv`` files in both ``EEG["event"]`` and ``EEG["urevent"]``,
+while ``n/a`` in numeric columns stays ``NaN``.

@@ -29,6 +29,10 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+In `events.tsv`, the importer ignores trailing tabs. It preserves the spelling
+of `n/a` in text and mixed columns. In numeric columns, `n/a`, `N/a`,
+`n/A` and `N/A` all become `NaN`.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
