@@ -97,9 +97,17 @@ def _stage_file_complete(fpath: str) -> bool:
 def _checked_outputdir(outputdir: str, root: str) -> str:
     # An absolute path keeps gen_derived_fpath from treating './eegprep' as a bare name.
     destination = os.path.abspath(resolve_outputdir(outputdir, root))
-    if os.path.isdir(destination) and os.path.samefile(destination, root):
+    if not os.path.isdir(destination):
+        return destination
+    dataset = Path(root)
+    derivatives = Path(destination) / 'derivatives'
+    # A symlink can place the input under a different study from its physical location.
+    parent_dataset = derivatives.is_dir() and any(
+        folder.samefile(derivatives) for folder in {dataset, *dataset.parents, *dataset.resolve().parents}
+    )
+    if dataset.samefile(destination) or parent_dataset:
         raise ValueError(
-            f"bids_preproc: OutputDir resolves to the input dataset root ({destination}). "
+            f"bids_preproc: OutputDir resolves to the input or a parent dataset root ({destination}). "
             "Pass OutputDir='eegprep' or another separate folder."
         )
     return destination
@@ -283,6 +291,13 @@ def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
     EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(json_safe(steps)), allow_nan=False)
 
 
+def _restore_recorded_steps(EEG: dict, report: dict, skipped: list) -> None:
+    # A stage recorded in a loaded file is part of the data, whatever the current options ask for.
+    steps = _recorded_steps(EEG)
+    report.update(steps)
+    skipped[:] = [stage for stage in skipped if stage not in steps]
+
+
 def _legacy_override(new_and_name: Tuple[Any, str], old_and_name: Tuple[Any, str], default: Any):
     """Handle overrides with values from legacy parameters and a default if both the new and legacy parameter are None."""
     new, new_name = new_and_name
@@ -426,7 +441,8 @@ def bids_preproc(
         a trailing separator goes under '{root}/derivatives/'. Paths starting with
         'derivatives/' start at the dataset root. Other relative paths, including
         '.' and '..', start in the current working directory. Absolute paths are
-        used as given. The destination must differ from the dataset root.
+        used as given. The destination cannot be the input dataset root or
+        a folder whose 'derivatives/' directory is or contains the input dataset.
 
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
@@ -1017,7 +1033,7 @@ def bids_preproc(
                         # file-write error
                         logger.error(f"Failed to load existing cleaned file {fpath_cln}: {e}. Recomputing.")
                 if EEG is not None:
-                    report.update(_recorded_steps(EEG))
+                    _restore_recorded_steps(EEG, report, SkippedStages)
                     # The cached file already went through every stage up to CleanArtifacts.
                     del StagesToGo[: StagesToGo.index('CleanArtifacts') + 1]
                 else:
@@ -1087,7 +1103,7 @@ def bids_preproc(
                         logger.info(f"Found {fpath_cln}, skipping cleaning stage.")
                         try:
                             EEG = pop_loadset(fpath_cln)
-                            report.update(_recorded_steps(EEG))
+                            _restore_recorded_steps(EEG, report, SkippedStages)
                             needs_recalc = False
                         except (OSError, ValueError):
                             logger.warning(
@@ -1150,7 +1166,7 @@ def bids_preproc(
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
                             EEG = pop_loadset(fpath_picard)
-                            report.update(_recorded_steps(EEG))
+                            _restore_recorded_steps(EEG, report, SkippedStages)
                             ica_loaded = True
                         except PermissionError:
                             # the files may be intact, so do not overwrite them
@@ -1200,7 +1216,7 @@ def bids_preproc(
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
                             EEG = pop_loadset(fpath_iclabel)
-                            report.update(_recorded_steps(EEG))
+                            _restore_recorded_steps(EEG, report, SkippedStages)
                             iclabel_loaded = True
                         except PermissionError:
                             # the files may be intact, so do not overwrite them
@@ -1531,6 +1547,7 @@ def bids_preproc(
                     logger.error(f"Failed to write report file {fpath_report}: {e}")
 
     elif os.path.isdir(root):
+        root = os.path.abspath(root)
         OutputDir = _checked_outputdir(OutputDir, root)
         all_files = bids_list_eeg_files(root, subjects=Subjects, sessions=Sessions, runs=Runs, tasks=Tasks)
         n_jobs = 1 if is_debug() else num_jobs_from_reservation(ReservePerJob)
