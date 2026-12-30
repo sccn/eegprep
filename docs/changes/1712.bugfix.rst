@@ -1,0 +1,3 @@
+``pop_saveset`` now writes integer ``urchan`` indices as MATLAB doubles when
+other channels have empty indices. Saving the same structured channel table
+twice no longer increments the indices a second time.
