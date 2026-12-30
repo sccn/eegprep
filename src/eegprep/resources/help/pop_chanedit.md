@@ -9,6 +9,9 @@ load/save, and coordinate conversion between Cartesian, spherical, and
 topographic fields. The `shrink` option records EEGLAB's display-only
 topographic shrink factor on the first channel-location record.
 
+After all edits, EEGPrep cleans every channel label, so `EEG Cz` becomes `Cz`.
+An empty label gets the channel number prefixed with `E`, such as `E1` for the first channel.
+
 Use `pop_chanedit(EEG, "lookup", filename)` to preserve the dataset's channel
 order while filling coordinates from matching, case-insensitive labels in a
 channel-location template. EEGPrep records the template filename and nose

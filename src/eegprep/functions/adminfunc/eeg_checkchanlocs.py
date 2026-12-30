@@ -192,7 +192,9 @@ def _move_deprecated_shared_fields(locations: list[dict[str, Any]], info: dict[s
 
 
 def _clean_labels(locations: list[dict[str, Any]]) -> None:
-    labels = [str(location["labels"]) for location in locations]
+    for location in locations:
+        location["labels"] = _text_value(location.get("labels"), label=True)
+    labels = [location["labels"] for location in locations]
     numeric_eeg_labels = sum(_is_numeric(label.replace("EEG", "")) for label in labels)
     if any("EEG" in label for label in labels) and numeric_eeg_labels < 30:
         for location in locations:
@@ -209,6 +211,9 @@ def _clean_labels(locations: list[dict[str, Any]]) -> None:
     lowered = [str(location["labels"]).casefold() for location in locations]
     if len(lowered) != len(set(lowered)):
         logger.warning("Some channels have the same label")
+    for index, location in enumerate(locations):
+        if not location["labels"]:
+            location["labels"] = f"E{index + 1}"
 
 
 def _is_numeric(value: str) -> bool:

@@ -1,0 +1,1 @@
+After channel edits, ``pop_chanedit`` now removes the EEG prefix from labels such as ``EEG Cz`` and fills empty labels with the channel number, such as ``E1``.

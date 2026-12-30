@@ -570,6 +570,42 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
 
 
+@pytest.mark.parametrize(("label", "expected"), [("", "E1"), ("EEG Cz", "Cz"), ("Cz", "Cz"), ("EEG", "E1")])
+@pytest.mark.parametrize("as_dataset", [False, True])
+def test_pop_chanedit_cleans_labels_after_edits(label, expected, as_dataset):
+    coordinates = dict(X=1, Y=2, Z=3, theta=40, radius=0.3)
+    locations = [dict(labels="E1", **coordinates)]
+    original = (
+        dict(
+            data=np.ones((1, 100)),
+            nbchan=1,
+            pnts=100,
+            srate=100,
+            trials=1,
+            xmin=0,
+            xmax=0.99,
+            chanlocs=locations,
+            chaninfo={},
+        )
+        if as_dataset
+        else locations
+    )
+    before = deepcopy(original)
+
+    edited = pop_chanedit(original, "changefield", [1, "labels", label])
+
+    result = edited["chanlocs"] if as_dataset else edited
+    assert result[0]["labels"] == expected
+    assert {key: result[0][key] for key in coordinates} == coordinates
+    np.testing.assert_equal(original, before)
+
+
+def test_pop_chanedit_nosedir_preserves_list_coordinates():
+    edited = pop_chanedit([dict(labels="E1", X=1, Y=2, Z=3)], "nosedir", "+Y")
+
+    assert (edited[0]["X"], edited[0]["Y"]) == (1, 2)
+
+
 @pytest.mark.parametrize("location_type", [" FiD ", " iGnOrE "])
 def test_pop_chanedit_classifies_location_types_unless_datachan_is_explicit(location_type):
     eeg = _eeg()
