@@ -1,0 +1,6 @@
+``std_precomp`` now reuses channel or component measures only for the same
+datasets in the same order. Adding, removing, replacing, renaming or reordering
+datasets makes the next call recompute the requested measures and discard the
+others for that target. Older STUDYs without dataset identities need this
+update once. Use ``recompute='on'`` if you change data in memory without
+changing the dataset names or metadata.

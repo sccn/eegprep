@@ -35,7 +35,9 @@ from eegprep.functions.studyfunc._study_utils import (
     STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
+    dataset_identities,
     ensure_study,
+    measures_match_datasets,
     trialinfo_from_eeg,
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
@@ -56,7 +58,7 @@ _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
-    "spec": ("specdatatrials", "spectrialinfo"),
+    "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
     "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
     "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
     "erpim": (),
@@ -67,6 +69,10 @@ _SPEC_EPOCH_RECURRENCE = 0.5
 _SPEC_EPOCH_LIMITS = [0, 1]
 _NO_SPEC_EPOCH_ERROR = (
     "std_precomp: a continuous dataset holds no 1 s epoch without a boundary event, cannot compute its spectrum"
+)
+# std_ersp.m lines 285 to 287.
+_NO_TRIALS_ERSP_ERROR = (
+    "The data is continuous for one of the dataset. ERSP can only be computed when data trials are present"
 )
 
 
@@ -98,8 +104,12 @@ def std_precomp(
     """Precompute ERP, ERP image, spectrum, ERSP, and ITC measures for a STUDY.
 
     Measures are stored directly in ``STUDY.changrp`` for channels and in the
-    parent ``STUDY.cluster`` entry for components. A channel call keeps stored
-    measures on other channels and unrequested measures on selected channels.
+    parent ``STUDY.cluster`` entry for components. Stored measures are reused
+    only for the same datasets in the same order. Use ``recompute="on"`` after
+    changing data in memory under the same names. For unchanged datasets,
+    unrequested measures are kept. With ``erpim="on", recompute="on"``,
+    include every channel whose ERP image you want to keep. This removes
+    earlier images for omitted channels but keeps their other measures.
     Channels are matched across datasets by label in the merged montage order
     from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     ``erpim="on"`` computes one image per dataset. Set ``nlines`` and
@@ -128,11 +138,14 @@ def std_precomp(
     epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
     higher lower limit. ``newtimef`` also chooses the frequency count unless
     ``nfreqs`` is set.
+    ERSP and ITC require epochs and raise ``ValueError`` if any dataset has
+    only one trial, including continuous data.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
         raise ValueError("std_precomp requires ALLEEG datasets")
     study, datasets = std_checkset(ensure_study(STUDY), ALLEEG)
+    dataset_ids = dataset_identities(study)
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     erp = options.pop("erp", erp)
     erpim = options.pop("erpim", erpim)
@@ -172,8 +185,12 @@ def std_precomp(
         raise ValueError("std_precomp requires at least one measure enabled")
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
+    if ("ersp" in computed or "itc" in computed) and any(eeg["trials"] == 1 for eeg in datasets):
+        raise ValueError(_NO_TRIALS_ERSP_ERROR)
     if kind == "channels":
-        cached = _cached_by_name(study.get("changrp"))
+        cached = {
+            name: _current_measures(group, dataset_ids) for name, group in _cached_by_name(study.get("changrp")).items()
+        }
         groups = _precompute_channels(
             datasets,
             chanorcomp,
@@ -189,15 +206,17 @@ def std_precomp(
             erspparams=_params_dict(erspparams),
             savetrials=is_on(savetrials),
         )
-        study["changrp"] = _merge_channel_groups(cached, groups, computed)
+        for group in groups:
+            group["measureinfo"]["dataset_ids"] = list(dataset_ids)
+        study["changrp"] = _merge_channel_groups(cached, groups, computed, force=force)
     else:
+        parent = _current_measures(_first_cluster(study.get("cluster")), dataset_ids)
         cluster = _precompute_components(
             study,
             datasets,
-            chanorcomp,
             computed,
             int(design),
-            cached=_first_cluster(study.get("cluster")),
+            cached=parent,
             force=force,
             allcomps=is_on(allcomps),
             scalp=is_on(scalp),
@@ -207,14 +226,13 @@ def std_precomp(
             erspparams=_params_dict(erspparams),
             savetrials=is_on(savetrials),
         )
-        clusters = list(study.get("cluster") or [])
-        if not clusters:
-            clusters = [{"name": "ParentCluster", "sets": [], "comps": [], "child": []}]
+        cluster["measureinfo"]["dataset_ids"] = list(dataset_ids)
         # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
         stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
-        if not _has_component_pairs(clusters[0], cluster["sets"][0], cluster["comps"]):
+        if not _has_component_pairs(parent, cluster["sets"][0], cluster["comps"]):
             stale.update(STUDY_DATA_FIELDS)
-        kept = {key: value for key, value in clusters[0].items() if key not in stale}
+        kept = {key: value for key, value in parent.items() if key not in stale}
+        clusters = list(study.get("cluster") or [parent])
         clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
@@ -269,10 +287,20 @@ def _removed_components(
 
 
 def _merge_channel_groups(
-    cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]], computed: list[str]
+    cached: dict[str, dict[str, Any]], groups: list[dict[str, Any]], computed: list[str], *, force: bool
 ) -> list[dict[str, Any]]:
     if not cached:
         return groups
+    if force and "erpim" in computed:
+        # std_erpimage.m replaces the entire channel image file on recompute.
+        selected = {group["name"] for group in groups}
+        for name in cached.keys() - selected:
+            group = cached[name]
+            for field in ERPIMAGE_FIELDS:
+                group.pop(field, None)
+            info = group.get("measureinfo", {})
+            if "computed" in info:
+                info["computed"] = [measure for measure in info["computed"] if measure != "erpim"]
     # Keep stored positions, ignoring empty groups from EEGLAB.
     merged = {
         name: group
@@ -421,13 +449,14 @@ def _precompute_channels(
         if "spec" in computed:
             spec_cached = _keep_cached(prior, "specdata", force) and (not savetrials or "specdatatrials" in prior)
             if spec_cached:
-                _carry(entry, prior, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
+                _carry(entry, prior, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
             else:
                 specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 if savetrials:
                     entry["specdatatrials"] = spectrials
                     entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
+                    entry["speclogtrials"] = _spec_logtrials(specparams)
         ersp_cached = (
             _keep_cached(prior, "erspdata", force) and (not savetrials or "erspdatatrials" in prior)
             if "ersp" in computed
@@ -499,7 +528,6 @@ def _precompute_channels(
 def _precompute_components(
     study: dict[str, Any],
     datasets: list[dict[str, Any]],
-    chanorcomp: Any,
     computed: list[str],
     design: int,
     *,
@@ -517,9 +545,7 @@ def _precompute_components(
         activations = [component_activations(eeg) for eeg in datasets]
     except ValueError as exc:
         raise ValueError("component precompute requires ICA activations or weights for every dataset") from exc
-    selected, selection_mask, pair_sets, pair_comps = _component_selection(
-        chanorcomp, study, activations, allcomps=allcomps
-    )
+    selected, selection_mask, pair_sets, pair_comps = _component_selection(study, activations, allcomps=allcomps)
     cluster: dict[str, Any] = {
         "name": "ParentCluster",
         "sets": [pair_sets],
@@ -566,7 +592,7 @@ def _precompute_components(
             and (not savetrials or "specdatatrials" in cached)
         )
         if spec_cached:
-            _carry(cluster, cached, ("specdata", "specfreqs", "specdatatrials", "spectrialinfo"))
+            _carry(cluster, cached, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
         else:
             specdata, specfreqs, spectrials = _component_spec(
                 datasets, activations, selected, selection_mask, specparams
@@ -575,6 +601,7 @@ def _precompute_components(
             if savetrials:
                 cluster["specdatatrials"] = spectrials
                 cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
+                cluster["speclogtrials"] = _spec_logtrials(specparams)
     ersp_cached = (
         same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
         if "ersp" in computed
@@ -904,16 +931,20 @@ def _fft_trial_power(data: np.ndarray, srate: float, nfft: int | None) -> tuple[
     return kept.real**2 + kept.imag**2, np.arange(1, count // 2) * srate / count
 
 
+def _spec_logtrials(params: dict[str, Any]) -> str:
+    logtrials = params.get("logtrials", "notset")
+    if isinstance(logtrials, str) and logtrials.lower() == "notset":
+        logtrials = _specmode(params) == "fft"
+    return "on" if is_on(logtrials) else "off"
+
+
 def _trial_average_db(power: np.ndarray, params: dict[str, Any]) -> np.ndarray:
     """Average single-trial power into decibels as std_readdata.m (lines 277 to 283) does.
 
     With ``logtrials`` on, the default of the 'fft' mode (std_spec.m line 308),
     the decibels of each trial are averaged. Otherwise the power is averaged first.
     """
-    logtrials = params.get("logtrials", "notset")
-    if isinstance(logtrials, str) and logtrials.lower() == "notset":
-        logtrials = _specmode(params) == "fft"
-    if is_on(logtrials):
+    if _spec_logtrials(params) == "on":
         return np.nanmean(_power_to_db(power), axis=-1)
     return _power_to_db(np.nanmean(power, axis=-1))
 
@@ -1185,6 +1216,18 @@ def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict
     )
 
 
+def _current_measures(entry: dict[str, Any], dataset_ids: list[str]) -> dict[str, Any]:
+    if measures_match_datasets(entry, dataset_ids):
+        return entry
+    # A partial update must not label an old, unrequested measure with the new dataset IDs.
+    kept = {key: value for key, value in entry.items() if key not in STUDY_DATA_FIELDS}
+    info = entry.get("measureinfo")
+    if isinstance(info, dict):
+        computed = [name for name in info.get("computed", []) if name not in MEASURE_NAMES]
+        kept["measureinfo"] = {**info, "computed": computed}
+    return kept
+
+
 def _keep_cached(prior: dict[str, Any], data_field: str, force: bool) -> bool:
     return not force and data_field in prior
 
@@ -1248,31 +1291,7 @@ def _channel_indices(chanorcomp: Any, labels: list[str]) -> np.ndarray:
     return np.asarray([lookup[str(label).lower()] for label in requested], dtype=int)
 
 
-def _component_indices(
-    chanorcomp: Any,
-    study: dict[str, Any],
-    activations: list[np.ndarray],
-    *,
-    allcomps: bool,
-) -> np.ndarray:
-    count = min(acts.shape[0] for acts in activations)
-    if count <= 0:
-        raise ValueError("component precompute requires ICA activations or weights")
-    if not isinstance(chanorcomp, str) or chanorcomp.lower() != "components":
-        values = numeric_vector(chanorcomp, dtype=int)
-    elif allcomps:
-        return np.arange(count, dtype=int)
-    else:
-        values = _datasetinfo_components(study, count)
-    if values.size == 0:
-        return np.arange(count, dtype=int)
-    if np.any(values < 1) or np.any(values > count):
-        raise ValueError(f"components must be 1-based and within 1..{count}")
-    return np.unique(values - 1)
-
-
 def _component_selection(
-    chanorcomp: Any,
     study: dict[str, Any],
     activations: list[np.ndarray],
     *,
@@ -1280,17 +1299,14 @@ def _component_selection(
 ) -> tuple[np.ndarray, np.ndarray, list[int], list[int]]:
     if not activations or min(acts.shape[0] for acts in activations) <= 0:
         raise ValueError("component precompute requires ICA activations or weights")
-    if not isinstance(chanorcomp, str) or chanorcomp.lower() != "components" or allcomps:
-        selected = _component_indices(chanorcomp, study, activations, allcomps=allcomps)
-        mask = np.ones((len(activations), selected.size), dtype=bool)
-        pair_sets = [study_set for study_set in range(1, len(activations) + 1) for _component in selected]
-        pair_comps = [int(component + 1) for _study_set in range(len(activations)) for component in selected]
-        return selected, mask, pair_sets, pair_comps
 
     pair_sets = []
     pair_comps = []
     for study_set, acts in enumerate(activations, start=1):
-        selected = _dataset_component_values(study, study_set, acts.shape[0])
+        # std_precomp.m lines 188 to 193: allcomps takes every component of each dataset.
+        selected = (
+            np.arange(1, acts.shape[0] + 1) if allcomps else _dataset_component_values(study, study_set, acts.shape[0])
+        )
         for component in selected:
             pair_sets.append(study_set)
             pair_comps.append(int(component))
@@ -1311,17 +1327,6 @@ def _dataset_component_values(study: dict[str, Any], study_set: int, count: int)
     if np.any(values < 1) or np.any(values > count):
         raise ValueError(f"dataset {study_set} components must be 1-based and within 1..{count}")
     return np.unique(values.astype(int))
-
-
-def _datasetinfo_components(study: dict[str, Any], count: int) -> np.ndarray:
-    values = []
-    for info in study.get("datasetinfo") or []:
-        comps = info.get("comps") if isinstance(info, dict) else None
-        if comps is not None:
-            values.extend(numeric_vector(comps, dtype=int).tolist())
-    if not values:
-        return np.arange(1, count + 1, dtype=int)
-    return np.asarray(values, dtype=int)
 
 
 def _unique_preserving_order[T](values: list[T]) -> list[T]:

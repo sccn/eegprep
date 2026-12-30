@@ -1,4 +1,5 @@
 import copy
+import logging
 import sys
 
 import h5py
@@ -7,6 +8,7 @@ import pytest
 import scipy.io
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.main_window import build_main_window
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
@@ -21,7 +23,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
 from eegprep.plugins.clean_rawdata.clean_flatlines import clean_flatlines
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
-from tests.fixtures import SAMPLE_DATASET_PATH
+from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
 
 
 @pytest.mark.parametrize(
@@ -42,18 +44,103 @@ def test_pop_loadset_preserves_hdf5_field_decode_errors(tmp_path, invalid_shape,
         pop_loadset(path)
 
 
-@pytest.mark.parametrize('payload', [b'', b'truncated MAT', b'\x89HDF\r\n\x1a\n' + b'\x00' * 64])
+def _read_prefix(path, count):
+    with path.open('rb') as file:
+        return file.read(count)
+
+
+@pytest.mark.parametrize(
+    'payload',
+    [
+        b'',
+        b'truncated MAT',
+        b'\x89HDF\r\n\x1a\n' + b'\x00' * 64,
+        b'/annex/objects/SHA256E-s4788508--' + b'0f3a9c1d' * 8 + b'.set\n',
+        _read_prefix(SAMPLE_DATASET_PATH, 127),
+        _read_prefix(SAMPLE_DATASET_PATH.with_name('eeglab_data_hdf5.set'), 400),
+    ],
+    ids=['empty', 'short-mat', 'broken-hdf5', 'annex-pointer', 'partial-mat-header', 'missing-hdf5-superblock'],
+)
 def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, payload):
     path = tmp_path / 'broken.set'
     path.write_bytes(payload)
-    with pytest.raises(ValueError, match=r'pop_loadset.*valid.*\.set.*Re-export'):
+    with pytest.raises(ValueError, match=r'pop_loadset.*broken\.set.*valid.*\.set.*Re-export'):
         pop_loadset(path)
+
+
+@pytest.mark.parametrize(
+    "options, expected",
+    [
+        ((), ""),
+        (("loadmode", "all"), ", 'loadmode', 'all'"),
+        (("verbose", "off"), ", 'verbose', 'off'"),
+        (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
+        (("loadmode", "info"), ", 'loadmode', 'info'"),
+        (("loadmode", None), ""),
+        (("loadmode", ""), ""),
+    ],
+)
+def test_pop_loadset_history_keeps_explicit_options(options, expected):
+    args = ("filename", "eeglab_data.set", "filepath", "sample_data")
+    _, command = pop_loadset(*args, *options, return_com=True)
+
+    assert command == f"EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', 'sample_data'{expected});"
+
+
+@pytest.mark.parametrize("option,count", [((), 1), (("verbose", "on"), 1), (("verbose", "off"), 0)])
+def test_pop_loadset_names_the_file_unless_verbose_is_off(caplog, option, count):
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        eeg = pop_loadset("filename", "eeglab_data.set", "filepath", str(SAMPLE_DATASET_PATH.parent), *option)
+
+    assert caplog.messages.count(f"pop_loadset(): loading file {SAMPLE_DATASET_PATH} ...") == count
+    reference = pop_loadset(SAMPLE_DATASET_PATH)
+    assert len(eeg["event"]) == 154
+    labels = [channel["labels"] for channel in eeg["chanlocs"]]
+    assert len(labels) == 32
+    assert labels == [channel["labels"] for channel in reference["chanlocs"]]
+    assert np.array_equal(eeg["data"], reference["data"])
+
+
+def test_reloading_in_set_file_data_does_not_name_the_file(tmp_path, caplog):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    onefile = tmp_path / "ica_onefile.set"
+    pop_saveset(eeg, onefile, savemode="onefile")
+    info = pop_loadset(onefile, loadmode="info")
+    assert info["data"] == "in set file"
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        data = eeg_getdatact(info)
+
+    assert not any("loading file" in message for message in caplog.messages)
+    assert data.shape == eeg["data"].shape
 
 
 def test_pop_loadset_marks_loaded_dataset_justloaded():
     eeg = pop_loadset("sample_data/eeglab_data.set")
 
     assert eeg["saved"] == "justloaded"
+
+
+@pytest.mark.parametrize("name", ["check", "verbose"])
+@pytest.mark.parametrize("value", ["maybe", "", 1, None])
+def test_pop_loadset_rejects_invalid_on_off_options(name, value):
+    with pytest.raises(ValueError, match=rf"{name}.*'on'.*'off'"):
+        pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", name, value)
+
+
+def test_pop_loadset_rejects_invalid_verbose_keyword():
+    with pytest.raises(ValueError, match=r"verbose.*'on'.*'off'"):
+        pop_loadset("sample_data/eeglab_data.set", verbose="maybe")
+
+
+@pytest.mark.parametrize("name", ["check", "verbose"])
+@pytest.mark.parametrize("value", ["on", "OFF", False])
+def test_pop_loadset_accepts_valid_on_off_options(name, value):
+    eeg = pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", name, value)
+
+    assert eeg["nbchan"] == 32
+    assert len(eeg["event"]) == 154
 
 
 def test_pop_loadset_keeps_embedded_data_when_datfile_sidecar_is_missing(tmp_path):
@@ -645,6 +732,63 @@ def test_pop_loadset_keeps_cell_struct_and_empty_shapes(tmp_path):
     assert loaded["flag"].shape == (2, 2)
 
 
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("with_originals", [False, True])
+def test_urchan_round_trip_tracks_original_channels(tmp_path, version, with_originals):
+    eeg = pop_loadset("sample_data/eeglab_data.set")
+    assert eeg["urchanlocs"].size == 0
+    assert all("urchan" not in chan for chan in eeg["chanlocs"])
+    labels = [chan["labels"] for chan in eeg["chanlocs"]]
+    samples = eeg["data"].copy()
+    if with_originals:
+        eeg["urchanlocs"] = [dict(chan) for chan in eeg["chanlocs"][::-1]]
+        for index, chan in enumerate(eeg["chanlocs"][::-1]):
+            chan["urchan"] = index
+
+    path = tmp_path / "channels.set"
+    pop_saveset(eeg, str(path), savemode="onefile", version=version)
+    if version == "6":
+        channels = scipy.io.loadmat(path)["chanlocs"]
+        assert ("urchan" in channels.dtype.names) == with_originals
+        if with_originals:
+            assert [value.item() for value in channels["urchan"].ravel()] == list(range(32, 0, -1))
+    else:
+        with h5py.File(path) as saved:
+            assert ("urchan" in saved["chanlocs"]) == with_originals
+            if with_originals:
+                refs = saved["chanlocs/urchan"][()].ravel()
+                assert [saved[ref][()].item() for ref in refs] == list(range(32, 0, -1))
+
+    loaded = pop_loadset(path)
+    assert [chan["labels"] for chan in loaded["chanlocs"]] == labels
+    np.testing.assert_array_equal(loaded["data"], samples)
+    if with_originals:
+        assert [chan["urchan"] for chan in loaded["chanlocs"]] == list(range(31, -1, -1))
+        assert [chan["labels"] for chan in loaded["urchanlocs"]] == labels[::-1]
+    else:
+        assert all("urchan" not in chan for chan in loaded["chanlocs"])
+
+
+@pytest.mark.parametrize("loadmode", [None, "all", "info", [1, 2]])
+@pytest.mark.parametrize("missing", [False, True])
+def test_urchan_when_originals_are_empty_or_missing(tmp_path, loadmode, missing):
+    source = scipy.io.loadmat("sample_data/eeglab_data.set")["EEG"][0, 0]
+    eeg = {name: source[name] for name in source.dtype.names}
+    eeg["data"] = pop_loadset("sample_data/eeglab_data.set")["data"]
+    if missing:
+        del eeg["urchanlocs"]
+    path = tmp_path / "channels.set"
+    scipy.io.savemat(path, {"EEG": eeg})
+
+    loaded = pop_loadset(path, loadmode=loadmode)
+    assert loaded["urchanlocs"].size == 0
+    assert len(loaded["chanlocs"]) == (2 if loadmode == [1, 2] else 32)
+    if missing and loadmode not in (None, "all"):
+        assert [chan["urchan"] for chan in loaded["chanlocs"]] == list(range(loaded["nbchan"]))
+    else:
+        assert all("urchan" not in chan for chan in loaded["chanlocs"])
+
+
 def test_pop_loadset_index_fields_and_integral_labels_are_ints(tmp_path):
     path = tmp_path / "indices.set"
     scipy.io.savemat(
@@ -665,6 +809,7 @@ def test_pop_loadset_index_fields_and_integral_labels_are_ints(tmp_path):
                 "session": [[2.0]],
                 "blank": np.array("", dtype="U"),
                 "chanlocs": {"labels": "Cz", "urchan": [[2.0]], "X": [[0.0]], "Y": [[0.0]], "Z": [[0.0]]},
+                "urchanlocs": np.array([("Fz",), ("Cz",)], dtype=[("labels", object)]),
                 "event": {"type": "square", "latency": [[4.0]], "urevent": [[3.0]], "epoch": [[1.0]]},
                 "urevent": {"type": "square", "latency": [[4.0]]},
             }
@@ -694,7 +839,7 @@ def test_pop_loadset_index_fields_and_integral_labels_are_ints(tmp_path):
 
 
 def test_pop_loadset_single_event_and_single_channel_set(tmp_path):
-    eeg = pop_loadset("sample_data/eeglab_data.set")
+    eeg = pop_loadset("sample_data/eeglab_data_with_ica_tmp.set")
     eeg = pop_select(eeg, channel=[0])
     eeg["event"] = [dict(eeg["event"][0])]
     out = str(tmp_path / "one_event_one_channel.set")
@@ -713,6 +858,18 @@ def test_pop_loadset_hdf5_fallback_does_not_subtract_icachansind_twice():
 
     assert np.issubdtype(eeg["icachansind"].dtype, np.integer)
     assert eeg["icachansind"][0] == 0
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='file locks were only checked on macOS and Linux')
+def test_pop_loadset_does_not_call_a_file_in_use_damaged(tmp_path):
+    path = tmp_path / 'in_use.set'
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(path), version='7.3')
+
+    with dataset_open_in_another_process(path):
+        with pytest.raises(PermissionError, match='open in another program'):
+            pop_loadset(str(path))
+
+    assert pop_loadset(str(path))['nbchan'] == 32
 
 
 def test_pop_loadset_corrupt_v7_set_surfaces_real_error_not_h5py(tmp_path):

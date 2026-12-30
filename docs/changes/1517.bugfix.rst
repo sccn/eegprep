@@ -1,0 +1,6 @@
+``bids_preproc`` now inherits ``PowerLineFrequency`` from shared BIDS JSON
+files in the input dataset before falling back to ``"n/a"`` in each processed
+recording's ``*_eeg.json`` sidecar. Previously, a recording without its own
+``PowerLineFrequency`` field wrote ``"n/a"`` and hid a value set higher in the
+dataset. To update existing derivatives, run ``bids_preproc`` again with
+``SkipIfPresent=False``.

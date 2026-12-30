@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
 import yaml
 
 from eegprep.cli.core import EEGPrepCLIError, command_error, emit_command_result
@@ -57,6 +58,36 @@ def test_batch_run_without_output_dir_preserves_config_relative_outputs(tmp_path
     assert Path(payload["results"][0]["manifest"]).is_file()
 
 
+def test_batch_run_reports_yaml_syntax_error(tmp_path):
+    config = tmp_path / "bad.yaml"
+    config.write_text("schema_version: [unclosed\n", encoding="utf-8")
+
+    result = _run_cli("batch", "run", str(SAMPLE_DATASET_PATH), "--pipeline", str(config), "--json")
+
+    assert result.returncode == 1, result.stderr
+    payload = _json_stdout(result)
+    assert payload["code"] == "CONFIG_SCHEMA_ERROR"
+    assert payload["path"] == str(config)
+
+
+@pytest.mark.parametrize(
+    "command", [("pipeline", "validate"), ("batch", "run", str(SAMPLE_DATASET_PATH), "--pipeline")]
+)
+def test_pipeline_file_requires_utf8(tmp_path, command):
+    config = tmp_path / "enc.yaml"
+    config.write_bytes(b"a: \xff\n")
+
+    result = _run_cli(*command, str(config), "--json")
+
+    assert result.returncode == 1, result.stderr
+    payload = _json_stdout(result)
+    assert payload["status"] == "error"
+    assert payload["code"] == "CONFIG_SCHEMA_ERROR"
+    error = payload["error"] if command[0] == "pipeline" else payload
+    assert error["path"] == str(config)
+    assert "Save the pipeline file as UTF-8" in error["suggestion"]
+
+
 def test_structured_command_error_preserves_non_default_exit_code(capsys):
     error = EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "bad config", exit_code=2)
 
@@ -70,3 +101,35 @@ def test_structured_command_error_preserves_non_default_exit_code(capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["exit_code"] == 2
     assert payload["error"]["code"] == "CONFIG_SCHEMA_ERROR"
+
+
+@pytest.mark.parametrize(
+    ("section", "value", "use_output_dir"),
+    [
+        ("input", None, True),
+        ("output", None, True),
+        ("output", None, False),
+        ("output", "out", True),
+        ("output", ["a"], False),
+    ],
+)
+def test_batch_run_rejects_non_mapping_input_or_output(tmp_path, section, value, use_output_dir):
+    config = tmp_path / "pipeline.yaml"
+    output_dir = tmp_path / "out"
+    pipeline = {
+        "schema_version": "eegprep.pipeline.v1",
+        "input": {"path": str(SAMPLE_DATASET_PATH), "format": "eeglab"},
+        "output": {"directory": str(output_dir)},
+        "steps": [{"name": "qc"}],
+    }
+    pipeline[section] = value
+    config.write_text(yaml.safe_dump(pipeline), encoding="utf-8")
+    extra_args = ("--output-dir", str(output_dir)) if use_output_dir else ()
+
+    result = _run_cli("batch", "run", str(SAMPLE_DATASET_PATH), "--pipeline", str(config), "--json", *extra_args)
+
+    assert result.returncode == 1, result.stderr
+    payload = _json_stdout(result)
+    assert payload["code"] == "CONFIG_SCHEMA_ERROR"
+    assert payload["message"].startswith(section)
+    assert payload["path"] == str(config)

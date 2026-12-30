@@ -66,6 +66,10 @@ execute inside this environment. On an Intel Mac with Python 3.12 or 3.13 the lo
 installs ONNX Runtime 1.23.2, the last release with a macOS x86_64 wheel; that
 release has none for Python 3.14.
 
+Pytest skips ``tests/test_pop_runica_pamica.py`` unless you install the
+``pamica`` extra with ``uv sync --group dev --extra pamica``, which also
+installs PyTorch.
+
 Install Documentation Dependencies
 ----------------------------------
 

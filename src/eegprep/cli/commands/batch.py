@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-from eegprep.cli.commands.pipeline import run_pipeline_config
+from eegprep.cli.commands.pipeline import _read_pipeline_yaml, run_pipeline_config
 from eegprep.cli.core import EEGPrepCLIError
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 
@@ -110,9 +110,17 @@ def _write_input_config(
     config_path = Path(source_config).expanduser()
     if not config_path.exists():
         raise EEGPrepCLIError("INPUT_FILE_NOT_FOUND", f"Pipeline config not found: {config_path}", path=config_path)
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config = _read_pipeline_yaml(config_path)
     if not isinstance(config, dict):
         raise EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "Pipeline config must be a YAML mapping.", path=config_path)
+    for section, required_key in (("input", "path"), ("output", "directory")):
+        if section in config and not isinstance(config[section], dict):
+            raise EEGPrepCLIError(
+                "CONFIG_SCHEMA_ERROR",
+                f"{section} must be a mapping with a {required_key}.",
+                path=config_path,
+                suggestion="Run pipeline validate and fix the reported config paths.",
+            )
     config.setdefault("input", {})
     config["input"]["path"] = str(input_path.expanduser().resolve())
     config.setdefault("output", {})

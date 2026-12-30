@@ -23,6 +23,10 @@ dataset as a new one, and records the same history command as the menu.
 Cancel leaves ``EEG`` as it was. Without a display, for example over SSH,
 pass the file name instead: ``EEG = pop_loadset("data.set")``.
 
+``pop_loadset`` records ``loadmode`` and ``verbose`` in history when you supply
+them, even if you choose the defaults ``loadmode="all"`` and ``verbose="on"``.
+If you pass only a file name, history contains just the file name and path.
+
 File > Import data > Using the MNE-IO interface opens ``pop_mneio`` for
 continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to
@@ -192,6 +196,12 @@ these API boundaries. The low-level ``reref`` function still uses zero-based
 array indices. An average reference with every channel excluded leaves the
 dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 ``EEG.ref`` as average and removes ICA without changing the samples.
+
+When a location list contains exactly the dataset's channel labels, once each,
+``pop_interp`` and ``eeg_interp`` follow the list order and keep each channel's
+recorded position and samples. If the list also contains channels missing from
+the dataset, both functions use the supplied positions for the full montage
+and interpolate only the missing channels.
 
 .. autosummary::
    :toctree: generated/

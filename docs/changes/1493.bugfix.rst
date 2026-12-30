@@ -1,0 +1,3 @@
+``pop_rmbase`` now accepts a baseline of exactly one sample on epoched data
+and subtracts that sample from each epoch, as EEGLAB does. Before, it stopped
+with an ``rmbase()`` frame index error.

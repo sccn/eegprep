@@ -1,0 +1,7 @@
+``pop_load_frombids``, ``bids_list_eeg_files``, ``pop_importbids`` and
+``bids_preproc`` now give each recording its own events, channels and sidecars
+when a folder above the dataset, or the dataset folder itself, is named like a
+BIDS entity (``sub-*``, ``ses-*``, ``eeg``). Before, a folder such as
+``/data/sub-box/mydata`` gave every recording the subject ``box``, mixed the
+events and channel types of the recordings, and made a subject filter list
+nothing.

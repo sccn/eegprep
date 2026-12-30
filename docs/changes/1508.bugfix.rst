@@ -1,0 +1,3 @@
+``std_pac`` no longer reuses the stored PAC of a STUDY after a dataset is
+removed, replaced, or reordered. It computes the PAC again, and
+``std_readpac`` refuses a stored PAC computed from other datasets.

@@ -12,6 +12,11 @@ metadata = pop_loadset("sample.set", loadmode="info")
 channel_10 = pop_loadset("sample.set", loadmode=10)
 ```
 
+By default, `pop_loadset` logs `pop_loadset(): loading file <path> ...` at INFO
+level before reading the file. Pass `verbose="off"` to hide this message.
+In a script, use `import logging` and `logging.basicConfig(level=logging.INFO)`
+before importing EEGPrep to see it.
+
 Called without a file name, `pop_loadset` opens the file chooser and returns
 `None` (or `(None, "")` with `return_com=True`) if it is cancelled. Without a
 display it raises an error that asks for the file name. `return_com=True` also
@@ -36,6 +41,9 @@ in the file, so `[]` stays 0-by-0. A saved dataset stores `icaact` as `[]`.
 Continuous `icaact` reloads as `(ncomp, pnts)` after it is recomputed from
 the decomposition and the data. Event and channel indices load as integers,
 and integral `run` and `session` labels stay integers.
+
+`check` and `verbose` accept `"on"` or `"off"` in any letter case, or a Python
+boolean (`True` or `False`). Any other value raises a `ValueError`.
 
 With `memmap=True`, two-file datasets saved with an
 `.fdt` sidecar load through a NumPy-compatible memory map. Single-file `.set`

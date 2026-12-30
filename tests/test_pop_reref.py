@@ -571,6 +571,16 @@ class TestPopReref(DebuggableTestCase):
         os.remove(temp_output)
         return out
 
+    def test_average_reference_replaces_named_reference(self):
+        eeg = self.create_simple_eeg()
+        eeg['ref'] = 'Fz'
+        for channel in eeg['chanlocs']:
+            channel['ref'] = 'Fz'
+
+        result = pop_reref(eeg, [])
+
+        self.assertEqual(result['ref'], 'average')
+
     def test_explicit_single_reference_removes_ref_by_default(self):
         """Test common reference to a channel index."""
         EEG = self.create_test_eeg(nbchan=4, pnts=20)
@@ -585,7 +595,7 @@ class TestPopReref(DebuggableTestCase):
         np.testing.assert_allclose(result['data'], expected, rtol=1e-6)
         self.assertEqual(result['nbchan'], 3)
         self.assertEqual([chan['labels'] for chan in result['chanlocs']], ['Ch1', 'Ch3', 'Ch4'])
-        self.assertEqual(result['ref'], 'common')
+        self.assertEqual(result['ref'], 'Ch2')
         self.assertEqual(result['chaninfo']['nodatchans'][0]['labels'], 'Ch2')
 
     def test_explicit_reference_label_keepref(self):
@@ -992,6 +1002,29 @@ def test_reref_empty_reference_header_is_unknown(empty):
     class Renderer:
         def run(self, spec, initial_values=None):
             assert spec.controls[0].string == "Current data reference state is: unknown"
+            return None
+
+    pop_reref(eeg, gui=True, renderer=Renderer())
+
+
+@pytest.mark.parametrize(
+    ("refs", "expected"),
+    [
+        (["H", "G", "F", "E", "D", "C", "B", "A"], "A"),
+        (["A", "B", "B"], "B"),
+        (["A", ""], "unknown"),
+        (["unknown", "", "A", "A", "unknown"], "A"),
+    ],
+)
+def test_reref_current_reference_header_matches_eeglab_tie_break(refs, expected):
+    eeg = TestPopReref().create_simple_eeg()
+    eeg["chanlocs"] = [{"labels": f"Ch{idx + 1}", "ref": ref} for idx, ref in enumerate(refs)]
+    eeg["data"] = np.zeros((len(refs), eeg["pnts"]))
+    eeg["nbchan"] = len(refs)
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            assert spec.controls[0].string == f"Current data reference state is: {expected}"
             return None
 
     pop_reref(eeg, gui=True, renderer=Renderer())
