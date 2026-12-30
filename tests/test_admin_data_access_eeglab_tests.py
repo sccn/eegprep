@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from copy import deepcopy
 import logging
+import shutil
 
 import numpy as np
 import pytest
+from scipy.io import loadmat, savemat
 
 from eegprep import eeg_checkchanlocs, eeg_getdatact
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -480,3 +482,53 @@ def test_eeg_getdatact_component_read_keeps_the_float_file_message(caplog):
         actual = eeg_getdatact(path, component=[1, 2, 3], verbose="off")
     assert caplog.messages.count(f"Reading float file '{path.with_suffix('.fdt')}'...") == 1
     np.testing.assert_array_equal(actual, expected, strict=True)
+
+
+def _removal_messages(caplog):
+    return [message for message in caplog.messages if message.startswith(("Reading float file", "Removing "))]
+
+
+@pytest.mark.parametrize("source", ["path", "info", "all"])
+def test_eeg_getdatact_removal_messages(source, caplog):
+    path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    dataset = path if source == "path" else pop_loadset(path, loadmode=source)
+    reading = f"Reading float file '{path.with_suffix('.fdt')}'..."
+    removing = "Removing 3 artifactual components"
+    caplog.set_level(logging.INFO, logger="eegprep")
+    caplog.clear()
+    result = eeg_getdatact(dataset, rmcomps=[1, 2, 3])
+    assert _removal_messages(caplog) == ([removing] if source == "all" else [reading, removing, reading])
+
+    caplog.clear()
+    quiet = eeg_getdatact(dataset, rmcomps=[1, 2, 3], verbose="off")
+    assert _removal_messages(caplog) == ([] if source == "all" else [reading])
+    np.testing.assert_array_equal(quiet, result, strict=True)
+
+
+@pytest.mark.parametrize("source", ["external", "stored", "embedded"])
+def test_eeg_getdatact_removal_without_second_float_message(source, tmp_path, caplog):
+    original = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    path = tmp_path / original.name
+    loaded = pop_loadset(original)
+    eeg = loadmat(original)["EEG"]
+    if source == "embedded":
+        eeg["data"][0, 0] = loaded["data"]
+        eeg["datfile"][0, 0] = ""
+    else:
+        shutil.copyfile(original.with_suffix(".fdt"), path.with_suffix(".fdt"))
+        if source == "stored":
+            eeg["icaact"][0, 0] = loaded["icaact"]
+        else:
+            loaded["icaact"].astype("<f4").transpose(0, 2, 1).tofile(path.with_suffix(".icaact"))
+    savemat(path, {"EEG": eeg}, long_field_names=True)
+
+    expected = [] if source == "embedded" else [f"Reading float file '{path.with_suffix('.fdt')}'..."]
+    caplog.set_level(logging.INFO, logger="eegprep")
+    caplog.clear()
+    result = eeg_getdatact(path, rmcomps=[1, 2, 3])
+    assert _removal_messages(caplog) == [*expected, "Removing 3 artifactual components"]
+
+    caplog.clear()
+    quiet = eeg_getdatact(path, rmcomps=[1, 2, 3], verbose="off")
+    assert _removal_messages(caplog) == []
+    np.testing.assert_array_equal(quiet, result, strict=True)

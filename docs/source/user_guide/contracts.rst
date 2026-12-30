@@ -57,6 +57,11 @@ column-major order for EEGLAB-compatible numerical workflows. A missing
 ``icaact``, an empty ``icaact``, and ``icaact`` set to ``None`` all compute
 component activity from ``icaweights``, ``icasphere``, and the channel data.
 
+With ``rmcomps``, ``eeg_getdatact`` logs the number of components it removes
+at INFO level unless you pass ``verbose="off"``. When it computes activations
+from a sample file, it logs the file name even with verbosity off, so the
+name can appear twice for a single read.
+
 In ``eeg_getdatact``, omit ``channel`` or pass an empty list to select all
 channels. Otherwise, use positive channel numbers. The function returns
 each available channel once in ascending order and ignores numbers beyond
