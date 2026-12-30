@@ -475,7 +475,9 @@ def test_pop_load_frombids_text_sample_column_stays_a_field(tmp_path: Path) -> N
         assert [event["Sample"] for event in imported[field]] == ["face", "house"]
 
 
-@pytest.mark.parametrize(("header", "sample_e"), [(header, sample) for header in SAMPLE_HEADERS for sample in ("9", "n/a")])
+@pytest.mark.parametrize(
+    ("header", "sample_e"), [(header, sample) for header in SAMPLE_HEADERS for sample in ("9", "n/a")]
+)
 def test_sample_field_matches_matlab_bids_importeventfile(
     eeglab_matlab_engine, tmp_path: Path, header: str, sample_e: str
 ) -> None:
