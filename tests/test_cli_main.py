@@ -70,6 +70,24 @@ def test_batch_run_reports_yaml_syntax_error(tmp_path):
     assert payload["path"] == str(config)
 
 
+@pytest.mark.parametrize(
+    "command", [("pipeline", "validate"), ("batch", "run", str(SAMPLE_DATASET_PATH), "--pipeline")]
+)
+def test_pipeline_file_requires_utf8(tmp_path, command):
+    config = tmp_path / "enc.yaml"
+    config.write_bytes(b"a: \xff\n")
+
+    result = _run_cli(*command, str(config), "--json")
+
+    assert result.returncode == 1, result.stderr
+    payload = _json_stdout(result)
+    assert payload["status"] == "error"
+    assert payload["code"] == "CONFIG_SCHEMA_ERROR"
+    error = payload["error"] if command[0] == "pipeline" else payload
+    assert error["path"] == str(config)
+    assert "Save the pipeline file as UTF-8" in error["suggestion"]
+
+
 def test_structured_command_error_preserves_non_default_exit_code(capsys):
     error = EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "bad config", exit_code=2)
 
