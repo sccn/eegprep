@@ -27,7 +27,6 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     channel_groups_holding,
     range_mask,
-    within_bounds,
 )
 from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.std_readdata import std_readdata
@@ -755,11 +754,11 @@ def _nearest_or_range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:
     values = np.asarray(bounds if bounds is not None else [], dtype=float).ravel()
     if values.size == 0:
         return np.ones(axis.size, dtype=bool)
-    if values.size == 1:
-        mask = np.zeros(axis.size, dtype=bool)
-        mask[int(np.argmin(np.abs(axis - values[0])))] = True
-        return mask
-    return within_bounds(axis, np.min(values), np.max(values))
+    first = int(np.argmin(np.abs(axis - values[0])))
+    last = first if values.size == 1 else int(np.argmin(np.abs(axis - values[-1])))
+    mask = np.zeros(axis.size, dtype=bool)
+    mask[first : last + 1] = True
+    return mask
 
 
 def _topoplot_options(value: Any) -> dict[str, Any]:
@@ -794,7 +793,12 @@ def _topography_requested(parameters: dict[str, Any], datatype: str) -> bool:
 
 
 def _measure_limits(parameters: dict[str, Any], datatype: str) -> Any:
-    return parameters.get({"erp": "ylim", "spec": "ylim", "ersp": "ersplim", "itc": "itclim"}[datatype])
+    limits = parameters.get({"erp": "ylim", "spec": "ylim", "ersp": "ersplim", "itc": "itclim"}[datatype])
+    if datatype == "itc" and _has_values(limits):
+        # std_erspplot.m lines 185 to 186: [-itclim(end) itclim(end)]
+        upper = float(np.asarray(limits, dtype=float).ravel()[-1])
+        return [-upper, upper]
+    return limits
 
 
 def _has_values(value: Any) -> bool:
