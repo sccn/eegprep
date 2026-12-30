@@ -573,6 +573,9 @@ unit, from the spread of their signal within one second, and
 fresh Python process with MNE 1.12.1 and Pillow 13. (#1713)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> now warns how many events it removed
 because their latencies were outside the recording, even if none remain. (#1710)</p></li>
+<li><p>With one trial, <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> now removes events
+assigned to a trial below or above 1. It keeps events with epoch 1, a missing
+epoch or NaN and clears the epoch field on the remaining events. (#1709)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code> now keeps all recorded samples across pauses in segmented
 MFF files with equal length epochs. A shorter category duration no longer
 prevents import or shifts later events. (#1707)</p></li>

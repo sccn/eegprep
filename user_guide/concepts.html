@@ -671,7 +671,10 @@ when every index is empty.</p></li>
 <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> warns and clears any records in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;urevent&quot;]</span></code>.
 An empty event list leaves the original records unchanged.</p></li>
 <li><p>Single-trial datasets have no <code class="docutils literal notranslate"><span class="pre">epoch</span></code> structure: <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> empties
-it and removes <code class="docutils literal notranslate"><span class="pre">event[i][&quot;epoch&quot;]</span></code>, as EEGLAB does.</p></li>
+it and removes <code class="docutils literal notranslate"><span class="pre">event[i][&quot;epoch&quot;]</span></code>, as EEGLAB does.
+The optional <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> check first
+removes events whose epoch is below or above 1. Events with epoch 1,
+a missing epoch or NaN pass this check.</p></li>
 <li><p>Deleting a dataset empties its <code class="docutils literal notranslate"><span class="pre">ALLEEG</span></code> slot (an empty <code class="docutils literal notranslate"><span class="pre">{}</span></code> entry) instead
 of shifting later datasets down, so the numbers in the Datasets menu,
 <code class="docutils literal notranslate"><span class="pre">CURRENTSET</span></code>, and the history stay valid, as in EEGLAB. New datasets fill the
