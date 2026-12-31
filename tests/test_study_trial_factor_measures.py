@@ -327,3 +327,124 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
     del study["changrp"][0]["speclogtrials"]
     with pytest.raises(ValueError, match="rerun std_precomp.*savetrials='on'.*recompute='on'"):
         std_specplot(study, alleeg, channels=[1], noplot="on")
+
+
+def _position_runs(lengths, options, component=False):
+    _, datasets = _trial_factor_study()
+    data = np.random.default_rng(1957).normal(size=(2, 64, 9))
+    data[..., 4:] *= 3
+    runs = []
+    start = 0
+    for index, length in enumerate(lengths):
+        run = deepcopy(datasets[0])
+        rows = [{"condition": ("standard", "target")[i % 2]} for i in range(start, start + length)]
+        samples = data[..., start : start + length]
+        run.update(
+            subject="S01",
+            setname=f"run{index}",
+            run=index + 1,
+            trials=length,
+            data=samples,
+            icaact=samples[:1],
+            trialinfo=rows,
+            epoch=rows,
+        )
+        start += length
+        runs.append(run)
+    study, alleeg = pop_study(None, runs, name="Trial ERSP")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["standard", "target"])
+    params = dict(cycles=0, nfreqs=4, timesout=10, **options)
+    return std_precomp(
+        study, alleeg, "components" if component else ["Cz", "Pz"], ersp="on", savetrials="on", erspparams=params
+    )
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"baseline": [180, 500]},
+        {"baseline": np.nan},
+        {"trialbase": "on"},
+        {"trialbase": "full"},
+        {"scale": "abs"},
+        {"basenorm": "on"},
+        {"trialbase": "full", "basenorm": "on"},
+        {"baseline": np.nan, "scale": "abs"},
+    ],
+)
+def test_ersp_split_trials(options, double_precision):
+    whole = std_erspplot(*_position_runs([9], options), channels=["Cz", "Pz"], noplot="on")[1]
+    study, runs = _position_runs([4, 5], options)
+    study["datasetinfo"].reverse()
+    split = std_erspplot(study, runs[::-1], channels=["Pz", "Cz"], noplot="on")[1]
+    for actual, expected in zip(split, whole, strict=True):
+        assert actual.shape == (4, 10, 2, 1)
+        np.testing.assert_allclose(actual, expected[:, :, ::-1, :], rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("options", [{}, {"scale": "abs"}, {"basenorm": "on"}, {"trialbase": "full", "basenorm": "on"}])
+def test_ersp_component_cell_units(options, double_precision):
+    study, runs = _position_runs([4, 5], options, component=True)
+    study, runs = std_precomp(study, runs, "components", erp="on")
+    study["cluster"].append({"name": "IC1", "sets": [[1, 2]], "comps": [1, 1], "child": []})
+    cells = std_erspplot(study, runs, clusters=2, noplot="on")[1]
+    cache = study["cluster"][0]
+    for index, values in enumerate(cache["erspdatatrials"]):
+        for level, cell in enumerate(cells):
+            mean = np.mean(np.asarray(values[0])[..., level::2], axis=-1)
+            base = mean.mean(axis=1, keepdims=True)
+            if "basenorm" in options:
+                expected = (mean - base) / mean.std(axis=1, ddof=1, keepdims=True)
+            elif options.get("scale") == "abs":
+                expected = mean / base
+            else:
+                expected = 10 * np.log10(mean / base)
+            np.testing.assert_allclose(cell[..., index], expected, rtol=0, atol=1e-9)
+
+
+def test_ersp_shared_baseline(double_precision):
+    study, runs = _position_runs([9], {"scale": "abs"})
+    cells = std_erspplot(study, runs, channels=["Cz"], subbaseline="on", noplot="on")[1]
+    power = np.asarray(study["changrp"][0]["erspdatatrials"][0])
+    means = [power[..., i::2].mean(axis=-1) for i in range(2)]
+    base = np.mean(means, axis=(0, 2))[:, None]
+    for cell, mean in zip(cells, means, strict=True):
+        np.testing.assert_allclose(cell[..., 0], mean / base, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("subbaseline", ["off", "on"])
+@pytest.mark.parametrize(
+    ("initial", "updated"),
+    [
+        ({"scale": "log"}, {"scale": "abs"}),
+        ({"scale": "abs"}, {"basenorm": "on"}),
+        ({"scale": "abs"}, {"scale": "abs", "baseline": np.nan}),
+    ],
+)
+def test_ersp_rejects_mixed_channel_units(initial, updated, subbaseline):
+    study, runs = _position_runs([9], initial)
+    params = dict(cycles=0, nfreqs=4, timesout=10, **updated)
+    study, runs = std_precomp(study, runs, ["Pz"], ersp="on", savetrials="on", recompute="on", erspparams=params)
+    with pytest.raises(ValueError, match='units.*std_precomp.*recompute="on"'):
+        std_erspplot(study, runs, channels=["Cz", "Pz"], subbaseline=subbaseline, noplot="on")
+
+
+def test_ersp_rejects_invalid_scale():
+    with pytest.raises(ValueError, match="scale must be 'log' or 'abs'"):
+        _position_runs([9], {"scale": "dB"})
+
+
+@pytest.mark.parametrize("missing", ["erspparams", "unit", "legacy"])
+def test_ersp_rejects_old_trials(missing):
+    study, runs = _position_runs([9], {})
+    info = study["changrp"][0]["measureinfo"]
+    if missing == "erspparams":
+        info.pop("erspparams", None)
+    elif missing == "unit":
+        info["trial_cache"].pop("erspdatatrials")
+    else:
+        info["trial_cache"]["erspdatatrials"] = "linear baseline-corrected power"
+    study, runs = std_precomp(study, runs, ["Cz"], ersp="on", savetrials="on")
+    with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
+        std_erspplot(study, runs, channels=["Cz"], noplot="on")
