@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 import pytest
 
-from eegprep import eeg_eegrej
+from eegprep import eeg_eegrej, pop_select
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -24,6 +24,34 @@ def ensure_file(fname: str) -> str:  # duplicate of test_clean_rawdata.py
 
         urlretrieve(full_url, local_file)
     return local_file
+
+
+@pytest.mark.parametrize("cut", [eeg_eegrej, pop_select])
+def test_cut_keeps_original_events_when_only_boundary_remains(cut):
+    eeg = pop_loadset(ensure_file("eeglab_data.set"))
+    points = [100, eeg["pnts"] - 100]
+    out = cut(eeg, [points]) if cut is eeg_eegrej else cut(eeg, rmpoint=points)
+
+    (boundary,) = out["event"]
+    assert len(out["urevent"]) == 154
+    assert list(boundary) == ["type", "position", "latency", "urevent", "duration"]
+    assert boundary["type"] == "boundary"
+    assert boundary["latency"] == 99.5
+    assert boundary["duration"] == 30305
+    assert boundary["urevent"].size == 0
+    assert boundary["position"].size == 0
+
+
+@pytest.mark.parametrize("cut", [eeg_eegrej, pop_select])
+def test_cut_clears_stale_urevent_when_events_lack_links(cut):
+    eeg = pop_loadset(ensure_file("eeglab_data.set"))
+    assert len(eeg["urevent"]) == 154
+    for event in eeg["event"]:
+        del event["urevent"]
+    points = [100, eeg["pnts"] - 100]
+    out = cut(eeg, [points]) if cut is eeg_eegrej else cut(eeg, rmpoint=points)
+
+    assert len(out["urevent"]) == 0
 
 
 def _make_continuous_eeg():
