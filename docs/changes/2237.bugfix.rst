@@ -1,0 +1,3 @@
+``std_topoplot`` now draws cluster scalp maps when ICA was computed on only
+some of the channels. It stops with a clear error when the datasets of a
+cluster have different ICA channels.

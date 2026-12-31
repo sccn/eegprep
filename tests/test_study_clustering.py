@@ -1000,3 +1000,56 @@ def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
     signed = np.asarray(alleeg[0]["icawinv"])[:, :count].T * np.asarray(polarity)[:, None]
     np.testing.assert_array_equal(cluster["topoall"], signed)
     np.testing.assert_allclose(cluster["topo"], signed.mean(axis=0))
+
+
+def _ica_subset(keep):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg["icawinv"] = np.asarray(eeg["icawinv"])[keep]
+    eeg["icaweights"] = np.linalg.pinv(eeg["icawinv"])
+    eeg["icasphere"] = np.eye(len(keep))
+    eeg["icachansind"] = np.asarray(keep)
+    eeg["icaact"] = []
+    return eeg
+
+
+# EEGLAB c8b3cdf45, std_topoplot for the mean and ICs 1, 14 and 32.
+@pytest.mark.parametrize(
+    ("keep", "polarity", "peaks"),
+    [
+        (
+            list(range(0, 32, 2)),
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, -1, 1],
+            [0.850439927604, 1.65547803491, 2.092475878, 2.62221701047],
+        ),
+        (
+            list(range(31, 3, -1)),
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, 1, 1, 1, 1, -1, 1, -1, 1],
+            [1.08352860093, 1.79588098751, 2.45585195736, 2.46021838036],
+        ),
+    ],
+)
+def test_std_topoplot_ica_subset(keep, polarity, peaks):
+    study, alleeg = pop_study(None, [_ica_subset(keep)], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    study["cluster"].append({"name": "Sample", "comps": list(range(1, 33)), "sets": [[1] * 32]})
+
+    for mode, count, indices in (("together", 1, [0]), ("apart", 33, [0, 1, 14, 32])):
+        result, figure = std_topoplot(study, alleeg, clusters=2, mode=mode, plotrad=0.55)
+        try:
+            assert result["cluster"][1]["topopol"] == polarity
+            images = [image for axis in figure.axes for image in axis.images]
+            assert len(images) == count
+            limits = [images[i].get_clim()[1] for i in indices]
+            np.testing.assert_allclose(limits, peaks[: len(indices)], rtol=1e-10)
+        finally:
+            plt.close(figure)
+
+
+def test_std_topoplot_rejects_different_ica_channels():
+    datasets = [_ica_subset(list(range(start, 32, 2))) for start in (0, 1)]
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    study["cluster"].append({"name": "Sample", "comps": [1, 1], "sets": [[1, 2]]})
+
+    with pytest.raises(ValueError, match="cluster 2.*different ICA channels"):
+        std_topoplot(study, alleeg, clusters=2)
