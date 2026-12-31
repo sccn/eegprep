@@ -1003,3 +1003,102 @@ def test_pop_loadset_onefile_info_mode_leaves_icaact_as_stored(tmp_path):
     custom_info = pop_loadset(custom_set, loadmode="info")
     assert custom_info["data"] == "in set file"
     np.testing.assert_array_equal(custom_info["icaact"], stored_icaact)
+
+
+_RENAME_WARNING = "Warning: the name of the dataset has changed on disk, updating EEG structure accordingly"
+
+
+def _renamed_pair(folder, layout, files):
+    path = folder / "subject2.set"
+    if layout == "struct":
+        path.write_bytes(SAMPLE_DATASET_PATH.read_bytes())
+    else:
+        eeg = scipy.io.loadmat(SAMPLE_DATASET_PATH)["EEG"][0, 0]
+        scipy.io.savemat(path, {key: eeg[key] for key in eeg.dtype.names})
+    original = SAMPLE_DATASET_PATH.with_suffix(".fdt")
+    samples = np.fromfile(original, dtype="<f4")
+    if files != "renamed":
+        samples.tofile(folder / original.name)
+    if files != "original":
+        (2 * samples).tofile(path.with_suffix(".fdt"))
+    return path, samples.reshape(-1, 32).T
+
+
+@pytest.mark.parametrize("files", ["both", "renamed", "original"])
+def test_renamed_struct(tmp_path, caplog, files):
+    path, samples = _renamed_pair(tmp_path, "struct", files)
+    info = pop_loadset(path, loadmode="info")
+    assert info["data"] == info["datfile"] == "subject2.fdt"
+    assert info["saved"] == "justloaded"
+    assert caplog.messages == [_RENAME_WARNING]
+    if files == "original":
+        with pytest.raises(FileNotFoundError, match=r"subject2\.fdt"):
+            pop_loadset(path)
+        return
+    for mode, expected in [("all", samples), (10, samples[9:10])]:
+        caplog.clear()
+        eeg = pop_loadset(path, loadmode=mode, memmap=files == "renamed")
+        np.testing.assert_array_equal(eeg["data"], 2 * expected)
+        assert eeg["datfile"] == "subject2.fdt"
+        assert eeg["saved"] == "justloaded"
+        assert caplog.messages.count(_RENAME_WARNING) == 1
+
+
+@pytest.mark.parametrize("files", ["both", "renamed", "original"])
+def test_renamed_fields(tmp_path, caplog, files):
+    path, samples = _renamed_pair(tmp_path, "fields", files)
+    eeg = pop_loadset(path, memmap=files == "renamed")
+    np.testing.assert_array_equal(eeg["data"], 2 * samples if files == "renamed" else samples)
+    assert eeg["datfile"] == "eeglab_data.fdt"
+    assert eeg["saved"] == "justloaded"
+    assert _RENAME_WARNING not in caplog.messages
+
+
+@pytest.mark.parametrize("name", ["eeglab_data.fdt", "../outside.fdt"])
+def test_renamed_h5_struct(tmp_path, name):
+    path = tmp_path / "subject2.set"
+    samples = np.fromfile(SAMPLE_DATASET_PATH.with_suffix(".fdt"), dtype="<f4")[:8]
+    samples.tofile(path.with_suffix(".fdt"))
+    with h5py.File(path, "w") as file:
+        group = file.create_group("EEG")
+        for key, value in dict(nbchan=2, pnts=4, trials=1, srate=128).items():
+            group.create_dataset(key, data=[[float(value)]])
+        data = group.create_dataset("data", data=np.array([ord(c) for c in name], dtype="uint16")[:, None])
+        data.attrs["MATLAB_class"] = b"char"
+    if name.startswith("../"):
+        with pytest.raises(ValueError, match="bare filename"):
+            pop_loadset(path)
+    else:
+        eeg = pop_loadset(path)
+        assert eeg["datfile"] == "subject2.fdt"
+        np.testing.assert_array_equal(eeg["data"], samples.reshape(4, 2).T)
+
+
+@pytest.mark.parametrize("layout", ["struct", "fields"])
+@pytest.mark.parametrize("files", ["both", "renamed", "original"])
+def test_matlab_renamed_pair(eeglab_matlab_engine, tmp_path, caplog, layout, files):
+    path, _ = _renamed_pair(tmp_path, layout, files)
+    engine = eeglab_matlab_engine
+    engine.workspace["pair_folder"] = str(tmp_path)
+    previous = engine.pwd()
+    engine.cd(str(tmp_path), nargout=0)
+    try:
+        modes = ["info", "all", 10] if layout == "struct" else ["all", 10]
+        for mode in modes:
+            engine.workspace["pair_mode"] = float(mode) if isinstance(mode, int) else mode
+            call = "ML = pop_loadset('filename','subject2.set','filepath',pair_folder,'loadmode',pair_mode);"
+            if layout == "struct" and files == "original" and mode != "info":
+                error = engine.evalc(f"try, {call} catch err, disp(err.message); end")
+                assert "subject2.fdt not found" in error
+                with pytest.raises(FileNotFoundError, match=r"subject2\.fdt"):
+                    pop_loadset(path, loadmode=mode)
+                continue
+            output = engine.evalc(call)
+            caplog.clear()
+            eeg = pop_loadset(path, loadmode=mode)
+            assert caplog.messages.count(_RENAME_WARNING) == output.count(_RENAME_WARNING)
+            for field in ("datfile", "saved"):
+                assert eeg[field] == engine.eval(f"ML.{field}")
+            np.testing.assert_array_equal(eeg["data"], np.asarray(engine.eval("ML.data")))
+    finally:
+        engine.cd(previous, nargout=0)

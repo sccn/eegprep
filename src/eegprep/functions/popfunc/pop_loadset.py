@@ -39,9 +39,11 @@ def loadset(file_path):
 def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=False, **kwargs):
     """Load an EEGLAB dataset, its metadata, or selected channels.
 
-    A numeric array stored in the ``.set`` file is the dataset. A ``.fdt``
-    sidecar is read only when ``data`` names that file, or when ``data`` is
-    ``in set file`` and ``datfile`` names it.
+    Rename the ``.set`` and ``.fdt`` together. If the header stores one
+    EEG structure, the loader uses the matching ``.fdt`` name. If it stores
+    fields separately, the loader tries the recorded name first and uses
+    the matching name only if the recorded file is missing.
+    Numeric samples in the header take precedence over ``datfile``.
 
     Parameters
     ----------
@@ -93,7 +95,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     )
     if loaded_with_h5:
         try:
-            EEG = _read_set_h5(file_path)
+            EEG, single_struct = _read_set_h5(file_path)
         except BlockingIOError as exc:
             raise PermissionError(
                 f"pop_loadset: {file_path!r} is open in another program. Close it there, then load the file again."
@@ -112,6 +114,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
         # Short 128-byte MAT header: IndexError or TypeError. v7.3 without an HDF5 superblock: NotImplementedError.
         except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError) as exc:
             raise ValueError(read_error) from exc
+        single_struct = "EEG" in loaded
         EEG = dataset_from_mat(loaded)
     if isinstance(EEG, dict) and "comments" in EEG:
         EEG["comments"] = _join_comment_matrix(EEG["comments"])
@@ -140,12 +143,14 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     if 'icachansind' in EEG:
         EEG['icachansind'] = normalize_icachansind(EEG['icachansind'], matlab_one_based=True)
 
+    path = Path(file_path)
+    names_file = single_struct and _follow_renamed_set(EEG, path)
     if info_only:
-        info_data = _info_mode_data(EEG, Path(file_path))
+        info_data = None if names_file else _info_mode_data(EEG, path)
         if info_data is not None:
             EEG["data"] = info_data
     else:
-        _load_sidecar_data(EEG, Path(file_path), use_memmap=use_memmap)
+        _load_sidecar_data(EEG, path, use_memmap=use_memmap)
 
     # 1-based urchan/urevent become 0-based before eeg_checkset copies
     # event.urevent into epoch.eventurevent.
@@ -296,6 +301,19 @@ def _select_loaded_channels(EEG, channel_selection) -> None:
         EEG[field] = np.array([])
 
 
+def _follow_renamed_set(EEG, file_path: Path) -> bool:
+    """Return whether the EEG structure names a sample file, following any rename."""
+    data_name = EEG["data"]
+    if not isinstance(data_name, str) or data_name.casefold() in {"", "in set file", "eegdata"}:
+        return False
+    _sidecar_path(data_name, file_path)
+    # pop_loadset.m compares all but the final three characters and keeps the old extension.
+    if file_path.name[:-3] != data_name[:-3]:
+        logger.warning("Warning: the name of the dataset has changed on disk, updating EEG structure accordingly")
+        EEG["data"] = EEG["datfile"] = file_path.name[:-3] + data_name[-3:]
+    return True
+
+
 def _load_sidecar_data(EEG, file_path: Path, *, use_memmap: bool) -> None:
     # pop_loadset.m lines 155-160: numeric data is already in the .set file.
     data_value = EEG.get("data")
@@ -307,11 +325,14 @@ def _load_sidecar_data(EEG, file_path: Path, *, use_memmap: bool) -> None:
         return
     sidecar = _sidecar_path(data_name, file_path)
     if not sidecar.is_file():
-        raise FileNotFoundError(
-            f"pop_loadset: companion sample file {sidecar} is missing. "
-            "Restore the .fdt beside the .set file with the name recorded in the dataset."
-        )
-    EEG["datfile"] = sidecar.name
+        fallback = file_path.parent / (file_path.name[:-3] + "fdt")
+        if not fallback.is_file():
+            raise FileNotFoundError(
+                f"pop_loadset: companion sample file {sidecar} is missing. "
+                "Put the .fdt beside the .set file and give both the same name."
+            )
+        sidecar = fallback
+    EEG["datfile"] = data_name
     EEG["data"] = memmap_fdt(sidecar, EEG) if use_memmap else read_fdt(sidecar, EEG)
 
 

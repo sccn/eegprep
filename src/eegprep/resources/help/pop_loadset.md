@@ -45,6 +45,11 @@ and integral `run` and `session` labels stay integers.
 `check` and `verbose` accept `"on"` or `"off"` in any letter case, or a Python
 boolean (`True` or `False`). Any other value raises a `ValueError`.
 
+Rename the `.set` and `.fdt` together. When the header stores one EEG
+structure, `pop_loadset` reports the matching `.fdt` name in info mode and
+requires that file to load samples. When the header stores fields separately,
+it reads the recorded file if present and tries the matching name otherwise.
+
 With `memmap=True`, two-file datasets saved with an
 `.fdt` sidecar load through a NumPy-compatible memory map. Single-file `.set`
 datasets still load into memory.

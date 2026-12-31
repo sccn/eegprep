@@ -80,7 +80,7 @@ def test_saveset_writes_through_symbolic_links(tmp_path, linked_eeg, version, sa
     saved = pop_saveset(linked_eeg, link, version=version, savemode=savemode)
 
     assert link.readlink() == Path("store/real.set")
-    header = _read_set_h5(str(target)) if version == "7.3" else scipy.io.loadmat(target, simplify_cells=True)
+    header = _read_set_h5(str(target))[0] if version == "7.3" else scipy.io.loadmat(target, simplify_cells=True)
     assert header["setname"] == "Second"
     for dataset in (saved, header):
         assert dataset["filename"] == "s.set"

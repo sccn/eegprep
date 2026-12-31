@@ -16,7 +16,8 @@ def pop_loadset_h5(file_name):
 def _read_set_h5(file_name):
     with h5py.File(file_name, 'r') as file:
         group = file.get('EEG', file)
-        return {key: _read_value(value, key) for key, value in group.items() if not key.startswith('#')}
+        dataset = {key: _read_value(value, key) for key, value in group.items() if not key.startswith('#')}
+        return dataset, 'EEG' in file
 
 
 def _class_bytes(value) -> bytes:
