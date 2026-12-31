@@ -760,6 +760,78 @@ def test_saveset_v73_matlab_contract(tmp_path, dtype, expected_class):
 
 
 @pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('case', ['fiducial', 'data', 'empty', 'missing_originals', 'structured'])
+def test_saveset_shared_urchan(tmp_path, linked_eeg, version, case):
+    eeg = linked_eeg
+    eeg['urchanlocs'] = np.array([('Cz',), ('Pz',), ('Nz',)], dtype=[('labels', 'U2')])
+    eeg['chanlocs'] = [{'labels': 'Cz'}, {'labels': 'Pz'}]
+    nz = {'labels': 'Nz', 'type': 'FID'}
+    eeg['chaninfo'] = {'nodatchans': [nz]}
+    if case == 'data':
+        for index, channel in enumerate(eeg['chanlocs']):
+            channel['urchan'] = index
+    elif case == 'structured':
+        eeg['chanlocs'] = eeg['urchanlocs'][:2]
+        eeg['chaninfo']['nodatchans'] = np.array([('Nz', 2.0)], dtype=[('labels', 'U2'), ('urchan', float)])
+    else:
+        nz['urchan'] = np.array([]) if case == 'empty' else 2
+        if case == 'missing_originals':
+            del eeg['urchanlocs']
+
+    before = copy.deepcopy(eeg)
+    path = tmp_path / 'shared.set'
+    pop_saveset(eeg, str(path), version=version)
+    for key in ('chanlocs', 'chaninfo'):
+        np.testing.assert_equal(eeg[key], before[key])
+
+    if version == '6':
+        raw = scipy.io.loadmat(path)
+        data = raw['chanlocs']['urchan'].ravel()
+        fiducial = raw['chaninfo']['nodatchans'].item()['urchan'].item()
+        empty = [fiducial] if case == 'data' else list(data)
+        if case == 'empty':
+            empty.append(fiducial)
+        for value in empty:
+            assert value.shape == (0, 0)
+            assert value.dtype == np.float64
+    else:
+        with h5py.File(path) as handle:
+            data_refs = handle['chanlocs/urchan']
+            fid = handle['chaninfo/nodatchans/urchan']
+            datasets = [fid] if case == 'data' else [handle[ref] for ref in data_refs[()].flat]
+            if case == 'empty':
+                datasets.append(fid)
+            for dataset in datasets:
+                assert dataset.attrs['MATLAB_class'] == b'double'
+                assert dataset.attrs['MATLAB_empty'] == 1
+                np.testing.assert_array_equal(dataset[()], [0, 0])
+
+    if case == 'fiducial':
+        second = tmp_path / 'second.set'
+        pop_saveset(pop_loadset(str(path)), str(second), version='6')
+        saved = scipy.io.loadmat(second)
+        assert all(index.size == 0 for index in saved['chanlocs']['urchan'].ravel())
+        assert 'urchan' in saved['chaninfo']['nodatchans'].item().dtype.names
+
+
+@pytest.mark.parametrize('originals', [True, False])
+def test_saveset_does_not_add_urchan(tmp_path, linked_eeg, originals):
+    eeg = linked_eeg
+    eeg['chanlocs'] = [{'labels': 'Cz'}, {'labels': 'Pz'}]
+    eeg['urchanlocs'] = eeg['chanlocs'] if originals else []
+    nz = {'labels': 'Nz', 'type': 'FID'}
+    if not originals:
+        nz['urchan'] = 2
+    eeg['chaninfo'] = {'nodatchans': [nz]}
+    path = tmp_path / 'absent.set'
+    pop_saveset(eeg, str(path), version='6')
+    raw = scipy.io.loadmat(path)
+    assert 'urchan' not in raw['chanlocs'].dtype.names
+    if originals:
+        assert 'urchan' not in raw['chaninfo']['nodatchans'].item().dtype.names
+
+
+@pytest.mark.parametrize('version', ['6', '7.3'])
 @pytest.mark.parametrize('structured', [False, True], ids=['dicts', 'structured'])
 def test_saveset_mixed_urchan(tmp_path, version, structured):
     eeg = eeg_emptyset()
