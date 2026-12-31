@@ -59,7 +59,7 @@ def _append_dataset_factors(
         factors.append(label)
         factorvals.append(values)
         value_subjects = [
-            _unique_values(info.get("subject") for info in infos if _equal_value(info.get(label), value))
+            _unique_subjects(info.get("subject") for info in infos if _equal_value(info.get(label), value))
             for value in values
         ]
         subjects.append(value_subjects)
@@ -88,7 +88,7 @@ def _append_trial_factors(
         factors.append(label)
         factorvals.append(values)
         value_subjects = [
-            _unique_values(
+            _unique_subjects(
                 info.get("subject")
                 for info in infos
                 if any(_equal_value(row.get(label), value) for row in trialinfo_rows(info.get("trialinfo")))
@@ -126,6 +126,10 @@ def _append_design_values(study: dict[str, Any], factors: list[str], factorvals:
             for value in values:
                 if not any(_equal_value(value, existing) for existing in factorvals[index]):
                     factorvals[index].append(value)
+
+
+def _unique_subjects(values: Any) -> list[str]:
+    return sorted({"" if _empty_value(value) else str(value) for value in values})
 
 
 def _unique_values(values: Any) -> list[Any]:

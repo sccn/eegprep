@@ -1781,3 +1781,13 @@ def test_pop_limo_stores_channel_locations_of_a_loaded_dataset():
     assert [channel["labels"] for channel in study["limo"]["chanloc"]] == [
         channel["labels"] for channel in alleeg[0]["chanlocs"]
     ]
+
+
+@pytest.mark.parametrize(("selected", "indices"), [([""], [1]), (["S02"], [2])])
+def test_pop_limo_selects_by_stored_subject(selected, indices):
+    study, alleeg = pop_study(None, [_limo_eeg(1), _limo_eeg(2)], name="Subjects")
+    study["datasetinfo"][0]["subject"] = ""
+    study, _ = std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="face", subjselect=selected)
+    _, _, files = pop_limo(study, alleeg, method="OLS")
+    assert files["dataset_indices"] == indices

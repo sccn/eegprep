@@ -76,7 +76,7 @@ def pop_limo(
     for dataset_index, (eeg, fallback_rows) in enumerate(zip(datasets, generated_trialinfo), start=1):
         info = study["datasetinfo"][dataset_index - 1]
         subject = str(info.get("subject") or eeg.get("subject") or f"S{dataset_index}")
-        if selected_subjects and subject not in selected_subjects:
+        if selected_subjects and str(info.get("subject") or "") not in selected_subjects:
             continue
         data, times = _model_data(eeg, mode, timelim)
         rows = trialinfo_rows(info.get("trialinfo")) or fallback_rows

@@ -3528,3 +3528,12 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
             assert axis.collections[0].get_clim() == limits
     finally:
         plt.close(figure)
+
+
+def test_grouped_erp_includes_blank_subject():
+    study, alleeg = _study_pair()
+    study["datasetinfo"][0]["subject"] = ""
+    study = std_makedesign(study, alleeg, 1, variable1="", subjselect=["", "S02"])
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on")
+    _, cells, *_ = std_erpplot(study, alleeg, channels=[1], noplot="on")
+    np.testing.assert_allclose(np.squeeze(cells), np.column_stack([eeg["data"][0].mean(axis=1) for eeg in alleeg]))

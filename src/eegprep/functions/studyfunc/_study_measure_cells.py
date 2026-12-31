@@ -187,7 +187,7 @@ def _group_cases(
             labels_for_cell = []
             for position, dataset_id in enumerate(dataset_ids.tolist()):
                 info = datasetinfo[dataset_id - 1]
-                subject_name = str(info.get("subject") or f"S{dataset_id}")
+                subject_name = str(info.get("subject") or "")
                 if selected_subjects and subject_name not in selected_subjects:
                     continue
                 if allowed_cases and subject_name not in allowed_cases:
