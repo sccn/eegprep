@@ -1578,13 +1578,9 @@ def test_newtimef_matches_eeglab_ersp_itc_and_pvalues(tmp_path):
     )
 
 
-@pytest.mark.matlab
-def test_newtimef_scale_and_baseline_modes_match_eeglab(tmp_path):
-    # Parity for the option paths the deterministic end-to-end test above does not exercise:
-    # absolute power scale, baseline normalization (basenorm), single-trial baseline (trialbase 'full'),
-    # and the cycles=0 short-time FFT path. Each case is deterministic, so P (ERSP), R (complex ITC),
-    # and mbase (baseline spectrum) match EEGLAB tightly. mbase in particular guards the units EEGLAB
-    # returns: dB for the default log scale (newtimef.m:1399), absolute power for abs/basenorm/trialbase.
+@pytest.fixture(scope="module")
+def newtimef_modes(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("newtimef_modes")
     if not matlab_engine_available():
         pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
@@ -1646,17 +1642,77 @@ def test_newtimef_scale_and_baseline_modes_match_eeglab(tmp_path):
     }
 
     matlab = scipy.io.loadmat(output, squeeze_me=True)
-    np.testing.assert_allclose(results["abs"].freqs, np.asarray(matlab["abs_freqs"]).ravel(), rtol=1e-9, atol=1e-9)
-    np.testing.assert_allclose(results["abs"].times, np.asarray(matlab["abs_times"]).ravel(), rtol=1e-9, atol=1e-9)
-    for case in ("abs", "bn", "tb", "fft"):
-        np.testing.assert_allclose(results[case].ersp, matlab[f"{case}_P"], rtol=1e-6, atol=1e-6)  # ERSP
-        np.testing.assert_allclose(results[case].itc, matlab[f"{case}_R"], rtol=1e-6, atol=1e-6)  # complex ITC
-        np.testing.assert_allclose(  # baseline spectrum: dB for the log FFT case, absolute power otherwise
-            np.asarray(results[case].powbase, dtype=float).ravel(),
-            np.asarray(matlab[f"{case}_mbase"], dtype=float).ravel(),
-            rtol=1e-6,
-            atol=1e-6,
-        )
+    return results, matlab
+
+
+@pytest.mark.matlab
+@pytest.mark.parametrize(
+    "case",
+    [
+        "abs",
+        "bn",
+        "fft",
+        pytest.param(
+            "tb",
+            marks=pytest.mark.xfail(strict=True, reason="#1682: the pinned EEGLAB predates sccn/eeglab#1196"),
+        ),
+    ],
+)
+def test_newtimef_scale_and_baseline_modes_match_eeglab(newtimef_modes, case):
+    results, matlab = newtimef_modes
+    result = results[case]
+    np.testing.assert_allclose(result.freqs, matlab["abs_freqs"].ravel(), rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(result.times, matlab["abs_times"].ravel(), rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(result.ersp, matlab[f"{case}_P"], rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(result.itc, matlab[f"{case}_R"], rtol=1e-6, atol=1e-6)
+    # Current EEGLAB returns dB for both log FFT and full trial normalization.
+    np.testing.assert_allclose(result.powbase.ravel(), matlab[f"{case}_mbase"].ravel(), rtol=1e-6, atol=1e-6)
+
+
+@pytest.mark.parametrize(("mode", "expected"), [("full", [2, 4]), ("off", [2, 4]), ("on", [6, 12])])
+def test_newtimefbaseln_trial_average(mode, expected):
+    times = [-300, -200, -100, 100, 200]
+    x = np.array([1, 2, 3, 6, 8])
+    power = np.stack([x, 2 * x], axis=-1)[None, ...]
+    corrected, _, _ = newtimefbaseln(power, times, baseline=0, trialbase=mode)
+    np.testing.assert_array_equal(corrected[0, 3], expected)
+
+
+@pytest.mark.parametrize(
+    ("cycles", "options", "controls"),
+    [
+        ([3, 0.5], {}, [0.983360963157, 30.4559508633, -0.00670295559438, 1]),
+        (0, {"winsize": 64}, [3.56897959244, 24.2230967655, 0.101070845318, 1]),
+    ],
+)
+def test_newtimef_trialbase_full(cycles, options, controls):
+    # Reference values and identities from EEGLAB check_newtimef_trialbase_full.m.
+    eeg = pop_loadset(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set"))
+    limits = np.array([eeg["xmin"], eeg["xmax"]]) * 1000
+    args = (eeg["data"][0].astype(float), eeg["pnts"], limits, eeg["srate"], cycles)
+    opts = dict(plotersp="off", plotitc="off", verbose="off", **options)
+    default = newtimef(*args, **opts)
+    single = newtimef(*args, trialbase="on", **opts)
+    actual = [default.ersp[4, 9], default.powbase[0, 4], single.ersp[4, 9], single.powbase[0, 4]]
+    np.testing.assert_allclose(actual, controls, rtol=1e-6)
+
+    full = newtimef(*args, trialbase="full", **opts)
+    power = np.abs(full.tfdata) ** 2
+    mean = power.mean(axis=1, keepdims=True)
+    avg = (power / mean).mean(axis=2)
+    base = avg[:, full.times.ravel() < 0].mean(axis=1, keepdims=True)
+    np.testing.assert_allclose(full.ersp, 10 * np.log10(avg / base), rtol=0, atol=1e-9)
+    np.testing.assert_allclose(full.powbase, 10 * np.log10(base.T), rtol=0, atol=1e-9)
+    reused = newtimef(*args, trialbase="full", powbase=full.powbase, **opts)
+    np.testing.assert_allclose(reused.ersp, full.ersp, rtol=0, atol=1e-9)
+
+    z = newtimef(*args, trialbase="full", basenorm="on", **opts)
+    avg = ((power - mean) / power.std(axis=1, ddof=1, keepdims=True)).mean(axis=2)
+    baseline = avg[:, z.times.ravel() < 0]
+    base = baseline.mean(axis=1, keepdims=True)
+    expected = (avg - base) / baseline.std(axis=1, ddof=1, keepdims=True)
+    np.testing.assert_allclose(z.ersp, expected, rtol=0, atol=1e-9)
+    np.testing.assert_allclose(z.powbase, base.T, rtol=0, atol=1e-9)
 
 
 @pytest.mark.matlab

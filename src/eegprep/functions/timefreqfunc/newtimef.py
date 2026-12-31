@@ -34,7 +34,9 @@ class TimeFrequencyResult(NamedTuple):
 
     The first five fields are MATLAB ``[P, R, mbase, timesout, freqs]``.
     ``powbase`` is EEGLAB ``mbase``: dB only with log scale, a baseline, and
-    ``trialbase`` off; otherwise absolute power.
+    ``trialbase`` set to ``"off"`` or ``"full"``. For ``"full"``, it measures the
+    baseline of the trial average after whole trial normalization, so the
+    underlying values are ratios rather than absolute power.
     """
 
     ersp: np.ndarray
@@ -434,12 +436,12 @@ def newtimef(
     powbase_out = np.asarray(powbase_array, dtype=float)
     if (
         scale_mode == "log"
-        and str(opt.trialbase).lower() == "off"
+        and str(opt.trialbase).lower() != "on"
         and baseline_on
         and powbase_out.size
         and np.isfinite(powbase_out.reshape(-1)[0])
     ):
-        # EEGLAB newtimef.m:1399 returns the baseline power spectrum in dB for log scale (trialbase off).
+        # EEGLAB also converts the normalized baseline ratio to dB for full trials.
         powbase_out = 10.0 * np.log10(powbase_out)
     # newtimef.m:1453 returns mbase as a row.
     powbase_out = np.reshape(powbase_out, (1, -1))

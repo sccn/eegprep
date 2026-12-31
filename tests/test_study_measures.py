@@ -1194,7 +1194,7 @@ def test_ersp_options(double_precision, target, options):
     expected = trials.mean(axis=2)
     if options.get("scale") != "abs" and not zscore:
         expected = 10 * np.log10(expected)
-        if not disabled and mode == "off":
+        if not disabled and mode != "on":
             mean = 10 * np.log10(mean)
 
     params = {**_ERSP_GRID, **options}
