@@ -343,7 +343,7 @@ def bids_preproc(
     # Overall processing parameters
     SamplingRate: Optional[float] = None,
     OnlyChannelsWithPosition: bool = True,
-    OnlyModalities: Sequence[str] = (),
+    OnlyModalities: Union[str, Sequence[str]] = (),
     WithInterp: bool = False,
     WithICA: bool = False,
     WithPicard: bool = False,
@@ -491,19 +491,22 @@ def bids_preproc(
         Whether to retain only channels for which positions were recorded or could be
         inferred. If this is not set, then OnlyModalities should be set so as to retain
         only modalities that should be preprocessed together.
-    OnlyModalities : Sequence[str], optional
-        If set, retain only channels that have the associated modalities. If enabled, this
-        is typically set to ['EEG'] but may also include other ExG modalities such as
-        EOG or EMG that have the same unit and scale as EEG. If non-electrophysiological
-        modalities are included, some artifact removal steps may not function correctly.
+    OnlyModalities : str or Sequence[str], optional
+        If set, retain only channels that have the associated modalities. A single
+        name can be given as a plain string. If enabled, this is typically set to
+        ['EEG'] but may also include other ExG modalities such as EOG or EMG that
+        have the same unit and scale as EEG. If non-electrophysiological modalities
+        are included, some artifact removal steps may not function correctly.
         If no channel meets the selection criteria, bids_preproc keeps all channels,
         logs a warning and records the reason in the report.
     SamplingRate : float
         Desired sampling rate for the preprocessed data. If not specified, will retain
         the original sampling rate.
     WithInterp : bool
-        Whether to reinterpolate dropped channels, thus retaining the same channel
-        count as the raw data.
+        Restore dropped channels by interpolation. If original labels repeat or a
+        cleaned channel label is absent from the original recording, skip
+        interpolation and record the reason. Set SkipIfPresent=False to rebuild
+        cleaned files saved with older labels.
     WithICA : bool
         Whether to apply PICARD ICA decomposition after cleaning.
     AmicaArgs : dict or None
@@ -634,6 +637,8 @@ def bids_preproc(
         specified) or a single EEG object (if a single file was specified), otherwise None.
     """
     import_optional_dependency("bids", feature="bids_preproc")
+    if isinstance(OnlyModalities, str) and OnlyModalities:
+        OnlyModalities = [OnlyModalities]
     if isinstance(EpochEvents, np.ndarray):
         EpochEvents = EpochEvents.tolist()
     if isinstance(OnlyModalities, np.ndarray):
@@ -997,13 +1002,13 @@ def bids_preproc(
                             return typ.upper()
 
                         keep &= [get_chan_type(ch) in OM for ch in EEG['chanlocs']]
-                    retain = [ch['labels'] for ch, kp in zip(EEG['chanlocs'], keep) if kp]
+                    retain = np.flatnonzero(keep).tolist()
                     if 0 < len(retain) < len(EEG['chanlocs']):
                         EEG = pop_select(EEG, channel=retain)
                         EEG = eeg_checkset(EEG)
                         report["ChannelSelection"] = {
                             "Applied": True,
-                            "Retain": retain,
+                            "Retain": [ch['labels'] for ch in EEG['chanlocs']],
                         }
                     elif OnlyModalities and not retain:
                         types = sorted({typ for ch in EEG['chanlocs'] if (typ := get_chan_type(ch))})
@@ -1276,7 +1281,19 @@ def bids_preproc(
                             tmp = select_channels(tmp)
                         old_chanlocs = tmp['chanlocs']
                         del tmp
-                    if nDropped := (len(old_chanlocs) - len(EEG['chanlocs'])):
+                    original_labels = {ch['labels'] for ch in old_chanlocs}
+                    nDropped = len(old_chanlocs) - len(EEG['chanlocs'])
+                    if not nDropped:
+                        report["ChannelInterp"] = {"Applied": False, "Reason": "No channels were removed"}
+                    elif len(original_labels) < len(old_chanlocs):
+                        # eeg_interp matches recorded rows to the original channels by label.
+                        logger.warning("Duplicate channel labels prevent interpolation of dropped channels.")
+                        report["ChannelInterp"] = {"Applied": False, "Reason": "Duplicate channel labels"}
+                    elif any(ch['labels'] not in original_labels for ch in EEG['chanlocs']):
+                        reason = "Channel labels do not match the original recording"
+                        logger.warning("%s. Skipping interpolation. Run again with SkipIfPresent=False.", reason)
+                        report["ChannelInterp"] = {"Applied": False, "Reason": reason}
+                    else:
                         logger.info(f"Reinterpolating {nDropped} dropped channels.")
                         # note: this assumes that no non-ExG channels were dropped by
                         # the above preproc, since those can't really be restored by
@@ -1313,8 +1330,6 @@ def bids_preproc(
                             else:
                                 raise
                         save_stage(EEG, 11, 'interp')
-                    else:
-                        report["ChannelInterp"] = {"Applied": False, "Reason": "No channels were removed"}
                     StagesToGo.remove('ChannelInterp')
                 else:
                     report["ChannelInterp"] = {

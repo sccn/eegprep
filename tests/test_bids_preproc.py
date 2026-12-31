@@ -710,6 +710,71 @@ def sidecar_recording(tmp_path):
     return root, src, common
 
 
+def _lookup_recording(src, labels, types):
+    eeg = pop_select(pop_loadset(str(src)), channel=list(range(len(labels))))
+    eeg["chanlocs"] = [{"labels": name, "type": kind} for name, kind in zip(labels, types, strict=True)]
+    src.with_name("sub-01_task-rest_channels.tsv").write_text(
+        "name\ttype\tunits\n" + "".join(f"{name}\t{kind}\tuV\n" for name, kind in zip(labels, types, strict=True))
+    )
+    return eeg
+
+
+def test_bipolar_lookup_preserves_recorded_channels(sidecar_recording, caplog):
+    root, src, options = sidecar_recording
+    labels = (
+        "Fp1-F7 F7-T7 T7-P7 P7-O1 Fp1-F3 F3-C3 C3-P3 P3-O1 "
+        "Fp2-F4 F4-C4 C4-P4 P4-O2 Fp2-F8 F8-T8 T8-P8 P8-O2 Fz-Cz Cz-Pz"
+    ).split()
+    eeg = _lookup_recording(src, labels, ["EEG"] * len(labels))
+    eeg["data"][-2] = 0
+    pop_saveset(eeg, str(src))
+    options["FlatlineCriterion"] = 5
+    (result,) = bids_preproc(str(root), WithInterp=True, CommonAverageReference=False, ApplyEvents=False, **options)
+
+    np.testing.assert_array_equal(result["data"], np.delete(eeg["data"], -2, axis=0))
+    assert [ch["labels"] for ch in result["chanlocs"]] == [name.split("-")[0] for name in labels if name != "Fz-Cz"]
+    report = json.loads(next(root.rglob("*desc-report*.json")).read_text())
+    assert report["ChannelInterp"] == {"Applied": False, "Reason": "Duplicate channel labels"}
+    assert "Duplicate channel labels" in caplog.text
+
+
+def test_interpolation_skips_stale_cleaned_labels(sidecar_recording, caplog):
+    root, src, options = sidecar_recording
+    labels = ["Fp1-REF", "Fp2", "Cz-REF", "Pz", "Oz-REF"]
+    eeg = _lookup_recording(src, labels, ["EEG"] * len(labels))
+    eeg["data"][2] = 0
+    pop_saveset(eeg, str(src))
+    options.update(FlatlineCriterion=5, CommonAverageReference=False, ApplyEvents=False)
+    (cleaned,) = bids_preproc(str(root), WithInterp=False, **options)
+
+    # Before lookup shortened labels, the cleaned file still had the reference suffixes.
+    retained = labels[:2] + labels[3:]
+    for ch, label in zip(cleaned["chanlocs"], retained, strict=True):
+        ch["labels"] = label
+    pop_saveset(cleaned, str(next(root.rglob("*desc-cleaned*.set"))))
+    (result,) = bids_preproc(str(root), WithInterp=True, **options)
+
+    np.testing.assert_array_equal(result["data"], np.delete(eeg["data"], 2, axis=0))
+    assert [ch["labels"] for ch in result["chanlocs"]] == retained
+    report = json.loads(next(root.rglob("*desc-report*.json")).read_text())
+    assert report["ChannelInterp"] == {"Applied": False, "Reason": "Channel labels do not match the original recording"}
+    assert "SkipIfPresent=False" in caplog.text
+
+
+def test_modality_selection_with_duplicate_lookup_labels(sidecar_recording):
+    root, src, options = sidecar_recording
+    eeg = _lookup_recording(src, ["Fp1-EOG1", "Fp1-REF", "Cz-REF"], ["EOG", "EEG", "EEG"])
+    pop_saveset(eeg, str(src))
+    (result,) = bids_preproc(
+        str(root), OnlyModalities=["EEG"], CommonAverageReference=False, ApplyEvents=False, **options
+    )
+
+    np.testing.assert_array_equal(result["data"], eeg["data"][1:])
+    assert [ch["type"] for ch in result["chanlocs"]] == ["EEG", "EEG"]
+    report = json.loads(next(root.rglob("*desc-report*.json")).read_text())
+    assert report["ChannelSelection"]["Retain"] == ["Fp1", "Cz"]
+
+
 @pytest.mark.parametrize(
     "step, use_hashes",
     [("pop_resample", True), ("eeg_runica", True), ("eeg_runica", False)],
@@ -1350,6 +1415,40 @@ def test_stage_file_open_in_another_process_is_kept(tmp_path, stage):
     assert samples.stat().st_ino == samples_id
 
 
+@pytest.mark.parametrize("target", ["list folder", "list recording", "preproc folder"])
+def test_rejects_derivative_folder_without_description(tmp_path, bids_recording, target):
+    ds, recording = bids_recording
+    study = tmp_path / "study"
+    prev = study / "derivatives" / "prev"
+    shutil.copytree(ds, study)
+    shutil.copytree(ds, prev)
+    (prev / "dataset_description.json").unlink()
+    before = {p: p.read_bytes() for p in study.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="dataset_description.json") as exc:
+        if target == "preproc folder":
+            bids_preproc(
+                str(prev),
+                NumJobs=1,
+                ChannelCriterion="off",
+                LineNoiseCriterion="off",
+                BurstCriterion="off",
+                WindowCriterion="off",
+            )
+        else:
+            bids_list_eeg_files(str(prev if target == "list folder" else prev / recording.relative_to(ds)))
+
+    assert str(prev) in str(exc.value)
+    assert str(study) in str(exc.value)
+    assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before
+
+
+def test_list_accepts_paths_inside_dataset(bids_recording):
+    ds, recording = bids_recording
+    for path in (ds, recording.parent.parent, recording):
+        assert bids_list_eeg_files(str(path)) == [str(recording)]
+
+
 def test_use_hashes_ignores_stage_labels(bids_recording):
     ds, recording = bids_recording
     output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
@@ -1540,6 +1639,51 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     report = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
     input_file = json.loads(report.read_text(encoding="utf-8"))["Import"]["InputFile"]
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
+
+
+def test_only_modalities_string_matches_list(bids_recording):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    for ch in eeg["chanlocs"]:
+        ch["type"] = "EEG"
+    eeg["chanlocs"][-2]["type"] = "EOG"
+    eeg["chanlocs"][-1]["type"] = "MISC"
+    pop_saveset(eeg, str(recording))
+    expected_labels = [ch["labels"] for ch in eeg["chanlocs"][:-2]]
+
+    def run(folder_name, modalities):
+        out = ds / "derivatives" / folder_name
+        result = bids_preproc(
+            str(recording),
+            OutputDir=str(out),
+            OnlyModalities=modalities,
+            NumJobs=1,
+            UseHashes=True,
+            ReturnData=True,
+            Highpass="off",
+            FlatlineCriterion="off",
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
+        )
+        (report_path,) = out.rglob("*desc-report*_eeg.json")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        labels = [ch["labels"] for ch in result["chanlocs"]]
+        files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+        return report, labels, files
+
+    list_report, list_labels, list_files = run("list", ["EEG"])
+    str_report, str_labels, str_files = run("string", "EEG")
+
+    assert len(expected_labels) == 30
+    assert list_report["Errors"] == []
+    assert list_report["ChannelSelection"] == {"Applied": True, "Retain": expected_labels}
+    assert list_labels == expected_labels
+    assert str_report["Errors"] == []
+    assert str_report["ChannelSelection"] == list_report["ChannelSelection"]
+    assert str_labels == list_labels
+    assert str_files == list_files
 
 
 def test_single_recording_describes_output_folder(tmp_path, bids_recording):
