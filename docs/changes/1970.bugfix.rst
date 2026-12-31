@@ -1,0 +1,2 @@
+``pop_load_frombids`` now keeps event labels such as ``NA``, ``None`` and ``null``
+as written in both ``event`` and ``urevent``. Previously, these labels were empty.

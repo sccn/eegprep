@@ -1,0 +1,3 @@
+When a text column such as ``trial_type`` supplies BIDS event labels,
+``pop_load_frombids`` now keeps ``n/a`` in both ``event`` and ``urevent``.
+Previously, these labels were empty.

@@ -911,6 +911,44 @@ def _matlab_import_run1(engine, bids_root, subject, output_dir, mat_path):
     )
 
 
+def test_trial_type_matches_matlab(matlab, eeglab_suite_root, tmp_path):
+    skip_without_matlab_plugin(matlab.engine, "bids_importeventfile", "EEG-BIDS")
+    recording = _run1_eeg_set(eeglab_suite_root, SUBJECT)
+    tsv = recording.with_name(recording.name.replace("_eeg.set", "_events.tsv"))
+    eeg, report = pop_load_frombids(
+        str(recording),
+        bidsmetadata=True,
+        bidschanloc=False,
+        bidsevent="replace",
+        eventtype="trial_type",
+        infer_locations=False,
+        return_report=True,
+    )
+    assert report["EventSourceColumn"] == "trial_type"
+
+    mat_path = tmp_path / "trial_type.mat"
+    matlab.engine.eval(
+        f"EEG = pop_loadset('filename', '{_matlab_string(recording.name)}', 'filepath', '{_matlab_string(recording.parent)}'); "
+        f"EEG = bids_importeventfile(EEG, '{_matlab_string(tsv)}', 'eventtype', 'trial_type'); "
+        "event = EEG.event; urevent = EEG.urevent; "
+        f"save('{_matlab_string(mat_path)}', 'event', 'urevent', '-v7'); "
+        "clear event urevent;",
+        nargout=0,
+    )
+    reference = scipy.io.loadmat(mat_path, squeeze_me=True)
+    for key in ("event", "urevent"):
+        expected = reference[key]
+        assert len(eeg[key]) == len(expected) == 863
+        assert [(i, row["latency"]) for i, row in enumerate(expected, 1) if row["type"] == "n/a"] == [
+            (33, 8576),
+            (40, 10114),
+            (59, 13723),
+        ]
+        for field in ("latency", "duration"):
+            np.testing.assert_array_equal([row[field] for row in eeg[key]], expected[field].astype(float))
+        assert [row["type"] for row in eeg[key]] == expected["type"].tolist(), key
+
+
 def test_load_frombids_matches_matlab_pop_importbids(pipeline_parity, matlab, eeglab_suite_root, tmp_path):
     """Compare chain step 1 with MATLAB pop_importbids, not a second Python import."""
     skip_without_matlab_plugin(matlab.engine, "pop_importbids", "EEG-BIDS")
