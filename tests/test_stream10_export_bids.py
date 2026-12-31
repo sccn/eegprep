@@ -855,6 +855,90 @@ def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def task_bids_root(tmp_path):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Tasks", "BIDSVersion": "1.8.0"}')
+    (root / "participants.tsv").write_text("participant_id\n" + "".join(f"sub-0{i}\n" for i in range(1, 7)))
+    for i, (subject, task) in enumerate(
+        [
+            ("01", "go-nogo"),
+            ("02", "go-control"),
+            ("03", ""),
+            ("04", "rest"),
+            ("05", "resting"),
+            ("06", "go-nogo"),
+            ("06", "go-control"),
+        ]
+    ):
+        folder = root / f"sub-{subject}" / "eeg"
+        folder.mkdir(parents=True, exist_ok=True)
+        base = f"sub-{subject}" + (f"_task-{task}" if task else "")
+        eeg = _eeg()
+        eeg["subject"] = subject
+        pop_saveset(eeg, folder / f"{base}_eeg.set")
+        (folder / f"{base}_eeg.json").write_text(json.dumps({"TaskName": task}))
+        (folder / f"{base}_events.tsv").write_text(f"onset\tduration\tvalue\n0.0{i}\t0\tE{i:02}\n")
+        channel = "EOG" if task == "go-control" else "EEG"
+        (folder / f"{base}_channels.tsv").write_text(f"name\ttype\tunits\nFz\t{channel}\tuV\nCz\tEEG\tuV\n")
+    return root
+
+
+_NOGO = ["sub-01_task-go-nogo_eeg.set", "sub-06_task-go-nogo_eeg.set"]
+_CONTROL = ["sub-02_task-go-control_eeg.set", "sub-06_task-go-control_eeg.set"]
+_REST = ["sub-04_task-rest_eeg.set", "sub-05_task-resting_eeg.set"]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("go-nogo", _NOGO),
+        ("go", _NOGO + _CONTROL),
+        ("GO-NOGO", _NOGO),
+        ("rest", _REST),
+        ("task-rest_", _REST[:1]),
+        (["go-nogo", "rest"], _NOGO + _REST),
+    ],
+)
+def test_import_task_filename(task_bids_root, tmp_path, query, expected, caplog):
+    out = tmp_path / "out"
+    pop_importbids(task_bids_root, outputdir=out, bidstask=query, bidsevent=True, bidschanloc=True, eventtype="value")
+    assert sorted(path.name for path in out.rglob("*.set")) == sorted(expected)
+    assert ("matching task ignore case" in caplog.text) == (query == "GO-NOGO")
+
+
+def test_import_task_sidecars(task_bids_root, tmp_path):
+    _, datasets = pop_importbids(
+        task_bids_root, outputdir=tmp_path / "out", subjects="06", bidsevent=True, bidschanloc=True, eventtype="value"
+    )
+    assert {
+        eeg["filename"]: (
+            eeg["event"][0]["type"],
+            eeg["event"][0]["latency"],
+            eeg["chanlocs"][0]["type"],
+            eeg["etc"]["BIDS"]["TaskName"],
+        )
+        for eeg in datasets
+    } == {_NOGO[1]: ("E05", 6, "EEG", "go-nogo"), _CONTROL[1]: ("E06", 7, "EOG", "go-control")}
+
+
+def test_import_task_dialog_replay(task_bids_root, tmp_path):
+    out = tmp_path / "out"
+    controls = controls_by_tag(pop_importbids_dialog_spec(task_bids_root))
+    assert "go-nogo" in controls["bidstaskstr"].string.split("|")
+    _, datasets, command = pop_importbids(
+        task_bids_root,
+        gui=True,
+        return_com=True,
+        renderer=_Renderer({"bidstask": True, "bidstaskstr": "go-nogo", "folder": str(out)}),
+    )
+    assert sorted(eeg["filename"] for eeg in datasets) == _NOGO
+    shutil.rmtree(out)
+    _replay_assignment(command)
+    assert sorted(path.name for path in out.rglob("*.set")) == _NOGO
+
+
+@pytest.fixture
 def filtered_bids_root(tmp_path):
     root = tmp_path / "bids"
     root.mkdir()

@@ -102,3 +102,11 @@ def test_non_integer_run_filter_raises_with_runless_recording(make_bids_dataset)
     root = make_bids_dataset(PADDED_AND_RUNLESS)
     with pytest.raises(ValueError):
         bids_list_eeg_files(root, runs=["abc"])
+
+
+def test_task_labels_match_exactly(make_bids_dataset):
+    names = tuple(f"sub-01_task-{task}_eeg.set" for task in ("go-nogo", "go-control", "rest", "resting"))
+    root = make_bids_dataset(names)
+    for query, expected in [("go-nogo", names[0]), ("rest", names[2])]:
+        assert [Path(path).name for path in bids_list_eeg_files(root, tasks=query)] == [expected]
+    assert bids_list_eeg_files(root, tasks="go") == []

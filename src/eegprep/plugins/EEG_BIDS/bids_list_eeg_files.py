@@ -31,6 +31,7 @@ def bids_list_eeg_files(
     recordings: Sequence[str | int] | str | int | np.ndarray = (),
     *,
     ignore_missing_entities: bool = True,
+    match_task_in_filename: bool = False,
 ) -> List[str]:
     """Return a list of all EEG raw-data files in a BIDS dataset.
 
@@ -56,6 +57,10 @@ def bids_list_eeg_files(
     ignore_missing_entities : bool, optional
         By default, ignore a filter if none of the remaining EEG files has
         that entity. Set to False to select no files in that case.
+    match_task_in_filename : bool, optional
+        Match text tasks anywhere in the file name, ignoring case with a
+        warning if needed. By default, match complete task labels exactly.
+        Numeric task indices always select complete labels.
 
     Returns
     -------
@@ -94,6 +99,16 @@ def bids_list_eeg_files(
 
     if filters:
         for key, query_values in filters.items():
+            if key == 'task' and match_task_in_filename and all(isinstance(v, str) for v in query_values):
+                matches = []
+                for f in eeg_files:
+                    if any(label in f.filename for label in query_values):
+                        matches.append(f)
+                    elif any(label.casefold() in f.filename.casefold() for label in query_values):
+                        logger.warning("matching task ignore case")
+                        matches.append(f)
+                eeg_files = matches
+                continue
             for v in query_values:
                 if isinstance(v, str) and '-' in v and v.split('-')[0] in ('sub', 'ses', 'run', 'task'):
                     raise ValueError(

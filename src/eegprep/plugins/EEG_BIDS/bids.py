@@ -25,6 +25,8 @@ __all__ = [
 ]
 
 
+_TASK_LABEL_PATTERN = r'[_/\\]+task-([^_./\\]+)'
+
 # cache of BIDS layout objects, by root path
 layout_cache = {}
 
@@ -182,6 +184,9 @@ def _root_anchored_config(config_path: str, root: str) -> dict:
     # so a folder named sub-* or ses-* above the dataset would set the entity.
     prefix = '^' + re.escape(root) + r'(?=[/\\]).*?'
     for entity in config['entities']:
+        # bids_export.m writes task labels such as go-nogo unchanged.
+        if entity['name'] == 'task':
+            entity['pattern'] = _TASK_LABEL_PATTERN
         # the scans pattern captures the whole path, so no parent folder can change it
         if entity['name'] != 'scans':
             entity['pattern'] = prefix + entity['pattern']
