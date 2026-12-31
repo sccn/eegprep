@@ -125,9 +125,7 @@ def _extract_one(
             selected -= _removed_component_projection(EEG, data3d, channel_indices, remove_components)
         if select_after_interpolation:
             selected = _interpolate_channels(EEG, selected, interpolation_locations)
-            old_all_channels = channels == list(range(1, data3d.shape[0] + 1))
-            requested = [] if not channels or old_all_channels else channels
-            selected = selected[_channel_selection(requested, selected.shape[0])]
+            selected = selected[_channel_selection(channels, selected.shape[0])]
         if data3d.dtype == np.float32:
             # eeg_getdatact.m returns the class of EEG.data. The selection above is computed in double.
             selected = selected.astype(np.float32)

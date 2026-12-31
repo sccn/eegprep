@@ -275,6 +275,17 @@ def test_eeg_getdatact_checks_channel_numbers_after_interpolation(five_channels_
     np.testing.assert_array_equal(result, eeg_getdatact(eeg, interp=locations))
 
 
+def test_eeg_getdatact_selects_montage_rows_when_all_recorded_channels_are_requested(five_channels_and_montage):
+    eeg, locations = five_channels_and_montage
+    four_channels = pop_select(eeg, channel=["Fz", "Cz", "Pz", "Oz"])
+    channels = [1, 2, 3, 4, 5]
+
+    np.testing.assert_array_equal(eeg_getdatact(eeg, channel=channels, interp=locations), eeg["data"])
+
+    combined = eeg_getdatact([eeg, four_channels], channel=channels, interp=locations)
+    assert combined.shape == (5, 384, 160)
+
+
 def test_eeg_getdatact_skips_repeated_and_missing_channels(five_channels_and_montage):
     eeg, _ = five_channels_and_montage
     result = eeg_getdatact(eeg, channel=[7, 5, 2, 5])
