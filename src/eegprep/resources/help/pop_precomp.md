@@ -106,6 +106,9 @@ It counts a component shared by several selected clusters only once.
 - The ERP image row is disabled in the window. From the command line, use
   `erpim="on"` to compute one image per dataset. Set the number of lines
   and the smoothing width in trials with `erpimparams`. Both default to 10.
+- For ERPs, EEGPrep stops with an error when the first `rmbase` limit is later
+  than the second, such as `[0 -200]`. EEGLAB gives no warning and can use the
+  whole epoch as the baseline. Write the earlier limit first.
 - EEGLAB warns about single-trial datasets when the measure box is clicked.
   EEGPrep checks on Ok, with the other checks above.
 - For ERSP and ITC, EEGLAB counts trials across all datasets from the same

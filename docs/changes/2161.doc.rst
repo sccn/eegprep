@@ -1,0 +1,3 @@
+The migration guide and the ``pop_precomp`` help now state that a reversed
+ERP baseline, such as ``rmbase=[0, -200]``, raises an error in EEGPrep, while
+EEGLAB can use the whole epoch without a warning.

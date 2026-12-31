@@ -1249,6 +1249,19 @@ def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
         np.testing.assert_allclose(actual, reference, rtol=0, atol=step)
 
 
+@pytest.mark.parametrize("selection", [["FPz"], "components"])
+@pytest.mark.parametrize("bounds", [[0, -200], [0, -1]])
+def test_std_precomp_rejects_reversed_erp_baseline(selection, bounds):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(subject="S01", filename="", filepath="")
+    study, alleeg = pop_study(None, [eeg], name="Reversed ERP baseline")
+    study["datasetinfo"][0]["comps"] = [1]
+    with pytest.raises(ValueError, match="rmbase does not include any samples"):
+        std_precomp(
+            study, alleeg, selection, erp="on", erpparams={"rmbase": bounds}, recompute="on", allcomps="off"
+        )
+
+
 def test_std_precomp_baseline_and_design_contract(caplog):
     study, alleeg = _study_pair()
     alleeg[0]["times"] = np.asarray([-100.0, 0.0, 100.0, 200.0])
