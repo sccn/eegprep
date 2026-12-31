@@ -45,9 +45,10 @@ and integral `run` and `session` labels stay integers.
 `check` and `verbose` accept `"on"` or `"off"` in any letter case, or a Python
 boolean (`True` or `False`). Any other value raises a `ValueError`.
 
-With `memmap=True`, two-file datasets saved with an
-`.fdt` sidecar load through a NumPy-compatible memory map. Single-file `.set`
-datasets still load into memory.
+With `memmap=True`, EEGPrep maps both `.fdt` and legacy `.dat` files in their
+original sample order. Single-file `.set` datasets still load into memory.
+Resaving keeps the legacy `.dat` file. If an earlier EEGPrep version converted
+it to `.fdt`, recreate that file from the original pair to correct scrambled samples.
 
 The main-window "Load existing dataset" action stores the loaded dataset in
 the shared `EEGPrepSession`, updates `EEG`, `ALLEEG`, and `CURRENTSET`, and

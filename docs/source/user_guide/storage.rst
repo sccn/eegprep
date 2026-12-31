@@ -42,8 +42,15 @@ keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes
 Open the dataset through ``subject01.set`` to find its samples. Unlock any
 read-only linked files before saving.
 
-When an existing two-file dataset is saved with ``savemode="resave"``,
-EEGPrep keeps writing the same ``.fdt`` sidecar. Resave requires a ``.set``
+EEGPrep reads legacy ``.dat`` files one channel at a time, including with
+``memmap=True``. Using ``savemode="resave"`` overwrites the existing ``.dat`` or
+``.fdt`` file in its original layout. Saving under a new name in two files
+writes a ``.fdt`` file.
+
+Earlier versions scrambled samples when converting legacy recordings to
+``.fdt``. Recreate affected files from the original ``.set`` and ``.dat`` pair.
+
+Resave requires a ``.set``
 filename. A dataset imported from a raw file (``.vhdr``, ``.edf``, and the
 other readers) keeps that source name for display, but resave will not write
 the dataset over it. Pass a ``.set`` path, or use File > Save current dataset

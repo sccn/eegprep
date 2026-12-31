@@ -839,8 +839,21 @@ def eeg_data_shape(eeg: dict[str, Any]) -> tuple[int, ...]:
     return (nbchan, pnts, trials)
 
 
-def write_fdt(data: Any, filename: str | Path, eeg: dict[str, Any]) -> None:
-    """Write EEG data using EEGLAB's channel-fast ``.fdt`` float32 layout."""
+def is_dat_file(filename: str | Path) -> bool:
+    """Match the final three characters as in eeg_getdatact.m."""
+    return str(filename).lower().endswith("dat")
+
+
+def reshape_samples(values: np.ndarray, filename: str | Path, shape: tuple[int, ...]) -> np.ndarray:
+    """Restore channels, time and trials from a flat .fdt or legacy .dat file."""
+    if is_dat_file(filename):
+        frames = int(np.prod(shape[1:]))
+        values = np.asfortranarray(values.reshape(frames, shape[0], order="F").T)
+    return values.reshape(shape, order="F")
+
+
+def write_fdt(data: Any, filename: str | Path, eeg: dict[str, Any], *, transposed: bool = False) -> None:
+    """Write EEG data as float32 in .fdt order or transposed legacy .dat order."""
     path = Path(filename)
     path.parent.mkdir(parents=True, exist_ok=True)
     same_backing_file = _same_backing_file(data, path)
@@ -856,6 +869,8 @@ def write_fdt(data: Any, filename: str | Path, eeg: dict[str, Any]) -> None:
     nbchan = _metadata_int(eeg, "nbchan", 0)
     frames = _metadata_int(eeg, "pnts", 0) * _metadata_int(eeg, "trials", 1)
     matrix = array.reshape((nbchan, frames), order="F")
+    if transposed:
+        matrix = matrix.T
     np.asfortranarray(matrix).ravel(order="F").tofile(path)
 
 
@@ -890,7 +905,7 @@ def _close_backing_memmap(data: Any) -> None:
 
 
 def read_fdt(filename: str | Path, eeg: dict[str, Any]) -> np.ndarray:
-    """Read an EEGLAB ``.fdt`` sidecar into memory."""
+    """Read an EEGLAB .fdt or legacy .dat sidecar into memory."""
     path = Path(filename)
     if not path.exists():
         raise FileNotFoundError(f"EEG data sidecar not found: {path}")
@@ -902,15 +917,16 @@ def read_fdt(filename: str | Path, eeg: dict[str, Any]) -> np.ndarray:
     if not EEG_OPTIONS["option_single"]:
         # eeg_getdatact.m:243 reads 'float32' into double without option_single.
         values = values.astype(np.float64)
-    return values.reshape(shape, order="F")
+    return reshape_samples(values, path, shape)
 
 
 def memmap_fdt(filename: str | Path, eeg: dict[str, Any], *, mode: str = "r+") -> MemmapData:
-    """Return a NumPy-compatible memory map for an EEGLAB ``.fdt`` sidecar."""
+    """Return a NumPy-compatible memory map for an EEGLAB .fdt or legacy .dat sidecar."""
     path = Path(filename)
     if not path.exists():
         raise FileNotFoundError(f"EEG data sidecar not found: {path}")
-    return MemmapData(path, eeg_data_shape(eeg), dtype=FDT_DTYPE, mode=mode, order="F")
+    # Match EEGLAB's ordinary .dat read even when mapped (sccn/eeglab#1453).
+    return MemmapData(path, eeg_data_shape(eeg), dtype=FDT_DTYPE, mode=mode, order="F", transposed=is_dat_file(path))
 
 
 def dataset_set_path(eeg: dict[str, Any]) -> Path | None:

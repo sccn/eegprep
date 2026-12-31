@@ -1,0 +1,4 @@
+``pop_loadset`` now reads legacy ``.dat`` samples in the correct channel and time order,
+including with ``memmap=True``. Resaving keeps the original ``.dat`` layout.
+Recreate any ``.fdt`` files made from these recordings with affected versions of
+EEGPrep from the original ``.set`` and ``.dat`` pair.
