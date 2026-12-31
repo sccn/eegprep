@@ -673,10 +673,13 @@ STUDY measures to single precision as well.</p>
 <p>Pass <code class="docutils literal notranslate"><span class="pre">native_file_dialogs=True</span></code> or <code class="docutils literal notranslate"><span class="pre">False</span></code> to <code class="docutils literal notranslate"><span class="pre">eeglab()</span></code> or <code class="docutils literal notranslate"><span class="pre">gui()</span></code> to
 override the global option for that window. The override also applies to file
 panels opened from nested GUI callbacks. GUI preferences are saved to
-<code class="docutils literal notranslate"><span class="pre">~/.eegprep/options.json</span></code> and loaded on the next GUI/console launch. This is
-an EEGPrep file; it does not modify MATLAB’s <code class="docutils literal notranslate"><span class="pre">eeg_options.m</span></code>. Cancel leaves
-both the current options and the file unchanged. Scripted changes stay in the
-current process unless you pass <code class="docutils literal notranslate"><span class="pre">persist=True</span></code> to <code class="docutils literal notranslate"><span class="pre">pop_editoptions</span></code>.
+<code class="docutils literal notranslate"><span class="pre">~/.eegprep/options.json</span></code> and loaded on the next GUI/console launch.
+If the options file is a symbolic link, EEGPrep writes to the linked file
+and keeps the link. The target folder must exist. If the linked file
+already exists, it must be writable. MATLAB’s <code class="docutils literal notranslate"><span class="pre">eeg_options.m</span></code> stays unchanged.
+Cancel leaves both the current options and the file unchanged. Scripted
+changes stay in the current process unless you pass <code class="docutils literal notranslate"><span class="pre">persist=True</span></code> to
+<code class="docutils literal notranslate"><span class="pre">pop_editoptions</span></code>.
 Importing <code class="docutils literal notranslate"><span class="pre">pop_editoptions</span></code> does not load preferences or change
 <code class="docutils literal notranslate"><span class="pre">EEG_OPTIONS</span></code>. A fresh <code class="docutils literal notranslate"><span class="pre">eeglab()</span></code>/<code class="docutils literal notranslate"><span class="pre">gui()</span></code> launch or <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>
 loads the file. Constructing windows or workspaces directly, or opening a GUI

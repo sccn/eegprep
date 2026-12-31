@@ -531,6 +531,9 @@ program has open for writing. It logs the file path and continues processing
 the recording. (#1837)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> now centers the color scale of each cluster and component
 scalp map on zero. (#1823)</p></li>
+<li><p>Saving preferences now updates the linked options file and keeps the symbolic
+link intact. On Unix, existing options files keep their access permissions
+whether or not you use a link. (#1822)</p></li>
 <li><p>Existing ITC scalp maps and time frequency plots made with <code class="docutils literal notranslate"><span class="pre">itclim</span></code> will
 change color when redrawn if the original scale was asymmetric.
 <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> now centers the scale on zero using the last value, so
