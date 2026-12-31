@@ -196,6 +196,32 @@ def test_pop_saveset_refuses_to_resave_inside_a_raw_bids_folder(tmp_path):
     derivative = root / "derivatives" / "eeglab" / "sub-01" / "eeg" / "copy.set"
     pop_saveset(eeg, str(derivative))
     assert derivative.is_file()
+    if sys.platform != "win32":
+        linked = derivative.with_name("linked.set")
+        linked.symlink_to(target)
+        before = target.read_bytes()
+        eeg.update(filename=linked.name, filepath=str(linked.parent), setname="Changed")
+        with pytest.raises(ValueError, match="refusing to overwrite raw BIDS file"):
+            pop_saveset(eeg, savemode="resave")
+        assert linked.readlink() == target
+        assert target.read_bytes() == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Creating symbolic links may require privileges on Windows")
+def test_pop_saveset_refuses_to_resave_linked_raw_bids_samples(tmp_path):
+    (tmp_path / "dataset_description.json").write_text('{"DatasetType": "raw"}', encoding="utf-8")
+    raw = tmp_path / "raw.fdt"
+    raw.write_bytes(np.arange(10, dtype="<f4").tobytes())
+    derivative = tmp_path / "derivatives" / "copy.set"
+    eeg = pop_saveset(_continuous(), str(derivative))
+    sidecar = derivative.with_suffix(".fdt")
+    sidecar.symlink_to(raw)
+    eeg["datfile"] = sidecar.name
+    before = derivative.read_bytes(), raw.read_bytes()
+    with pytest.raises(ValueError, match="refusing to overwrite raw BIDS file"):
+        pop_saveset(eeg, savemode="resave")
+    assert sidecar.readlink() == raw
+    assert (derivative.read_bytes(), raw.read_bytes()) == before
 
 
 def test_export_bids_omits_run_for_one_dataset_and_counts_eog(tmp_path):
@@ -2318,7 +2344,7 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     sidecar = json.loads(next(Path(root).rglob("*_events.json")).read_text())
     assert cells == ["s", "m", term]
     assert sidecar["onset"] == {"Description": "Event onset", "Units": "s"}
-    assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
+    assert sidecar["sample"]["Description"] == "0-based sample index of the event onset"
     assert sidecar["duration"] == {"Units": "s"}
     assert sidecar["delay"] == {"Units": "ms"}
     assert sidecar["amplitude"] == {"Units": "uV"}

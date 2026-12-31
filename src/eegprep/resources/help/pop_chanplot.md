@@ -36,8 +36,10 @@ script-level access to the same cached measure plotting helpers.
 
 When scripting, pass `plot='off'` to build the figure without opening a window; the default `plot='on'` displays it.
 
-ERSP colorbars show dB for baseline corrected power. With a NaN baseline,
-they show log power in squared signal units, such as 10*log10(µV²) for EEG.
+For power relative to a baseline, ERSP colorbars show dB on the log scale
+and `ratio to baseline` on the linear scale (`scale="abs"`). The label `std.`
+indicates z scores. With `baseline=np.nan` and `trialbase="off"`, raw EEG
+power reads `10*log10(µV²)` on the log scale and `µV²` on the linear scale.
 For MEG, the label uses the recorded unit of the selected sensors or ICA
 inputs. Mixed or unknown units appear as unit². ITC colorbars read ITC.
-Recompute older ERSP caches to save the baseline setting.
+Recompute older ERSP caches to save the power settings.
