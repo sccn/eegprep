@@ -741,9 +741,9 @@ def _plot_channel_topographies(
                     upper = max(upper, finite.max())
                 topoplot(values, chanlocs, axes=axis, colorbar=False, **topo_kwargs)
                 images.extend(axis.images)
+                axis.set_title(f"{condition} / {group}")
             else:
                 axis.axis("off")
-            axis.set_title(f"{condition} / {group}")
     if images:
         # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
         images[0].set_clim(limits if limits.size == 2 else (lower, upper))

@@ -3498,6 +3498,33 @@ def test_std_erpplot_topography_constant_maps_match_colorbar():
         plt.close(figure)
 
 
+def test_channel_topography_leaves_empty_panel_untitled():
+    sample = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for subject, group, condition in (("S1", "G1", "A"), ("S1", "G1", "B"), ("S2", "G2", "A")):
+        eeg = deepcopy(sample)
+        eeg.update(subject=subject, group=group, condition=condition)
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    study = std_makedesign(
+        study, alleeg, 1, variable1="condition", values1=["A", "B"], variable2="group", values2=["G1", "G2"]
+    )
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on", spec="on")
+    labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
+    before = set(plt.get_fignums())
+    try:
+        *_, erp = std_erpplot(study, alleeg, channels=labels, topotime=[101.5625, 203.125])
+        *_, spec = std_specplot(study, alleeg, channels=labels, topofreq=[8, 12])
+        for figure in (erp, spec):
+            panels = figure.axes[:4]
+            assert [bool(axis.images) for axis in panels] == [True, True, True, False]
+            assert [bool(axis.get_title()) for axis in panels] == [True, True, True, False]
+        assert [axis.get_title() for axis in spec.axes[:4]] == ["A / G1", "A / G2", "B / G1", ""]
+    finally:
+        for number in set(plt.get_fignums()) - before:
+            plt.close(number)
+
+
 @pytest.mark.parametrize(
     ("options", "limits"),
     [

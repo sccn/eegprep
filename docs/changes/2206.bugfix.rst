@@ -1,0 +1,1 @@
+STUDY channel scalp maps leave a panel without data untitled, as EEGLAB does.
