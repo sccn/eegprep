@@ -196,6 +196,34 @@ def test_only_std_checkset_removes_unmatched_labels_and_warns(trial_datasets, tr
     assert caplog.text.count("Removing all STUDY trial labels") == 1
 
 
+def test_std_checkset_without_a_design_removes_complete_labels(trial_datasets):
+    study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
+    study, _ = std_maketrialinfo(study, datasets)
+    datasets[1].update(event=[], urevent=[], epoch=[])
+    study["design"] = []
+
+    checked, _ = std_checkset(study, datasets)
+    _assert_no_trialinfo(checked)
+    assert checked["design"]
+
+
+@pytest.mark.parametrize("can_be_labelled", [False, True])
+def test_std_checkset_keeps_labels_when_the_unlabelled_dataset_cannot_be_labelled(trial_datasets, can_be_labelled):
+    study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
+    study, saved = std_maketrialinfo(study, datasets)
+    study["datasetinfo"][0].pop("trialinfo")
+    if not can_be_labelled:
+        datasets[0]["event"] = datasets[0]["event"][:-1]
+    datasets[1].update(event=[], urevent=[], epoch=[])
+
+    checked, _ = std_checkset(study, datasets)
+    if can_be_labelled:
+        _assert_no_trialinfo(checked)
+    else:
+        assert "trialinfo" not in checked["datasetinfo"][0]
+        assert checked["datasetinfo"][1]["trialinfo"] == saved[1]
+
+
 def _assert_no_trialinfo(study):
     assert [info["condition"] for info in study["datasetinfo"]] == ["c1", "c2"]
     assert all("trialinfo" not in info for info in study["datasetinfo"])
