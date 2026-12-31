@@ -583,6 +583,9 @@ unit, from the spread of their signal within one second, and
 <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> records the factor applied to each channel. (#1714)</p></li>
 <li><p>Direct and automatic EGI <code class="docutils literal notranslate"><span class="pre">.mff</span></code> imports now load the XML parser even in a
 fresh Python process with MNE 1.12.1 and Pillow 13. (#1713)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> now writes integer <code class="docutils literal notranslate"><span class="pre">urchan</span></code> indices as MATLAB doubles when
+other channels have empty indices. Saving the same structured channel table
+twice no longer increments the indices a second time. (#1712)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> now warns how many events it removed
 because their latencies were outside the recording, even if none remain. (#1710)</p></li>
 <li><p>With one trial, <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> now removes events
