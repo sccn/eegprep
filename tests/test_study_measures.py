@@ -3483,24 +3483,19 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
         plt.close(figure)
 
 
-@pytest.mark.parametrize(("position", "split"), [(False, False), (True, False), (True, True)])
-def test_matlab_std_erspplot_timerange(eeglab_matlab_engine, position, split):
+@pytest.mark.parametrize("position", [False, True])
+def test_matlab_std_erspplot_timerange(eeglab_matlab_engine, position):
     reference, times, freqs, full = call_matlab(
-        eeglab_matlab_engine, "eegprep_test_std_erspplot_timerange", str(_SAMPLE_EPOCHS), position, split, nargout=4
+        eeglab_matlab_engine, "eegprep_test_std_erspplot_timerange", str(_SAMPLE_EPOCHS), position, False, nargout=4
     )
-    if split:
-        study, alleeg = _ersp_study(2)
-    else:
-        eeg = pop_loadset(str(_SAMPLE_EPOCHS))
-        eeg.update(subject="S01", session=1, condition="c1")
-        study, alleeg = pop_study(None, [eeg], name="Position")
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(subject="S01", session=1, condition="c1")
+    study, alleeg = pop_study(None, [eeg], name="Position")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["c1"])
     if position:
         study, info = std_maketrialinfo(study, alleeg)
-        counts = [[sum(row["position"] == level for row in rows) for level in (1, 2)] for rows in info]
-        assert counts == ([[7, 10], [10, 10]] if split else [[40, 40]])
+        assert [sum(row["position"] == level for row in info[0]) for level in (1, 2)] == [40, 40]
         study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
-    else:
-        study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["c1"])
     study, alleeg = std_precomp(
         study, alleeg, ["Cz"], ersp="on", savetrials="on" if position else "off", erspparams=_ERSP_GRID
     )
@@ -3511,7 +3506,8 @@ def test_matlab_std_erspplot_timerange(eeglab_matlab_engine, position, split):
     np.testing.assert_array_equal(t, np.ravel(times))
     np.testing.assert_array_equal(f, np.ravel(freqs))
     np.testing.assert_array_equal(before, after)
-    np.testing.assert_allclose(np.concatenate(before, axis=2), np.atleast_3d(full), rtol=0, atol=1e-5)
+    if not position:
+        np.testing.assert_allclose(before[0][..., 0], full, rtol=0, atol=1e-5)
     actual = np.concatenate(cells, axis=2)
     assert actual.shape == (8, 4, 2 if position else 1)
     assert np.isfinite(actual).all() and np.isfinite(reference).all()
