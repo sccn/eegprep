@@ -559,8 +559,8 @@ through <code class="xref py py-func docutils literal notranslate"><span class="
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>data</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – One- or two-dimensional sequence of condition arrays. The case
-dimension is the last axis by default.</p></li>
+<li><p><strong>data</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>) – One- or two-dimensional sequence of condition arrays with matching
+feature shapes. The case dimension is the last axis by default.</p></li>
 <li><p><strong>paired</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code>/<code class="docutils literal notranslate"><span class="pre">True</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;off&quot;</span></code>/<code class="docutils literal notranslate"><span class="pre">False</span></code>.</p></li>
 <li><p><strong>method</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;param&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;perm&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;bootstrap&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">mode</span></code> is the
 legacy alias and wins when it is non-empty.</p></li>
@@ -588,13 +588,15 @@ computes one resample at a time and, with
 output. Set <code class="docutils literal notranslate"><span class="pre">&quot;off&quot;</span></code> to silence these messages.</p></li>
 <li><p><strong>structoutput</strong> – Accepted for EEGLAB calls. The Python return is still a
 <code class="xref py py-class docutils literal notranslate"><span class="pre">StatcondResult</span></code>; a single MATLAB output is the struct.</p></li>
-<li><p><strong>cluster</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code> replaces pointwise permutation p-values with cluster
-extent results for one-way designs. The cluster-forming threshold
-uses the test degrees of freedom. EEGLAB’s <code class="docutils literal notranslate"><span class="pre">statcond.m:470</span></code> calls
-<code class="docutils literal notranslate"><span class="pre">tcdf(-abs(surrogval),</span> <span class="pre">size(surrogval,1))</span></code> and <code class="docutils literal notranslate"><span class="pre">statcond.m:490</span></code>
-calls <code class="docutils literal notranslate"><span class="pre">tcdf(-abs(ori_vals),</span> <span class="pre">length(ori_vals))</span></code>, so both thresholds
-use the feature count. That degrees-of-freedom choice is not
-reproduced.</p></li>
+<li><p><strong>cluster</strong> – For one-way resampling tests, <code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code> groups consecutive
+absolute statistics above a fixed t or F cutoff. For k conditions,
+F has k - 1 numerator degrees of freedom. The denominator uses
+<code class="docutils literal notranslate"><span class="pre">(k</span> <span class="pre">-</span> <span class="pre">1)</span> <span class="pre">*</span> <span class="pre">(cases</span> <span class="pre">per</span> <span class="pre">condition</span> <span class="pre">-</span> <span class="pre">1)</span></code> for paired data and total
+cases minus k for unpaired data. The t cutoff is the square root
+of the two-condition F cutoff, even for Welch’s test. If b surrogates
+have a run at least as long as the observed cluster, its p-value
+is <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">+</span> <span class="pre">b)</span> <span class="pre">/</span> <span class="pre">(1</span> <span class="pre">+</span> <span class="pre">naccu)</span></code>. Significance requires a p-value below
+<code class="docutils literal notranslate"><span class="pre">alpha</span></code>, so use at least <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">alpha</span></code> surrogates (20 at 0.05).</p></li>
 <li><p><strong>args</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>)</p></li>
 <li><p><strong>kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><em>Any</em></a>)</p></li>
 </ul>

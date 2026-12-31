@@ -616,13 +616,24 @@ on a third line. Set <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">surrog</span></code> or requesting <code class="docutils literal notranslate"><span class="pre">return_resampling_array=True</span></code> also skips them.</p>
 <p>Unpaired <code class="docutils literal notranslate"><span class="pre">variance</span></code> defaults to Welch’s inhomogenous formula,
 matching EEGLAB <code class="docutils literal notranslate"><span class="pre">statcond</span></code> <code class="docutils literal notranslate"><span class="pre">finputcheck</span></code>. <code class="docutils literal notranslate"><span class="pre">ttest2_cell</span></code> itself still
-defaults to equal variance. <code class="docutils literal notranslate"><span class="pre">cluster=&quot;on&quot;</span></code> replaces one-way permutation
-p-values with cluster-extent results. The cluster-forming threshold uses the
-t or F degrees of freedom of the test. EEGLAB’s <code class="docutils literal notranslate"><span class="pre">statcond.m</span></code> lines 470 and
-490 pass the feature count to <code class="docutils literal notranslate"><span class="pre">tcdf</span></code>:
-<code class="docutils literal notranslate"><span class="pre">tcdf(-abs(surrogval),</span> <span class="pre">size(surrogval,1))</span></code> and
-<code class="docutils literal notranslate"><span class="pre">tcdf(-abs(ori_vals),</span> <span class="pre">length(ori_vals))</span></code>.
-<code class="docutils literal notranslate"><span class="pre">returnresamplingarray</span></code> is the name/value form of
+defaults to equal variance.</p>
+<p>Conditions must match along every axis except the case axis, even when
+you supply <code class="docutils literal notranslate"><span class="pre">stats</span></code> and <code class="docutils literal notranslate"><span class="pre">surrog</span></code>. Unpaired groups may have different
+numbers of cases.</p>
+<p>For one-way resampling tests, <code class="docutils literal notranslate"><span class="pre">cluster=&quot;on&quot;</span></code> groups consecutive points
+whose absolute statistic exceeds a fixed cutoff. Observed and surrogate
+data use the same cutoff. For k conditions, the critical F value uses
+<code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">-</span> <span class="pre">1</span></code> numerator degrees of freedom. The denominator degrees of freedom
+are <code class="docutils literal notranslate"><span class="pre">(k</span> <span class="pre">-</span> <span class="pre">1)</span> <span class="pre">*</span> <span class="pre">(cases</span> <span class="pre">per</span> <span class="pre">condition</span> <span class="pre">-</span> <span class="pre">1)</span></code> for paired data and the total
+number of cases minus k for unpaired data. The t cutoff is the square root
+of the critical F for two conditions. Welch’s test keeps its pointwise
+degrees of freedom in the result.</p>
+<p>If b surrogates have a longest run at least as long as an observed cluster,
+each point in that cluster gets <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">=</span> <span class="pre">(1</span> <span class="pre">+</span> <span class="pre">b)</span> <span class="pre">/</span> <span class="pre">(1</span> <span class="pre">+</span> <span class="pre">naccu)</span></code>. Other points
+get 1. With supplied surrogates, <code class="docutils literal notranslate"><span class="pre">naccu</span></code> is the length of their last axis.
+The mask selects <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">&lt;</span> <span class="pre">alpha</span></code>, so use at least <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">alpha</span></code> surrogates
+(20 at the default <code class="docutils literal notranslate"><span class="pre">alpha=0.05</span></code>) for a cluster to reach significance.</p>
+<p><code class="docutils literal notranslate"><span class="pre">returnresamplingarray</span></code> is the name/value form of
 <code class="docutils literal notranslate"><span class="pre">return_resampling_array</span></code>. Those cells are drawn from a MATLAB
 <code class="docutils literal notranslate"><span class="pre">rng('default')</span></code> Twister. The Python <code class="docutils literal notranslate"><span class="pre">samples</span></code> stream is the <code class="docutils literal notranslate"><span class="pre">rng</span></code>
 argument. <code class="docutils literal notranslate"><span class="pre">structoutput=&quot;on&quot;</span></code> puts the EEGLAB struct in the single MATLAB

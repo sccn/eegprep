@@ -621,6 +621,10 @@ bootstrap count is too low for the chosen threshold. (#1661)</p></li>
 <li><p>When BIDS electrode positions had no stated unit, <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code>
 could drop positions in millimetres or load positions in centimetres at
 one tenth of their size. It now uses the same 0.2 m limit in all three units. (#1659)</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">cluster=&quot;on&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">statcond</span></code> now returns cluster p-values beyond just
+0 and 1. Ties count toward the p-value, so some clusters may lose significance
+and the mask may change. The default unpaired t-test (Welch) now runs with
+cluster correction. (#1658)</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">mcorrect=&quot;fdr&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">statcondfieldtrip</span></code> now uses FieldTrip’s
 Benjamini-Yekutieli correction and counts undefined tests. Fewer tests
 may be marked significant. The reported p values are unchanged. (#1657)</p></li>
