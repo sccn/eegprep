@@ -102,7 +102,7 @@ def std_makedesign(
     design = {
         "name": name or f"STUDY.design {design_index}",
         "filepath": filepath,
-        "variable": variables,
+        "variable": list(variables.values()),
         "cases": {"label": "subject", "value": _subject_values(study, subjselect)},
         "include": [] if datselect is None else datselect,
     }
@@ -127,6 +127,7 @@ def std_makedesign(
     command = _history_command(
         design_index,
         design,
+        variables,
         delfiles=delfiles,
         defaultdesign=defaultdesign,
         filepath=filepath,
@@ -138,7 +139,8 @@ def std_makedesign(
 def _design_variables(
     study: dict[str, Any],
     specs: tuple[tuple[str | None, Any, str], ...],
-) -> list[dict[str, Any]]:
+) -> dict[int, dict[str, Any]]:
+    """Return the named variables by their 1-based slot."""
     labels = available_variables(study)
     factors, _factor_values, _subjects, paired = std_getindvar(study)
     # Match std_makedesign.m defaults without repeating a named factor (sccn/eeglab#1323).
@@ -148,8 +150,8 @@ def _design_variables(
         for (label, values, vartype), default in zip(specs, _DEFAULT_LABELS, strict=True)
     )
     paired_by_label = dict(zip(factors, paired, strict=True))
-    variables = []
-    for label, values, vartype in specs:
+    variables = {}
+    for slot, (label, values, vartype) in enumerate(specs, start=1):
         if _empty_label(label):
             continue
         label = str(label)
@@ -159,14 +161,13 @@ def _design_variables(
         if not parsed_values:
             parsed_values = variable_values(study, label)
         vartype_text = _vartype(vartype)
-        variable = {
+        variables[slot] = {
             "label": label,
             "value": parsed_values,
             "vartype": vartype_text,
             "pairing": "off" if vartype_text == "continuous" else paired_by_label.get(label, "on"),
             "levelindex": list(range(1, len(parsed_values) + 1)),
         }
-        variables.append(variable)
     return variables
 
 
@@ -193,6 +194,7 @@ def _empty_design(index: int) -> dict[str, Any]:
 def _history_command(
     design_index: int,
     design: dict[str, Any],
+    variables: dict[int, dict[str, Any]],
     *,
     delfiles: str,
     defaultdesign: str,
@@ -200,16 +202,14 @@ def _history_command(
     datselect: Any,
 ) -> str:
     kwargs: dict[str, Any] = {"name": design["name"], "delfiles": delfiles, "defaultdesign": defaultdesign}
-    variables = [variable for variable in design.get("variable") or [] if variable.get("label")]
-    # Explicit clears keep replay from restoring omitted default factors.
-    if not variables:
-        kwargs["variable1"] = "none"
-    if len(variables) < 2:
-        kwargs["variable2"] = "none"
-    for index, variable in enumerate(variables, start=1):
-        kwargs[f"variable{index}"] = variable["label"]
-        kwargs[f"values{index}"] = variable.get("value", [])
-        kwargs[f"vartype{index}"] = variable.get("vartype", "categorical")
+    for slot, default in enumerate(_DEFAULT_LABELS, start=1):
+        if slot in variables:
+            kwargs[f"variable{slot}"] = variables[slot]["label"]
+            kwargs[f"values{slot}"] = variables[slot]["value"]
+            kwargs[f"vartype{slot}"] = variables[slot]["vartype"]
+        elif default:
+            # An explicit clear keeps replay from restoring the omitted default factor.
+            kwargs[f"variable{slot}"] = "none"
     cases = design.get("cases", {}).get("value", [])
     if cases:
         kwargs["subjselect"] = cases
