@@ -50,6 +50,15 @@ def test_mat7_string_metadata(filename):
     np.testing.assert_array_equal(eeg['data'], np.arange(1, 17).reshape((2, 8), order='F'))
 
 
+def test_mat7_string_dataset_fields():
+    # MATLAB R2025b saved mat7_strings.set with three more string scalars using -v7 -struct.
+    eeg = pop_loadset(Path(__file__).parent / 'fixtures' / 'mat7_fields.set')
+    assert eeg['subject'] == 'S01'
+    assert eeg['condition'] == 'rest'
+    assert eeg['group'] == 'ctl'
+    assert 'None' not in eeg
+
+
 @pytest.mark.parametrize('damage', ['missing_workspace', 'invalid_id'])
 def test_mat7_string_reference_error(damage):
     path = Path(__file__).parent / 'fixtures' / 'mat7_strings.set'

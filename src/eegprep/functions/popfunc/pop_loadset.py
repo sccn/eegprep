@@ -3,11 +3,12 @@
 import logging
 import os
 from pathlib import Path, PureWindowsPath
+import warnings
 
 import h5py
 import numpy as np
 import scipy.io
-from scipy.io.matlab import MatReadError
+from scipy.io.matlab import MatlabOpaque, MatReadError, MatReadWarning, varmats_from_mat
 
 from eegprep.functions.adminfunc.storage import memmap_fdt, read_fdt
 from eegprep.functions.guifunc.file_dialogs import choose_input_file
@@ -102,13 +103,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
             raise ValueError(read_error) from exc
     else:
         try:
-            loaded = scipy.io.loadmat(
-                file_path,
-                struct_as_record=False,
-                squeeze_me=False,
-                appendmat=False,
-                mat_dtype=True,
-            )
+            loaded = _load_mat_variables(file_path)
         # Short 128-byte MAT header: IndexError or TypeError. v7.3 without an HDF5 superblock: NotImplementedError.
         except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError) as exc:
             raise ValueError(read_error) from exc
@@ -210,6 +205,26 @@ def _join_comment_matrix(value):
             rows.append(text.rstrip("\x00 ").rstrip())
         return "\n".join(rows)
     return value
+
+
+def _load_mat_variables(file_path):
+    options = dict(struct_as_record=False, squeeze_me=False, appendmat=False, mat_dtype=True)
+    # SciPy 1.15 and 1.16 report every top-level opaque variable as "None".
+    # Only their four-field records carry the original name in s0.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", 'Duplicate variable name "None" in stream', MatReadWarning)
+        loaded = scipy.io.loadmat(file_path, **options)
+    unnamed = loaded.get("None")
+    if isinstance(unnamed, MatlabOpaque) and len(unnamed[0]) == 4:
+        del loaded["None"]
+        with open(file_path, "rb") as stream:
+            for name, part in varmats_from_mat(stream):
+                if name == "None":
+                    value = scipy.io.loadmat(part, **options)[name]
+                    if isinstance(value, MatlabOpaque):
+                        name = value[0]["s0"].decode("latin1")
+                    loaded[name] = value
+    return loaded
 
 
 def _is_hdf5_file(file_path):

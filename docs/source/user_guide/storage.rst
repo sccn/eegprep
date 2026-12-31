@@ -36,9 +36,10 @@ array's dtype. ``pop_subcomp`` subtracts components with those stored
 activations. Event and channel indices load as integers, and integral
 ``run`` and ``session`` labels stay integers.
 
-In MATLAB v7 (MAT5) files, ``pop_loadset`` reads MATLAB ``string`` scalars
-as Python text, including event types and channel metadata. String arrays
-keep their MATLAB shape. Missing strings load as empty strings.
+In MATLAB v6 and v7 (MAT5) files, ``pop_loadset`` reads MATLAB ``string``
+scalars as Python text. This includes subject, condition and group labels,
+event types and channel metadata. String arrays keep their MATLAB shape.
+Missing strings load as empty strings.
 
 If ``subject01.set`` is a symbolic link, saving writes to its target and
 keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes
