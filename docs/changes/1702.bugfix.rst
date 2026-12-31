@@ -1,0 +1,2 @@
+``pop_loadset`` now keeps explicit ``loadmode`` and ``verbose`` options in the
+history command, including ``loadmode="all"`` and ``verbose="on"``.
