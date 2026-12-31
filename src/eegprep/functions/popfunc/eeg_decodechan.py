@@ -28,8 +28,10 @@ def eeg_decodechan(
     chanstr : iterable or str
         In a sequence or MATLAB cell, strings match the requested field.
         With the default field, ``["5"]`` matches label ``"5"`` and ``[5]``
-        selects the sixth channel. In a standalone string, whitespace
-        separates names and digit tokens are zero-based indices.
+        selects the sixth channel. In a standalone string, square brackets
+        are ignored and whitespace separates words. Words are zero-based
+        indices only when each consists entirely of digits. Otherwise every word,
+        including digits, is matched against the requested field.
     field : str, optional
         Field to match on (default 'labels')
     ignoremissing : bool, optional
@@ -54,7 +56,8 @@ def eeg_decodechan(
     nchan = len(chanlocs)
 
     if isinstance(chanstr, str):
-        seq = [int(token) if token.isdigit() else token for token in chanstr.split()]
+        tokens = chanstr.replace("[", "").replace("]", "").split()
+        seq = [int(token) for token in tokens] if all(token.isdigit() for token in tokens) else tokens
     elif is_cell(chanstr) or isinstance(chanstr, np.ndarray):
         seq = _channel_names(chanstr)
     else:
