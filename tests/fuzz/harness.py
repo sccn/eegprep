@@ -1534,11 +1534,10 @@ def _rmbase_roundoff_is_known(
 def _rmbase_mean_branch_is_known(
     case: FuzzCase, eeg: dict, python: SideResult, oracle: SideResult, tolerance: Tolerance
 ) -> bool:
-    """True when EEGLAB used ``mean()`` and that output matches the oracle.
+    """Recognize EEGLAB's plain mean only for continuous data without a text first event.
 
-    ``pop_rmbase.m`` lines 176-198 use ``nan_mean`` and boundary segments only
-    when the data are continuous and the first event type is text. Line 202
-    uses ``mean()`` otherwise, so a baseline NaN fills the channel.
+    EEGPrep ignores NaNs in the continuous baseline mean. For epochs both
+    programs propagate NaNs, so a mismatch there must be reported.
     """
     if case.function != "pop_rmbase" or not python.ok or not oracle.ok or oracle.data is None or oracle.srate is None:
         return False
@@ -1554,7 +1553,7 @@ def _rmbase_mean_branch_is_known(
 def _eeglab_rmbase_uses_mean(eeg: dict) -> bool:
     trials = eeg.get("trials", 1)
     if isinstance(trials, (int, float, np.integer, np.floating)) and not isinstance(trials, bool) and int(trials) > 1:
-        return True
+        return False
     events = _event_dicts(eeg)
     if not events:
         return True

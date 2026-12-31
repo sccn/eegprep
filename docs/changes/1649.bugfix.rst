@@ -1,0 +1,4 @@
+For datasets with multiple epochs, ``pop_rmbase`` now sets a channel to NaN
+throughout an epoch if its baseline contains a NaN, as EEGLAB does.
+Check affected epochs before running ICA, which can fail on NaNs.
+Continuous data are unchanged.
