@@ -63,6 +63,38 @@ def test_f119_neuroscan_eeg_loads_epochs_and_sweep_events(tmp_path, dtype):
     assert [event['latency'] for event in eeg['event']] == [1] * 5 + [4] * 5
 
 
+def _write_neuroscan_cnt(path, counts, *, rate, events):
+    channels, samples = counts.shape
+    data_offset = 900 + 75 * channels
+    header = bytearray(data_offset)
+    header[:12] = b"Version 3.0\x00"
+    struct.pack_into("<H", header, 370, channels)
+    struct.pack_into("<H", header, 376, rate)
+    struct.pack_into("<I", header, 864, samples)
+    struct.pack_into("<I", header, 886, data_offset + 2 * counts.size)
+    struct.pack_into("<i", header, 894, 1)
+    for index in range(channels):
+        offset = 900 + 75 * index
+        header[offset : offset + 2] = f"E{index + 1}".encode("ascii")
+        struct.pack_into("<f", header, offset + 59, 1.0)
+        struct.pack_into("<f", header, offset + 71, 204.8)
+    records = b"".join(struct.pack("<HBBi", kind, 0, 0, data_offset + 2 * channels * at) for kind, at in events)
+    table = struct.pack("<BII", 1, len(records), 0) + records
+    path.write_bytes(header + counts.astype("<i2").tobytes(order="F") + table)
+
+
+@pytest.mark.parametrize("dataformat", ["int16", "neuroscan-cnt"])
+def test_f119_neuroscan_cnt_blockrange(tmp_path, dataformat):
+    pytest.importorskip("eeglab_neuroscanio")
+    path = tmp_path / "recording.cnt"
+    counts = np.vstack([np.arange(400), 1000 - np.arange(400)])
+    _write_neuroscan_cnt(path, counts, rate=10, events=[(7, 0), (4, 100), (5, 309), (9, 310)])
+    eeg = _read_recording(path, dataformat=dataformat, blockrange=[10, 31])
+    np.testing.assert_allclose(eeg["data"], counts[:, 100:310])
+    assert (eeg["nbchan"], eeg["pnts"], eeg["srate"]) == (2, 210, 10)
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == [(4, 1), (5, 210)]
+
+
 def test_f119_neuroscan_selection_keeps_trial_metadata(tmp_path):
     pytest.importorskip("eeglab_neuroscanio")
     path = tmp_path / 'recording.eeg'
