@@ -24,6 +24,7 @@ from eegprep.functions.studyfunc._study_utils import (
     pac_request,
     range_mask,
     stored_dataset_positions,
+    validate_pac_phase_selector,
 )
 
 
@@ -187,6 +188,7 @@ def std_readpac(
         channels = channels1
     if clusters is None:
         clusters = clusters1
+    validate_pac_phase_selector(channels, channels2, clusters2)
     if channels is not None:
         groups = _channel_groups(study, channels)
         if all_channels_requested(channels):

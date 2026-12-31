@@ -15,4 +15,8 @@ Channels whose PAC was computed with different options also raise an error
 when read together. Read them separately or run `std_pac` again on all of
 them.
 
+For channel targets (`channels` or `channels1`), the phase option is
+`channels2`. For cluster targets (`clusters` or `clusters1`), it is
+`clusters2`. A mismatched option raises an error.
+
 See also: STD_PAC, STD_PACPLOT

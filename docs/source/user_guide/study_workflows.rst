@@ -736,6 +736,11 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+In ``std_readpac`` and ``std_pacplot``, the phase option must match the target.
+Pair ``channels2`` with ``channels`` or ``channels1``, and ``clusters2`` with
+``clusters`` or ``clusters1``. A mismatch raises an error even when the plot
+chooses the target automatically.
+
 For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
 at least 10 points if they differ after applying ``subwin``. Identical grids
 can be shorter. To request a common grid, pass times in milliseconds that
