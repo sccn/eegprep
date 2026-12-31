@@ -1147,6 +1147,34 @@ _ERSP_OPTIONS = (
 )
 
 
+def test_component_ersp_missing_sample(double_precision):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 14)))
+    eeg.update(subject="S01", session=1, condition="c1")
+    study, alleeg = pop_study(None, [eeg])
+    study = std_makedesign(study, alleeg, 1, variable1="")
+    study["datasetinfo"][0]["comps"] = [1, 2]
+    alleeg[0]["data"] = alleeg[0]["data"].astype(float)
+    params = {"cycles": 0, "freqs": [4, 64], "nfreqs": 8, "ntimesout": 20}
+
+    def compute():
+        alleeg[0]["icaact"] = []
+        result = std_precomp(
+            study, alleeg, "components", ersp="on", itc="on", recompute="on", savetrials="on", erspparams=params
+        )
+        (ersp,) = std_erspplot(*result, clusters=1, noplot="on")[1]
+        (itc,) = std_itcplot(*result, clusters=1, noplot="on")[1]
+        return ersp, itc
+
+    clean, _ = compute()
+    alleeg[0]["data"][:, 245, 0] = np.nan
+    ersp, itc = compute()
+    missing = np.isnan(ersp)
+    assert ersp.shape == (8, 20, 2)
+    assert missing.sum() == 64
+    np.testing.assert_array_equal(missing, np.isnan(itc))
+    np.testing.assert_array_equal(ersp[~missing], clean[~missing])
+
+
 def _ersp_study(recordings):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     datasets = []

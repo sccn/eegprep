@@ -6,6 +6,9 @@ locations are available, the figure adds a scalp-map inset (the channel's head
 location, or the component's interpolated map) and a caption naming the channel
 or component.
 
+If any trial has a missing sample in a time window, the ERSP for that window
+is missing at every frequency.
+
 Examples:
 
 ```python

@@ -1,0 +1,3 @@
+ERSP bins are now missing when a sample in their time window is missing in
+any selected trial, as in EEGLAB. Rerun ``std_precomp`` with ``recompute='on'``
+to update stored measures.

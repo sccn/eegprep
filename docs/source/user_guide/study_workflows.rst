@@ -270,6 +270,10 @@ stops if any dataset has only one trial or is continuous. Disregard an ITC
 of 1 stored by an earlier version for such a dataset because a single trial
 cannot show consistency across trials.
 
+If any selected trial has a missing sample in a time window, its ERSP bins
+are missing across frequencies, so rerun ``std_precomp`` with
+``recompute='on'`` to update stored measures from earlier versions.
+
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.

@@ -266,14 +266,14 @@ def _aggregate_trials(values: np.ndarray, datatype: str, caches: list[dict[str, 
             raise ValueError("selected channel caches must have matching logtrials settings")
         return _trial_average_db(values, {"logtrials": next(iter(logtrials))})
     if datatype == "itc":
-        return np.abs(np.nanmean(np.exp(1j * values), axis=-1))
-    mean = np.nanmean(values, axis=-1)
+        return np.abs(np.mean(np.exp(1j * values), axis=-1))
     if datatype == "ersp":
+        mean = np.mean(values, axis=-1)
         scales = [_ersp_scale(cache["measureinfo"].get("erspparams", {})) for cache in caches]
         if len(scales) == 1:
             return _power_to_output(mean, scales[0])
         return np.stack([_power_to_output(row, scale) for row, scale in zip(mean, scales, strict=True)])
-    return mean
+    return np.nanmean(values, axis=-1)
 
 
 def _subject_mean(
