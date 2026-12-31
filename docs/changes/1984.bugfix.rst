@@ -1,0 +1,1 @@
+STUDY plots now skip condition and group statistics with a warning when you select one subject, unless you request single trial statistics.

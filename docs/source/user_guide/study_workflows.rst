@@ -510,6 +510,12 @@ default) uses one mask for the selected factor across all panels.
 within each condition. The same choice controls the white outlines when
 ``maskdata="off"``.
 
+When you select one subject, these plots warn you and turn off requested
+condition and group statistics. With ``return_stats=True``, you get three
+empty lists. With ``singletrials="on"``, the tests stay on, but EEGPrep
+does not yet use trials as cases. The call can fail or compare components
+from the same subject (see `issue 2162 <https://github.com/sccn/eegprep/issues/2162>`_).
+
 When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
 still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
 If you request a condition or group comparison, they warn once with
