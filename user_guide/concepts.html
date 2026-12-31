@@ -670,6 +670,12 @@ when every index is empty. The other indices are saved as MATLAB doubles.</p></l
 <li><p>If events remain after checking and none has a <code class="docutils literal notranslate"><span class="pre">urevent</span></code> field,
 <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> warns and clears any records in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;urevent&quot;]</span></code>.
 An empty event list leaves the original records unchanged.</p></li>
+<li><p>When <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> removes the last event, it
+clears <code class="docutils literal notranslate"><span class="pre">eventdescription</span></code> and removes epoch fields whose names start with
+<code class="docutils literal notranslate"><span class="pre">event</span></code>. It keeps other fields, such as condition labels, when there is
+one epoch record per trial. Otherwise, or if no fields remain, it clears
+<code class="docutils literal notranslate"><span class="pre">epoch</span></code>. The original <code class="docutils literal notranslate"><span class="pre">urevent</span></code> records are preserved. This cleanup
+does not run if the event list was already empty.</p></li>
 <li><p>Single-trial datasets have no <code class="docutils literal notranslate"><span class="pre">epoch</span></code> structure: <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> empties
 it and removes <code class="docutils literal notranslate"><span class="pre">event[i][&quot;epoch&quot;]</span></code>, as EEGLAB does.
 The optional <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> check first
