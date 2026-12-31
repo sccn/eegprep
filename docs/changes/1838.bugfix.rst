@@ -1,0 +1,1 @@
+``eeg_interp`` and ``pop_interp`` now raise a clear error instead of returning NaNs when every channel with a location is selected for interpolation.
