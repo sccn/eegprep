@@ -510,7 +510,7 @@ def pop_load_frombids(
                     )
                     ev_types = np.full_like(ev_lats, '', dtype=object)
 
-                ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
+                ev_types = [_event_type_text(typ) for typ in ev_types]
 
                 # this does not in
                 extra_columns = sorted(set(events.columns) - set(used_columns))
@@ -537,6 +537,8 @@ def pop_load_frombids(
                     elif bidsevent == 'merge':
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
+                            # A recording can store its events out of order.
+                            orig_events = orig_events[np.argsort([event['latency'] for event in orig_events])]
                             orig_lats = [event['latency'] for event in orig_events]
                             # Converting seconds back to samples can put a duplicate on either side of its latency.
                             starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
