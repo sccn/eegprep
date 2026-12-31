@@ -525,6 +525,8 @@ class MenuActionDispatcherTests(unittest.TestCase):
         self.assertFalse(actions["pop_eegplot:reject_ica"].isEnabled())
         window.window.close()
 
+    @pytest.mark.usefixtures("qt_widgets")
+    @pytest.mark.modal_dialogs
     def test_multiple_dataset_reref_preserves_selection(self):
         session = EEGPrepSession()
         first = _demo_eeg()
@@ -534,16 +536,11 @@ class MenuActionDispatcherTests(unittest.TestCase):
         session.store_current(second, new=True)
         session.retrieve([1, 2])
         dispatcher = MenuActionDispatcher(session)
-        reref_output = [dict(item, ref="average") for item in session.EEG]
+        answers = _ModalAnswers()
+        answers.answer_next()
+        dispatcher.dispatch("pop_reref")
 
-        with mock.patch(
-            "eegprep.functions.popfunc.pop_reref.pop_reref",
-            return_value=(reref_output, "EEG = pop_reref(EEG);"),
-        ) as reref:
-            dispatcher.dispatch("pop_reref")
-
-        reref.assert_called_once()
-        self.assertIsInstance(reref.call_args.args[0], list)
+        self.assertEqual(len(answers.texts), 1)
         self.assertEqual(session.CURRENTSET, [1, 2])
         self.assertEqual([item["ref"] for item in session.EEG], ["average", "average"])
         self.assertEqual([item["ref"] for item in session.ALLEEG], ["average", "average"])

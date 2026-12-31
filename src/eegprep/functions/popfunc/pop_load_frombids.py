@@ -110,7 +110,7 @@ def pop_load_frombids(
         event data from BIDS. Can be one of the following:
 
         * ``"replace"``/``True``: replace events from EEG file with those from
-          the BIDS event file.
+          the BIDS event file. A file with no usable rows leaves no events.
         * ``"merge"``: keep file events and add BIDS events that do not
           match an existing event by type and latency within 0.5 sample.
         * ``"append"``: append events from the BIDS event file to those from
@@ -463,8 +463,6 @@ def pop_load_frombids(
                             f"when using pop_load_frombids, or equivalently "
                             f"ApplyEvents=False when using  bids_preproc()."
                         )
-                    if onsets.size == 0:
-                        raise ValueError(f"onset column in {fo.filename} has no usable onset; cannot proceed.")
                     report['EventTimingSource'] = 'onset'
                     # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
                     ev_lats = onsets * Fs
@@ -515,20 +513,34 @@ def pop_load_frombids(
                     )
                     ev_types = np.full_like(ev_lats, '', dtype=object)
 
-                ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
+                ev_types = [_event_type_text(typ) for typ in ev_types]
 
                 extra_columns = sorted(set(events.columns) - used_columns)
                 ev_extra = {col: events[col].to_numpy() for col in extra_columns}
+
+                if report['EventTimingSource'] == 'sample':
+                    # bids_importeventfile.m:70-78 keeps one-based samples and leaves missing values empty.
+                    ev_extra['sample'] = [
+                        _blank_numeric(numeric_null) if np.isnan(value) else value + 1
+                        for value in events['sample'].to_numpy(dtype=float)
+                    ]
 
                 # filter out any events that are already in the EEG data structure itself
                 # noinspection PyBroadException
                 try:
                     if bidsevent in ('replace', True):
+                        if len(events) == 0 and (num_cleared := len(EEG['event'])):
+                            warning(
+                                f"{fo.filename} has no usable event; removed the {num_cleared} events "
+                                f"stored in {basename}."
+                            )
                         EEG['event'] = np.array([], dtype=object)  # clear existing events
                         keep = np.ones_like(ev_types, dtype=bool)
                     elif bidsevent == 'merge':
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
+                            # A recording can store its events out of order.
+                            orig_events = orig_events[np.argsort([event['latency'] for event in orig_events])]
                             orig_lats = [event['latency'] for event in orig_events]
                             # Converting seconds back to samples can put a duplicate on either side of its latency.
                             starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
