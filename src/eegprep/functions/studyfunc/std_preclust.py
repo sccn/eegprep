@@ -20,6 +20,8 @@ from eegprep.functions.studyfunc._cluster_utils import (
     cluster_command,
     dataset_for_study_set,
     ensure_parent_cluster,
+    first_cluster_set,
+    preclust_components,
     rows_for_cluster,
 )
 
@@ -80,7 +82,7 @@ def std_preclust(
         "preclustdata": clustdata.tolist(),
         "preclustparams": stored_specs,
         "sets": sets.tolist(),
-        "preclustcomps": _preclust_components(sets, comps),
+        "preclustcomps": preclust_components(sets, comps),
         "clustlevel": cluster_index,
     }
     study["etc"]["preclust"] = preclust
@@ -169,7 +171,7 @@ def _measure_matrix(
         )
     rows = []
     for row, comp in enumerate(comps):
-        study_set = int(sets[0, row])
+        study_set = first_cluster_set(sets, row)
         eeg = dataset_for_study_set(study, datasets, study_set)
         if measure == "scalp":
             maps = component_maps(eeg)
@@ -361,10 +363,6 @@ def _normalize_first_pc(data: np.ndarray) -> np.ndarray:
     if scale == 0:
         return data
     return data / scale
-
-
-def _preclust_components(sets: np.ndarray, comps: np.ndarray) -> list[dict[str, int]]:
-    return [{"set": int(sets[0, index]), "comp": int(comp)} for index, comp in enumerate(comps)]
 
 
 __all__ = ["DEFAULT_PRECLUST", "normalize_preclust_specs", "std_preclust"]

@@ -35,6 +35,7 @@ from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_moveoutlier import std_moveoutlier
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rejectoutliers import std_rejectoutliers
+from eegprep.functions.studyfunc.std_substudy import std_substudy
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from tests.eeglab_tests.backend import call_matlab
 
@@ -1033,6 +1034,59 @@ def test_shared_ica_selection_and_padding():
     assert len(ensure_parent_cluster(study, datasets)["cluster"][0]["comps"]) == 64
 
 
+@pytest.mark.parametrize("precompute", [False, True])
+def test_shared_ica_stored_parent_order(precompute):
+    study, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    datasets[0]["subject"] = study["datasetinfo"][0]["subject"] = "S02"
+    for info in study["datasetinfo"]:
+        info["comps"] = [1, 2, 3, 4]
+    study, datasets = std_preclust(study, datasets, 1, ["scalp", "npca", 2])
+    # EEGLAB orders subjects by name and stores the row identities only in the parent.
+    parent = study["cluster"][0]
+    parent["sets"] = [[2] * 4 + [1] * 4]
+    pre = study["etc"]["preclust"]
+    scores = pre["preclustdata"][4:] + pre["preclustdata"][:4]
+    study["etc"]["preclust"] = {"clustlevel": 1, "preclustdata": scores}
+    if precompute:
+        study, datasets = std_precomp(study, datasets, "components", scalp="on")
+    labels = [1] * 4 + [2] * 4
+    result = std_createclust(study, datasets, clusterind=labels)
+    for index, dataset in enumerate((2, 1)):
+        child = result["cluster"][index + 1]
+        assert child["sets"] == [[dataset] * 4]
+        np.testing.assert_array_equal(child["preclust"]["preclustdata"], scores[4 * index : 4 * index + 4])
+
+    study["datasetinfo"][0]["comps"] = [1, 2, 3, 5]
+    if precompute:
+        study, datasets = std_precomp(study, datasets, "components", scalp="on")
+    with pytest.raises(ValueError, match="Run std_preclust again"):
+        std_createclust(study, datasets, clusterind=labels)
+
+
+def test_shared_ica_merge_after_removal():
+    _, pair = shared_ica_study(_SAMPLE_EPOCHS)
+    second = deepcopy(pair)
+    for eeg in second:
+        eeg["subject"] = "S02"
+    study, datasets = pop_study(None, pair + second, name="Two subjects")
+    for info in study["datasetinfo"]:
+        info["comps"] = [1, 2, 3, 4]
+    study, datasets = std_preclust(study, datasets, 1, ["scalp", "npca", 2])
+    study["etc"]["preclust"]["preclustparams"] = np.empty((0, 0))
+    study = std_createclust(study, datasets, clusterind=[1] * 4 + [2] * 4)
+    subset, remaining = std_substudy(study, datasets, dataset=[1, 2, 3])
+    # EEGLAB std_substudy leaves NaN in the removed dataset's row, even above a survivor.
+    merged = std_mergeclust(subset, remaining, [2, 3], "Merged")["cluster"][-1]
+    np.testing.assert_array_equal(merged["sets"], [[2] * 4 + [np.nan] * 4, [1] * 4 + [3] * 4])
+    assert merged["comps"] == [1, 2, 3, 4] * 2
+    moved = std_movecomp(subset, remaining, 3, 2, [1])["cluster"][1]
+    np.testing.assert_array_equal(moved["sets"], [[2] * 4 + [np.nan], [1] * 4 + [3]])
+    np.testing.assert_array_equal(moved["preclust"]["preclustdata"], study["etc"]["preclust"]["preclustdata"][:5])
+    preclustered, _ = std_preclust(subset, remaining, 3, ["scalp", "npca", 2])
+    assert [row["set"] for row in preclustered["etc"]["preclust"]["preclustcomps"]] == [3] * 4
+    assert "S02 IC1" in clustedit_module._component_list_options(subset)[4]
+
+
 def test_shared_ica_cluster_edits(tmp_path):
     study, datasets = shared_ica_study(_SAMPLE_EPOCHS)
     study, datasets = std_preclust(study, datasets, 1, ["scalp", "npca", 5])
@@ -1064,11 +1118,13 @@ def test_shared_ica_cluster_edits(tmp_path):
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 1, 1],
     ],
 )
-def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
+@pytest.mark.parametrize("padded", [False, True])
+def test_std_topoplot_matches_eeglab_cluster_polarity(polarity, padded):
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     count = len(polarity)
-    study["cluster"].append({"name": "Sample", "comps": list(range(1, count + 1)), "sets": [[1] * count]})
+    sets = [[np.nan] * count, [1] * count] if padded else [[1] * count]
+    study["cluster"].append({"name": "Sample", "comps": list(range(1, count + 1)), "sets": sets})
 
     result, figure = std_topoplot(study, alleeg, clusters=2)
     plt.close(figure)

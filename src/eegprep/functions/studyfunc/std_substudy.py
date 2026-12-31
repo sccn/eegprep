@@ -122,11 +122,10 @@ def _remap_dataset_references(study: dict[str, Any], mapping: dict[int, int]) ->
         sets = sets_array(cluster.get("sets"))
         comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
         if sets.size and comps.size:
-            columns = [[mapping[int(value)] for value in column if value in mapping] for column in sets.T]
-            keep_columns = np.asarray([bool(column) for column in columns])
-            remapped = np.full((max(map(len, columns)), len(columns)), np.nan)
-            for index, column in enumerate(columns):
-                remapped[: len(column), index] = column
+            remapped = np.full(sets.shape, np.nan)
+            for old, new in mapping.items():
+                remapped[sets == old] = new
+            keep_columns = np.isfinite(remapped).any(axis=0)
             cluster["sets"] = remapped[:, keep_columns].tolist()
             cluster["comps"] = comps[keep_columns].astype(int).tolist()
         else:

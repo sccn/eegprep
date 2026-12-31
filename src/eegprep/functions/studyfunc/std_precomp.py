@@ -30,7 +30,12 @@ from eegprep.functions.popfunc.plot_utils import (
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
 from eegprep.functions.sigprocfunc.erpimage_engine import compute_erpimage
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
-from eegprep.functions.studyfunc._cluster_utils import cluster_at, parent_component_layout, sets_array
+from eegprep.functions.studyfunc._cluster_utils import (
+    cluster_at,
+    parent_component_layout,
+    preclust_components,
+    sets_array,
+)
 from eegprep.functions.studyfunc._study_utils import (
     STUDY_DATA_FIELDS,
     as_alleeg_list,
@@ -239,6 +244,17 @@ def std_precomp(
             stale.update(STUDY_DATA_FIELDS)
         kept = {key: value for key, value in parent.items() if key not in stale}
         clusters = list(study.get("cluster") or [parent])
+        # Imported EEGLAB scores have no row metadata outside the original parent.
+        pre = study["etc"].get("preclust")
+        if (
+            isinstance(pre, dict)
+            and pre.get("clustlevel", 1) == 1
+            and "sets" not in pre
+            and np.size(pre.get("preclustdata", []))
+        ):
+            original_sets = sets_array(parent["sets"])
+            pre["sets"] = original_sets.tolist()
+            pre["preclustcomps"] = preclust_components(original_sets, np.ravel(parent["comps"]))
         clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
@@ -559,7 +575,7 @@ def _precompute_components(
     except ValueError as exc:
         raise ValueError("component precompute requires ICA activations or weights for every dataset") from exc
     selected, selection_mask = _component_selection(study, activations, allcomps=allcomps)
-    sets, comps = parent_component_layout(study, datasets, allcomps=allcomps)
+    sets, comps = parent_component_layout(study, datasets, cached, allcomps=allcomps)
     cluster: dict[str, Any] = {
         "name": "ParentCluster",
         "sets": sets,

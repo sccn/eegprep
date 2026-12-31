@@ -34,14 +34,14 @@ def ensure_parent_cluster(study: dict[str, Any], datasets: list[dict[str, Any]])
         clusters = [parent]
         parent["child"] = []
     info = parent.get("measureinfo") or {}
-    sets, comps = parent_component_layout(study, datasets, allcomps=info.get("allcomps", False))
+    sets, comps = parent_component_layout(study, datasets, parent, allcomps=info.get("allcomps", False))
     parent.update(name=parent["name"] or "ParentCluster", sets=sets, comps=comps)
     study["cluster"] = clusters
     return study
 
 
 def parent_component_layout(
-    study: dict[str, Any], datasets: list[dict[str, Any]], *, allcomps: bool = False
+    study: dict[str, Any], datasets: list[dict[str, Any]], parent: dict[str, Any], *, allcomps: bool = False
 ) -> tuple[list[list[float]], list[int]]:
     """Return one column per selected IC of each subject's shared decomposition."""
     infos = study["datasetinfo"]
@@ -53,6 +53,7 @@ def parent_component_layout(
     height = max(map(len, groups), default=1)
     blocks = []
     comps = []
+    selections = {}
     for group in groups:
         first = group[0] - 1
         selection = infos[first].get("comps")
@@ -62,11 +63,19 @@ def parent_component_layout(
                 raise ValueError(f"Dataset {first + 1} has no ICA components for STUDY clustering")
             selection = range(1, count + 1)
         selected = np.asarray(selection, dtype=int).ravel().tolist()
+        selections[tuple(reversed(group))] = selected
         comps.extend(selected)
         # std_createclust.m assigns the first dataset to the last occupied row.
         block = np.full((height, len(selected)), np.nan)
         block[: len(group)] = np.asarray(group[::-1])[:, None]
         blocks.append(block)
+    # EEGLAB can store subjects in a different order. Each score row follows its stored column.
+    if np.size(parent.get("comps", [])) == len(comps) and comps:
+        stored: dict[tuple[int, ...], list[int]] = {}
+        for column, comp in zip(cluster_dataset_columns(parent), parent["comps"], strict=True):
+            stored.setdefault(tuple(column), []).append(comp)
+        if stored == selections:
+            return parent["sets"], parent["comps"]
     return np.concatenate(blocks, axis=1).tolist(), comps
 
 
@@ -129,6 +138,17 @@ def sets_array(value: Any) -> np.ndarray:
     elif array.ndim == 1:
         array = array.reshape(1, -1)
     return array
+
+
+def first_cluster_set(sets: np.ndarray, index: int) -> int:
+    """Return the first surviving dataset in a column after std_substudy."""
+    column = sets[:, index]
+    return int(column[np.isfinite(column)][0])
+
+
+def preclust_components(sets: np.ndarray, comps: np.ndarray) -> list[dict[str, int]]:
+    """Identify the dataset and component for each preclustering row."""
+    return [{"set": first_cluster_set(sets, index), "comp": int(comp)} for index, comp in enumerate(comps)]
 
 
 def cluster_dataset_columns(cluster: dict[str, Any]) -> list[list[int]]:
@@ -286,7 +306,7 @@ def remove_child_clusters(study: dict[str, Any], parent_index: int) -> dict[str,
 
 def component_label(study: dict[str, Any], sets: np.ndarray, comps: np.ndarray, row: int) -> str:
     """Return an EEGLAB-like component label for cluster dialogs."""
-    study_set = int(sets[0, row])
+    study_set = first_cluster_set(sets, row)
     info = (study.get("datasetinfo") or [{}])[study_set - 1]
     subject = str(info.get("subject") or f"S{study_set}")
     return f"{subject}, IC {int(comps[row])}"

@@ -30,25 +30,31 @@ def std_createclust(
     return_com: bool = False,
 ) -> Any:
     """Create child clusters from one cluster label per preclustering row."""
-    study, datasets = checked_study_and_datasets(STUDY, ALLEEG)
-    study = ensure_parent_cluster(study, datasets)
+    original, datasets = checked_study_and_datasets(STUDY, ALLEEG)
+    study = ensure_parent_cluster(original, datasets)
     labels = np.asarray(clusterind, dtype=int).ravel()
     if labels.size == 0:
         raise ValueError("std_createclust requires clusterind labels")
     pre = study.get("etc", {}).get("preclust", {})
     parent_index = 1 if parentcluster == "on" else int(pre.get("clustlevel", 1))
     sets, comps = rows_for_cluster(study, datasets, parent_index)
-    if labels.size != comps.size:
-        raise ValueError("clusterind length must match the selected parent cluster components")
 
     preclustdata = np.asarray(pre.get("preclustdata", []), dtype=float)
     if preclustdata.size:
         changed = preclustdata.shape[0] != comps.size
         if parent_index == 1:
-            changed |= "sets" in pre and not np.array_equal(pre["sets"], sets, equal_nan=True)
-            changed |= "preclustcomps" in pre and [item["comp"] for item in pre["preclustcomps"]] != comps.tolist()
+            if "sets" in pre and "preclustcomps" in pre:
+                prior_sets = pre["sets"]
+                prior_comps = [item["comp"] for item in pre["preclustcomps"]]
+            else:
+                stored = cluster_list(original)[0]
+                prior_sets, prior_comps = stored["sets"], stored["comps"]
+            changed |= not np.array_equal(prior_sets, sets, equal_nan=True)
+            changed |= not np.array_equal(prior_comps, comps)
         if changed:
             raise ValueError("Cluster membership changed. Run std_preclust again before assigning labels.")
+    if labels.size != comps.size:
+        raise ValueError("clusterind length must match the selected parent cluster components")
     preclustparams = pre.get("preclustparams", [])
     study = remove_child_clusters(study, parent_index)
     clusters = cluster_list(study)

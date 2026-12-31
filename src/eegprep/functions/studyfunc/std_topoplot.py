@@ -13,7 +13,7 @@ from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
+from eegprep.functions.studyfunc._cluster_utils import cluster_list, first_cluster_set, sets_array
 from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_readdata import std_readtopo
 
@@ -91,7 +91,7 @@ def _cluster_maps(
         dataset_indices = np.nonzero(present)[0]
         maps = maps[present]
     else:
-        dataset_indices = sets[0].astype(int) - 1
+        dataset_indices = np.array([first_cluster_set(sets, i) for i in range(sets.shape[1])]) - 1
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     positions = _member_positions(components, maps.shape[0])
@@ -104,7 +104,7 @@ def _cluster_maps(
         if cluster_index == 1 or position >= comps.size or sets.size == 0:
             labels.append(f"Map {position + 1}")
             continue
-        dataset_id = int(sets[0, position])
+        dataset_id = int(dataset_indices[position]) + 1
         subject = str((study.get("datasetinfo") or [{}])[dataset_id - 1].get("subject") or f"S{dataset_id}")
         labels.append(f"{subject}/IC{int(comps[position])}")
     return {

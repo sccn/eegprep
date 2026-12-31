@@ -291,6 +291,14 @@ order, starting at 1 for the first dataset. Shorter columns have NaN padding
 at the bottom. For example, datasets 1 and 2 with the same 32 components
 give a 2 by 32 matrix. Every column contains 2 above 1.
 
+After you load a preclustered STUDY, cluster labels follow the saved parent
+columns even if subjects appear in a different order in the dataset list.
+If the selected components change, run ``std_preclust`` again before assigning
+labels. When ``std_substudy`` removes a recording, its row becomes NaN in
+each affected column. Columns with no remaining recordings are removed.
+Clusters keep the same row count so you can merge them or move components
+between them.
+
 The cache keeps separate dataset and component axes. In ``measureinfo``,
 ``components`` identifies the component axis and ``selection_mask`` records
 which components each dataset includes. To precluster cached measures,

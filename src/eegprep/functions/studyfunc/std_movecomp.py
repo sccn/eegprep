@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.studyfunc._cluster_utils import (
     checked_study_and_datasets,
     cluster_at,
@@ -87,7 +88,7 @@ def _append_preclust_rows(new: dict[str, Any], old: dict[str, Any], selected: np
     else:
         merged = np.concatenate([new_data, old_data[selected, :]], axis=0)
     new_preclust["preclustdata"] = merged.tolist()
-    if not new_preclust.get("preclustparams"):
+    if is_matlab_empty(new_preclust.get("preclustparams")):
         new_preclust["preclustparams"] = deepcopy((old.get("preclust") or {}).get("preclustparams", []))
     return new_preclust
 

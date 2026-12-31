@@ -246,5 +246,5 @@ def test_shared_ica_substudy():
     study, datasets = _long_tail_study()
     study["cluster"] = [{"name": "ParentCluster", "sets": [[2, 3], [1, np.nan]], "comps": [3, 4]}]
     subset, _ = std_substudy(study, datasets, dataset=[1])
-    assert subset["cluster"][0]["sets"] == [[1]]
+    np.testing.assert_array_equal(subset["cluster"][0]["sets"], [[np.nan], [1]])
     assert subset["cluster"][0]["comps"] == [3]
