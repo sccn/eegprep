@@ -643,6 +643,8 @@ channels fell from 7.18 to 1.06e-6 dB for ERSP and from 0.0520 to
 8.99e-8 for ITC. (#1644)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now stops before computing channel or component ERSP or ITC
 if any dataset is continuous or contains only one epoch. (#1642)</p></li>
+<li><p>When <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> processes a recording again and the new data have no
+events, it now removes the earlier run’s <code class="docutils literal notranslate"><span class="pre">events.tsv</span></code> from the derivatives. (#1638)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now records the session folder’s position and the run
 number from the filename in EEG and STUDY datasetinfo. It numbers each
 participant’s session folders by name from 1 before filtering.
