@@ -17,12 +17,17 @@ Supported data files include EEGLAB `.set`, EDF, BDF, and BrainVision `.vhdr`
 files. BrainVision headers, including vectorized binary data, are read with
 `pop_loadbv`. Each channel uses the text in the `reference` column of
 `channels.tsv` unless the column is absent or the cell is blank or `n/a`,
-in which case it keeps the reference from the file. The dataset reference
-stays `common`. A BIDS `EEGReference` value is stored in
+in which case it keeps the reference from the file. For BrainVision, EDF, and BDF,
+the dataset uses the first channel's reference or `common` if that channel
+has none. The sidecar `EEGReference` value is stored in
 `EEG["etc"]["BIDS"]`. An `_eeg.json` sidecar applies to `EEG["etc"]["BIDS"]`
 only when it has the recording's full `desc-` label, hash included, or no
 `desc-` label. `bidsevent` can be `"replace"`,
-`"merge"`, `"append"`, or disabled. `infer_locations` can infer channel
+`"merge"`, `"append"`, or disabled.
+If the table has no usable rows, `"replace"` warns when it clears stored
+events, while `"merge"` and `"append"` add nothing.
+
+`infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
 In an event code column, blank cells and `n/a` mark missing codes, while a
