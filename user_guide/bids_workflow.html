@@ -635,7 +635,9 @@ EEGLAB’s menu does. Each dataset is written under <code class="docutils litera
 study’s <code class="docutils literal notranslate"><span class="pre">datasetinfo</span></code> subject when the dataset subject is empty. One dataset with neither set uses
 the <code class="docutils literal notranslate"><span class="pre">subject</span></code> argument. <code class="docutils literal notranslate"><span class="pre">createids=True</span></code> replaces the unique subjects
 with <code class="docutils literal notranslate"><span class="pre">sub-001</span></code>, <code class="docutils literal notranslate"><span class="pre">sub-002</span></code>, and so on, and <code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code> has one
-row per subject. The export dialog records a command you can run again in
+row per subject. Numeric session and run values are written without padding
+(<code class="docutils literal notranslate"><span class="pre">ses-1</span></code>, <code class="docutils literal notranslate"><span class="pre">run-2</span></code>), while text labels such as <code class="docutils literal notranslate"><span class="pre">&quot;01&quot;</span></code> are kept as they
+are. The export dialog records a command you can run again in
 <code class="docutils literal notranslate"><span class="pre">eegprep-console</span></code>. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into <code class="docutils literal notranslate"><span class="pre">derivatives/eeglab</span></code> and returns
 <code class="docutils literal notranslate"><span class="pre">(STUDY,</span> <span class="pre">ALLEEG)</span></code>. A single file still returns that dataset. The import
