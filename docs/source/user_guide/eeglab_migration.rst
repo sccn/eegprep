@@ -85,7 +85,10 @@ prefills ``1``. The merged data, ICA, and history are unchanged.
 the last event when the typed event number, including 999, is past the end.
 Field buttons show the field name; clicking one shows the description. Delete,
 insert, and append edit the event list. Sort stays a command-line action and
-keeps the other edits. EEGLAB's sort-from-the-GUI path discards the edits.
+keeps the other edits. Any call with ``sort`` skips the final event check to
+preserve the requested order, so run ``EEG = eeg_checkset(EEG, "eventconsistency")``
+to restore time order and rebuild epoch links.
+EEGLAB's sort-from-the-GUI path discards the edits.
 
 ``pop_selectcomps`` asks which components to plot, then opens a scalp map and a
 button for each one, 35 per window. Clicking a button opens ``pop_prop`` with
