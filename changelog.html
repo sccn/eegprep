@@ -552,6 +552,8 @@ The parametric p-value is also <code class="docutils literal notranslate"><span 
 identical groups appear significantly different. (#1786)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> now warn and draw the images without
 significance masks when a requested comparison has only one case per cell. (#1771)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now sets a missing or empty dataset reference to <code class="docutils literal notranslate"><span class="pre">&quot;common&quot;</span></code>
+after checking the channels, as EEGLAB does. (#1748)</p></li>
 <li><p>The console now records <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> once per dataset
 in <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>, including when replaying a File menu import. (#1745)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_rebuilddesign</span></code> now keeps only selected levels still present in the STUDY

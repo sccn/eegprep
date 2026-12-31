@@ -556,6 +556,9 @@ first.</p>
 <code class="docutils literal notranslate"><span class="pre">EEGPrepSession</span></code> storage helper before other code relies on shape or type
 invariants. If you build a dataset dictionary by hand, pass it through
 <code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> before handing it to other functions.</p>
+<p>If the dataset reference is still missing or empty after channel checks,
+<code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> sets <code class="docutils literal notranslate"><span class="pre">EEG[&quot;ref&quot;]</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;common&quot;</span></code>. This sets the reference
+label without changing the samples.</p>
 <p>You can supply lists or NumPy arrays for original event and channel records
 (<code class="docutils literal notranslate"><span class="pre">urevent</span></code>, <code class="docutils literal notranslate"><span class="pre">urchanlocs</span></code>), event and epoch descriptions, spectral caches
 (<code class="docutils literal notranslate"><span class="pre">specdata</span></code>, <code class="docutils literal notranslate"><span class="pre">specicaact</span></code>), and ICA channel indices. The checked dataset
