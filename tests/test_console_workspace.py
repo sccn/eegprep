@@ -2936,7 +2936,7 @@ def test_console_study_in_place_update_syncs_state_and_history_once():
 def test_reref_digit_label_history_replay(ref, multiple):
     def inputs():
         datasets = []
-        for reverse in ([True, False] if multiple else [True]):
+        for reverse in [True, False] if multiple else [True]:
             eeg = pop_loadset("sample_data/eeglab_data.set")
             for i, loc in enumerate(eeg["chanlocs"]):
                 loc["labels"] = str(32 - i if reverse else i + 1)
