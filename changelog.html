@@ -566,6 +566,10 @@ identical groups appear significantly different. (#1786)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadstudy</span></code> now preserves numeric design levels and restores missing
 trial information from the STUDY when there is one row per epoch. Recomputing
 ERPs with <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> keeps the same trials in each design cell. (#1779)</p></li>
+<li><p>STUDY channel and component ERSP averages now honor <code class="docutils literal notranslate"><span class="pre">scale</span></code>, <code class="docutils literal notranslate"><span class="pre">basenorm</span></code>
+and <code class="docutils literal notranslate"><span class="pre">trialbase</span></code>. Channel plots pool whole recordings from the same subject
+by trial count before baseline correction. Rerun <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> with
+<code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> to replace older results. (#1773)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> now warn and draw the images without
 significance masks when a requested comparison has only one case per cell. (#1771)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now sets a missing or empty dataset reference to <code class="docutils literal notranslate"><span class="pre">&quot;common&quot;</span></code>

@@ -629,7 +629,7 @@ Welch) or <code class="docutils literal notranslate"><span class="pre">'fft'</sp
 <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>) or their power (<code class="docutils literal notranslate"><span class="pre">'off'</span></code>). A dataset with one trial (continuous
 data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
 computed, and these epochs are its trials. <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> also
-retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
+retains baseline-corrected ERP trials, linear spectra, ERSP trial values,
 and ITC phase. Field names follow EEGLAB’s cached-measure names without
 runtime sidecar dependencies.</p>
 <p>Omitted <code class="docutils literal notranslate"><span class="pre">erspparams</span></code> keys default to <code class="docutils literal notranslate"><span class="pre">cycles=[3,</span> <span class="pre">0.5]</span></code>, <code class="docutils literal notranslate"><span class="pre">padratio=1</span></code>,
@@ -641,6 +641,11 @@ higher lower limit. <code class="docutils literal notranslate"><span class="pre"
 <code class="docutils literal notranslate"><span class="pre">nfreqs</span></code> is set.
 ERSP and ITC require epochs and raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if any dataset has
 only one trial, including continuous data.</p>
+<p>ERSPs default to dB. In <code class="docutils literal notranslate"><span class="pre">erspparams</span></code>, <code class="docutils literal notranslate"><span class="pre">scale=&quot;abs&quot;</span></code> keeps linear power
+ratios and <code class="docutils literal notranslate"><span class="pre">basenorm=&quot;on&quot;</span></code> gives signed z scores. <code class="docutils literal notranslate"><span class="pre">trialbase=&quot;on&quot;</span></code>
+corrects each trial first. With <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> the whole trial is normalized
+before correcting the average. With <code class="docutils literal notranslate"><span class="pre">baseline=np.nan</span></code> and trialbase off,
+raw power keeps the requested scale. Set <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> after changes.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

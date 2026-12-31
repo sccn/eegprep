@@ -761,6 +761,18 @@ that leaves no epoch, for example one shorter than 1 s, raises an error.
 With <code class="docutils literal notranslate"><span class="pre">savetrials='on'</span></code> the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with <code class="docutils literal notranslate"><span class="pre">recompute='on'</span></code>.</p>
+<p>Set the ERSP units in <code class="docutils literal notranslate"><span class="pre">erspparams</span></code>. The default, <code class="docutils literal notranslate"><span class="pre">scale=&quot;log&quot;</span></code>, reports
+decibels. Use <code class="docutils literal notranslate"><span class="pre">scale=&quot;abs&quot;</span></code> for a linear power ratio to baseline, or
+<code class="docutils literal notranslate"><span class="pre">basenorm=&quot;on&quot;</span></code> for signed z scores. With <code class="docutils literal notranslate"><span class="pre">trialbase=&quot;on&quot;</span></code>, each trial
+uses its own baseline and the average needs no second correction. With
+<code class="docutils literal notranslate"><span class="pre">trialbase=&quot;full&quot;</span></code>, each trial first uses its entire time range and the
+average then uses the requested baseline. Setting <code class="docutils literal notranslate"><span class="pre">baseline=np.nan</span></code> with
+<code class="docutils literal notranslate"><span class="pre">trialbase=&quot;off&quot;</span></code> gives raw power on the requested scale.</p>
+<p>When several whole recordings from one subject share a design cell,
+<code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> weights each channel’s mean power by the number of trials
+before applying the cell baseline and output scale. This also works with
+<code class="docutils literal notranslate"><span class="pre">savetrials=&quot;off&quot;</span></code>. After changing options or loading older measures,
+rerun <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> with <code class="docutils literal notranslate"><span class="pre">ersp=&quot;on&quot;,</span> <span class="pre">recompute=&quot;on&quot;</span></code>.</p>
 <p>ERSP and ITC require at least two epochs per dataset, so <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code>
 stops if any dataset has only one trial or is continuous. Disregard an ITC
 of 1 stored by an earlier version for such a dataset because a single trial
@@ -988,9 +1000,10 @@ each trial’s power to decibels before averaging. With <code class="docutils li
 (the default for <code class="docutils literal notranslate"><span class="pre">'psd'</span></code>), EEGPrep averages power before converting it to
 decibels. In both cases, <code class="docutils literal notranslate"><span class="pre">specdatatrials</span></code> stores linear power (spectral
 density for <code class="docutils literal notranslate"><span class="pre">'psd'</span></code>, squared FFT magnitude for <code class="docutils literal notranslate"><span class="pre">'fft'</span></code>).</p>
-<p><code class="docutils literal notranslate"><span class="pre">erpdatatrials</span></code> stores baseline-corrected amplitudes. EEGPrep averages the
-linear, baseline-corrected power in <code class="docutils literal notranslate"><span class="pre">erspdatatrials</span></code> before converting it
-to decibels. ITC uses circular averaging of the phases in <code class="docutils literal notranslate"><span class="pre">itcdatatrials</span></code>,
+<p><code class="docutils literal notranslate"><span class="pre">erpdatatrials</span></code> stores baseline-corrected amplitudes. <code class="docutils literal notranslate"><span class="pre">erspdatatrials</span></code>
+stores power ratios, signed z scores or raw power, depending on the baseline
+settings. EEGPrep averages these values before any conversion to decibels.
+ITC uses circular averaging of the phases in <code class="docutils literal notranslate"><span class="pre">itcdatatrials</span></code>,
 stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code>
