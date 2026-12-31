@@ -150,6 +150,11 @@ def pop_load_frombids(
     -------
     EEG : dict
         A dictionary containing the EEG data and metadata.
+        After an event import, ``EEG["urevent"]`` keeps the rows in
+        ``events.tsv`` order, after the recording's events in ``"merge"``
+        and ``"append"`` modes. ``EEG["event"]`` is sorted by latency, with
+        ties in their original order. Each ``event["urevent"]`` points to the
+        original row, counting from 0 in EEGPrep and 1 in EEGLAB.
     Report : dict, optional
         optionally the import report to return, if desired.
     """
@@ -508,7 +513,7 @@ def pop_load_frombids(
                     )
                     ev_types = np.full_like(ev_lats, '', dtype=object)
 
-                ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
+                ev_types = [_event_type_text(typ) for typ in ev_types]
 
                 # this does not in
                 extra_columns = sorted(set(events.columns) - set(used_columns))
@@ -520,6 +525,13 @@ def pop_load_frombids(
                             del ev_extra[col]
                     except Exception:
                         pass
+
+                if report['EventTimingSource'] == 'sample':
+                    # bids_importeventfile.m:70-78 keeps one-based samples and leaves missing values empty.
+                    ev_extra['sample'] = [
+                        _blank_numeric(numeric_null) if np.isnan(value) else value + 1
+                        for value in events['sample'].to_numpy(dtype=float)
+                    ]
 
                 # filter out any events that are already in the EEG data structure itself
                 # noinspection PyBroadException
@@ -535,6 +547,8 @@ def pop_load_frombids(
                     elif bidsevent == 'merge':
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
+                            # A recording can store its events out of order.
+                            orig_events = orig_events[np.argsort([event['latency'] for event in orig_events])]
                             orig_lats = [event['latency'] for event in orig_events]
                             # Converting seconds back to samples can put a duplicate on either side of its latency.
                             starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
@@ -578,16 +592,14 @@ def pop_load_frombids(
                         EEG_events = np.asarray(EEG['event'], dtype=object).tolist() + new_events
                         EEG['event'] = np.array(EEG_events, dtype=object)
 
-                        # re-sort events by latency
-                        lats = [ev['latency'] for ev in EEG['event']]
-                        EEG['event'] = EEG['event'][np.argsort(lats)]
-
-                        # rewrite the urevent index since it'll have gotten scrambled
-                        for i, ev in enumerate(EEG['event']):
-                            ev['urevent'] = i
-
-                        # rewrite urevent itself
+                        # bids_importeventfile.m calls makeur before eventconsistency sorts by latency.
                         EEG['urevent'] = copy.deepcopy(EEG['event'])
+                        for i, original in enumerate(EEG['urevent']):
+                            original.pop('urevent', None)
+                            EEG['event'][i]['urevent'] = i
+
+                        lats = [ev['latency'] for ev in EEG['event']]
+                        EEG['event'] = EEG['event'][np.argsort(lats, kind='stable')]
 
                         logger.info(
                             f"Merged {count} events from the BIDS events file {fo.filename} "

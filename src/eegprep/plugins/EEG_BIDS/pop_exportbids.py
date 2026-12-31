@@ -385,6 +385,7 @@ def _bids_label(value: Any) -> str:
 
 
 def _entity_label(value: Any) -> str:
+    # bids_export.m:567-568 formats session and run with num2str (no zero padding).
     if isinstance(value, (float, np.floating)):
         if not np.isfinite(float(value)):
             return ""
@@ -396,8 +397,6 @@ def _entity_label(value: Any) -> str:
         if lowered.startswith(prefix):
             text = text[len(prefix) :]
             break
-    if text.isdigit():
-        return f"{int(text):02d}"
     return text
 
 

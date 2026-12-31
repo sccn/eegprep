@@ -106,7 +106,9 @@ EEGLAB's menu does. Each dataset is written under ``EEG.subject``, or the
 study's ``datasetinfo`` subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
 with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
-row per subject. The export dialog records a command you can run again in
+row per subject. Numeric session and run values are written without padding
+(``ses-1``, ``run-2``), while text labels such as ``"01"`` are kept as they
+are. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
 ``(STUDY, ALLEEG)``. A single file still returns that dataset.
@@ -139,6 +141,12 @@ Running that command again rebuilds the same study.
 that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,
 and ``bidstask`` is used when both are given.
+
+To import a session, use ``pop_importbids(root, sessions="ses-pre")``.
+The short label ``"pre"`` also works. To select several sessions, pass a
+list such as ``sessions=["ses-pre", "ses-post"]``. Both script and dialog
+history use the folder names, even for one session (``'sessions', {'ses-pre'}``).
+This lets EEGLAB replay the selection.
 
 ``pop_importbids`` sets ``EEG["session"]`` to the position of the session
 folder among all of the participant's ``ses-*`` folders, sorted by name
@@ -230,7 +238,9 @@ Common loading options:
        ``_eeg.json`` file applies when it has the recording's full ``desc-``
        label, hash included, or no ``desc-`` label.
    * - ``bidschanloc=True``
-     - Apply BIDS channel metadata and coordinates when available.
+     - Apply BIDS channel metadata and coordinates when available. Coordinates
+       from ``*_electrodes.tsv`` also fill in a ``.set`` file that has channel
+       labels but empty positions.
    * - ``bidsevent="replace"``
      - Replace file events with events from the BIDS sidecar. Use ``"merge"``,
        ``"append"``, or ``False`` when your dataset needs a different policy.
@@ -278,9 +288,20 @@ within 0.5 sample. This absorbs rounded ``onset`` values in seconds without
 rounding the stored latencies, though millisecond onsets above 1000 Hz can
 exceed 0.5 sample and still be doubled.
 
+When you import BIDS events, ``EEG["urevent"]`` keeps the imported rows in
+``events.tsv`` order, after the recording's events in ``"merge"`` and
+``"append"`` modes. ``EEG["event"]`` is sorted by latency, with ties in their
+original order. Each ``event["urevent"]`` points to the original row, counting
+from 0 in EEGPrep and 1 in EEGLAB.
+
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
+
+If ``events.tsv`` contains at least one ``sample`` value, each event keeps a
+``sample`` field. The loader adds one to each value so that samples count
+from 1, like ``latency``. An ``n/a`` row has an empty ``sample`` field. If the
+column is absent or contains only ``n/a``, events have no ``sample`` field.
 
 On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
 ``"derivative"``, ``pop_load_frombids`` stores derivative entities such as
