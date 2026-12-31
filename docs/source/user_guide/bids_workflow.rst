@@ -384,6 +384,47 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+By default, each stage uses one ``desc-`` entity, such as ``desc-cleaned`` or
+``desc-final``. If the input already has a ``desc-`` entity, ``bids_preproc``
+appends the stage label to it. For example, ``desc-preproc`` becomes
+``desc-preprocfinal`` in the final output.
+
+Each saved SET has its own events, channels, electrodes, coordinate system
+and EEG sidecars with the same stage label. For example, read
+``sub-01_task-rest_desc-cleaned_events.tsv`` for the cleaned recording,
+even when the input has no label. Make metadata edits in the input dataset.
+Each time a stage is saved, its sidecars are rebuilt from the input metadata
+and that stage's data. Loading a cached stage does not refresh them.
+
+Older output folders may still contain unlabelled sidecars that apply to
+every stage. Use a new output folder or remove those old sidecars from the
+output and run once with ``SkipIfPresent=False``.
+
+With ``FinalDesc=""`` and an unlabelled input, the last enabled stage among
+cleaning, ICA, ICLabel and epoching has no stage label on its SET or sidecars.
+For example, if you epoch the data, the unlabelled SET contains the epochs
+before average referencing. With the default ``CommonAverageReference=True``,
+open the separate ``desc-final`` SET for the average reference.
+
+Other stages can inherit fields missing from their own sidecars. For example,
+the cleaned recording can inherit ``EpochLength`` from the unlabelled epochs.
+
+If two recordings would share an output path, ``bids_preproc`` raises a
+``ValueError`` naming both inputs and the path before processing them.
+Paths that differ only by case count as shared, because most macOS and
+Windows disks store them as one file.
+The check also covers EEG recordings in the same folder that you did not
+select, even when stage names use another key such as ``acq-``. It includes
+disabled stages because earlier runs may have saved their outputs.
+
+For example, with ``FinalDesc="desc-rawfinal"``, the final output for
+``desc-preproc`` has the same name as the output of ``desc-preprocraw`` with the
+default label ``desc-final``. In these cases, choose distinct stage labels.
+
+A stage label of ``desc-report`` can also give the processing report the name of
+the recording's own EEG sidecar. ``bids_preproc`` then stops too. Choose another
+label or set ``ReportDir``.
+
 Both folder calls and single recording calls write a derived
 ``dataset_description.json`` to ``OutputDir``. A folder call replaces any
 existing ``dataset_description.json``, while a single recording call keeps an
