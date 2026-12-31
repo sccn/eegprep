@@ -533,6 +533,7 @@ nearly constant. (#1848)</p></li>
 <li><p>When a BIDS events table has only a header or no usable onsets,
 <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now clears stored events in replace mode and warns
 if it removes any. Merge and append modes leave stored events unchanged. (#1844)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_interp</span></code> now raise a clear error instead of returning NaNs when every channel with a location is selected for interpolation. (#1838)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps optional MATLAB v7.3 stage files that another
 program has open for writing. It logs the file path and continues processing
 the recording. (#1837)</p></li>
