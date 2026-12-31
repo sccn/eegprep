@@ -550,6 +550,11 @@ compares the interpolated maps with their current mean and reverses maps
 with a negative Pearson correlation. Changing the display radius does not
 affect this calculation.
 
+Positional ``'mode'``, ``'comps'`` and ``'plotsubjects'`` pairs of
+``std_topoplot`` apply in the order given, as in EEGLAB, so the last pair
+decides between the mean alone and the member maps. An explicit ``mode=``
+keyword takes precedence over these pairs.
+
 Each plotted cluster stores the final signs in ``topopol`` in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of
 ``topoall`` holds the signed channel values for one member. The cluster

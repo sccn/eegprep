@@ -1,0 +1,4 @@
+``std_topoplot`` now applies positional ``'mode'``, ``'comps'`` and
+``'plotsubjects'`` pairs in the order given, as EEGLAB does. For example,
+``'mode', 'together', 'comps', 'all'`` draws every member map. An explicit
+``mode=`` keyword still takes precedence.

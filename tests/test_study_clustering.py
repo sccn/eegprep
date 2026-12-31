@@ -978,6 +978,30 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     plt.close(figure)
 
 
+def test_std_topoplot_resolves_positional_mode_in_order():
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    study["cluster"].append({"name": "Sample", "comps": list(range(1, 9)), "sets": [[1] * 8]})
+    members = [f"S1/IC{index}" for index in range(1, 9)]
+    cases = [
+        (("mode", "together", "comps", "all"), {}, members),
+        (("comps", "all", "mode", "together"), {}, []),
+        (("comps", "all"), {}, members),
+        (("plotsubjects", "on", "mode", "together"), {}, []),
+        (("mode", "together", "plotsubjects", "on"), {}, members),
+        ((), {"components": "all", "mode": "together"}, []),
+        (("comps", "all"), {"mode": "together"}, []),
+        ((), {"mode": "together", "plotsubjects": "on"}, members),
+        (("mode", "apart"), {"mode": "together"}, []),
+    ]
+    for args, kwargs, expected in cases:
+        _, figure, command = std_topoplot(study, alleeg, "clusters", 2, *args, return_com=True, **kwargs)
+        titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
+        plt.close(figure)
+        assert titles and titles[1:] == expected, (args, kwargs)
+        assert ("mode='apart'" if expected else "mode='together'") in command
+
+
 # EEGLAB 7620314b, std_readtopoclust on fresh clusters of ICs 1 through 8 and 1 through 32.
 @pytest.mark.parametrize(
     "polarity",
