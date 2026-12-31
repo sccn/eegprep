@@ -119,7 +119,9 @@ your indices or labels takes precedence. For example, ``subjects=[2, 1]``
 imports the second participant before the first. Files for each participant
 keep their original order. Files for participants missing from the table
 come last. Missing trailing values and extra trailing tabs in ``participants.tsv``
-do not change the order. Enclose notes that contain tabs in double quotes.
+do not change the order. Only CR, LF and CRLF start a new row. Other line
+separators in notes do not affect participant indices. Enclose notes that
+contain tabs in double quotes.
 
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.

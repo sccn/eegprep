@@ -875,6 +875,16 @@ def test_import_participant_order_with_table_variants(filtered_bids_root, tmp_pa
     assert _imported_subjects(study["datasetinfo"]) == expected
 
 
+@pytest.mark.parametrize("note", [b"wait\x85 more", b"wait\v more", "wait\u2028 more".encode()])
+def test_import_participant_order_with_line_separator_in_note(filtered_bids_root, tmp_path, note):
+    table = b"participant_id\tnote\nsub-03\t" + note + b"\nsub-01\tb\nsub-02\tc\n"
+    (filtered_bids_root / "participants.tsv").write_bytes(table)
+
+    study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out", subjects=[3])
+    assert _imported_subjects(alleeg) == ["02"]
+    assert _imported_subjects(study["datasetinfo"]) == ["02"]
+
+
 @pytest.mark.parametrize(
     ("table", "correction"),
     [

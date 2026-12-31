@@ -478,7 +478,8 @@ def _participant_row(line: str) -> list[str]:
 def _indexed_participants(source: Path) -> list[str]:
     table = source / "participants.tsv"
     if table.is_file():
-        rows = (_participant_row(line) for line in read_bids_text(table).splitlines() if line.strip())
+        lines = re.split(r"\r\n?|\n", read_bids_text(table))
+        rows = (_participant_row(line) for line in lines if line.strip())
         header = next(rows, None)
         if not header:
             raise ValueError(
