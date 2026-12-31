@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from bids import BIDSLayout
     from bids.layout import BIDSFile
 
-from ...functions.adminfunc.eeg_checkset import strict_mode
+from ...functions.adminfunc.eeg_checkset import _duration_value, strict_mode
 from ...functions.adminfunc.git import get_git_commit_id
 from ...functions.miscfunc.misc import (
     ExceptionUnlessDebug,
@@ -260,9 +260,7 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
         for e in EEG['event']:
             ev_type = e['type']
             ev_time = (e['latency'] - 1) / srate
-            ev_dur = (e.get('duration') or 0.0) / srate
-            if np.isnan(ev_dur):
-                ev_dur = 0.0
+            ev_dur = _duration_value(e) / srate
             row = [ev_time, ev_dur, ev_type] + ([ev_type] if have_hed_column else [])
             print('\t'.join(str(r) for r in row), file=fp)
 
