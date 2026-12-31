@@ -438,10 +438,9 @@ the shared events file without a label. It never uses ``desc-cleaned_events.tsv`
 Recordings without a label use only shared files. For channels, EEGPrep
 tries both choices before relaxing the task or run requirement.
 
-By default, a matching events file replaces the events in a continuous
-recording. Onsets retain fractional sample latencies. Use ``bidsevent=False``
-to keep the stored events. Epoched recordings always keep their stored events.
-The import report names the skipped events file in a warning.
+By default, a matching events file replaces the recording's events.
+Onsets retain fractional sample latencies. Use ``bidsevent=False`` to keep
+the stored events.
 
 Each processed recording's ``*_eeg.json`` sidecar takes ``PowerLineFrequency``
 from the input dataset, including shared JSON files above the recording, and

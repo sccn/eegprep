@@ -444,24 +444,41 @@ def test_pop_load_frombids_checks_labels_before_relaxing_channels_query(tmp_path
     assert not any("Found multiple" in message for message in report["Warnings"])
 
 
-@pytest.mark.parametrize("label", ["", "_desc-final"])
-def test_pop_load_frombids_keeps_epoched_events(tmp_path: Path, epochs: dict, label: str) -> None:
+@pytest.fixture(params=["", "_desc-final"])
+def edited_epoched_recording(tmp_path: Path, epochs: dict, request):
     _write_derivative_description(tmp_path)
     folder = tmp_path / "sub-01" / "eeg"
     folder.mkdir(parents=True)
     path = folder / "sub-01_task-rest_desc-final_eeg.set"
     pop_saveset(epochs, str(path))
-    stored = pop_loadset(str(path))
-    events = folder / f"sub-01_task-rest{label}_events.tsv"
-    _write_events_tsv(stored, str(events))
+    events = folder / f"sub-01_task-rest{request.param}_events.tsv"
+    events.write_text("onset\tduration\ttrial_type\n0\t0\tfirst\n4.00390625\t0\tlater\n")
+    return path, events
 
+
+def test_pop_load_frombids_applies_edited_epoched_events(edited_epoched_recording, tmp_path: Path) -> None:
+    path, events = edited_epoched_recording
     eeg, report = pop_load_frombids(str(path), return_report=True)
 
-    assert [(e["type"], e["latency"]) for e in eeg["event"]] == [(e["type"], e["latency"]) for e in stored["event"]]
-    assert report["EventsFrom"] == str(path.relative_to(tmp_path))
-    assert len(report["Warnings"]) == 1
-    assert events.name in report["Warnings"][0]
-    assert "epoched" in report["Warnings"][0]
+    assert [e["type"] for e in eeg["event"]] == ["first", "later"]
+    assert [e["latency"] for e in eeg["event"]] == [1, 4.00390625 * eeg["srate"] + 1]
+    assert report["EventsFrom"] == str(events.relative_to(tmp_path))
+    assert not report["Warnings"]
+
+
+def test_pop_load_frombids_epoched_events_match_matlab(edited_epoched_recording, eeglab_matlab_engine) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    path, events = edited_epoched_recording
+    eeg = pop_load_frombids(str(path))
+    file, tsv = (p.as_posix().replace("'", "''") for p in (path, events))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type');",
+        nargout=0,
+    )
+    reference = eeglab_matlab_engine.eval("jsonencode(EEG.event)", nargout=1)
+    assert [(e["type"], e["latency"]) for e in eeg["event"]] == [
+        (e["type"], e["latency"]) for e in json.loads(reference)
+    ]
 
 
 def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:

@@ -30,9 +30,9 @@ For events and channels, EEGPrep first looks for a TSV with the same
 uses a shared TSV without a label. A recording without a label uses only
 shared TSVs.
 
-For continuous recordings, onsets retain fractional sample latencies.
-Set `bidsevent=False` to keep the recording's events. Epoched recordings
-always keep their own events. The report names the skipped events TSV.
+By default, a matching events file replaces the recording's events.
+Onsets retain fractional sample latencies. Set `bidsevent=False` to keep
+the stored events.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.

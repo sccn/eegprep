@@ -98,8 +98,7 @@ def pop_load_frombids(
     For events and channels, prefer a TSV with the recording's exact
     ``desc-`` label, including any hash, then a shared TSV without a label.
     Recordings without a label use only shared TSVs. Set ``bidsevent=False``
-    to keep the recording's events. Epoched recordings always keep their
-    events and the report warns when an events TSV is skipped.
+    to keep the recording's events.
 
     Parameters
     ----------
@@ -436,9 +435,6 @@ def pop_load_frombids(
                 layout, **query_entities, sidecar_for=filename, return_type='object', tolerate_missing=()
             )
             for fo in events_file_list:
-                if EEG['trials'] > 1:
-                    warning(f"Skipping {fo.filename}: events files are not applied to epoched recordings.")
-                    break
                 if verbose:
                     logger.info(f"  applying BIDS events from {fo.filename}...")
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
