@@ -4,7 +4,8 @@ the baseline of the selected trials pooled across recordings. With
 ``trialbase="on"``, it averages the individually normalized trials.
 Components remain separate.
 
-With ``subbaseline="off"``, ``std_erspplot`` raises an error if the saved
-trials use ``trialbase="full"``, ``scale="abs"`` or ``basenorm="on"``.
+With ``subbaseline="off"``, ``std_erspplot`` raises an error if the baseline
+of a cell is needed and the saved trials use ``trialbase="full"``,
+``scale="abs"`` or ``basenorm="on"``.
 Recompute older caches with ``ersp="on", savetrials="on", recompute="on"``
 if the baseline settings are missing.

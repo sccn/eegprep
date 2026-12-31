@@ -1,4 +1,4 @@
-function [cells, times, freqs, labels] = eegprep_test_std_erspplot_position(filename, split, trialbase)
+function [cells, times, freqs, labels] = eegprep_test_std_erspplot_position(filename, split, trialbase, scale, baseline)
 % Compare position cells for one recording or two runs of the same subject.
 folder = tempname;
 mkdir(folder);
@@ -27,7 +27,8 @@ for k = 1:numel(epochs)
     assert(isequal([sum(positions == 1) sum(positions == 2)], counts(k,:)));
     ALLEEG(k).data = double(ALLEEG(k).data);
 end
-tf = {'cycles', 0, 'nfreqs', 8, 'freqs', [5 20], 'timesout', 10, 'trialbase', trialbase};
+tf = {'cycles', 0, 'nfreqs', 8, 'freqs', [5 20], 'timesout', 10, 'trialbase', trialbase, ...
+    'scale', scale, 'baseline', baseline};
 [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {'Cz'}, 'recompute', 'on', 'ersp', 'on', 'erspparams', tf);
 [~, cells, times, freqs] = std_erspplot(STUDY, ALLEEG, 'channels', {'Cz'}, 'noplot', 'on');
 cells = cellfun(@double, cells, 'UniformOutput', false);
