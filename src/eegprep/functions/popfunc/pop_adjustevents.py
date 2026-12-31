@@ -9,10 +9,11 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.event_utils import is_boundary_event
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc._event_utils import event_type_labels, events_as_list
 from eegprep.functions.popfunc._pop_utils import (
     format_history_value,

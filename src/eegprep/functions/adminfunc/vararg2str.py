@@ -7,8 +7,8 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell, matlab_true
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
 
 

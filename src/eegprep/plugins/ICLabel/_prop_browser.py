@@ -10,8 +10,8 @@ from matplotlib.widgets import Button
 import matplotlib.pyplot as plt
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc._property_browser import property_activity_browser
 from eegprep.functions.popfunc._rejection import (
     component_rejection_flags,

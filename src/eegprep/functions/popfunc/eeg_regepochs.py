@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.miscfunc.value_parsing import parse_key_value_args
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset

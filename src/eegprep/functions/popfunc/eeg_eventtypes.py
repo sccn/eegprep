@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc._event_utils import events_as_list
 
 

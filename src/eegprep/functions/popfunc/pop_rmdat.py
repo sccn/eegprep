@@ -6,9 +6,9 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc._event_utils import event_type_labels, events_as_list, is_boundary_event
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_text_tokens
 from eegprep.functions.popfunc.pop_select import pop_select

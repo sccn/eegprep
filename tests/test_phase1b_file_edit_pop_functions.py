@@ -4,6 +4,7 @@ import ast
 import logging
 import os
 from copy import deepcopy
+from importlib.resources import files
 from pathlib import Path
 from time import perf_counter
 
@@ -23,6 +24,7 @@ from eegprep.functions.popfunc.pop_copyset import pop_copyset
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
 from eegprep.functions.popfunc.pop_epoch import pop_epoch_dialog_spec
+from eegprep.functions.popfunc.pop_erpimage import pop_erpimage_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
@@ -490,6 +492,7 @@ def test_pop_rmdat_time_limits_sit_directly_below_event_types(qt_dialogs):
     ("dialog", "button"),
     [
         (pop_epoch_dialog_spec, "eventtypes_button"),
+        (pop_erpimage_dialog_spec, "type_button"),
         (pop_selectevent_dialog_spec, "type_button"),
         (pop_rmdat_dialog_spec, "events_button"),
     ],
@@ -499,7 +502,7 @@ def test_numeric_event_type_lists(dialog, button):
     eeg["event"] = [{"latency": i, "type": code} for i, code in enumerate((10.0, np.nan, 2.0, 0.0, float("nan")), 1)]
     picker = controls_by_tag(dialog(eeg))[button]
     assert picker.callback is not None
-    assert picker.callback.params["event_types"] == ("0", "2", "10", "NaN")
+    assert tuple(picker.callback.params["event_types"]) == ("0", "2", "10", "NaN", "NaN")
 
 
 def test_pop_rmdat_removes_or_keeps_continuous_windows_around_events():
@@ -585,6 +588,64 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     assert len(loaded["chaninfo"]["nodatchans"]) == 3
     assert [loc["labels"] for loc in loaded["chaninfo"]["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
+
+
+def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+
+    locs, chaninfo, urchans, command = pop_chanedit([], "load", sfp, return_com=True)
+
+    assert len(locs) == 33
+    assert locs[0]["labels"] == "E1"
+    assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
+    assert urchans == []
+    assert "'load'" in command
+    assert pop_chanedit([], "load", sfp) == (locs, chaninfo, urchans)
+
+
+def test_pop_chanedit_list_nosedir_keeps_coordinates():
+    chans = [{"labels": "Fz", "type": "EEG", "X": 80, "Y": 10, "Z": 50}]
+
+    locs, chaninfo, _ = pop_chanedit(chans, "nosedir", "+Y")
+
+    assert (locs[0]["X"], locs[0]["Y"], locs[0]["Z"]) == (80, 10, 50)
+    assert chaninfo["nosedir"] == "+Y"
+
+
+@pytest.mark.parametrize("option, value", [("changefield", [1, "type", "FID"]), ("settype", [1, "FID"])])
+def test_pop_chanedit_list_type_edit_keeps_data_channels(option, value):
+    chans = [{"labels": label, "type": "EEG"} for label in ("Fz", "Cz", "Oz")]
+
+    locs, chaninfo, _ = pop_chanedit(chans, option, value)
+
+    assert [loc["labels"] for loc in locs] == ["Fz", "Cz", "Oz"]
+    assert locs[0]["type"] == "FID"
+    assert chaninfo["nodatchans"] == []
+
+
+def test_pop_chanedit_list_load_distinguishes_type_and_datachan_edits():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+
+    locs, chaninfo, _ = pop_chanedit([], "load", sfp, "settype", [4, "FID"])
+
+    assert len(locs) == 33
+    assert (locs[0]["labels"], locs[0]["type"]) == ("E1", "FID")
+    assert len(chaninfo["nodatchans"]) == 3
+
+    locs, chaninfo, _ = pop_chanedit([], "load", sfp, "changefield", [4, "datachan", 0])
+
+    assert len(locs) == 32
+    assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10", "E1"]
+
+
+def test_pop_chanedit_list_gui_cancel_returns_tuple():
+    class CancelRenderer:
+        def run(self, spec, initial_values=None):
+            return None
+
+    chans = [{"labels": "Cz"}]
+    assert pop_chanedit(chans, gui=True, renderer=CancelRenderer()) == (chans, {}, [])
+    assert pop_chanedit(chans, gui=True, renderer=CancelRenderer(), return_com=True) == (chans, {}, [], "")
 
 
 @pytest.mark.parametrize("location_type", [" FiD ", " iGnOrE "])
