@@ -205,7 +205,8 @@ Common loading options:
        For each candidate, EEGPrep uses an exact header first, then a unique
        header that differs only in case. Numeric event codes keep their
        value, including zero. If another column supplies the labels, EEGPrep
-       saves a spare ``type`` column as ``trial_type`` unless that field already exists.
+       saves a spare ``type`` column as ``trial_type`` only if the file has no
+       ``trial_type`` header. This check ignores case for both headers.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.

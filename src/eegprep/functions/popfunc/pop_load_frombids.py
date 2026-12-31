@@ -508,8 +508,9 @@ def pop_load_frombids(
                     report['EventSourceColumn'] = column
                     EEG['etc']['event_column'] = column
                     # bids_importeventfile.m:55 preserves a spare type as trial_type before assigning labels.
-                    if column != 'type' and 'type' in events and 'trial_type' not in events:
-                        events = events.rename(columns={'type': 'trial_type'})
+                    spare = _find_column(events.columns, 'type')
+                    if spare not in (None, column) and 'trial_type' not in events.columns.str.lower():
+                        events = events.rename(columns={spare: 'trial_type'})
                     used_columns.update((column, 'type'))
                     break
                 else:

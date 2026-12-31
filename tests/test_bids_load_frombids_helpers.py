@@ -394,6 +394,38 @@ _EVENT_TYPE_CASES = [
         [0, 1],
     ),
     (
+        "onset\tduration\tTrial_Type\ttype\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        "trial_type",
+        "Trial_Type",
+        None,
+        None,
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tValue\ttype\tTrial_Type\n0\t0\tD\tX\tP\n1\t0\tE\tY\tQ\n",
+        None,
+        "Value",
+        "Trial_Type",
+        ["P", "Q"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tValue\tType\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        None,
+        "Value",
+        "trial_type",
+        ["X", "Y"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tTrial_Type\tType\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        "trial_type",
+        "Trial_Type",
+        "Type",
+        ["X", "Y"],
+        ["D", "E"],
+    ),
+    (
         "onset\tduration\ttrial_type\tTrial_Type\n0.015\t0.015\tD\tX\n0.065\t0\tE\tY\n",
         "trial_type",
         "trial_type",
@@ -402,7 +434,17 @@ _EVENT_TYPE_CASES = [
         ["D", "E"],
     ),
 ]
-_EVENT_TYPE_IDS = ["explicit", "default", "spare-type", "zero", "exact"]
+_EVENT_TYPE_IDS = [
+    "explicit",
+    "default",
+    "spare-type",
+    "zero",
+    "selected-trial",
+    "existing-trial",
+    "mixed-type",
+    "keep-Type",
+    "exact",
+]
 
 
 @pytest.mark.parametrize("contents,eventtype,column,extra,values,types", _EVENT_TYPE_CASES, ids=_EVENT_TYPE_IDS)
@@ -415,7 +457,9 @@ def test_pop_load_frombids_event_type_header_case(
     for key in ("event", "urevent"):
         assert [event["type"] for event in eeg[key]] == types
         assert all(column not in event for event in eeg[key])
-        assert [event[extra] for event in eeg[key]] == values
+        assert all(("trial_type" in event) == (extra == "trial_type") for event in eeg[key])
+        if extra:
+            assert [event[extra] for event in eeg[key]] == values
     assert eeg["etc"]["event_column"] == report["EventSourceColumn"] == column
 
 
@@ -443,10 +487,10 @@ def test_event_type_header_case_matches_matlab(
         nargout=0,
     )
     reference = scipy.io.loadmat(output, simplify_cells=True)
+    fields = {"type", "Type", "trial_type", column, extra}
     for key in ("event", "urevent"):
-        assert [e["type"] for e in eeg[key]] == [e["type"] for e in reference[key]]
-        assert [e[extra] for e in eeg[key]] == [e[extra] for e in reference[key]]
-        assert [column in e for e in eeg[key]] == [column in e for e in reference[key]]
+        for actual, expected in zip(eeg[key], reference[key], strict=True):
+            assert {k: actual[k] for k in fields if k in actual} == {k: expected[k] for k in fields if k in expected}
 
 
 def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:
