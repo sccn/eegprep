@@ -40,6 +40,12 @@ In MATLAB v7 (MAT5) files, ``pop_loadset`` reads MATLAB ``string`` scalars
 as Python text, including event types and channel metadata. String arrays
 keep their MATLAB shape. Missing strings load as empty strings.
 
+If ``subject01.set`` is a symbolic link, saving writes to its target and
+keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes
+``subject01.fdt`` beside the link and follows that file's own link if present.
+Open the dataset through ``subject01.set`` to find its samples. Unlock any
+read-only linked files before saving.
+
 When an existing two-file dataset is saved with ``savemode="resave"``,
 EEGPrep keeps writing the same ``.fdt`` sidecar. Resave requires a ``.set``
 filename. A dataset imported from a raw file (``.vhdr``, ``.edf``, and the

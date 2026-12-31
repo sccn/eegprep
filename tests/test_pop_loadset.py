@@ -104,6 +104,25 @@ def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, paylo
         pop_loadset(path)
 
 
+@pytest.mark.parametrize(
+    "options, expected",
+    [
+        ((), ""),
+        (("loadmode", "all"), ", 'loadmode', 'all'"),
+        (("verbose", "off"), ", 'verbose', 'off'"),
+        (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
+        (("loadmode", "info"), ", 'loadmode', 'info'"),
+        (("loadmode", None), ""),
+        (("loadmode", ""), ""),
+    ],
+)
+def test_pop_loadset_history_keeps_explicit_options(options, expected):
+    args = ("filename", "eeglab_data.set", "filepath", "sample_data")
+    _, command = pop_loadset(*args, *options, return_com=True)
+
+    assert command == f"EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', 'sample_data'{expected});"
+
+
 @pytest.mark.parametrize("option,count", [((), 1), (("verbose", "on"), 1), (("verbose", "off"), 0)])
 def test_pop_loadset_names_the_file_unless_verbose_is_off(caplog, option, count):
     with caplog.at_level(logging.INFO, logger="eegprep"):
@@ -137,6 +156,27 @@ def test_pop_loadset_marks_loaded_dataset_justloaded():
     eeg = pop_loadset("sample_data/eeglab_data.set")
 
     assert eeg["saved"] == "justloaded"
+
+
+@pytest.mark.parametrize("name", ["check", "verbose"])
+@pytest.mark.parametrize("value", ["maybe", "", 1, None])
+def test_pop_loadset_rejects_invalid_on_off_options(name, value):
+    with pytest.raises(ValueError, match=rf"{name}.*'on'.*'off'"):
+        pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", name, value)
+
+
+def test_pop_loadset_rejects_invalid_verbose_keyword():
+    with pytest.raises(ValueError, match=r"verbose.*'on'.*'off'"):
+        pop_loadset("sample_data/eeglab_data.set", verbose="maybe")
+
+
+@pytest.mark.parametrize("name", ["check", "verbose"])
+@pytest.mark.parametrize("value", ["on", "OFF", False])
+def test_pop_loadset_accepts_valid_on_off_options(name, value):
+    eeg = pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", name, value)
+
+    assert eeg["nbchan"] == 32
+    assert len(eeg["event"]) == 154
 
 
 def test_pop_loadset_keeps_embedded_data_when_datfile_sidecar_is_missing(tmp_path):
@@ -765,7 +805,7 @@ def test_urchan_round_trip_tracks_original_channels(tmp_path, version, with_orig
         assert all("urchan" not in chan for chan in loaded["chanlocs"])
 
 
-@pytest.mark.parametrize("loadmode", ["all", "info", [1, 2]])
+@pytest.mark.parametrize("loadmode", [None, "all", "info", [1, 2]])
 @pytest.mark.parametrize("missing", [False, True])
 def test_urchan_when_originals_are_empty_or_missing(tmp_path, loadmode, missing):
     source = scipy.io.loadmat("sample_data/eeglab_data.set")["EEG"][0, 0]
@@ -779,7 +819,7 @@ def test_urchan_when_originals_are_empty_or_missing(tmp_path, loadmode, missing)
     loaded = pop_loadset(path, loadmode=loadmode)
     assert loaded["urchanlocs"].size == 0
     assert len(loaded["chanlocs"]) == (2 if loadmode == [1, 2] else 32)
-    if missing and loadmode != "all":
+    if missing and loadmode not in (None, "all"):
         assert [chan["urchan"] for chan in loaded["chanlocs"]] == list(range(loaded["nbchan"]))
     else:
         assert all("urchan" not in chan for chan in loaded["chanlocs"])
