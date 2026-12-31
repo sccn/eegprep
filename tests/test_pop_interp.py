@@ -240,3 +240,18 @@ def test_interpolation_uses_one_based_first_and_last_channels(function):
 def test_interpolation_rejects_invalid_one_based_channels(function, value):
     with pytest.raises(ValueError, match=r"eeg_interp:.*(?:1\.\.8|1 to 8)"):
         function(_eeg(), [value])
+
+
+@pytest.mark.parametrize("as_names", [True, False], ids=["names", "indices"])
+@pytest.mark.parametrize("method", ["spherical", "invdist", "spacetime"])
+@pytest.mark.parametrize("function", [pop_interp, eeg_interp])
+def test_interpolation_without_a_located_source_is_refused(function, method, as_names):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    if as_names:
+        request = [loc["labels"] for loc in eeg["chanlocs"][::-1]]
+    else:
+        request = [i for i, loc in enumerate(eeg["chanlocs"], start=1) if np.size(loc["X"])]
+        assert len(request) == 30
+
+    with pytest.raises(ValueError, match="no channel with a location is left to interpolate from"):
+        function(eeg, request, method)

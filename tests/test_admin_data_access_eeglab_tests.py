@@ -5,10 +5,12 @@ from __future__ import annotations
 from copy import deepcopy
 
 import numpy as np
+import pytest
 
 from eegprep import eeg_checkchanlocs, eeg_getdatact
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
 from tests.eeglab_tests import eeglab_test
 
 
@@ -243,6 +245,59 @@ def test_current_eeg_getdatact_channel_component_trial_and_removal_cases():
         epoched["icaact"][0],
     )
     np.testing.assert_allclose(eeg_getdatact(epoched, rmcomps=[1]), expected, atol=1e-12)
+
+
+@pytest.fixture
+def five_channels_and_montage(epochs):
+    eeg = pop_select(epochs, channel=["Fz", "Cz", "Pz", "Oz", "C3"])
+    locations = [*eeg["chanlocs"], next(loc for loc in epochs["chanlocs"] if loc["labels"] == "C4")]
+    return eeg, locations
+
+
+@pytest.mark.parametrize("interpolate", [False, True])
+def test_eeg_getdatact_returns_reversed_request_in_recorded_order(five_channels_and_montage, interpolate):
+    eeg, locations = five_channels_and_montage
+    result = eeg_getdatact(eeg, channel=[5, 4, 3, 2, 1], interp=locations if interpolate else None)
+    assert result.shape == (5, 384, 80)
+    assert result.dtype == np.float32
+    np.testing.assert_array_equal(result, eeg["data"])
+
+
+def test_eeg_getdatact_checks_channel_numbers_after_interpolation(five_channels_and_montage):
+    eeg, locations = five_channels_and_montage
+    result = eeg_getdatact(eeg, channel=[1, 2, 3, 4, 5, 6, 7], interp=locations)
+    assert result.shape == (6, 384, 80)
+    assert result.dtype == np.float32
+    np.testing.assert_array_equal(result, eeg_getdatact(eeg, interp=locations))
+
+
+def test_eeg_getdatact_selects_montage_rows_when_all_recorded_channels_are_requested(five_channels_and_montage):
+    eeg, locations = five_channels_and_montage
+    four_channels = pop_select(eeg, channel=["Fz", "Cz", "Pz", "Oz"])
+    channels = [1, 2, 3, 4, 5]
+
+    np.testing.assert_array_equal(eeg_getdatact(eeg, channel=channels, interp=locations), eeg["data"])
+
+    combined = eeg_getdatact([eeg, four_channels], channel=channels, interp=locations)
+    assert combined.shape == (5, 384, 160)
+
+
+def test_eeg_getdatact_skips_repeated_and_missing_channels(five_channels_and_montage):
+    eeg, _ = five_channels_and_montage
+    result = eeg_getdatact(eeg, channel=[7, 5, 2, 5])
+    assert result.dtype == np.float32
+    np.testing.assert_array_equal(result, eeg["data"][[1, 4]])
+
+
+def test_eeg_getdatact_no_matching_channels_preserves_sample_count(five_channels_and_montage):
+    eeg, _ = five_channels_and_montage
+    empty = eeg_getdatact(eeg, channel=[7])
+    flat = eeg_getdatact(eeg, channel=[7], reshape="2d")
+    combined = eeg_getdatact([eeg, eeg], channel=[7], reshape="2d")
+    assert empty.shape == (0, 384, 80)
+    assert flat.shape == (0, 30720)
+    assert combined.shape == (0, 61440)
+    assert empty.dtype == flat.dtype == combined.dtype == np.float32
 
 
 def test_eeg_getdatact_computes_component_activity_when_icaact_is_none():

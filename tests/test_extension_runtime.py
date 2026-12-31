@@ -27,6 +27,44 @@ from eegprep.functions.guifunc.menu_spec import menu_enabled
 from eegprep.functions.guifunc.session import EEGPrepSession
 
 
+def test_import_groups_follow_plugin_origin_without_changing_exports() -> None:
+    path = ("File", "Import data")
+    explicit = (*path, "Using EEGPrep functions and plugins")
+    first = _runtime(
+        ExtensionSpec(
+            name="first",
+            menus=(
+                ExtensionMenu(path=explicit, label="Reader A", action="read_a"),
+                ExtensionMenu(path=path, label="Reader B", action="read_b"),
+                ExtensionMenu(path=("File", "Export"), label="Writer A", action="write_a"),
+            ),
+        )
+    )
+    second = _runtime(
+        ExtensionSpec(
+            name="second",
+            menus=(
+                ExtensionMenu(path=path, label="Reader A", action="duplicate"),
+                ExtensionMenu(path=path, label="Reader C", action="read_c"),
+                ExtensionMenu(path=explicit, label="Reader D", action="read_d", separator=True),
+                ExtensionMenu(path=("File", "Export"), label="Writer B", action="write_b", separator=True),
+            ),
+        )
+    )
+    runtime = ExtensionRuntime.from_records(first.records + second.records)
+    file_menu = _child(eeglab_menus(extension_runtime=runtime), "File")
+    imports = _child(_child(file_menu.children, "Import data").children, explicit[-1])
+    exports = _child(file_menu.children, "Export")
+
+    assert [(item.action, item.separator) for item in imports.children[-4:]] == [
+        ("read_a", True),
+        ("read_b", False),
+        ("read_c", True),
+        ("read_d", True),
+    ]
+    assert [(item.action, item.separator) for item in exports.children[-2:]] == [("write_a", False), ("write_b", True)]
+
+
 def test_extension_menu_enabled_state_matrix() -> None:
     runtime = _runtime(
         ExtensionSpec(

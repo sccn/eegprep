@@ -53,31 +53,47 @@ bids_suffixes = (
 
 
 def root_for_fpath(fn: str) -> str:
-    """Get the root directory of a BIDS dataset from a file path within it."""
+    """Return the absolute path of the dataset folder containing dataset_description.json.
+
+    Without that file, paths under derivatives/ resolve to the folder above the last derivatives/ directory.
+    """
     normpath = os.path.abspath(fn)
     pathparts = normpath.split(os.sep)
     # strip off the filename portion, if any
     if not os.path.isdir(normpath):
         pathparts = pathparts[:-1]
     folder = os.sep.join(pathparts)
-    # a dataset folder can itself be named like a modality, session or subject
-    if not os.path.isfile(os.path.join(folder, 'dataset_description.json')):
-        # strip modality
-        if pathparts[-1] == 'eeg':
-            pathparts = pathparts[:-1]
-        # strip session, if present
-        if pathparts[-1].startswith('ses-'):
-            pathparts = pathparts[:-1]
-        # strip subject, if present
-        if pathparts[-1].startswith('sub-'):
-            pathparts = pathparts[:-1]
-    # check if we have a 'derivatives' folder still further upstream
+    # strip modality
+    if pathparts[-1] == 'eeg':
+        pathparts = pathparts[:-1]
+    # strip session, if present
+    if pathparts[-1].startswith('ses-'):
+        pathparts = pathparts[:-1]
+    # strip subject, if present
+    if pathparts[-1].startswith('sub-'):
+        pathparts = pathparts[:-1]
+    candidate = os.sep.join(pathparts)
+    # the folder comes first: a dataset can itself be named like a modality, session or subject
+    for root in (folder, candidate):
+        if os.path.isfile(os.path.join(root, 'dataset_description.json')):
+            return root
     if 'derivatives' in pathparts:
         last = len(pathparts) - 1 - pathparts[::-1].index('derivatives')
-        bids_root = os.sep.join(pathparts[:last])
-    else:
-        bids_root = os.sep.join(pathparts)
-    return bids_root
+        return os.sep.join(pathparts[:last])
+    return candidate
+
+
+def checked_root_for_fpath(path: str) -> str:
+    """Return the dataset root of path, or raise ValueError if path is in an undescribed derivative folder."""
+    path = os.path.abspath(path)
+    dataset_root = root_for_fpath(path)
+    if os.path.relpath(path, dataset_root).split(os.sep)[0] == 'derivatives':
+        raise ValueError(
+            f"{path} is in the derivatives tree of the dataset {dataset_root}, and no "
+            "dataset_description.json marks it as a dataset of its own. Add a "
+            "dataset_description.json to the root folder of the derivative dataset."
+        )
+    return dataset_root
 
 
 def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
