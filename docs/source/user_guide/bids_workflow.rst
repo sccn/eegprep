@@ -106,7 +106,9 @@ EEGLAB's menu does. Each dataset is written under ``EEG.subject``, or the
 study's ``datasetinfo`` subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
 with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
-row per subject. The export dialog records a command you can run again in
+row per subject. Numeric session and run values are written without padding
+(``ses-1``, ``run-2``), while text labels such as ``"01"`` are kept as they
+are. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
 ``(STUDY, ALLEEG)``. A single file still returns that dataset. The import
@@ -273,6 +275,11 @@ exceed 0.5 sample and still be doubled.
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.
+
+If ``events.tsv`` contains at least one ``sample`` value, each event keeps a
+``sample`` field. The loader adds one to each value so that samples count
+from 1, like ``latency``. An ``n/a`` row has an empty ``sample`` field. If the
+column is absent or contains only ``n/a``, events have no ``sample`` field.
 
 On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
 ``"derivative"``, ``pop_load_frombids`` stores derivative entities such as
