@@ -855,8 +855,7 @@ def clear_study_data_fields(study: dict[str, Any]) -> dict[str, Any]:
 
 def _reset_clusters(study: dict[str, Any]) -> None:
     logger.warning("Some datasets had been removed from the STUDY, clusters have been reinitialized")
-    clusters = study["cluster"]
-    parent = clusters if isinstance(clusters, dict) else clusters[0]
+    parent = _cluster_dicts(study["cluster"])[0]
     study["cluster"] = [{**parent, "sets": [], "comps": [], "child": []}]
     study["etc"].pop("preclust", None)
     study["saved"] = "no"
@@ -883,16 +882,18 @@ def _iter_set_numbers(value: Any):
             yield number
 
 
-def _max_cluster_set(clusters: Any) -> float | None:
+def _cluster_dicts(clusters: Any) -> list[dict[str, Any]]:
     if isinstance(clusters, dict):
-        items: Any = [clusters]
-    elif isinstance(clusters, np.ndarray):
-        items = clusters.ravel().tolist()
-    elif isinstance(clusters, (list, tuple)):
-        items = clusters
-    else:
-        return None
-    values = [number for item in items if isinstance(item, dict) for number in _iter_set_numbers(item.get("sets"))]
+        return [clusters]
+    if isinstance(clusters, np.ndarray):
+        clusters = clusters.ravel().tolist()
+    if not isinstance(clusters, (list, tuple)):
+        return []
+    return [item for item in clusters if isinstance(item, dict)]
+
+
+def _max_cluster_set(clusters: Any) -> float | None:
+    values = [number for item in _cluster_dicts(clusters) for number in _iter_set_numbers(item.get("sets"))]
     return max(values, default=None)
 
 

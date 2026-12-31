@@ -1025,6 +1025,21 @@ def test_removing_a_dataset_resets_the_clusters(removed, emptied_slot, caplog):
     assert caplog.text.count("clusters have been reinitialized") == 1
 
 
+@pytest.mark.parametrize("shape", [(1, 3), (3, 1)])
+def test_removing_a_dataset_resets_clusters_in_a_matrix(shape):
+    study, alleeg = pop_study(None, [_ica_eeg("s1"), _ica_eeg("s2", 4.0), _ica_eeg("s3", 8.0)], name="Clusters")
+    study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 2, "norm": 1, "weight": 1}])
+    study = std_createclust(study, alleeg, clusterind=[1, 1, 2, 1, 2, 2, 1, 2, 2])
+    study["cluster"] = np.asarray(study["cluster"], dtype=object).reshape(shape)
+    del alleeg[0]
+
+    study, alleeg = std_checkset(study, alleeg)
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+
+    assert [cluster["name"] for cluster in study["cluster"]] == ["ParentCluster"]
+    assert study["cluster"][0]["sets"] == [[1, 1, 1, 2, 2, 2]]
+
+
 @pytest.mark.parametrize("emptied_slot", [True, False])
 def test_clusters_never_use_old_dataset_numbers(emptied_slot):
     study, alleeg = pop_study(None, [_ica_eeg("s1"), _ica_eeg("s2", 4.0), _ica_eeg("s3", 8.0)], name="Clusters")

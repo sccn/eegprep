@@ -1,4 +1,5 @@
 Cluster functions such as ``std_mergeclust`` no longer attach components to the
-wrong subject after a dataset is removed from ``ALLEEG``. Every STUDY call now
-resets clusters whose dataset numbers changed, and clears
-``STUDY.etc.preclust``.
+wrong subject after a dataset is removed from ``ALLEEG``. They now reset clusters
+whose dataset numbers changed, as ``std_checkset`` does, and clear
+``STUDY.etc.preclust``. Run ``STUDY, ALLEEG = std_checkset(STUDY, ALLEEG)`` before
+you read stored measures.
