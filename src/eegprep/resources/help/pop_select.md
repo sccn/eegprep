@@ -24,9 +24,13 @@ Common options:
   'chantype'   - channel types to retain.
   'rmchantype' - channel types to remove.
 
-Calls with arguments silently skip missing channel labels. If no label in
-channel matches, the result has zero channels. Use a list for several labels,
-such as channel=['F3', 'Cz']. The string 'F3 Cz' is a single label.
+Use a list for several labels, such as channel=['F3', 'Cz']. Lists skip
+missing labels silently. If the channel table exists but none of the
+requested labels match, channel returns zero channels. Without a channel
+table, select by index, for example channel=[0] for the first channel.
+
+For channel, nochannel and rmchannel, a plain string must match one label.
+For example, 'F3 Cz' raises an error unless it matches one label.
 
 Calling pop_select(EEG) opens the dialog. It reports an error for a label
 absent from all selected datasets.
