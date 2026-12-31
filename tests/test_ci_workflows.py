@@ -98,3 +98,28 @@ def test_pyodide_job_has_a_read_only_token_and_stores_no_git_credential() -> Non
     job = _test_workflow()["jobs"]["pyodide"]
     assert job.get("permissions") == {"contents": "read"}
     assert _pyodide_checkout().get("with", {}).get("persist-credentials") is False
+
+
+def test_agent_workflows_wait_for_one_turn() -> None:
+    """Every job must depend on the same gate, even through intermediate jobs."""
+    environment = None
+    for filename in ("test.yml", "docs.yml", "eeglab-reference.yml", "lean-wheel.yml", "synced-release.yml"):
+        jobs = yaml.safe_load((WORKFLOWS / filename).read_text(encoding="utf-8"))["jobs"]
+        assert "turn" in jobs, filename
+        turn = jobs["turn"]
+        assert "needs" not in turn, filename
+        if environment is None:
+            environment = turn["environment"]
+            assert "agent-ci" in environment
+        assert turn["environment"] == environment, filename
+
+        gated = {"turn"}
+        while True:
+            previous = len(gated)
+            for name, job in jobs.items():
+                needs = job.get("needs", [])
+                if gated.intersection([needs] if isinstance(needs, str) else needs):
+                    gated.add(name)
+            if len(gated) == previous:
+                break
+        assert gated == jobs.keys(), filename

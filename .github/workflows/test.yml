@@ -5,13 +5,30 @@ on:
     branches: [ master, develop ]
   pull_request:
     branches: [ master, develop ]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * *"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  turn:
+    name: CI turn
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    environment: ${{ startsWith(github.head_ref || github.ref_name, 'agent/') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'agent-ci' || '' }}
+    outputs:
+      set: >-
+        ${{ github.event_name == 'workflow_dispatch' && 'long' ||
+            github.event_name == 'pull_request' && startsWith(github.head_ref, 'agent/') &&
+            github.event.pull_request.head.repo.full_name == github.repository && 'short' || 'full' }}
+    steps:
+      - run: echo "turn granted"
+
   pre-commit:
+    needs: turn
     name: Pre-commit checks
     runs-on: ubuntu-22.04
     if: github.event_name == 'pull_request'
@@ -35,6 +52,7 @@ jobs:
           ./pre-commit.py --changed-from "origin/${{ github.base_ref }}"
 
   lint:
+    needs: turn
     name: Ruff and ty
     runs-on: ubuntu-22.04
     steps:
@@ -77,7 +95,7 @@ jobs:
   test:
     name: Test Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    needs: lint
+    needs: [turn, lint]
     # Only this job reads the token. The pyodide job installs PyPI packages at run
     # time without hash pins, so it and the other jobs must never see it.
     env:
@@ -89,14 +107,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04]
-        python-version: ["3.12", "3.13"]
-        include:
-          # Test on macOS and Windows for Python 3.12 only
-          - os: macos-latest
-            python-version: "3.12"
-          - os: windows-latest
-            python-version: "3.12"
+        include: >-
+          ${{ fromJSON(
+            needs.turn.outputs.set == 'short' &&
+            '[{"os": "ubuntu-22.04", "python-version": "3.12"}, {"os": "windows-latest", "python-version": "3.12"}]' ||
+            needs.turn.outputs.set == 'long' &&
+            '[{"os": "ubuntu-22.04", "python-version": "3.13"}, {"os": "macos-latest", "python-version": "3.12"}]' ||
+            '[{"os": "ubuntu-22.04", "python-version": "3.12"}, {"os": "ubuntu-22.04", "python-version": "3.13"}, {"os": "macos-latest", "python-version": "3.12"}, {"os": "windows-latest", "python-version": "3.12"}]'
+          ) }}
 
     steps:
       - uses: actions/checkout@v4
@@ -326,7 +344,8 @@ jobs:
   e1-report:
     name: E1 report (macOS)
     runs-on: macos-latest
-    needs: lint
+    needs: [turn, lint]
+    if: needs.turn.outputs.set != 'short'
     timeout-minutes: 90
     env:
       EEGPREP_REQUIRE_AMICA: "1"
@@ -364,6 +383,8 @@ jobs:
   # A plain `pip install eegprep` has no brackets. It must load, clean, and plot
   # the sample recording. Octave, MNE, PyBIDS, Picard, ONNX Runtime, and PyTorch stay out of this job.
   base-install:
+    needs: turn
+    if: needs.turn.outputs.set != 'long'
     name: Base install without optional extras
     runs-on: ubuntu-22.04
     steps:
@@ -442,7 +463,8 @@ jobs:
   pyodide:
     name: Pyodide harness, ICA benchmark, ICLabel browser parity, and ICLabel regeneration
     runs-on: ubuntu-22.04
-    needs: lint
+    needs: [turn, lint]
+    if: needs.turn.outputs.set != 'short'
     # The job took 46 to 77 minutes in recorded runs; the bound is 1.5 times the longest.
     timeout-minutes: 120
     # No secret, a read-only token and no stored Git credential: the harness
@@ -609,6 +631,8 @@ jobs:
   # Qt dialogs hang under offscreen Qt and the slow set exceeds this lane.
   # This lane deselects MATLAB-oracle unittest classes; they are not Python gaps.
   eeglab-python:
+    needs: turn
+    if: needs.turn.outputs.set != 'long'
     name: EEGLAB Python backend
     runs-on: ubuntu-22.04
     timeout-minutes: 90

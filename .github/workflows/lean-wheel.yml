@@ -31,7 +31,16 @@ permissions:
   contents: read
 
 jobs:
+  turn:
+    name: CI turn
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    environment: ${{ startsWith(github.head_ref || github.ref_name, 'agent/') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'agent-ci' || '' }}
+    steps:
+      - run: echo "turn granted"
+
   wheel:
+    needs: turn
     name: Build and verify
     runs-on: ubuntu-22.04
     timeout-minutes: 15

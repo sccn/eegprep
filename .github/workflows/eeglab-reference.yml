@@ -3,32 +3,41 @@ name: EEGLAB reference
 on:
   workflow_dispatch:
 
-env:
-  # MATLAB batch licensing token (MathWorks pilot, license 1144083, expires
-  # 2027-01-15). It licenses matlab-batch only, not the Engine API for Python,
-  # so the reference tests reach MATLAB through tests/matlab/eegprep_batch_engine_serve.m
-  # running inside matlab-batch (client: tests/matlab_batch_engine.py).
-  MLM_LICENSE_TOKEN: ${{ secrets.MATLAB_BATCH_TOKEN }}
-
 concurrency:
   # v8 is not the group held by an earlier lost-runner job on this ref.
   group: eeglab-reference-v8-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  turn:
+    name: CI turn
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    environment: ${{ startsWith(github.head_ref || github.ref_name, 'agent/') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'agent-ci' || '' }}
+    steps:
+      - run: echo "turn granted"
+
   reference:
+    needs: turn
     name: Reference (${{ matrix.shard }})
     runs-on: ubuntu-22.04
     # pytest-timeout names a stuck test first. This bound fails the job when the
     # runner is lost, instead of holding the concurrency group until the 180 minute default.
     timeout-minutes: 60
+    env:
+      # MATLAB batch licensing token (MathWorks pilot, license 1144083, expires
+      # 2027-01-15). It licenses matlab-batch only, not the Engine API for Python,
+      # so the reference tests reach MATLAB through tests/matlab/eegprep_batch_engine_serve.m
+      # running inside matlab-batch (client: tests/matlab_batch_engine.py).
+      MLM_LICENSE_TOKEN: ${{ secrets.MATLAB_BATCH_TOKEN }}
     strategy:
+      max-parallel: 3
       fail-fast: false
       matrix:
         # std_precomp, std_preclust, and the full-recording runica call stay in
         # their own shard. ds003061 stage comparisons stay in the parity shard.
         # The other shards split the rest of the suite by file.
-        shard: [heavy, hybrid, stats, study, misc, core, parity]
+        shard: [core, parity, study, heavy, misc, stats, hybrid]
 
     steps:
       - uses: actions/checkout@v4
@@ -478,8 +487,8 @@ jobs:
 
   summary:
     name: Reference summary
-    needs: reference
-    if: always()
+    needs: [turn, reference]
+    if: always() && needs.turn.result == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:

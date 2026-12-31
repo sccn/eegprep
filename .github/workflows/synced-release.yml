@@ -21,7 +21,16 @@ permissions:
   contents: read
 
 jobs:
+  turn:
+    name: CI turn
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    environment: ${{ startsWith(github.head_ref || github.ref_name, 'agent/') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'agent-ci' || '' }}
+    steps:
+      - run: echo "turn granted"
+
   dry-run:
+    needs: turn
     name: Build both packages, publish nothing
     runs-on: ubuntu-22.04
     steps:
