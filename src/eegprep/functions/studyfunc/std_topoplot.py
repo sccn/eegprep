@@ -185,7 +185,6 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
             axes.flat[position].set_title(label)
             position += 1
     _hide_unused(axes, position)
-    fig.suptitle("Cluster component scalp maps")
     setattr(
         fig,
         "eegprep_plot_metadata",

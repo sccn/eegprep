@@ -978,6 +978,30 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     plt.close(figure)
 
 
+def test_std_topoplot_member_labels_are_not_covered():
+    datasets = [pop_loadset(str(_SAMPLE_EPOCHS)) for _ in range(2)]
+    for index, dataset in enumerate(datasets, start=1):
+        dataset["subject"] = f"S{index}"
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    study["cluster"].append({"name": "Sample", "comps": [*range(1, 21)] * 2, "sets": [[1] * 20 + [2] * 20]})
+
+    _, figure = std_topoplot(study, alleeg, clusters=2, mode="apart")
+    try:
+        figure.canvas.draw()
+        labels = [axis.title for axis in figure.axes if axis.get_visible()]
+        assert len(labels) == 41
+        covered = [
+            (text.get_text(), label.get_text())
+            for text in figure.texts
+            for label in labels
+            if text.get_window_extent().overlaps(label.get_window_extent())
+        ]
+        assert covered == []
+    finally:
+        plt.close(figure)
+
+
 # EEGLAB 7620314b, std_readtopoclust on fresh clusters of ICs 1 through 8 and 1 through 32.
 @pytest.mark.parametrize(
     "polarity",
