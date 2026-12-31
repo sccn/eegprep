@@ -10,7 +10,7 @@ import numpy as np
 
 from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc.plot_utils import component_maps, python_literal
-from eegprep.functions.studyfunc._study_utils import sync_study_datasets
+from eegprep.functions.studyfunc._study_utils import dataset_identities, measures_match_datasets, sync_study_datasets
 from eegprep.functions.studyfunc.std_findsameica import std_findsameica
 
 
@@ -70,7 +70,9 @@ def parent_component_layout(
         block[: len(group)] = np.asarray(group[::-1])[:, None]
         blocks.append(block)
     # EEGLAB can store subjects in a different order. Each score row follows its stored column.
-    if np.size(parent.get("comps", [])) == len(comps) and comps:
+    info = parent.get("measureinfo") or {}
+    same_datasets = "dataset_ids" not in info or measures_match_datasets(parent, dataset_identities(study))
+    if same_datasets and np.size(parent.get("comps", [])) == len(comps) and comps:
         stored: dict[tuple[int, ...], list[int]] = {}
         for column, comp in zip(cluster_dataset_columns(parent), parent["comps"], strict=True):
             stored.setdefault(tuple(column), []).append(comp)
