@@ -652,6 +652,18 @@ Latin-1, and rebases dataset paths when the STUDY directory has moved.</p>
 <span class="n">STUDY</span><span class="p">,</span> <span class="n">ALLEEG</span><span class="p">,</span> <span class="n">com</span> <span class="o">=</span> <span class="n">pop_loadstudy</span><span class="p">(</span><span class="s2">&quot;analysis.study&quot;</span><span class="p">,</span> <span class="n">return_com</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>Reloading a STUDY preserves the order of numeric levels and keeps pooled
+levels together. For example, <code class="docutils literal notranslate"><span class="pre">[[1,</span> <span class="pre">2],</span> <span class="pre">3]</span></code> combines positions 1 and 2 in
+the first cell and keeps position 3 separate. If a dataset lacks
+<code class="docutils literal notranslate"><span class="pre">trialinfo</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_loadstudy</span></code> uses the trial information saved in the STUDY
+when it has one row per epoch. For factors that vary by trial, recompute
+the measures with <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> before plotting. For example, to
+recompute the ERP at Cz with the full datasets loaded, run</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">std_precomp</span>
+
+<span class="n">STUDY</span><span class="p">,</span> <span class="n">ALLEEG</span> <span class="o">=</span> <span class="n">std_precomp</span><span class="p">(</span><span class="n">STUDY</span><span class="p">,</span> <span class="n">ALLEEG</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;Cz&quot;</span><span class="p">],</span> <span class="n">erp</span><span class="o">=</span><span class="s2">&quot;on&quot;</span><span class="p">,</span> <span class="n">savetrials</span><span class="o">=</span><span class="s2">&quot;on&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
 <p>To save edited datasets with the STUDY, pass <code class="docutils literal notranslate"><span class="pre">resavedatasets=&quot;on&quot;</span></code> or choose
 <strong>Yes</strong> when <strong>File &gt; Save current study</strong> asks to resave modified datasets.
 EEGPrep writes only datasets marked <code class="docutils literal notranslate"><span class="pre">saved=&quot;no&quot;</span></code> and marks each one
