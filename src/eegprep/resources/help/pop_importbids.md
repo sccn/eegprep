@@ -52,8 +52,9 @@ If a filter matches no file, the import stops with an error before writing
 anything, even when no file has the requested entity.
 
 `EEG["session"]` numbers each participant's `ses-*` folders by name
-from 1. A `sessions` filter limits the count to selected folders. A task
-filter does not change the count. `EEG["run"]` is the run number in the
+from 1. A `sessions` filter limits the count to selected folders. Whether
+you select sessions by name or index, task, run and recording filters
+do not change the count. `EEG["run"]` is the run number in the
 filename. Both values appear in `STUDY["datasetinfo"]`. Derivatives keep
 the original session label in `sub-XX/ses-YY/eeg`. Files without a session
 folder stay in `sub-XX/eeg`.

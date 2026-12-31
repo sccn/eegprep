@@ -859,6 +859,13 @@ def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
     _, task = pop_importbids(root, sessions=["post", "pre"], bidstask="nback", outputdir=tmp_path / "task")
     assert {row["filename"]: row["session"] for row in task} == {nback: 2}
 
+    study, indexed_task, command = pop_importbids(
+        root, sessions=[0, 1], bidstask="nback", outputdir=tmp_path / "indexed_task", return_com=True
+    )
+    for records in (indexed_task, study["datasetinfo"]):
+        assert {row["filename"]: row["session"] for row in records} == {nback: 2}
+    assert "'sessions', {'ses-post' 'ses-pre'}" in command
+
     _, indexed = pop_importbids(root, sessions=[1], outputdir=tmp_path / "indexed")
     assert {row["filename"]: row["session"] for row in indexed} == pre
 

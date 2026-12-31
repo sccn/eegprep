@@ -107,16 +107,26 @@ def pop_importbids(
             f"pop_importbids: no supported EEG files found in {source}. "
             "Point it at a BIDS folder that contains .set, .edf, .bdf, or .vhdr files."
         )
-    # Before the loop below, which replaces index filters by the labels of the selected files.
-    selected_folders = _session_filter_folders(list_filters.get("sessions") if source.is_dir() else None, files)
     for key, token in (("sessions", "ses-"), ("recordings", "recording-"), ("tasks", "task-")):
         if any(isinstance(item, int) for item in list_filters.get(key, ())):
-            # pop_importbids.m accepts only names here, so record those of the selected files.
-            labels = sorted({_entity_value(Path(file).name, token) for file in files} - {""})
+            label_files = files
+            if key == "sessions" and source.is_dir() and list_filters.keys() & {"runs", "tasks", "recordings"}:
+                # Session indices apply after subject selection, before the later file filters.
+                label_files = bids_list_eeg_files(
+                    str(source),
+                    subjects=list_filters.get("subjects", ()),
+                    sessions=list_filters["sessions"],
+                    ignore_missing_entities=False,
+                )
+            labels = sorted({_entity_value(Path(file).name, token) for file in label_files} - {""})
             list_filters[key] = history_options["bidstask" if key == "tasks" else key] = labels
+    selected_folders = None
     if "sessions" in list_filters:
         # EEGLAB intersects session folder names (pop_importbids.m line 311).
-        history_options["sessions"] = [f"ses-{label}" for label in list_filters["sessions"]]
+        folders = [f"ses-{label}" for label in list_filters["sessions"]]
+        history_options["sessions"] = folders
+        if source.is_dir():
+            selected_folders = set(folders)
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
         _set_session_and_run(eeg, Path(filename).absolute(), selected_folders)
@@ -589,17 +599,6 @@ def _on_off(value: Any, name: str) -> bool:
 
 def _session_folder(eeg_folder: Path) -> Path | None:
     return eeg_folder.parent if eeg_folder.parent.name.startswith("ses-") else None
-
-
-def _session_filter_folders(sessions: Any, files: list[str]) -> set[str] | None:
-    if not sessions:
-        return None
-    labels = [sessions] if isinstance(sessions, (str, int)) else list(sessions)
-    if all(isinstance(label, str) for label in labels):
-        return {f"ses-{_entity_id(label)}" for label in labels}
-    # Only EEGPrep accepts indices. Use the folders resolved by file selection.
-    folders = (_session_folder(Path(name).absolute().parent) for name in files)
-    return {folder.name for folder in folders if folder is not None}
 
 
 def _set_session_and_run(eeg: dict[str, Any], path: Path, selected: set[str] | None) -> None:

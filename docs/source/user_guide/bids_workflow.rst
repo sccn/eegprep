@@ -148,7 +148,9 @@ Both numbers appear in ``STUDY["datasetinfo"]``. Derivatives keep the
 source layout, either ``sub-XX/ses-YY/eeg`` or ``sub-XX/eeg``.
 
 With ``ses-post`` and ``ses-pre``, importing both gives ``ses-pre``
-session 2. Selecting only ``sessions=["pre"]`` gives it session 1, as in
+session 2. If only ``ses-pre`` has an nback task, ``sessions=[0, 1]`` with
+``bidstask="nback"`` still gives it session 2. History lists both folders.
+Selecting only ``sessions=["pre"]`` gives it session 1, as in
 EEGLAB. If you import each session separately, both get session 1.
 Use ``EEG["etc"]["BIDS"]["session"]`` to tell the labels apart.
 For the same participant, ``pop_runica(..., concatcond="on")`` would
