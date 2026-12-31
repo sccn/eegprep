@@ -679,6 +679,9 @@ control where EEGLAB places it. The text of an edit box is centered, as in EEGLA
 dataset as a new one, and records the same history command as the menu.
 Cancel leaves <code class="docutils literal notranslate"><span class="pre">EEG</span></code> as it was. Without a display, for example over SSH,
 pass the file name instead: <code class="docutils literal notranslate"><span class="pre">EEG</span> <span class="pre">=</span> <span class="pre">pop_loadset(&quot;data.set&quot;)</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> records <code class="docutils literal notranslate"><span class="pre">loadmode</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose</span></code> in history when you supply
+them, even if you choose the defaults <code class="docutils literal notranslate"><span class="pre">loadmode=&quot;all&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose=&quot;on&quot;</span></code>.
+If you pass only a file name, history contains just the file name and path.</p>
 <p>File &gt; Import data &gt; Using the MNE-IO interface opens <code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code> for
 continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to

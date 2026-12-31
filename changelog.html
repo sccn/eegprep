@@ -593,6 +593,8 @@ MFF files with equal length epochs. A shorter category duration no longer
 prevents import or shifts later events. (#1707)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now logs the file path at INFO level before reading a dataset.
 Pass <code class="docutils literal notranslate"><span class="pre">verbose=&quot;off&quot;</span></code> to suppress the message. (#1703)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now keeps explicit <code class="docutils literal notranslate"><span class="pre">loadmode</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose</span></code> options in the
+history command, including <code class="docutils literal notranslate"><span class="pre">loadmode=&quot;all&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose=&quot;on&quot;</span></code>. (#1702)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">statcond</span></code> now prints the design and test name by default, including the
 Type III method for unpaired two-way ANOVA. Set <code class="docutils literal notranslate"><span class="pre">verbose=&quot;off&quot;</span></code> to
 silence these messages, for example in a loop. (#1693)</p></li>
