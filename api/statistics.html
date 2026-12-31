@@ -645,14 +645,17 @@ permutation inference are available. Multiple-comparison options are <code class
 <code class="docutils literal notranslate"><span class="pre">bonferroni</span></code>, <code class="docutils literal notranslate"><span class="pre">holm</span></code>, <code class="docutils literal notranslate"><span class="pre">fdr</span></code>, and Monte Carlo <code class="docutils literal notranslate"><span class="pre">max</span></code> or <code class="docutils literal notranslate"><span class="pre">cluster</span></code>
 correction; <code class="docutils literal notranslate"><span class="pre">bonferoni</span></code> and <code class="docutils literal notranslate"><span class="pre">holms</span></code> remain accepted migration spellings.</p>
 <p>As in FieldTrip, Bonferroni, Holm, and FDR leave the reported pointwise
-<code class="docutils literal notranslate"><span class="pre">pvalue</span></code> unchanged and apply their correction to <code class="docutils literal notranslate"><span class="pre">mask</span></code>. Monte Carlo
-probabilities use a plus-one estimate, so finite randomization runs cannot
-report zero probability. Max-statistic correction returns family-wise
-corrected probabilities and masks; two-condition tests use absolute t values
-for conventional two-sided inference. This fulfills the EEGLAB wrapper’s
-documented two-tailed output contract directly; FieldTrip’s internal
-<code class="docutils literal notranslate"><span class="pre">correcttail='alpha'</span></code> representation instead pairs a one-tail probability
-with a halved alpha threshold.</p>
+<code class="docutils literal notranslate"><span class="pre">pvalue</span></code> unchanged and apply their correction to <code class="docutils literal notranslate"><span class="pre">mask</span></code>.</p>
+<p>For two-condition Monte Carlo tests, count ties in both tails and double the
+smaller tail probability, capped at 1. With <code class="docutils literal notranslate"><span class="pre">N</span></code> random draws, each tail uses
+<code class="docutils literal notranslate"><span class="pre">(count</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">/</span> <span class="pre">(N</span> <span class="pre">+</span> <span class="pre">1)</span></code>, so the smallest possible p-value is <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">/</span> <span class="pre">(N</span> <span class="pre">+</span> <span class="pre">1)</span></code>.
+With all permutations, each tail uses <code class="docutils literal notranslate"><span class="pre">count</span> <span class="pre">/</span> <span class="pre">N</span></code> and the minimum is <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">/</span> <span class="pre">N</span></code>.
+For example, groups of three and four cases give 35 permutations, so no exact
+two-sided p-value can reach 0.05.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">max</span></code> correction compares each observed t value with the largest t value
+in each draw for the right tail and the smallest for the left. Undefined
+tests are ignored when finding these extremes and retain a NaN p-value.
+The corrected p-values are compared directly with <code class="docutils literal notranslate"><span class="pre">alpha</span></code> to form <code class="docutils literal notranslate"><span class="pre">mask</span></code>.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">mcorrect=&quot;fdr&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">statcondfieldtrip</span></code> uses FieldTrip’s Benjamini-Yekutieli
 correction. It is stricter than the default Benjamini-Hochberg correction in
 <code class="docutils literal notranslate"><span class="pre">eegprep.fdr</span></code>. Undefined tests count toward the number of comparisons but
@@ -672,12 +675,12 @@ connectivity explicitly when those dimensions are present.</p>
 <p>The supported cluster policy is a parametric cluster-forming threshold and
 FieldTrip’s default <code class="docutils literal notranslate"><span class="pre">clusterstatistic=&quot;maxsum&quot;</span></code>. Set <code class="docutils literal notranslate"><span class="pre">clusteralpha</span></code> to
 derive the critical t or F value, or provide a positive <code class="docutils literal notranslate"><span class="pre">clustercritval</span></code>
-directly. Positive and negative t-value clusters are formed separately. The
-largest absolute cluster mass across both signs is retained for every
-permutation, giving one direct two-sided family-wise null distribution; F tests
-use their right tail. This is intentionally more explicit than FieldTrip’s
-internal representation using separate one-tail probabilities and a corrected
-alpha threshold.</p>
+directly. Positive and negative t-value clusters are formed separately. Each
+cluster’s mass is compared with the largest mass of its own sign in each
+draw, using zero when no cluster of that sign forms. The resulting tail
+probability is doubled and capped at 1. The reported <code class="docutils literal notranslate"><span class="pre">cluster_null</span></code> keeps
+the largest mass across both signs per draw, so it cannot reproduce these
+p-values on its own. F tests use only the right tail.</p>
 <p>Paired two-condition permutations swap labels independently within each case;
 unpaired permutations pool case labels and split them back into the original
 group sizes. Integer <code class="docutils literal notranslate"><span class="pre">naccu</span></code> values use a seedable Monte Carlo sample and the

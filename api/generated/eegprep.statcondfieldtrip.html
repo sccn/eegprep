@@ -556,7 +556,8 @@
 <p>The standalone backend supports paired and unpaired two-condition t-tests
 plus unpaired one-way ANOVA. Condition arrays may have any number of
 feature axes; cases occupy <code class="docutils literal notranslate"><span class="pre">axis</span></code> and result arrays preserve the feature
-shape.</p>
+shape. For two conditions, Monte Carlo p-values are twice the smaller
+tail probability, capped at 1.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -599,7 +600,9 @@ for compatibility with the MATLAB function’s three outputs. Pointwise
 corrections leave <code class="docutils literal notranslate"><span class="pre">pvalue</span></code> unadjusted and correct <code class="docutils literal notranslate"><span class="pre">mask</span></code> instead;
 max-statistic and cluster correction return family-wise corrected
 <code class="docutils literal notranslate"><span class="pre">pvalue</span></code>. Cluster results also expose the observed labels, cluster
-records, critical statistic, and maximum-cluster null distribution.</p>
+records, critical statistic, and maximum-cluster null distribution.
+<code class="docutils literal notranslate"><span class="pre">cluster_null</span></code> pools both signs, so it cannot by itself reproduce
+the sign-specific cluster p-values for a two-condition test.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
