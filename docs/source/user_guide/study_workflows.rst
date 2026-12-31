@@ -619,13 +619,13 @@ dataset on the next STUDY check or edit. Removing datasets directly from
 to its row, for example unsaved datasets with the same ``setname``, or a
 dataset saved under another path since the STUDY was last checked.
 
-A blank subject code stays blank in the STUDY. All datasets with blank codes
-count as one subject. To keep participants separate, assign a distinct code
-to each participant with ``std_editset`` or the STUDY dialog.
-
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
 identical test fixtures across subjects.
+
+A blank subject code stays blank in the STUDY. All datasets with blank codes
+count as one subject. To keep participants separate, assign a distinct code
+to each participant with ``std_editset`` or the STUDY dialog.
 
 Precluster and cluster ICA components:
 
