@@ -115,7 +115,8 @@ def std_precomp(
     Channels are matched across datasets by label in the merged montage order
     from ``eeg_mergelocs``. Numeric selections start at 1 in that merged list.
     With ``interp='off'``, each dataset must have at least one selected channel
-    and contributes only to the channels it has.
+    and contributes only to the channels it has. Datasets of one subject and
+    session must have the same selected channels.
     ``erpim="on"`` computes one image per contributing dataset. Set ``nlines`` and
     ``smoothing`` (both default to 10) in ``erpimparams``. Use ``sorttype``
     to sort trials by event latency or a numeric ``sortfield`` within ``sortwin``.
@@ -386,12 +387,24 @@ def _precompute_channels(
     selected = _channel_indices(chanorcomp, labels)
     requested = {labels[i].lower() for i in selected}
     if not interp:
+        session_channels: dict[tuple[str, str], set[str]] = {}
         for info, lookup in zip(datasetinfo, lookups, strict=True):
-            if requested.isdisjoint(lookup):
+            present = requested & lookup.keys()
+            if not present:
                 names = ", ".join(labels[i] for i in selected)
                 raise ValueError(
                     f"Channel(s) {names} not found for subject {info['subject']}. "
                     "Use interp='on' to interpolate missing channels."
+                )
+            # EEGLAB merges the recordings of a session and reads an empty session as 1.
+            session = info.get("session")
+            session = "1" if session in (None, "", []) else str(session)
+            first = session_channels.setdefault((info["subject"], session), present)
+            if present != first:
+                names = ", ".join(labels[i] for i in selected if labels[i].lower() in present ^ first)
+                raise ValueError(
+                    f"The recordings of subject {info['subject']}, session {session}, do not all have "
+                    f"channel(s) {names}. Use interp='on' to interpolate missing channels."
                 )
     datasets = datasets.copy()
     for index, (eeg, lookup, components) in enumerate(zip(datasets, lookups, rmcomps)):

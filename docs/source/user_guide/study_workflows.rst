@@ -186,7 +186,8 @@ EEGLAB sidecar measure files.
 
 Channel precomputation matches channels by label across datasets in the merged
 montage order from ``eeg_mergelocs``. Repeated channel labels raise an error.
-With ``interp='off'``, each dataset must contain at least one requested channel.
+With ``interp='off'``, each dataset must contain at least one requested channel,
+and all datasets of one subject and session must contain the same ones.
 For example, if you request Fz and Pz and only the first of two subjects has Pz,
 ``std_readdata`` returns one row for Pz and two for Fz. It leaves out missing
 observations. If you later remove every dataset that has Pz, reading or
