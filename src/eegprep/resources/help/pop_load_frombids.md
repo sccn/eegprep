@@ -35,7 +35,12 @@ With `bidschanloc=True`, a `recording-head` file uses its own
 determines which `coordsystem.json` applies. A head table prefers a head
 JSON file, then a shared one. A shared table prefers a shared JSON file.
 In each search, a matching recording label takes priority, followed by
-the most matching task and run labels.
+a matching acquisition label, then the most matching task and run labels.
+
+An `acq-A` recording prefers an `acq-A` table, then a shared table.
+It never uses positions or units from `acq-B`. An `acq-A` table can use
+shared units. If a shared table has no shared JSON file, the importer
+can use the `acq-A` JSON file with a warning.
 
 If no match or shared file exists, the importer can use a file for a
 different task or run. It can also use a labeled file when the source

@@ -263,6 +263,7 @@ def pop_load_frombids(
             break
 
         eeg_recording = query_entities.get('recording')
+        eeg_acquisition = query_entities.get('acquisition')
 
         def _location_file(source, suffix, extension):
             query = query_for_adjacent_fpath(source, suffix=suffix, extension=extension)
@@ -272,6 +273,12 @@ def pop_load_frombids(
             for key in ('recording', 'task', 'run'):
                 strict[key] = [query[key], missing] if key in query else missing
 
+            # Without an EEG acquisition label, keep the existing choice of electrode table.
+            acquisition = query.get('acquisition', eeg_acquisition)
+            if acquisition is not None:
+                strict['acquisition'] = [acquisition, missing] if 'acquisition' in query else missing
+                query['acquisition'] = [acquisition, missing]
+
             space = ('space',) if suffix == 'coordsystem' else ()
             files = layout_get_lenient(layout, **strict, return_type='object', tolerate_missing=('desc', *space))
 
@@ -280,6 +287,7 @@ def pop_load_frombids(
                 # PyBIDS can equate run-001 and run-1. Prefer the original spelling on a tie.
                 return (
                     'recording' in entities,
+                    acquisition is not None and 'acquisition' in entities,
                     int('task' in entities) + int('run' in entities),
                     run is not None and str(entities.get('run')) == str(run),
                 )
@@ -288,8 +296,7 @@ def pop_load_frombids(
                 best = max(map(priority, files))
                 matches = [file for file in files if priority(file) == best]
             else:
-                # EEGLAB takes the first available file. Even for a shared table,
-                # keep the EEG recording constraint when looking up its units.
+                # Even for a shared table, keep the EEG recording constraint on its units.
                 if eeg_recording is None:
                     query.pop('recording', None)
                 else:
@@ -305,7 +312,7 @@ def pop_load_frombids(
                     return None
                 warning(
                     f"Falling back to {matches[0].filename} because no {suffix} file matches "
-                    f"the recording, task and run labels of {os.path.basename(source)}."
+                    f"the recording, acquisition, task and run labels of {os.path.basename(source)}."
                 )
 
             if len(matches) > 1:

@@ -252,10 +252,15 @@ With ``bidschanloc=True``, a file named
 a head JSON file, then a shared one. A shared table prefers a shared
 JSON file. Neither lookup needs a ``channels.tsv`` file.
 
+For an EEG file labeled ``acq-A``, the importer prefers an ``acq-A`` table,
+then a shared table. It never takes positions or units from ``acq-B``.
+An ``acq-A`` table can use a shared JSON file. If a shared table lacks
+a shared JSON file, the importer can use the ``acq-A`` JSON with a warning.
+
 The importer first looks for files whose recording, task and run labels
 match the source or are absent. The source is the EEG file for the table
 and the table for the JSON file. A matching recording takes priority,
-followed by the greatest number of matching task and run labels.
+then a matching acquisition, then the most matching task and run labels.
 
 If that search fails, the importer relaxes the task and run filters.
 It can also use a labeled file when the source lacks a recording label.

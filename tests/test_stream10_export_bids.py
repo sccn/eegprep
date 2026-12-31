@@ -430,6 +430,13 @@ def test_bids_import_prefers_the_value_column(tmp_path):
 @pytest.mark.parametrize(
     "case, tables, systems, expected_table, expected_system, z",
     [
+        ("acq_shared", {"": 60}, [""], "", "", 60),
+        ("acq_own", {"_acq-A": 70, "": 60}, ["_acq-A", ""], "_acq-A", "_acq-A", 70),
+        ("acq_other_and_shared", {"_acq-B": 90, "": 60}, ["_acq-B", ""], "", "", 60),
+        ("acq_own_shared_system", {"_acq-A": 60}, [""], "_acq-A", "", 60),
+        ("acq_own_json", {"": 60}, ["_acq-A"], "", "_acq-A", 60),
+        ("acq_foreign_json", {"": 60}, ["_acq-B"], "", None, 60),
+        ("acq_foreign", {"_acq-B": 90}, ["_acq-B"], None, None, 6),
         ("plain", {"": 60}, [""], "", "", 60),
         ("shared", {"": 60}, [""], "", "", 60),
         ("tagged", {"_recording-head": 60}, ["_recording-head"], "_recording-head", "_recording-head", 60),
@@ -481,7 +488,7 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
         description.write_text(json.dumps(metadata), encoding="utf-8")
     if not case.startswith("plain"):
         tag = {"run": "_run-01_recording-head", "different_run": "_run-02", "run_json": "_run-01"}.get(
-            case, "_recording-head"
+            case, "_acq-A" if case.startswith("acq") else "_recording-head"
         )
         if case.startswith("desc"):
             tag += "_desc-cleaned"
@@ -497,7 +504,7 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
             f"name\tx\ty\tz\nFz\t10\t20\t30\nCz\t40\t50\t{height}\n", encoding="utf-8"
         )
     for tag in systems:
-        units = "cm" if tag == "_recording-arm" and case.endswith("_json") else "mm"
+        units = "cm" if tag in ("_recording-arm", "_acq-B") and case.endswith("_json") else "mm"
         (folder / f"sub-01{tag}_coordsystem.json").write_text(
             json.dumps({"EEGCoordinateSystem": "CTF", "EEGCoordinateUnits": units}), encoding="utf-8"
         )
@@ -515,11 +522,16 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
             assert key not in report
         else:
             assert Path(report[key]) == folder.relative_to(root) / f"sub-01{tag}_{suffix}"
+    if case.startswith("acq"):
+        _, datasets = pop_importbids(root, bidschanloc="on", bidsevent="off", outputdir=tmp_path / "out")
+        imported = datasets[0]["chanlocs"][1]
+        assert imported["labels"] == "Cz"
+        assert (imported["X"], imported["Y"], imported["Z"]) == (cz["X"], cz["Y"], cz["Z"])
     assert not any("Found multiple BIDS" in message for message in report["Warnings"])
     fallbacks = [message for message in report["Warnings"] if "Falling back" in message]
     if case in ("plain_foreign", "plain_task", "different_run", "plain_run"):
         assert len(fallbacks) == 1 and Path(report["ElectrodesFrom"]).name in fallbacks[0]
-    elif case in ("plain_task_json", "run_json", "head_json"):
+    elif case in ("plain_task_json", "run_json", "head_json", "acq_own_json"):
         assert len(fallbacks) == 1 and Path(report["CoordsystemFrom"]).name in fallbacks[0]
     else:
         assert not fallbacks
