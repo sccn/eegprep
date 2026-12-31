@@ -594,6 +594,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     chaninfo = eeglab_dict['chaninfo']
     if (
         isinstance(chaninfo, dict)
+        and 'urchanlocs' in EEG
         and is_matlab_empty(eeglab_dict['urchanlocs'])
         and not is_matlab_empty(eeglab_dict['chanlocs'])
     ):
