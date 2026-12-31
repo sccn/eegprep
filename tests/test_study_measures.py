@@ -455,10 +455,10 @@ def test_readers_after_remove_components(precomputed_reader_pair, fresh_s2_reade
         _, expected, _, _ = std_readdata(fresh, fresh_alleeg, datatype=measure, clusters=1)
         np.testing.assert_array_equal(actual[0], expected[0])
 
-    _, topo, chan_axis = std_readtopo(study, alleeg, clusters=1)
-    _, fresh_topo, fresh_chan_axis = std_readtopo(fresh, fresh_alleeg, clusters=1)
+    _, topo, *axes = std_readtopo(study, alleeg, clusters=1)
+    _, fresh_topo, *fresh_axes = std_readtopo(fresh, fresh_alleeg, clusters=1)
     np.testing.assert_array_equal(topo[0], fresh_topo[0])
-    np.testing.assert_array_equal(chan_axis, fresh_chan_axis)
+    np.testing.assert_array_equal(axes, fresh_axes)
 
     _, comp_cells, *_ = std_erpplot(study, alleeg, clusters=1, noplot="on")
     _, fresh_comp_cells, *_ = std_erpplot(fresh, fresh_alleeg, clusters=1, noplot="on")
@@ -515,8 +515,8 @@ def test_readers_after_remove_nonuniform_component_subset(distinct_ica_subjects)
     _, expected_erp, _, _ = std_readerp(fresh, fresh_alleeg, clusters=1)
     np.testing.assert_array_equal(actual_erp[0], expected_erp[0])
 
-    _, actual_topo, _ = std_readtopo(study, alleeg, clusters=1)
-    _, expected_topo, _ = std_readtopo(fresh, fresh_alleeg, clusters=1)
+    _, actual_topo, _, _ = std_readtopo(study, alleeg, clusters=1)
+    _, expected_topo, _, _ = std_readtopo(fresh, fresh_alleeg, clusters=1)
     np.testing.assert_array_equal(actual_topo[0], expected_topo[0])
 
     with pytest.raises(ValueError, match="available component IDs: 2, 3"):
@@ -640,8 +640,8 @@ def test_readers_keep_old_rows_when_file_replaced_under_same_subject(
         _, orig_comp, _, _ = std_readdata(original_study, datatype=measure, clusters=1)
         np.testing.assert_array_equal(comp_data[0], orig_comp[0])
 
-    _, topo, _ = std_readtopo(study, alleeg, clusters=1)
-    _, orig_topo, _ = std_readtopo(original_study, clusters=1)
+    _, topo, _, _ = std_readtopo(study, alleeg, clusters=1)
+    _, orig_topo, _, _ = std_readtopo(original_study, clusters=1)
     np.testing.assert_array_equal(topo[0], orig_topo[0])
 
     for measure in _PRECLUST_CACHED_MEASURES:
@@ -699,8 +699,8 @@ def test_readers_accept_renamed_setname_or_filename(precomputed_reader_pair, ren
         _, orig_comp, _, _ = std_readdata(original_study, original_alleeg, datatype=measure, clusters=1)
         np.testing.assert_array_equal(comp_data[0], orig_comp[0])
 
-    _, topo, _ = std_readtopo(study, alleeg, clusters=1)
-    _, orig_topo, _ = std_readtopo(original_study, original_alleeg, clusters=1)
+    _, topo, _, _ = std_readtopo(study, alleeg, clusters=1)
+    _, orig_topo, _, _ = std_readtopo(original_study, original_alleeg, clusters=1)
     np.testing.assert_array_equal(topo[0], orig_topo[0])
 
     _, ch_cells, *_ = std_erpplot(study, alleeg, channels=[1], noplot="on")
@@ -764,6 +764,65 @@ def test_readers_refuse_renamed_subject(precomputed_reader_pair):
             std_preclust(study, alleeg, 1, {"measure": measure, "npca": 3})
 
 
+def _ica_channel_study(datasets):
+    study, alleeg = pop_study(None, datasets, name="ICA channels")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", recompute="on")
+    study["cluster"].extend(
+        [
+            {"name": "Mixed", "sets": [[1] * 4 + [2] * 4 + [3] * 4], "comps": [1, 2, 3, 4] * 3},
+            {"name": "Subset", "sets": [[2] * 4], "comps": [1, 2, 3, 4]},
+        ]
+    )
+    return study, alleeg
+
+
+def test_matlab_std_topo_channels(eeglab_matlab_engine, tmp_path):
+    grids, x, y, mean, signed, signs, subset = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_topo_channels", str(_SAMPLE_EPOCHS), str(tmp_path), nargout=7
+    )
+    study, alleeg = _ica_channel_study([pop_loadset(str(tmp_path / f"S{i}.set")) for i in range(1, 4)])
+    _, maps, topox, topoy = std_readtopo(study, alleeg, clusters=1)
+    np.testing.assert_allclose(topox, x.ravel(), atol=1e-12, rtol=0)
+    np.testing.assert_allclose(topoy, y.ravel(), atol=1e-12, rtol=0)
+    study, figure = std_topoplot(study, alleeg, clusters=[2, 3])
+    plt.close(figure)
+    cluster = study["cluster"][1]
+    np.testing.assert_array_equal(cluster["topopol"], signs.ravel())
+    np.testing.assert_array_equal(study["cluster"][2]["topopol"], subset.ravel())
+    for actual, expected in ((maps[0], grids), (cluster["topo"], mean), (cluster["topoall"], signed)):
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9 * np.nanmax(np.abs(expected)))
+
+
+def test_std_topo_channels():
+    source = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for i, indices in enumerate((np.arange(32), np.arange(24), np.arange(31, 7, -1)), start=1):
+        eeg = deepcopy(source)
+        eeg.update(subject=f"S{i}", filename=f"S{i}.set")
+        if i > 1:
+            maps = source["icawinv"][indices, :24]
+            eeg.update(
+                icachansind=indices, icawinv=maps, icaweights=np.linalg.pinv(maps), icasphere=np.eye(24), icaact=[]
+            )
+        datasets.append(eeg)
+    study, alleeg = _ica_channel_study(datasets)
+    grids = study["cluster"][0]["topogrid"]
+    assert grids.shape == (3, 32, 67, 67)
+    assert np.isnan(grids[1:, 24:]).all()
+    for index, mode in ((2, "together"), (3, "apart")):
+        study, figure = std_topoplot(study, alleeg, clusters=index, mode=mode)
+        plt.close(figure)
+        assert sum(len(axis.images) for axis in figure.axes) == (1 if index == 2 else 5)
+
+
+def test_std_precomp_scalp_requires_locations():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg["chanlocs"] = [{"labels": f"E{i}"} for i in range(32)]
+    study, alleeg = pop_study(None, [eeg], name="No locations")
+    with pytest.raises(ValueError, match="Channel locations are required for computing scalp topographies"):
+        std_precomp(study, alleeg, "components", scalp="on")
+
+
 def test_std_topoplot_preserves_component_maps(distinct_ica_subjects):
     study, alleeg = pop_study(None, deepcopy(distinct_ica_subjects[:2]), name="Scalp maps")
     study["datasetinfo"][0]["comps"] = [1, 4]
@@ -775,9 +834,13 @@ def test_std_topoplot_preserves_component_maps(distinct_ica_subjects):
 
     original = {}
     for index in (1, 2):
-        _, maps, channels = std_readtopo(study, alleeg, clusters=index)
-        original[index] = maps[0].copy(), channels.copy()
-    np.testing.assert_array_equal(original[2][0], [alleeg[0]["icawinv"][:, 1], alleeg[1]["icawinv"][:, 0]])
+        _, maps, x, y = std_readtopo(study, alleeg, clusters=index)
+        original[index] = maps[0].copy(), x.copy(), y.copy()
+    expected_grids = [
+        eegprep.topoplot(eeg["icawinv"][:, comp], eeg["chanlocs"], noplot="on", plotrad=0.55, intrad=0.55)[1]
+        for eeg, comp in zip(alleeg, (1, 0), strict=True)
+    ]
+    np.testing.assert_array_equal(original[2][0], expected_grids)
 
     plots = []
     for _ in range(2):
@@ -788,24 +851,25 @@ def test_std_topoplot_preserves_component_maps(distinct_ica_subjects):
         finally:
             plt.close(fig)
 
-    for index, (expected, axis) in original.items():
-        _, maps, channels = std_readtopo(study, alleeg, clusters=index)
+    for index, (expected, old_x, old_y) in original.items():
+        _, maps, x, y = std_readtopo(study, alleeg, clusters=index)
         np.testing.assert_array_equal(maps[0], expected)
-        np.testing.assert_array_equal(channels, axis)
+        np.testing.assert_array_equal(x, old_x)
+        np.testing.assert_array_equal(y, old_y)
     for first, second in zip(*plots, strict=True):
         np.testing.assert_array_equal(first, second)
     mean, aligned, polarity = plots[1]
     np.testing.assert_array_equal(mean, aligned.mean(axis=0))
     raw = original[1][0]
-    flat = raw.reshape(-1, raw.shape[-1])
-    np.testing.assert_array_equal(aligned * polarity[:, None], flat[~np.isnan(flat).all(axis=1)])
+    flat = raw.reshape(-1, 67, 67)
+    np.testing.assert_array_equal(aligned * polarity[:, None, None], flat[~np.isnan(flat).all(axis=(1, 2))])
 
     _, report = std_checkfiles(study, alleeg, return_report=True)
     assert report["measure_cache"]["checked"] == [
-        {"group": "cluster", "index": 1, "field": "topodata", "shape": list(raw.shape)}
+        {"group": "cluster", "index": 1, "field": "topogrid", "shape": list(raw.shape)}
     ]
     cleared = std_rmalldatafields(study, "components")
-    assert {"topodata", "topo", "topoall", "topopol"}.isdisjoint(cleared["cluster"][0])
+    assert {"topogrid", "topo", "topoall", "topopol"}.isdisjoint(cleared["cluster"][0])
 
 
 def test_readers_after_reorder_datasets(precomputed_reader_pair, fresh_reordered_reader_study, distinct_ica_subjects):
@@ -827,8 +891,8 @@ def test_readers_after_reorder_datasets(precomputed_reader_pair, fresh_reordered
         _, exp_comp, _, _ = std_readdata(fresh, fresh_alleeg, datatype=measure, clusters=1)
         np.testing.assert_array_equal(comp_data[0], exp_comp[0])
 
-    _, topo, _ = std_readtopo(study, alleeg, clusters=1)
-    _, exp_topo, _ = std_readtopo(fresh, fresh_alleeg, clusters=1)
+    _, topo, _, _ = std_readtopo(study, alleeg, clusters=1)
+    _, exp_topo, _, _ = std_readtopo(fresh, fresh_alleeg, clusters=1)
     np.testing.assert_array_equal(topo[0], exp_topo[0])
 
     _, ch_cells, *_ = std_erpplot(study, alleeg, channels=[1], noplot="on")
@@ -2368,7 +2432,7 @@ def test_component_precompute_allcomps_keeps_every_dataset_component(full, short
     assert cluster["sets"][0] == [1] * n1 + [2] * n2
     assert cluster["comps"] == list(range(1, n1 + 1)) + list(range(1, n2 + 1))
     assert cluster["measureinfo"]["components"] == list(range(1, 33))
-    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topodata"):
+    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topogrid"):
         values = np.asarray(cluster[field])
         alone = np.asarray(reference["cluster"][0][field])
         np.testing.assert_array_equal(values[full], alone[0])
@@ -2430,7 +2494,7 @@ def test_std_precomp_components_drop_measures_of_another_selection():
     study, alleeg = std_precomp(study, alleeg, "components", erp="on", scalp="on")
     study, alleeg = std_precomp(study, alleeg, "components", spec="on", allcomps="on")
 
-    assert {"erpdata", "erptimes", "topodata"}.isdisjoint(study["cluster"][0])
+    assert {"erpdata", "erptimes", "topogrid"}.isdisjoint(study["cluster"][0])
     with pytest.raises(ValueError, match="have not been precomputed"):
         std_readerp(study, alleeg, clusters=1, components=[1])
 
@@ -2570,7 +2634,7 @@ def test_pop_precomp_gui_ersp_respects_ntimesout():
     assert len(study["changrp"][0]["ersptimes"]) == 12
 
 
-def test_pop_precomp_gui_components_scalp_only_populates_topodata():
+def test_pop_precomp_gui_components_scalp_only_populates_topogrid():
     eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
     eeg.update({"subject": "S01", "condition": "target"})
     study, datasets = pop_study(None, [eeg], name="Scalp only study")
@@ -2578,9 +2642,10 @@ def test_pop_precomp_gui_components_scalp_only_populates_topodata():
 
     study, _datasets, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
 
-    topo = np.asarray(study["cluster"][0]["topodata"], dtype=float)
-    assert topo.shape == (1, 2, 4)
-    assert np.all(np.isfinite(topo))
+    topo = np.asarray(study["cluster"][0]["topogrid"], dtype=float)
+    assert topo.shape == (1, 2, 67, 67)
+    assert np.isfinite(topo[:, :, 33, 33]).all()
+    assert np.isnan(topo[:, :, 0, 0]).all()
     assert "scalp='on'" in command
 
 

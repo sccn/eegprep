@@ -539,21 +539,23 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
-With ``scalp="on"``, ``std_precomp`` stores the original component maps in
-``STUDY["cluster"][0]["topodata"]``. You can plot the parent cluster again
-or use ``std_readtopo`` to read the original maps for the parent or a child
-cluster from the returned ``STUDY`` without repeating ``std_precomp``.
+With ``scalp="on"``, ``std_precomp`` interpolates each component on a 67 by 67
+grid using that dataset's ICA channels in their original order. The datasets
+can use different electrodes. The parent field ``STUDY["cluster"][0]["topogrid"]``
+has axes for dataset, component, row and column. Missing components have
+only NaN values. Use ``STUDY, maps, topox, topoy = std_readtopo(STUDY, ALLEEG, clusters=1)``
+to read the original grids and their coordinates, even after plotting.
 
 For component clusters, ``std_topoplot`` draws the mean scalp map or the
 individual member maps. It aligns their signs in three passes. Each pass
 compares the interpolated maps with their current mean and reverses maps
-with a negative Pearson correlation. Changing the display radius does not
-affect this calculation.
+with a negative Pearson correlation. The interpolation radius is 0.55.
+The ``plotrad`` option has no effect on these plots.
 
 Each plotted cluster stores the final signs in ``topopol`` in member order.
-A value of +1 keeps the original map and −1 reverses it. Each row of
-``topoall`` holds the signed channel values for one member. The cluster
-centroid ``topo`` is the mean of these rows at each channel.
+A value of +1 keeps the original map and −1 reverses it. Each entry in
+``topoall`` holds one signed grid. The cluster centroid ``topo`` is the mean
+of these grids at each point.
 
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on

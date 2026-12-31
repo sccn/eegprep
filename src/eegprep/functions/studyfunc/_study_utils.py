@@ -62,7 +62,7 @@ STUDY_DATA_FIELDS = (
     "erpimevents",
     "erpimtrials",
     "erpimtimes",
-    "topodata",
+    "topogrid",
     "topo",
     "topox",
     "topoy",

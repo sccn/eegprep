@@ -133,17 +133,17 @@ def std_readtopo(
     clusters: Any = None,
     components: Any = None,
     **_kwargs: Any,
-) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray]:
-    """Read cached STUDY component scalp topographies."""
+) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
+    """Return the STUDY, component scalp grids and their topox and topoy axes."""
     _ = ALLEEG
     study = ensure_study(STUDY)
     clusters_list = cluster_list(study)
     cluster_index = _component_cluster_index(study, clusters)
     cluster = clusters_list[cluster_index - 1]
     source = clusters_list[0] if cluster_index > 1 else cluster
-    if "topodata" not in source:
+    if "topogrid" not in source:
         raise ValueError("component scalp topographies have not been precomputed")
-    aligned = align_component_cache(study, source, np.asarray(source["topodata"], dtype=float), "scalp topography")
+    aligned = align_component_cache(study, source, np.asarray(source["topogrid"], dtype=float), "scalp topography")
     data = aligned.data
     if cluster_index > 1:
         dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
@@ -151,8 +151,7 @@ def std_readtopo(
     elif components is not None:
         selected = component_measure_selection(components, aligned.component_axis)
         data = data[:, selected, :]
-    channel_axis = np.arange(1, data.shape[-1] + 1, dtype=int) if data.ndim else np.asarray([], dtype=int)
-    return study, [data], channel_axis
+    return study, [data], np.asarray(source["topox"]), np.asarray(source["topoy"])
 
 
 def std_readpac(

@@ -13,6 +13,7 @@ from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
 from eegprep.functions.popfunc._rejection import component_rejection_flags
 from eegprep.functions.popfunc._event_utils import events_as_list
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
@@ -30,6 +31,7 @@ from eegprep.functions.popfunc.plot_utils import (
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
 from eegprep.functions.sigprocfunc.erpimage_engine import compute_erpimage
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
+from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
 from eegprep.functions.studyfunc._study_utils import (
     STUDY_DATA_FIELDS,
@@ -56,6 +58,8 @@ _ERSP_CYCLES = [3, 0.5]
 _ERSP_PADRATIO = 1
 _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
+_SCALP_RADIUS = 0.55
+_SCALP_GRID_SIZE = 67
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
     "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
@@ -235,11 +239,17 @@ def std_precomp(
         cluster["measureinfo"]["dataset_ids"] = list(dataset_ids)
         # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
         stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
+        if "scalp" in computed:
+            stale.update(("topo", "topoall", "topopol"))
         if not _has_component_pairs(parent, cluster["sets"][0], cluster["comps"]):
             stale.update(STUDY_DATA_FIELDS)
         kept = {key: value for key, value in parent.items() if key not in stale}
         clusters = list(study.get("cluster") or [parent])
         clusters[0] = {**kept, **cluster}
+        if "scalp" in computed:
+            for child in clusters[1:]:
+                for field in ("topo", "topoall", "topopol", "topox", "topoy"):
+                    child.pop(field, None)
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
@@ -582,7 +592,9 @@ def _precompute_components(
     if same_components and "erspdata" in cached:
         _carry(cluster["measureinfo"], cached["measureinfo"], ("erspparams",))
     if scalp:
-        cluster["topodata"] = _component_topographies(datasets, selected, selection_mask)
+        cluster["topogrid"], cluster["topox"], cluster["topoy"] = _component_topographies(
+            datasets, selected, selection_mask
+        )
     if "erpim" in computed:
         if same_components and _keep_cached(cached, "erpimdata", force):
             _carry(cluster, cached, ERPIMAGE_FIELDS)
@@ -1261,25 +1273,41 @@ def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any], set
     )
 
 
+def _ica_locations(dataset: dict[str, Any]) -> list[dict[str, Any]]:
+    locations = chanlocs_as_list(dataset.get("chanlocs"))
+    if not locations:
+        return []
+    indices = normalize_icachansind(dataset.get("icachansind"), nbchan=len(locations))
+    return [locations[index] for index in indices] if indices.size else locations
+
+
 def _component_topographies(
     datasets: list[dict[str, Any]], selected: np.ndarray, selection_mask: np.ndarray
-) -> list[Any]:
-    topographies = []
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    grids = np.full((*selection_mask.shape, _SCALP_GRID_SIZE, _SCALP_GRID_SIZE), np.nan)
     for dataset_index, eeg in enumerate(datasets):
         _log_component_dataset("scalp", dataset_index, datasets)
         maps = np.asarray(eeg.get("icawinv", []), dtype=float)
         if maps.size == 0:
             raise ValueError("scalp component precompute requires EEG.icawinv")
-        dataset_maps = []
-        for component_position, component_index in enumerate(selected):
-            if not selection_mask[dataset_index, component_position]:
-                dataset_maps.append(np.full(maps.shape[0], np.nan))
-                continue
-            if component_index >= maps.shape[1]:
+        locations = _ica_locations(eeg)
+        if not any(not is_empty_value(loc.get("theta")) for loc in locations):
+            raise ValueError("Channel locations are required for computing scalp topographies")
+        for position in np.flatnonzero(selection_mask[dataset_index]):
+            component = selected[position]
+            if component >= maps.shape[1]:
                 raise ValueError("requested components exceed EEG.icawinv columns")
-            dataset_maps.append(maps[:, component_index])
-        topographies.append(np.asarray(dataset_maps, dtype=float))
-    return np.asarray(topographies, dtype=float).tolist()
+            _, grid, _, xi, yi = topoplot(
+                maps[:, component],
+                locations,
+                noplot="on",
+                plotrad=_SCALP_RADIUS,
+                intrad=_SCALP_RADIUS,
+                gridscale=_SCALP_GRID_SIZE,
+            )
+            grids[dataset_index, position] = grid
+    # std_topo stores the first column of each mesh, with MATLAB's axes reversed.
+    return grids, yi[:, 0], xi[:, 0]
 
 
 def _log_component_dataset(measure: str, dataset_index: int, datasets: list[dict[str, Any]]) -> None:

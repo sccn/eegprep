@@ -1,0 +1,6 @@
+Component scalp maps now use a common 67 by 67 grid even when ICA channel
+sets differ. For measures already in memory, run
+``std_precomp(STUDY, ALLEEG, "components", scalp="on", recompute="on")``
+again. The parent cluster stores grids in ``topogrid`` in place of electrode
+values in ``topodata``. The last two outputs of ``std_readtopo`` are now the
+two grid axes.

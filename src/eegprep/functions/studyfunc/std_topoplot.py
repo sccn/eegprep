@@ -8,17 +8,19 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
-from eegprep.functions.popfunc._chanutils import chanlocs_as_list
-from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
+from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import numeric_vector
-from eegprep.functions.sigprocfunc.topoplot import topoplot
+from eegprep.functions.sigprocfunc.topoplot import _contour_levels, _draw_head
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_readdata import std_readtopo
 
 
-_POLARITY_RADIUS = 0.55
+_HEAD_RADIUS = 0.5
+_GRID_EXTENT = (-_HEAD_RADIUS, _HEAD_RADIUS, -_HEAD_RADIUS, _HEAD_RADIUS)
+_NUM_CONTOURS = 6
+_CONTOUR_COLOR = (0.2, 0.2, 0.2)
 
 
 def std_topoplot(
@@ -37,6 +39,7 @@ def std_topoplot(
 
     Cluster and component indices are 1-based. For a child cluster, ``comps``
     selects member positions, matching EEGLAB's ``std_topoplot`` contract.
+    As in EEGLAB, plotrad has no effect on the stored grids or display.
     """
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     clusters = options.pop("clusters", clusters)
@@ -60,11 +63,7 @@ def std_topoplot(
     selected = _cluster_indices(study, clusters)
     records = [_cluster_maps(study, datasets, index, components if len(selected) == 1 else None) for index in selected]
     _cache_cluster_maps(study, records)
-    output_figure = (
-        _plot_centroids(records, datasets, figure, plotrad)
-        if mode == "together"
-        else _plot_components(records, datasets, figure, plotrad)
-    )
+    output_figure = _plot_centroids(records, figure) if mode == "together" else _plot_components(records, figure)
     command = build_python_call(
         ("STUDY", "FIGURE"),
         "std_topoplot",
@@ -82,22 +81,16 @@ def std_topoplot(
 def _cluster_maps(
     study: dict[str, Any], datasets: list[dict[str, Any]], cluster_index: int, components: Any
 ) -> dict[str, Any]:
-    _study, raw, _channel_axis = std_readtopo(study, datasets, clusters=cluster_index)
+    _study, raw, x, y = std_readtopo(study, datasets, clusters=cluster_index)
     maps = np.asarray(raw[0], dtype=float)
     cluster = cluster_list(study)[cluster_index - 1]
     sets = sets_array(cluster.get("sets")).astype(int)
-    if maps.ndim == 3:
-        present = ~np.isnan(maps).all(axis=2)
-        dataset_indices = np.nonzero(present)[0]
-        maps = maps[present]
-    else:
-        dataset_indices = sets[0] - 1
-    if maps.ndim != 2 or maps.shape[0] == 0:
+    if maps.ndim == 4:
+        maps = maps[~np.isnan(maps).all(axis=(2, 3))]
+    if maps.ndim != 3 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     positions = _member_positions(components, maps.shape[0])
-    selected = dataset_indices[positions]
-    locations = {index: _ica_locations(datasets[index]) for index in np.unique(selected)}
-    aligned, polarity = _align_polarity(maps[positions], [locations[index] for index in selected])
+    aligned, polarity = _align_polarity(maps[positions])
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     labels = []
     for position in positions.tolist():
@@ -111,25 +104,17 @@ def _cluster_maps(
         "index": cluster_index,
         "name": str(cluster.get("name") or f"Cluster {cluster_index}"),
         "maps": aligned,
-        "centroid": np.nanmean(aligned, axis=0),
+        "centroid": aligned.mean(axis=0),
+        "topox": x,
+        "topoy": y,
         "polarity": polarity,
         "labels": labels,
     }
 
 
-def _ica_locations(dataset: dict[str, Any]) -> list[dict[str, Any]]:
-    locations = chanlocs_as_list(dataset.get("chanlocs"))
-    indices = normalize_icachansind(dataset.get("icachansind"), nbchan=len(locations))
-    return [locations[index] for index in indices] if indices.size else locations
-
-
-def _align_polarity(maps: np.ndarray, locations: list[list[dict[str, Any]]]) -> tuple[np.ndarray, np.ndarray]:
-    samples = []
-    for values, locs in zip(maps, locations, strict=True):
-        grid = topoplot(values, locs, noplot="on", plotrad=_POLARITY_RADIUS, intrad=_POLARITY_RADIUS)[1]
-        # std_readtopoclust samples grid(1:4:end) in MATLAB column order.
-        samples.append(grid.ravel(order="F")[::4])
-    grids = np.stack(samples)
+def _align_polarity(maps: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    # std_readtopoclust samples grid(1:4:end) in MATLAB column order.
+    grids = np.stack([grid.ravel(order="F")[::4] for grid in maps])
     grids = grids[:, ~np.isnan(grids).any(axis=0)]
     polarity = np.ones(len(maps), dtype=int)
     for _ in range(3):
@@ -140,27 +125,28 @@ def _align_polarity(maps: np.ndarray, locations: list[list[dict[str, Any]]]) -> 
             if np.ptp(grid) and np.corrcoef(reference, grid)[0, 1] < 0:
                 grid *= -1
                 polarity[index] *= -1
-    return maps * polarity[:, None], polarity
+    return maps * polarity[:, None, None], polarity
 
 
 def _cache_cluster_maps(study: dict[str, Any], records: list[dict[str, Any]]) -> None:
     clusters = deepcopy(cluster_list(study))
     for record in records:
         cluster = clusters[record["index"] - 1]
-        cluster["topo"] = record["centroid"].tolist()
-        cluster["topoall"] = record["maps"].tolist()
+        cluster["topo"] = record["centroid"]
+        cluster["topoall"] = record["maps"]
+        cluster["topox"] = record["topox"]
+        cluster["topoy"] = record["topoy"]
         cluster["topopol"] = record["polarity"].tolist()
     study["cluster"] = clusters
     study["saved"] = "no"
 
 
-def _plot_centroids(records: list[dict[str, Any]], datasets: list[dict[str, Any]], figure: Any, plotrad: float) -> Any:
+def _plot_centroids(records: list[dict[str, Any]], figure: Any) -> Any:
     rows, columns = _grid(len(records))
     fig = _figure(figure, rows, columns)
     axes = _axes(fig, rows, columns)
-    chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     for axis, record in zip(axes.flat, records):
-        _draw_topography(axis, record["centroid"], chanlocs, plotrad)
+        _draw_grid(axis, record["centroid"])
         axis.set_title(f"{record['name']} ({record['maps'].shape[0]} ICs)")
     _hide_unused(axes, len(records))
     fig.suptitle("Average scalp map for all clusters" if len(records) > 1 else records[0]["name"])
@@ -169,19 +155,18 @@ def _plot_centroids(records: list[dict[str, Any]], datasets: list[dict[str, Any]
     return fig
 
 
-def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any]], figure: Any, plotrad: float) -> Any:
+def _plot_components(records: list[dict[str, Any]], figure: Any) -> Any:
     count = sum(record["maps"].shape[0] + 1 for record in records)
     rows, columns = _grid(count)
     fig = _figure(figure, rows, columns)
     axes = _axes(fig, rows, columns)
-    chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     position = 0
     for record in records:
-        _draw_topography(axes.flat[position], record["centroid"], chanlocs, plotrad)
+        _draw_grid(axes.flat[position], record["centroid"])
         axes.flat[position].set_title(f"{record['name']} mean")
         position += 1
         for values, label in zip(record["maps"], record["labels"]):
-            _draw_topography(axes.flat[position], values, chanlocs, plotrad)
+            _draw_grid(axes.flat[position], values)
             axes.flat[position].set_title(label)
             position += 1
     _hide_unused(axes, position)
@@ -195,13 +180,36 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
     return fig
 
 
-def _draw_topography(axis: Any, values: np.ndarray, chanlocs: list[dict[str, Any]], plotrad: float) -> None:
-    if len(chanlocs) != values.size:
-        raise ValueError("component scalp-map length does not match ALLEEG channel locations")
-    grid = topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)[1]
-    # EEGLAB's toporeplot uses the exact grid peak without topoplot's 5% margin.
-    limit = np.nanmax(np.abs(grid))
-    axis.images[0].set_clim(-limit, limit)
+def _draw_grid(axis: Any, grid: np.ndarray) -> None:
+    # Like toporeplot, fit the whole interpolated disk inside the standard head.
+    xs = linspace(-_HEAD_RADIUS, _HEAD_RADIUS, grid.shape[1])
+    ys = linspace(-_HEAD_RADIUS, _HEAD_RADIUS, grid.shape[0])
+    grid_x, grid_y = np.meshgrid(xs, ys)
+    masked = np.array(grid, dtype=float, copy=True)
+    masked[np.sqrt(grid_x**2 + grid_y**2) > _HEAD_RADIUS] = np.nan
+    image = axis.imshow(masked, origin="lower", extent=_GRID_EXTENT, cmap="turbo")
+    finite = masked[np.isfinite(masked)]
+    if finite.size:
+        low, high = float(finite.min()), float(finite.max())
+        limit = max(abs(low), abs(high))
+        image.set_clim(-limit, limit)
+        if low < high:
+            axis.contour(
+                grid_x,
+                grid_y,
+                masked,
+                levels=_contour_levels(low, high, _NUM_CONTOURS),
+                colors=[_CONTOUR_COLOR],
+                linewidths=0.5,
+                linestyles="solid",
+                zorder=2,
+            )
+    theta = linspace(0, 2 * np.pi, 100)
+    edge = _HEAD_RADIUS * 0.99
+    axis.plot(edge * np.cos(theta), edge * np.sin(theta), color=axis.figure.get_facecolor(), linewidth=2.5, zorder=3)
+    _draw_head(axis)
+    axis.set(xlim=(-0.6, 0.6), ylim=(-0.6, 0.65), aspect="equal")
+    axis.axis("off")
 
 
 def _cluster_indices(study: dict[str, Any], clusters: Any) -> list[int]:
