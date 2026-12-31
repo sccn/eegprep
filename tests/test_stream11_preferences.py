@@ -268,26 +268,31 @@ def test_f89_invalid_preference_is_atomic(options):
 
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="requires POSIX permission enforcement")
-@pytest.mark.parametrize("mode", [0o600, 0o400])
-def test_preferences_save_in_read_only_folder(tmp_path, mode):
+@pytest.mark.parametrize(("mode", "linked"), [(0o600, False), (0o400, False), (0o600, True)])
+def test_preferences_save_in_read_only_folder(tmp_path, mode, linked):
     folder = tmp_path / "preferences"
     folder.mkdir()
     path = folder / "opt.json"
     original = b'{"option_single": 1}\n'
     path.write_bytes(original)
     path.chmod(mode)
+    options_path = path
+    if linked:
+        options_path = tmp_path / "opt.json"
+        options_path.symlink_to(path)
     target = {"option_single": 1}
     folder.chmod(0o555)
     try:
         if mode == 0o600:
-            pop_editoptions(target, "option_single", 0, options_path=path, persist=True, gui=False)
+            pop_editoptions(target, "option_single", 0, options_path=options_path, persist=True, gui=False)
             assert json.loads(path.read_text())["option_single"] == 0
             assert target["option_single"] == 0
         else:
             with pytest.raises(PermissionError):
-                pop_editoptions(target, "option_single", 0, options_path=path, persist=True, gui=False)
+                pop_editoptions(target, "option_single", 0, options_path=options_path, persist=True, gui=False)
             assert path.read_bytes() == original
             assert target == {"option_single": 1}
+        assert options_path.is_symlink() == linked
         assert stat.S_IMODE(path.stat().st_mode) == mode
         assert list(folder.iterdir()) == [path]
     finally:
