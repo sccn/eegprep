@@ -1,0 +1,1 @@
+``bids_preproc`` now stops with an error that names ``dataset_description.json`` when you pass a single recording from a folder under another dataset's ``derivatives/`` that has no such file. Before, it wrote the outputs to a doubled path in the parent study.
