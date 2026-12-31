@@ -69,7 +69,7 @@ def bids_list_eeg_files(
 
 
 def _list_eeg_files_in_layout(
-    layout, subjects=(), sessions=(), runs=(), tasks=(), recordings=(), *, ignore_missing_entities=True
+    layout, subjects=(), sessions=(), runs=(), tasks=(), recordings=(), *, ignore_missing_entities: bool
 ) -> List[str]:
     root = layout.root
     filters = {
