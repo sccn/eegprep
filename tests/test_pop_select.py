@@ -67,6 +67,45 @@ def test_numeric_channels_stay_zero_based_and_deduplicate(option):
     assert _chan_labels(out) == [_chan_labels(eeg)[index] for index in expected]
 
 
+@pytest.fixture
+def digit_label_eeg():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for row, loc in enumerate(eeg["chanlocs"], start=1):
+        loc["labels"] = str(row)
+    return eeg
+
+
+@pytest.mark.parametrize("option", ["channel", "nochannel", "rmchannel"])
+@pytest.mark.parametrize(("identifier", "index"), [("5", 4), ("32", 31), (5, 5)])
+def test_digit_labels_and_numeric_positions(digit_label_eeg, option, identifier, index):
+    eeg = digit_label_eeg
+    rows = [index] if option == "channel" else [i for i in range(32) if i != index]
+    out = pop_select(eeg, **{option: [identifier]})
+
+    assert _chan_labels(out) == [str(i + 1) for i in rows]
+    np.testing.assert_array_equal(out["data"], eeg["data"][rows])
+
+
+@pytest.mark.parametrize("option", ["channel", "nochannel", "rmchannel"])
+@pytest.mark.parametrize("label", ["5", "32"])
+def test_digit_labels_match_matlab(digit_label_eeg, option, label, eeglab_matlab_engine, tmp_path):
+    mat_path = tmp_path / "selected.mat"
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('filename', '{_matlab_literal(SAMPLE_DATASET_PATH)}'); "
+        "for i = 1:EEG.nbchan, EEG.chanlocs(i).labels = num2str(i); end; "
+        f"EEG = pop_select(EEG, '{option}', {{'{label}'}}); "
+        "labels = {EEG.chanlocs.labels}; data = EEG.data; "
+        f"save('{_matlab_literal(mat_path)}', 'labels', 'data', '-v7'); "
+        "clear EEG labels data i;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(mat_path)
+    out = pop_select(digit_label_eeg, **{option: [label]})
+
+    assert _chan_labels(out) == _matlab_strings(saved["labels"])
+    np.testing.assert_array_equal(out["data"], saved["data"])
+
+
 @pytest.mark.matlab_oracle
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")
 class TestPopSelectParity(unittest.TestCase):

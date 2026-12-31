@@ -213,7 +213,7 @@ def pop_load_frombids(
             layout,
             **query_entities,
             return_type='object',
-            tolerate_missing=('task', 'run'),
+            tolerate_missing=('desc', 'task', 'run'),
             expect_one=True,
         )
         if len(channel_file_list) > 1:
@@ -268,7 +268,7 @@ def pop_load_frombids(
             layout,
             **query_entities,
             return_type='object',
-            tolerate_missing=('task', 'run'),
+            tolerate_missing=('desc', 'task', 'run'),
             expect_one=True,
         )
         if len(elec_file_list) > 1:
@@ -289,7 +289,7 @@ def pop_load_frombids(
                 layout,
                 **query_entities,
                 return_type='object',
-                tolerate_missing=('task', 'run', 'space'),
+                tolerate_missing=('desc', 'task', 'run', 'space'),
                 expect_one=True,
             )
             if len(coordsystem_file_list) > 1:
@@ -334,11 +334,12 @@ def pop_load_frombids(
                     warnings.simplefilter('ignore')
                     max_coord = np.nanmax(np.abs(coords))
                 if not np.isnan(max_coord):
+                    # All three limits represent the same length of 0.2 m.
                     if max_coord < 0.2:
                         coord_units = 'm'
-                    elif max_coord < 2:
-                        coord_units = 'cm'
                     elif max_coord < 20:
+                        coord_units = 'cm'
+                    elif max_coord < 200:
                         coord_units = 'mm'
                     else:
                         coord_units = ''
@@ -430,7 +431,9 @@ def pop_load_frombids(
         query_entities = query_for_adjacent_fpath(filename, suffix='events', extension='.tsv')
         try:
             # retrieve the list of all such files
-            events_file_list = layout.get(**query_entities, return_type='object')
+            events_file_list = layout_get_lenient(
+                layout, **query_entities, return_type='object', tolerate_missing=('desc',)
+            )
             for fo in events_file_list:
                 if verbose:
                     logger.info(f"  applying BIDS events from {fo.filename}...")
@@ -444,9 +447,10 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    # bids_writeeventfile.m:197 keeps fractional samples, so match before int truncation.
+                    # bids_importeventfile.m keeps the fraction of sample; rows without a sample are unchanged (#1494).
                     match_lats = ev_lats + 1
-                    ev_lats = ev_lats.astype(int)
+                    whole_lats = ev_lats.astype(int)
+                    ev_lats = np.where(np.isnan(ev_lats), whole_lats, ev_lats)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
@@ -535,6 +539,8 @@ def pop_load_frombids(
                     elif bidsevent == 'merge':
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
+                            # A recording can store its events out of order.
+                            orig_events = orig_events[np.argsort([event['latency'] for event in orig_events])]
                             orig_lats = [event['latency'] for event in orig_events]
                             # Converting seconds back to samples can put a duplicate on either side of its latency.
                             starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
