@@ -629,6 +629,8 @@ now count the observation and include near ties, as does <code class="docutils l
 surrogate tests. Undefined statistics give NaN for the affected tests.
 With <code class="docutils literal notranslate"><span class="pre">n</span></code> draws, the smallest one sided p value is <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">(n</span> <span class="pre">+</span> <span class="pre">1)</span></code> instead
 of zero, so fewer results may pass correction when draws are scarce. (#1654)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now sets <code class="docutils literal notranslate"><span class="pre">EEG.ref</span></code> to the first channel’s reference when present.
+This keeps the dataset reference consistent after BIDS import and rereferencing. (#1651)</p></li>
 <li><p>For designs that group trials within a dataset, <code class="docutils literal notranslate"><span class="pre">std_specplot</span></code> now honors
 <code class="docutils literal notranslate"><span class="pre">logtrials</span></code> for channels and components. By default, FFT spectra average
 the decibels of individual trials. If your STUDY has spectrum trials saved
