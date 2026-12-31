@@ -134,6 +134,12 @@ that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,
 and ``bidstask`` is used when both are given.
 
+To import a session, use ``pop_importbids(root, sessions="ses-pre")``.
+The short label ``"pre"`` also works. To select several sessions, pass a
+list such as ``sessions=["ses-pre", "ses-post"]``. Both script and dialog
+history use the folder names, even for one session (``'sessions', {'ses-pre'}``).
+This lets EEGLAB replay the selection.
+
 ``pop_importbids`` sets ``EEG["session"]`` to the position of the session
 folder among all of the participant's ``ses-*`` folders, sorted by name
 and numbered from 1. It reads ``EEG["run"]`` from the filename. Both
