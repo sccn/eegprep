@@ -49,7 +49,7 @@ def _measure_cache_report(study: dict[str, Any], dataset_count: int) -> dict[str
     problems = []
     checked = []
     for group_name in ("changrp", "cluster"):
-        fields = ("erpdata", "specdata", "erspdata", "itcdata", "topo", "pacdata")
+        fields = ("erpdata", "specdata", "erspdata", "itcdata", "topodata", "pacdata")
         if group_name == "changrp":
             fields += ("erpimdata",)
         for index, group in enumerate(study.get(group_name) or [], start=1):
