@@ -230,6 +230,15 @@ def _eventconsistency(EEG):
     return EEG
 
 
+def _epochs_without_events(EEG):
+    records = struct_records(EEG.get('epoch'))
+    if records is None or len(records) != EEG['trials']:
+        return np.array([], dtype=object)
+
+    epochs = [{key: value for key, value in record.items() if not key.startswith('event')} for record in records]
+    return np.asarray(epochs if any(epochs) else [], dtype=object)
+
+
 def _stringify_mixed_event_types(events, *, limit: int | None):
     """Turn a mix of text and numeric event types into text.
 
@@ -494,6 +503,18 @@ def _normalize_optional_fields(EEG):
         EEG[field] = value
 
 
+def _set_ref_from_first_channel(EEG) -> None:
+    """Follow the first channel's reference (eeg_checkset.m:1103-1126)."""
+    channels = struct_records(EEG['chanlocs'])
+    if not channels:
+        return
+    if isinstance(EEG.get('ref'), str) and EEG['ref'] == 'averef':
+        EEG['ref'] = 'average'
+    ref = channels[0].get('ref')
+    if not (_array_is_empty(ref) or (isinstance(ref, str) and ref == '')):
+        EEG['ref'] = ref
+
+
 def _refresh_icaact(EEG) -> None:
     """Recompute stored activations from the current data array."""
     if (
@@ -671,6 +692,7 @@ def eeg_checkset(EEG, *checks):
                     del channels[index]['urchan']
             EEG['chanlocs'] = np.asarray(channels, dtype=object)
     _normalize_optional_fields(EEG)
+    _set_ref_from_first_channel(EEG)
     # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
     # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
     nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']
@@ -748,7 +770,12 @@ def eeg_checkset(EEG, *checks):
     # Handle optional check modes (matches MATLAB's eeg_checkset(EEG, 'mode') API)
     for check in checks:
         if isinstance(check, str) and check.lower() == 'eventconsistency':
+            had_events = not _array_is_empty(EEG.get('event'))
             EEG = _eventconsistency(EEG)
+            if had_events and _array_is_empty(EEG['event']):
+                EEG['eventdescription'] = np.array([], dtype=object)
+                if EEG['trials'] > 1:
+                    EEG['epoch'] = _epochs_without_events(EEG)
 
     _stringify_mixed_event_types(EEG.get('event'), limit=100)
 
@@ -886,6 +913,11 @@ def eeg_checkset(EEG, *checks):
             EEG['times'] = linspace(EEG['xmin'] * 1000, EEG['xmax'] * 1000, EEG['pnts'])
 
     _fill_reject_stats_defaults(EEG)
+
+    # eeg_checkset.m:1283. MATLAB isempty also covers empty text.
+    ref = EEG.get('ref')
+    if _array_is_empty(ref) or (isinstance(ref, str) and ref == ''):
+        EEG['ref'] = 'common'
 
     expected_types = {
         'setname': str,

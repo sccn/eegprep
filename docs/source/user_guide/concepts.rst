@@ -106,10 +106,16 @@ Practical rules:
   empty is saved without one. The same rule applies to a channel whose
   ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
   original channels, an existing ``urchan`` field stays in the file even
-  when every index is empty.
+  when every index is empty. The other indices are saved as MATLAB doubles.
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
   An empty event list leaves the original records unchanged.
+* When ``eeg_checkset(EEG, "eventconsistency")`` removes the last event, it
+  clears ``eventdescription`` and removes epoch fields whose names start with
+  ``event``. It keeps other fields, such as condition labels, when there is
+  one epoch record per trial. Otherwise, or if no fields remain, it clears
+  ``epoch``. The original ``urevent`` records are preserved. This cleanup
+  does not run if the event list was already empty.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
   The optional ``eeg_checkset(EEG, "eventconsistency")`` check first
