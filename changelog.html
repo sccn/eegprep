@@ -702,6 +702,7 @@ the main effect by default. Set <code class="docutils literal notranslate"><span
 within each group or condition. (#1643)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now stops before computing channel or component ERSP or ITC
 if any dataset is continuous or contains only one epoch. (#1642)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now keeps a numeric event code <code class="docutils literal notranslate"><span class="pre">0</span></code> from <code class="docutils literal notranslate"><span class="pre">events.tsv</span></code> instead of loading an empty event type. (#1639)</p></li>
 <li><p>When <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> processes a recording again and the new data have no
 events, it now removes the earlier run’s <code class="docutils literal notranslate"><span class="pre">events.tsv</span></code> from the derivatives. (#1638)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now records the session folder’s position and the run
