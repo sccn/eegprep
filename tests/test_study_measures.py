@@ -1386,7 +1386,7 @@ def test_std_precomp_missing_channel_needs_coordinates(coordinates):
 
 def test_std_precomp_removal_time_frequency():
     study, datasets = _removal_study()
-    cleaned = [{**eeg, "data": eeg_getdatact(eeg, rmcomps=[1, 3])} for eeg in datasets]
+    cleaned = [{**eeg, "data": eeg_getdatact({**eeg, "icaact": []}, rmcomps=[1, 3])} for eeg in datasets]
     params = {"ersp": "on", "itc": "on", "erspparams": {"nfreqs": 5, "ntimesout": 12}}
     actual, _ = std_precomp(study, datasets, [1], rmicacomps="on", **params)
     expected, _ = std_precomp(study, cleaned, [1], **params)
