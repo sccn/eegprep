@@ -41,6 +41,10 @@ launch. Cancel leaves current and saved preferences unchanged. MATLAB's
 A writable options file in a read-only folder is overwritten in place,
 so interrupting that save can damage the file.
 
+If the options file is a symbolic link, EEGPrep writes to the linked file
+and keeps the link. The target folder must exist. If the linked file
+already exists, it must be writable.
+
 Programmatic calls accept named options:
 
 ```python

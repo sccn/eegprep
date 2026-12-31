@@ -92,6 +92,62 @@ def test_f89_preferences_apply_immediately_and_reload(options, qapp, dialogs):
         window.window.close()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Creating symbolic links may require extra privileges on Windows")
+@pytest.mark.parametrize(("existing", "expected_mode"), [(True, 0o664), (False, 0o600)])
+def test_preferences_save_through_a_symbolic_link(tmp_path, existing, expected_mode):
+    store = tmp_path / "store"
+    store.mkdir()
+    target = store / "opt.json"
+    if existing:
+        target.write_text("{}")
+        target.chmod(0o664)
+    link = tmp_path / "opt.json"
+    link.symlink_to(Path("store") / "opt.json")
+
+    pop_editoptions({"option_single": 1}, "option_single", 0, options_path=link, persist=True, gui=False)
+
+    assert link.is_symlink()
+    assert link.readlink() == Path("store") / "opt.json"
+    assert json.loads(target.read_text())["option_single"] == 0
+    assert target.stat().st_mode & 0o777 == expected_mode
+    assert list(store.iterdir()) == [target]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Creating symbolic links may require extra privileges on Windows")
+@pytest.mark.parametrize("destination", ["old/../other.json", "old/../opt.json", "missing/opt.json"])
+def test_preferences_reject_missing_link_folder(tmp_path, destination):
+    other = tmp_path / "other.json"
+    other.write_bytes(b"{}")
+    link = tmp_path / "opt.json"
+    link.symlink_to(destination)
+
+    with pytest.raises(FileNotFoundError):
+        pop_editoptions({"option_single": 1}, "option_single", 0, options_path=link, persist=True, gui=False)
+
+    assert link.readlink() == Path(destination)
+    assert other.read_bytes() == b"{}"
+    assert set(tmp_path.iterdir()) == {link, other}
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="Requires Unix write permissions without root")
+def test_preferences_reject_read_only_link_target(tmp_path):
+    store = tmp_path / "store"
+    store.mkdir()
+    target = store / "opt.json"
+    target.write_bytes(b"{}")
+    target.chmod(0o444)
+    link = tmp_path / "opt.json"
+    link.symlink_to(Path("store") / "opt.json")
+
+    with pytest.raises(PermissionError):
+        pop_editoptions({"option_single": 1}, "option_single", 0, options_path=link, persist=True, gui=False)
+
+    assert link.readlink() == Path("store") / "opt.json"
+    assert target.read_bytes() == b"{}"
+    assert list(store.iterdir()) == [target]
+    assert set(tmp_path.iterdir()) == {link, store}
+
+
 def test_importing_pop_editoptions_does_not_load_saved_preferences(options):
     EEG_OPTIONS["option_allmenus"] = 0
     before = dict(EEG_OPTIONS)

@@ -33,7 +33,9 @@ toolbox, and does not yet. The options left out keep their key and default in
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
@@ -43,6 +45,7 @@ from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.value_parsing import parse_key_value_args
 from eegprep.functions.popfunc._pop_utils import format_history_value
+from eegprep.functions.popfunc.pop_saveset import _existing_mode
 
 
 _OPTION_LABELS = {
@@ -74,6 +77,25 @@ _OPTION_SECTIONS = {
 def eegprep_options_path() -> Path:
     """Return the standalone EEGPrep preference file."""
     return Path.home() / ".eegprep" / "options.json"
+
+
+def _resolve_options_target(path: Path) -> Path:
+    if not path.is_symlink():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+
+    try:
+        target = path.resolve(strict=True)
+    except FileNotFoundError:
+        # Only the final file may be missing. Non-strict resolution can erase a missing folder before "..".
+        while path.is_symlink():
+            path = path.parent / path.readlink()
+        return path.parent.resolve(strict=True) / path.name
+
+    # Atomic replacement checks the directory's permissions, not the linked file's.
+    if not os.access(target, os.W_OK):
+        raise PermissionError(errno.EACCES, "The linked options file is not writable", str(target))
+    return target
 
 
 def pop_editoptions(
@@ -108,7 +130,8 @@ def pop_editoptions(
         persist = True
     validated = _validate_options(target, options)
     if persist:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path = _resolve_options_target(path)
+        mode = _existing_mode(path)
         text = json.dumps(dict(target, **validated), indent=2) + "\n"
         try:
             with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
@@ -116,6 +139,8 @@ def pop_editoptions(
                 try:
                     stream.write(text)
                     stream.close()
+                    if mode is not None:
+                        temporary.chmod(mode)
                     temporary.replace(path)
                 finally:
                     temporary.unlink(missing_ok=True)
