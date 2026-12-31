@@ -43,6 +43,7 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_createclust import std_createclust
+from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
@@ -1947,6 +1948,98 @@ def test_std_precomp_ersp_says_why_requested_times_cannot_be_computed(tmp_path, 
     np.testing.assert_array_equal(group["ersptimes"], times)
     values = np.asarray(group["itcdata"][0])[np.ix_([0, -1], [0, -1])]
     np.testing.assert_allclose(values, itc, rtol=0, atol=np.spacing(np.float32(1)))
+
+
+@pytest.fixture
+def spectrum_epochs():
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), channel=[0, 1, 2, 3], trial=list(range(1, 19)))
+    eeg.update(icaweights=[], icasphere=[], icawinv=[], icachansind=[], icaact=[])
+    return eeg
+
+
+def _fpz_spectrum(eeg, method, **params):
+    study, datasets = std_editset(None, [eeg], updatedat="off", commands=[["index", 1, "subject", "A"]])
+    study, datasets = std_precomp(
+        study,
+        datasets,
+        "channels",
+        spec="on",
+        savetrials="on",
+        recompute="on",
+        specparams={"specmode": method, **params},
+    )
+    _, values, freqs, _ = std_readdata(study, datasets, channels=["FPz"], datatype="spec", design=np.nan)
+    return np.asarray(study["changrp"][0]["specdatatrials"][0]), freqs.ravel(), values[0].ravel()
+
+
+# MATLAB R2025b, EEGLAB 67acd0269, std_spec on double input at 10 Hz.
+# Across all frequencies the saved trials match exactly at single precision.
+@pytest.mark.parametrize(
+    ("method", "off_db", "on_db"),
+    [("fft", 46.4891157150, 41.0968972559), ("psd", 9.7775274964, 9.2807213741)],
+)
+def test_std_precomp_continuous_spectrum_of_epochs(spectrum_epochs, method, off_db, on_db):
+    eeg = spectrum_epochs
+    off = _fpz_spectrum(eeg, method, continuous="off")
+    for actual, expected in zip(_fpz_spectrum(eeg, method), off):
+        np.testing.assert_array_equal(actual, expected)
+    original_freqs = np.arange(1, 192) / 3 if method == "fft" else np.arange(65)
+    assert off[0].shape == (original_freqs.size, 18)
+    np.testing.assert_allclose(off[1], original_freqs, rtol=1e-15)
+    assert off[2][off[1] == 10].item() == pytest.approx(off_db, abs=2e-7)
+
+    # The join at k * 384 + 0.5 excludes the fifth window except in the last epoch.
+    windows = [eeg["data"][:, start : start + 128, i] for i in range(18) for start in (0, 64, 128, 192)]
+    windows.append(eeg["data"][:, 256:, -1])
+    control = dict(eeg, data=np.stack(windows, axis=2), pnts=128, trials=73, event=[], epoch=[], urevent=[])
+    expected = _fpz_spectrum(control, method)
+    eeg["event"] = [{"type": "boundary", "latency": 64.5, "epoch": 1}]
+    on = _fpz_spectrum(eeg, method, continuous="on")
+    assert on[0].shape == (63 if method == "fft" else 65, 73)
+    np.testing.assert_array_equal(on[1], np.arange(1, 64) if method == "fft" else np.arange(65))
+    assert on[2][on[1] == 10].item() == pytest.approx(on_db, abs=2e-7)
+    for actual, reference in zip(on, expected):
+        np.testing.assert_array_equal(actual, reference)
+
+
+def test_std_precomp_continuous_spectrum_join_after_sample_385():
+    eeg = pop_select(pop_loadset(str(_SAMPLE_CONTINUOUS)), channel=[0, 1, 2, 3])
+    data = eeg["data"][:, :770]
+    eeg.update(data=data.reshape(4, 385, 2, order="F"), pnts=385, trials=2, xmax=3, event=[], urevent=[], epoch=[])
+
+    # EEGLAB keeps samples 257 through 384 and rejects 385 through 512 across the join at 385.5.
+    starts = (0, 64, 128, 192, 256, 448, 512, 576, 640)
+    windows = np.stack([data[:, start : start + 128] for start in starts], axis=2)
+    control = dict(eeg, data=windows, pnts=128, trials=len(starts), xmax=127 / 128)
+    actual, _, _ = _fpz_spectrum(eeg, "fft", continuous="on")
+    expected, _, _ = _fpz_spectrum(control, "fft")
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_std_precomp_continuous_spectrum_condition_labels(spectrum_epochs):
+    second = dict(spectrum_epochs, data=3 * spectrum_epochs["data"], filename="B.set")
+    commands = [["index", i, "subject", "A", "condition", c] for i, c in enumerate(("a", "b"), 1)]
+    study, datasets = std_editset(None, [spectrum_epochs, second], updatedat="off", commands=commands)
+    study, _ = std_precomp(study, datasets, [1], spec="on", savetrials="on", specparams={"continuous": "on"})
+    group = study["changrp"][0]
+    for info, rows in zip(study["datasetinfo"], group["spectrialinfo"], strict=True):
+        assert [row["condition"] for row in rows] == [info["condition"]] * 73
+        assert [row["eventurevent"] for row in rows] == [info["trialinfo"][0]["eventurevent"]] * 73
+    a, b = np.asarray(group["specdata"])
+    np.testing.assert_allclose(b - a, 20 * np.log10(3), atol=1e-6, rtol=0)
+
+
+def test_std_precomp_continuous_component_spectrum():
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 19)))
+    study, datasets = std_editset(None, [eeg], updatedat="off", commands=[["index", 1, "subject", "A"]])
+    study["datasetinfo"][0]["comps"] = [2]
+    study, _ = std_precomp(
+        study, datasets, "components", spec="on", savetrials="on", specparams={"specmode": "fft", "continuous": "on"}
+    )
+    cluster = study["cluster"][0]
+    assert cluster["comps"] == [2]
+    assert np.shape(cluster["specdatatrials"]) == (1, 1, 63, 73)
+    assert [row["subject"] for row in cluster["spectrialinfo"][0]] == ["A"] * 73
 
 
 def _sample_fft_groups(channels, **specparams):
