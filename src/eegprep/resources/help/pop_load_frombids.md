@@ -30,8 +30,9 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
-In an event code column, blank cells and `n/a` mark missing codes, while a
-word such as `NA` makes the entire column text and preserves each label as written.
+A word such as `NA` or `NaN` makes the entire event code column text, so
+`1.0, NaN, 3.0` gives the labels `"1"`, `"NaN"` and `"3"` in both `event` and
+`urevent`. Use `n/a` for a missing BIDS value.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
