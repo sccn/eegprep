@@ -395,6 +395,19 @@ def test_pop_load_frombids_labels_match_matlab(tmp_path: Path, eeglab_matlab_eng
         assert [event["type"] for event in eeg[key]] == _saved_strings(reference[key]) == ["go", "None", "null"]
 
 
+def test_pop_load_frombids_keeps_na_labels_next_to_a_row_without_onset(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n0\t0\tgo\nn/a\t0\tno onset\n0.5\t0\tn/a\n1\t0\tstop\n"
+    )
+
+    eeg = pop_load_frombids(str(edf_path), bidsevent="replace", eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        rows = [(event["type"], event["latency"]) for event in eeg[key] if event["type"] != "no onset"]
+        assert rows == [("go", 1), ("n/a", 51), ("stop", 101)]
+
+
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
