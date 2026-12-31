@@ -4,6 +4,7 @@ import ast
 import logging
 import os
 from copy import deepcopy
+from importlib.resources import files
 from pathlib import Path
 from time import perf_counter
 
@@ -570,6 +571,64 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
 
 
+def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+
+    locs, chaninfo, urchans, command = pop_chanedit([], "load", sfp, return_com=True)
+
+    assert len(locs) == 33
+    assert locs[0]["labels"] == "E1"
+    assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
+    assert urchans == []
+    assert "'load'" in command
+    assert pop_chanedit([], "load", sfp) == (locs, chaninfo, urchans)
+
+
+def test_pop_chanedit_list_nosedir_keeps_coordinates():
+    chans = [{"labels": "Fz", "type": "EEG", "X": 80, "Y": 10, "Z": 50}]
+
+    locs, chaninfo, _ = pop_chanedit(chans, "nosedir", "+Y")
+
+    assert (locs[0]["X"], locs[0]["Y"], locs[0]["Z"]) == (80, 10, 50)
+    assert chaninfo["nosedir"] == "+Y"
+
+
+@pytest.mark.parametrize("option, value", [("changefield", [1, "type", "FID"]), ("settype", [1, "FID"])])
+def test_pop_chanedit_list_type_edit_keeps_data_channels(option, value):
+    chans = [{"labels": label, "type": "EEG"} for label in ("Fz", "Cz", "Oz")]
+
+    locs, chaninfo, _ = pop_chanedit(chans, option, value)
+
+    assert [loc["labels"] for loc in locs] == ["Fz", "Cz", "Oz"]
+    assert locs[0]["type"] == "FID"
+    assert chaninfo["nodatchans"] == []
+
+
+def test_pop_chanedit_list_load_distinguishes_type_and_datachan_edits():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+
+    locs, chaninfo, _ = pop_chanedit([], "load", sfp, "settype", [4, "FID"])
+
+    assert len(locs) == 33
+    assert (locs[0]["labels"], locs[0]["type"]) == ("E1", "FID")
+    assert len(chaninfo["nodatchans"]) == 3
+
+    locs, chaninfo, _ = pop_chanedit([], "load", sfp, "changefield", [4, "datachan", 0])
+
+    assert len(locs) == 32
+    assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10", "E1"]
+
+
+def test_pop_chanedit_list_gui_cancel_returns_tuple():
+    class CancelRenderer:
+        def run(self, spec, initial_values=None):
+            return None
+
+    chans = [{"labels": "Cz"}]
+    assert pop_chanedit(chans, gui=True, renderer=CancelRenderer()) == (chans, {}, [])
+    assert pop_chanedit(chans, gui=True, renderer=CancelRenderer(), return_com=True) == (chans, {}, [], "")
+
+
 @pytest.mark.parametrize("location_type", [" FiD ", " iGnOrE "])
 def test_pop_chanedit_classifies_location_types_unless_datachan_is_explicit(location_type):
     eeg = _eeg()
@@ -645,6 +704,7 @@ def test_pop_chanedit_does_not_invent_a_missing_spherical_radius():
 
 def test_pop_chanedit_lookup_keeps_urchan_zero_based(tmp_path):
     eeg = _eeg()
+    eeg["urchanlocs"] = deepcopy(eeg["chanlocs"])
     loc_file = tmp_path / "locs.sfp"
     loc_file.write_text("Cz 0 0 1\nPz 0 -1 0\n")
 
@@ -1626,10 +1686,12 @@ def test_chanedit_empty_locations(tmp_path, dataset, answer):
             assert title == f"Channel number (of {count if importing else 1})"
             return None if answer == "cancel_editor" else values
 
-    out, command = pop_chanedit(original, renderer=Renderer(), return_com=True)
+    out, *info, command = pop_chanedit(original, renderer=Renderer(), return_com=True)
+    assert len(info) == (0 if dataset else 2)
     assert seen == ["Look up channel locations?", "Edit channel info -- pop_chanedit()"]
     if answer == "cancel_editor":
         assert out is original
+        assert info == ([] if dataset else [{}, []])
         assert command == ""
         return
     action = "load" if importing else "lookup"

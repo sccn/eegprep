@@ -1,0 +1,3 @@
+``eegprep batch run`` now rejects an ``input`` or ``output`` section in the
+pipeline file that is empty or not a YAML mapping with
+``CONFIG_SCHEMA_ERROR`` instead of failing with ``UNEXPECTED_ERROR``.

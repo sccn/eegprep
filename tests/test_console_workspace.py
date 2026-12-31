@@ -62,8 +62,14 @@ from eegprep.functions.popfunc import pop_erpimage as pop_erpimage_module
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
+from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
+from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from tests.fixtures import SAMPLE_DATASET_PATH, create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
+from tests.test_cnt_eeglab_tests import _write_cnt
+from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -644,6 +650,74 @@ def _run_console(workspace, source):
     workspace.after_execute(source)
 
 
+def test_console_pop_loadset_records_explicit_defaults():
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_loadset": pop_loadset})
+
+    _run_console(workspace, "EEG = pop_loadset('sample_data/eeglab_data.set', loadmode='all', verbose='on')")
+
+    assert "'loadmode', 'all', 'verbose', 'on'" in session.LASTCOM
+    assert session.ALLCOM[-1] == session.LASTCOM
+
+
+@pytest.mark.parametrize("option", [("loadmode", "all"), ("verbose", "off")])
+def test_console_pop_loadset_history_replays_samples_and_events(option):
+    first, command = pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", *option, return_com=True)
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_loadset": pop_loadset})
+    session.add_history(command)
+
+    workspace.execute_history_command(command)
+
+    np.testing.assert_array_equal(first["data"], session.EEG["data"])
+    np.testing.assert_equal(first["event"].tolist(), session.EEG["event"].tolist())
+
+
+@pytest.mark.parametrize("reader", ["pop_loadcnt", "pop_loadeeg"])
+@pytest.mark.parametrize("prefix", ["", "EEG = ", "EEG = eegprep."])
+def test_console_neuroscan_import(tmp_path, reader, prefix):
+    if reader == "pop_loadcnt":
+        path = _write_cnt(tmp_path / "recording.cnt", np.arange(40).reshape(2, 20), dataformat="int16", rate=100)
+    else:
+        path = tmp_path / "recording.eeg"
+        _write_neuroscan_eeg(path)
+    expected, command = getattr(eegprep, reader)(str(path), return_com=True)
+    assert expected["history"].splitlines().count(command) == 1
+    if reader == "pop_loadeeg":
+        assert "pop_importepoch(" in expected["history"].splitlines()[0]
+
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session)
+    _run_console(workspace, f"{prefix}{reader}({str(path)!r})")
+
+    assert session.CURRENTSET == [1]
+    assert session.EEG["history"] == session.ALLEEG[0]["history"] == expected["history"]
+    assert session.ALLCOM == [command]
+    assert session.LASTCOM == command
+
+    workspace.execute_history_command(command)
+
+    assert session.CURRENTSET == [2]
+    assert len(session.ALLEEG) == 2
+    for eeg in [session.EEG, *session.ALLEEG]:
+        assert eeg["history"] == expected["history"]
+        np.testing.assert_array_equal(eeg["data"], expected["data"])
+    assert session.ALLCOM == [command]
+    assert session.LASTCOM == command
+
+
+def test_console_repeated_reref():
+    session = EEGPrepSession()
+    session.store_current(_demo_eeg(), new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+
+    _run_console(workspace, "EEG = pop_reref(EEG, [])")
+    _run_console(workspace, "EEG = pop_reref(EEG, [])")
+
+    assert session.CURRENTSET == [1]
+    assert session.EEG["history"].splitlines().count("EEG = pop_reref( EEG, []);") == 2
+
+
 def test_console_bare_pop_loadset_opens_the_file_chooser_and_records_history(qt_dialogs, monkeypatch):
     QtWidgets = qt_dialogs.qt.QtWidgets
     QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -727,6 +801,87 @@ def test_console_pop_delset_of_trailing_dataset_trims_without_duplicating():
     assert [eeg["setname"] for eeg in session.ALLEEG] == ["first", "second"]
     assert session.CURRENTSET == [2]
     assert session.EEG["setname"] == "second"
+
+
+def test_menu_and_console_dataset_deletion_keep_study_rows_with_surviving_datasets():
+    menu_sets = [
+        {**_demo_eeg(f"Set {i}"), "subject": f"S{i}", "condition": f"c{i}", "filename": f"S{i}.set", "filepath": ""}
+        for i in (1, 2, 3)
+    ]
+    menu_study, menu_alleeg = pop_study(None, menu_sets, name="MenuDelete")
+    menu_session = EEGPrepSession()
+    menu_workspace = EEGPrepConsoleWorkspace(menu_session)
+    try:
+        menu_session.set_study(menu_study, menu_alleeg)
+        menu_session.delete_indices([1, 3])
+
+        assert menu_workspace.namespace["STUDY"] is menu_session.STUDY
+        assert menu_session.STUDY["subject"] == ["S2"]
+        assert menu_session.STUDY["condition"] == ["c2"]
+        assert std_checkconsist(menu_session.STUDY, "uniform", "condition") == 1
+        assert std_findgroupvars(menu_session.STUDY) == ["condition"]
+        checked_menu, menu_datasets = std_checkset(
+            menu_workspace.namespace["STUDY"], menu_workspace.namespace["ALLEEG"]
+        )
+        assert [
+            (row["index"], row["filename"], row["subject"], row["condition"]) for row in checked_menu["datasetinfo"]
+        ] == [(1, "S2.set", "S2", "c2")]
+        assert checked_menu["subject"] == ["S2"]
+        assert [eeg["subject"] for eeg in menu_datasets] == ["S2"]
+    finally:
+        menu_workspace.close()
+
+    unnamed_sets = [
+        {**_demo_eeg("same"), "subject": f"S{i}", "condition": f"c{i}", "filename": "", "filepath": ""}
+        for i in (1, 2, 3)
+    ]
+    console_study, console_alleeg = pop_study(None, unnamed_sets, name="ConsoleDelete")
+    console_session = EEGPrepSession()
+    console_workspace = EEGPrepConsoleWorkspace(console_session)
+    try:
+        console_session.set_study(console_study, console_alleeg)
+        _run_console(console_workspace, "pop_delset(ALLEEG, [1, 3])")
+
+        assert console_workspace.namespace["STUDY"] is console_session.STUDY
+        assert console_session.STUDY["subject"] == ["S2"]
+        assert console_session.STUDY["condition"] == ["c2"]
+        assert std_checkconsist(console_session.STUDY, "uniform", "condition") == 1
+        assert std_findgroupvars(console_session.STUDY) == ["condition"]
+        checked_console, console_datasets = std_checkset(
+            console_workspace.namespace["STUDY"], console_workspace.namespace["ALLEEG"]
+        )
+        assert [
+            (row["index"], row["setname"], row["subject"], row["condition"]) for row in checked_console["datasetinfo"]
+        ] == [(1, "same", "S2", "c2")]
+        assert checked_console["subject"] == ["S2"]
+        assert [eeg["subject"] for eeg in console_datasets] == ["S2"]
+    finally:
+        console_workspace.close()
+
+
+def test_refilled_deleted_slot_keeps_its_own_subject_in_pop_study():
+    sets = [
+        {**_demo_eeg(f"Set {i}"), "subject": f"S{i}", "condition": f"c{i}", "filename": f"S{i}.set", "filepath": ""}
+        for i in (1, 2, 3)
+    ]
+    study, alleeg = pop_study(None, sets, name="Initial")
+    session = EEGPrepSession()
+    session.set_study(study, alleeg)
+
+    session.delete_indices([1])
+    s4 = {**_demo_eeg("Set 4"), "subject": "S4", "condition": "c4", "filename": "S4.set", "filepath": ""}
+    stored_index = session.store_current(s4, new=True)
+    assert stored_index == 1
+
+    edited_study, edited_alleeg = pop_study(session.STUDY, session.ALLEEG, name="E")
+
+    assert [eeg["subject"] for eeg in edited_alleeg] == ["S4", "S2", "S3"]
+    assert [(row["index"], row["subject"], row["condition"]) for row in edited_study["datasetinfo"]] == [
+        (1, "S4", "c4"),
+        (2, "S2", "c2"),
+        (3, "S3", "c3"),
+    ]
+    assert edited_study["subject"] == ["S2", "S3", "S4"]
 
 
 def test_console_currentset_on_deleted_slot_selects_a_remaining_dataset():

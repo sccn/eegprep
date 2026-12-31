@@ -36,7 +36,7 @@ def loadset(file_path):
     return pop_loadset(file_path)
 
 
-def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=False, **kwargs):
+def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=False, **kwargs):
     """Load an EEGLAB dataset, its metadata, or selected channels.
 
     A numeric array stored in the ``.set`` file is the dataset. A ``.fdt``
@@ -52,6 +52,8 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
     loadmode : {"all", "info"} or int or sequence of int, optional
         Load all data, metadata without sample data, or selected channels.
         Channel numbers are 1-based, as in EEGLAB.
+    verbose : {"on", "off"}, optional
+        Log the file path at INFO level before loading it (default "on").
     return_com : bool, optional
         Also return the history command that reloads the same file.
 
@@ -63,6 +65,8 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 
     Raises
     ------
+    ValueError
+        If ``check`` or ``verbose`` is not ``"on"``, ``"off"``, or a boolean.
     PermissionError
         If another program has a MATLAB v7.3 ``.set`` file open for writing.
     RuntimeError
@@ -75,9 +79,12 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
         file_path = choose_dataset_file()
         if not file_path:
             return (None, "") if return_com else None
-    file_path, loadmode, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
-    info_only = isinstance(loadmode, str) and loadmode == "info"
-    channel_selection = [] if isinstance(loadmode, str) else loadmode
+    file_path, loadmode, verbose, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
+    # pop_loadset.m lines 127-129.
+    if verbose is None or is_on(verbose):
+        logger.info("pop_loadset(): loading file %s ...", file_path)
+    info_only = loadmode == "info"
+    channel_selection = loadmode if isinstance(loadmode, list) else []
 
     loaded_with_h5 = _is_hdf5_file(file_path)
     read_error = (
@@ -148,6 +155,10 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 
     ur_indices_to_zero_based(EEG)
 
+    # A full load runs eeg_checkset twice in pop_loadset.m:250-256. The first check
+    # supplies missing urchanlocs, so the second sees an empty table.
+    if loadmode in (None, "all"):
+        EEG.setdefault("urchanlocs", [])
     EEG = eeg_checkset(EEG)
     if channel_selection:
         _select_loaded_channels(EEG, channel_selection)
@@ -156,7 +167,7 @@ def pop_loadset(file_path=None, *args, loadmode="all", memmap=None, return_com=F
 
     if not return_com:
         return EEG
-    return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, use_memmap)
+    return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, verbose, use_memmap)
 
 
 def choose_dataset_file(parent=None) -> str:
@@ -171,11 +182,13 @@ def choose_dataset_file(parent=None) -> str:
     )
 
 
-def _history_command(filename: str, filepath: str, loadmode, use_memmap: bool) -> str:
+def _history_command(filename: str, filepath: str, loadmode, verbose, use_memmap: bool) -> str:
     # pop_loadset.m line 304 writes the 'filename' and 'filepath' options it loaded.
     options = ["'filename'", format_history_value(filename), "'filepath'", format_history_value(filepath)]
-    if loadmode != "all":
+    if loadmode is not None:
         options += ["'loadmode'", format_history_value(loadmode)]
+    if verbose is not None:
+        options += ["'verbose'", format_history_value(verbose)]
     if use_memmap:
         options += ["'memmap'", "'on'"]
     return f"EEG = pop_loadset({', '.join(options)});"
@@ -225,21 +238,22 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
         options = parse_key_value_args(tuple(positional), kwargs, lowercase_keys=True, lowercase_kwargs=True)
         if legacy_filepath is not None:
             options.setdefault("filepath", legacy_filepath)
+    for name in ("check", "verbose"):
+        if name in options:
+            options[name] = _on_off_option(name, options[name])
     filepath = options.pop("filepath", None)
     loadmode = options.pop("loadmode", loadmode)
-    if loadmode is None or (isinstance(loadmode, str) and loadmode == ""):
-        loadmode = "all"
     if isinstance(loadmode, str):
-        loadmode = loadmode.lower()
-        if loadmode not in {"all", "info"}:
+        loadmode = loadmode.lower() or None
+        if loadmode not in {None, "all", "info"}:
             raise ValueError("loadmode must be 'all', 'info', or 1-based channel indices")
-    else:
+    elif loadmode is not None:
         loadmode = parse_numeric_sequence(loadmode, dtype=int)
         if not loadmode or any(index < 1 for index in loadmode):
             raise ValueError("loadmode channel indices must be positive and 1-based")
     memmap = options.pop("memmap", memmap)
     options.pop("check", None)
-    options.pop("verbose", None)
+    verbose = options.pop("verbose", None)
     if "eeg" in options:
         eeg = options.pop("eeg")
         filename = str(Path(str(eeg.get("filepath") or "")) / str(eeg.get("filename") or ""))
@@ -251,7 +265,16 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
     if filepath not in {None, ""} and not path.is_absolute():
         path = Path(os.fspath(filepath)) / path
     use_memmap = memmap is not None and is_on(memmap)
-    return str(path), loadmode, use_memmap
+    return str(path), loadmode, verbose, use_memmap
+
+
+def _on_off_option(name, value) -> str:
+    # finputcheck.m compares string choices case-insensitively. Booleans are a Python addition.
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    if not isinstance(value, str) or value.lower() not in {"on", "off"}:
+        raise ValueError(f"pop_loadset error: wrong value for argument '{name}': {value!r}. Use 'on' or 'off'.")
+    return value.lower()
 
 
 def _select_loaded_channels(EEG, channel_selection) -> None:
