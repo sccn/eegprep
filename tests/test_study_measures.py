@@ -248,6 +248,7 @@ def test_loadstudy_ignores_mismatched_trialinfo(position_study, tmp_path):
 
 def test_loadstudy_numeric_and_text_levels_without_datasets(position_study, tmp_path):
     study, alleeg = position_study
+    study["datasetinfo"][0]["trialinfo"][0]["type"] = "rt"  # std_makedesign leaves out a constant variable
     study = std_makedesign(
         study, alleeg, 1, variable1="position", values1=[2.5, 0.5], variable2="type", values2=["square"]
     )
