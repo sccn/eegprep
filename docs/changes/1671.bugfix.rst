@@ -1,0 +1,3 @@
+``eeg_getdatact`` now returns only the requested rows of the ``interp`` location
+list even when ``channel`` lists every channel in the dataset. Omit ``channel``
+to return the whole location list.
