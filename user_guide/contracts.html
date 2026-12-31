@@ -597,7 +597,9 @@ channels. Otherwise, use positive channel numbers. The function returns
 each available channel once in ascending order and ignores numbers beyond
 the channel count after any interpolation. For example, on five channels,
 <code class="docutils literal notranslate"><span class="pre">channel=[7,</span> <span class="pre">5,</span> <span class="pre">2,</span> <span class="pre">5]</span></code> returns rows 2 and 5, and <code class="docutils literal notranslate"><span class="pre">channel=[7]</span></code> returns
-zero rows with the original sample and trial dimensions.</p>
+zero rows with the original sample and trial dimensions.
+With <code class="docutils literal notranslate"><span class="pre">interp</span></code>, the numbers are positions in the location list, even when
+they cover every recorded channel.</p>
 <p><code class="docutils literal notranslate"><span class="pre">event</span></code> entries keep EEGLAB-facing <code class="docutils literal notranslate"><span class="pre">latency</span></code> values and, when available,
 <code class="docutils literal notranslate"><span class="pre">urevent</span></code> pointers back to <code class="docutils literal notranslate"><span class="pre">urevent</span></code> entries. <code class="docutils literal notranslate"><span class="pre">urevent</span></code> is the
 original-event table; functions that create, delete, or reorder events state
