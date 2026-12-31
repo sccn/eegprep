@@ -111,8 +111,8 @@ class TestPopLoadsetH5Parity(unittest.TestCase):
                 )
                 eeg = pop_loadset(os.path.join(folder, kind + '.set'))
                 info = eeg['chaninfo']
-                self.assertEqual(info['nosedir'], engine.eval('char(B.chaninfo.nosedir)'))
-                self.assertEqual(info['topoplot'], ['conv', engine.eval('char(B.chaninfo.topoplot{2})')])
+                self.assertEqual(info['nosedir'], engine.eval('char(B.chaninfo.nosedir)', nargout=1))
+                self.assertEqual(info['topoplot'], ['conv', engine.eval('char(B.chaninfo.topoplot{2})', nargout=1)])
                 datasets.append(eeg)
             strings, chars = datasets
             eeg_compare(strings['chaninfo'], chars['chaninfo'], trigger_error=True)
