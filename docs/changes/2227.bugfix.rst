@@ -1,0 +1,1 @@
+After you remove or reorder datasets, ``std_readpac`` and ``std_pacplot`` now use the stored PAC rows in the current STUDY order when each dataset has a unique match.

@@ -226,6 +226,54 @@ def test_std_pac_recomputes_after_dataset_removed_or_replaced(study_subjects, re
     np.testing.assert_array_equal(std_readpac(study, alleeg, channels=[1])[1][0], expected)
 
 
+@pytest.mark.parametrize("phase_channels", [[2], [2, 3]])
+@pytest.mark.parametrize("removed", [1, 2, 3])
+def test_std_readpac_reads_remaining_datasets_after_removal(study_subjects, removed, phase_channels):
+    options = {**_PAC_OPTIONS, "channels2": phase_channels}
+    study, alleeg = pop_study(None, study_subjects, name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **options)
+    stored = deepcopy(study["changrp"][0])
+    alleeg, _ = pop_delset(alleeg, removed)
+    study, alleeg = std_checkset(study, alleeg)
+
+    study, pacdata, times, freqs = std_readpac(study, alleeg, channels=[1])
+
+    fresh = _fresh_groups(alleeg, [1], options)[0]
+    np.testing.assert_array_equal(pacdata[0], fresh["pacdata"])
+    np.testing.assert_array_equal(times, fresh["pactimes"])
+    np.testing.assert_array_equal(freqs, fresh["pacfreqs"])
+    assert study["changrp"][0]["pacdata"] == stored["pacdata"]
+
+
+@pytest.mark.parametrize("change", ["replaced", "added"])
+def test_std_readpac_refuses_replaced_or_added_dataset(study_subjects, change):
+    study, alleeg = pop_study(None, study_subjects[:2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    other = study_subjects[2]
+    if change == "replaced":
+        # Same subject, session and run as dataset 2: only the set name differs.
+        other.update({field: alleeg[1][field] for field in ("subject", "session", "run")})
+        alleeg = [alleeg[0], other]
+    else:
+        alleeg = [*alleeg, other]
+    study, alleeg = std_checkset(study, alleeg)
+
+    with pytest.raises(ValueError, match="run std_pac again"):
+        std_readpac(study, alleeg, channels=[1])
+
+
+def test_std_readpac_refuses_ambiguous_identical_datasets(study_subjects):
+    study_subjects[1].update({field: study_subjects[0][field] for field in ("setname", "subject", "session", "run")})
+    study, alleeg = pop_study(None, study_subjects, name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    assert std_readpac(study, alleeg, channels=[1])[1][0].shape[0] == 3
+    alleeg, _ = pop_delset(alleeg, 1)
+    study, alleeg = std_checkset(study, alleeg)
+
+    with pytest.raises(ValueError, match="run std_pac again"):
+        std_readpac(study, alleeg, channels=[1])
+
+
 def test_std_pac_reuses_cache_for_unchanged_datasets(study_subjects):
     study, alleeg = pop_study(None, study_subjects[:2], name="Original")
     study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
