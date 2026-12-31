@@ -475,6 +475,10 @@ def _pop_select_apply(EEG, **kwargs):
                 raise ValueError('Epoched data requires a single [tmin tmax] window')
             tmin, tmax = float(time_mat[0, 0]), float(time_mat[0, 1])
             time0 = 1.0 - xmin * srate
+            # pop_select.m (sccn/eeglab#1454): remove round-off at whole samples before the floor.
+            tol = 16.0 * float(np.spacing(max(1.0, abs(time0), abs(xmin * srate))))
+            if tol < 0.5 and abs(time0 - round(time0)) <= tol:
+                time0 = float(round(time0))
             reallim1 = _matlab_round(tmin * srate)
             reallim2 = _matlab_round(tmax * srate - 1.0)
             # epoch.m floors the absolute time zero before converting to a trial offset.
