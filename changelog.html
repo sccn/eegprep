@@ -556,6 +556,9 @@ significance masks when a requested comparison has only one case per cell. (#177
 after checking the channels, as EEGLAB does. (#1748)</p></li>
 <li><p>The console now records <code class="docutils literal notranslate"><span class="pre">pop_loadcnt</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadeeg</span></code> once per dataset
 in <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>, including when replaying a File menu import. (#1745)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_makedesign</span></code> now adds a varying group when only the first factor is
+named and it is not group. Set <code class="docutils literal notranslate"><span class="pre">variable2=&quot;none&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">variable2=&quot;&quot;</span></code> to
+keep a single factor. The editor and command history preserve this choice. (#1736)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_rebuilddesign</span></code> now keeps only selected levels still present in the STUDY
 and removes variables that are constant or have no selected levels left. (#1734)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> now sets session and run in EEG and STUDY datasetinfo.

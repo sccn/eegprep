@@ -1014,6 +1014,11 @@ metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 before matching factor levels and numerical ranges. <code class="docutils literal notranslate"><span class="pre">std_maketrialinfo</span></code> uses
 each epoch’s time-locking event, including custom fields such as reaction time,
 and later STUDY synchronization preserves those derived rows.</p>
+<p>When groups vary, <code class="docutils literal notranslate"><span class="pre">std_makedesign(STUDY,</span> <span class="pre">ALLEEG,</span> <span class="pre">1,</span> <span class="pre">variable1=&quot;condition&quot;)</span></code>
+creates a separate cell for each combination of condition and group.
+To pool groups within each condition, pass <code class="docutils literal notranslate"><span class="pre">variable2=&quot;none&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">variable2=&quot;&quot;</span></code>. If you remove group in the editor, replaying the recorded
+command keeps it removed.</p>
 <p>The Study design editor edits subjects, design names, and independent
 variables. <strong>New</strong> under the variable list opens <strong>Add variable</strong>. A continuous
 trial factor such as <code class="docutils literal notranslate"><span class="pre">rt</span></code> is stored on <code class="docutils literal notranslate"><span class="pre">STUDY.design</span></code> with pairing <code class="docutils literal notranslate"><span class="pre">off</span></code>.
