@@ -1350,6 +1350,40 @@ def test_stage_file_open_in_another_process_is_kept(tmp_path, stage):
     assert samples.stat().st_ino == samples_id
 
 
+@pytest.mark.parametrize("target", ["list folder", "list recording", "preproc folder"])
+def test_rejects_derivative_folder_without_description(tmp_path, bids_recording, target):
+    ds, recording = bids_recording
+    study = tmp_path / "study"
+    prev = study / "derivatives" / "prev"
+    shutil.copytree(ds, study)
+    shutil.copytree(ds, prev)
+    (prev / "dataset_description.json").unlink()
+    before = {p: p.read_bytes() for p in study.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="dataset_description.json") as exc:
+        if target == "preproc folder":
+            bids_preproc(
+                str(prev),
+                NumJobs=1,
+                ChannelCriterion="off",
+                LineNoiseCriterion="off",
+                BurstCriterion="off",
+                WindowCriterion="off",
+            )
+        else:
+            bids_list_eeg_files(str(prev if target == "list folder" else prev / recording.relative_to(ds)))
+
+    assert str(prev) in str(exc.value)
+    assert str(study) in str(exc.value)
+    assert {p: p.read_bytes() for p in study.rglob("*") if p.is_file()} == before
+
+
+def test_list_accepts_paths_inside_dataset(bids_recording):
+    ds, recording = bids_recording
+    for path in (ds, recording.parent.parent, recording):
+        assert bids_list_eeg_files(str(path)) == [str(recording)]
+
+
 def test_use_hashes_ignores_stage_labels(bids_recording):
     ds, recording = bids_recording
     output = ds / "derivatives" / "eegprep" / "sub-01" / "eeg"
