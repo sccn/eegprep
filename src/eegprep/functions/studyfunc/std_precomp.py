@@ -72,7 +72,7 @@ _TRIAL_FIELDS = {
     "erpim": (),
 }
 
-_DATA_FIELDS = {**MEASURE_DATA_FIELDS, "scalp": "topo"}
+_DATA_FIELDS = {**MEASURE_DATA_FIELDS, "scalp": "topodata"}
 # One setting for the whole spectrum, not one row per dataset.
 _SETTING_FIELDS = {"speclogtrials"}
 _TRIAL_ROW_FIELDS = {field for fields in _TRIAL_FIELDS.values() for field in fields} - _SETTING_FIELDS
@@ -612,7 +612,7 @@ def _precompute_components(
     if same_components and "erspdata" in cached:
         _carry(cluster["measureinfo"], cached["measureinfo"], ("erspparams",))
     if scalp:
-        cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
+        cluster["topodata"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
         if same_components and _keep_cached(cached, "erpimdata", force):
             _carry(cluster, cached, ERPIMAGE_FIELDS)
