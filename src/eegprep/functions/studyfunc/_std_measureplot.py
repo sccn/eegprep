@@ -307,18 +307,21 @@ def _read_grouped(
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
         y_axis = _shared_axis(y_axis, current_y, "frequency")
-        grouped_targets.append(
-            group_component_measures(
-                study,
-                raw[0],
-                datatype,
-                cluster_index=cluster_index,
-                components=components,
-                design=design,
-                subject=subject,
-            )
+        grouped = group_component_measures(
+            study,
+            raw[0],
+            datatype,
+            cluster_index=cluster_index,
+            components=components,
+            design=design,
+            subject=subject,
         )
-        target_titles.append(str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))
+        title = str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}")
+        subjects = sorted(_subject_values(subject))
+        if subjects and not any(cases for row in grouped.cases for cases in row):
+            raise ValueError(f"No selected component of subject(s) {subjects} in cluster {title!r} for design {design}")
+        grouped_targets.append(grouped)
+        target_titles.append(title)
     return study, grouped_targets, x_axis, y_axis, target_titles
 
 

@@ -329,6 +329,14 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
      - EEGLAB's dialog calls ``kmeans_st(real(clustdata), clus_num, 150)``
        with random restarts. The command-line path calls ``kmeanscluster()``.
        EEGPrep's dialog uses the ``kmeanscluster`` route.
+   * - STUDY cluster plots of one subject
+     - In EEGPrep, ``std_erpplot``, ``std_specplot``, ``std_erspplot`` and
+       ``std_itcplot`` keep only components from the subjects in ``subject``.
+       If any requested cluster has no component from those subjects, EEGPrep
+       raises ``ValueError``. EEGLAB's ``std_erpplot.m`` and ``std_erspplot.m``
+       pass ``subject`` to ``std_readdata`` only for channels. To include all
+       subjects in a cluster as EEGLAB does, omit ``subject``.
+       See ``test_cluster_subject_keeps_only_that_subject``.
    * - ASR calibration on a short recording
      - ``clean_asr`` still removes high-power calibration windows when
        ``fit_eeg_distribution`` does not return a positive scale. The scale is

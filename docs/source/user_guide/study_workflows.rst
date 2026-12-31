@@ -479,6 +479,13 @@ If the first selected index exceeds the second, the range is empty and the
 map values are NaN. This rule applies only to scalp maps. The ``timerange``
 and ``freqrange`` filters still restrict the data to the requested interval.
 
+Use ``subject`` with one name or a list of names to select subjects for
+channel or cluster plots. For example,
+``std_erpplot(STUDY, ALLEEG, clusters=[2], subject="S02")`` shows only
+S02's components in cluster 2. If any requested cluster has no component
+from the selected subjects, the call raises ``ValueError`` before plotting.
+EEGLAB ignores ``subject`` for clusters. See :doc:`eeglab_migration`.
+
 Pass ``return_stats=True`` to ``std_erpplot``, ``std_specplot``,
 ``std_erspplot``, or ``std_itcplot`` to receive ``pgroup``, ``pcond``, and
 ``pinter`` before the returned figure. These are p-values when ``threshold``
