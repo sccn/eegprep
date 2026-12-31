@@ -113,6 +113,9 @@ Practical rules:
 * In data with multiple trials, ``eeg_checkset(EEG, "eventconsistency")``
   keeps events whose ``epoch`` is NaN. It sorts them by latency after events
   with numbered epochs and leaves them out of every trial's event list.
+  In **Edit event values**, pressing **OK** without edits preserves the
+  dataset and adds no history. Editing another event leaves the NaN epoch
+  and its sample position unchanged.
   When you crop the time range, ``pop_select`` uses the event latency to
   assign a trial. ``eeg_eeg2mne`` also uses latency to assign the trial on
   export. The original event keeps its NaN, but the event imported back

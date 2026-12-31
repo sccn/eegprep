@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import _is_float_nan, eeg_checkset
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -38,7 +38,7 @@ def pop_editeventvals(
         gui = not options
     if gui:
         result = _run_gui(EEG, renderer=renderer)
-        if result is None:
+        if not result:
             return (EEG, "") if return_com else EEG
         options = result
     output = _apply_options(EEG, options)
@@ -218,7 +218,8 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[
             continue
         for field in fields:
             value = _parse_gui_value(source.get(f"field_{field}"))
-            if value != _display_event_value(EEG, event, field):
+            displayed = _display_event_value(EEG, event, field)
+            if value != displayed and not (_is_float_nan(value) and _is_float_nan(displayed)):
                 options.append(("changefield", [index, field, value]))
     return options
 

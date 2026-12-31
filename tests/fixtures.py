@@ -22,8 +22,10 @@ except ImportError:
     QLabel = None
     QPushButton = None
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeglabcompat import MATLAB_OPTIONS_ENV
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.plugins.ICLabel import iclabel_net_onnx
 
@@ -164,6 +166,17 @@ def create_test_eeg(n_channels=32, n_samples=1000, srate=250.0, n_trials=1):
     }
 
     return eeg
+
+
+def checked_eeg_with_nan_epoch():
+    """Three time-locking events and an unassigned event at sample 151."""
+    eeg = eeg_emptyset()
+    eeg.update(nbchan=1, pnts=100, trials=3, srate=100, xmin=-0.2, xmax=0.79, data=np.zeros((1, 100, 3)))
+    eeg["event"] = [
+        {"type": label, "latency": latency, "epoch": epoch}
+        for label, latency, epoch in [("X", 21, 1), ("Y", 151, np.nan), ("X", 121, 2), ("X", 221, 3)]
+    ]
+    return eeg_checkset(eeg, "eventconsistency")
 
 
 def create_test_eeg_with_ica(n_channels=32, n_samples=1000, srate=250.0, n_components=None, n_trials=1):

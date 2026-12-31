@@ -22,7 +22,7 @@ from eegprep import (
 )
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp
 from eegprep.functions.studyfunc.pop_study import pop_study
-from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
+from tests.fixtures import checked_eeg_with_nan_epoch, create_test_eeg, create_test_eeg_with_ica
 
 
 def _long_tail_study():
@@ -47,6 +47,24 @@ def _long_tail_study():
         {"type": "rare", "latency": 25, "epoch": 2, "rt": 360.0},
     ]
     return pop_study(None, [first, second, third], name="Long tail")
+
+
+def test_maketrialinfo_ignores_event_without_trial_number():
+    eeg = checked_eeg_with_nan_epoch()
+
+    study, rows = std_maketrialinfo(None, [eeg])
+
+    assert rows == [[{"type": "X"}, {"type": "X"}, {"type": "X"}]]
+    assert study["datasetinfo"][0]["trialinfo"] == rows[0]
+
+
+def test_maketrialinfo_requires_epoch_for_duration():
+    eeg = checked_eeg_with_nan_epoch()
+    for event in eeg["event"]:
+        event["duration"] = 0
+
+    with pytest.raises(ValueError, match="epoch"):
+        std_maketrialinfo(None, [eeg])
 
 
 def test_independent_variable_selection_and_trialinfo_queries_are_1_based():

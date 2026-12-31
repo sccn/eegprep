@@ -13,6 +13,7 @@ from eegprep.functions.popfunc.pop_editeventvals import (
     _display_event_value,
     _display_field_label,
 )
+from tests.fixtures import checked_eeg_with_nan_epoch
 
 
 def _epoched_eeg():
@@ -183,6 +184,28 @@ def _drive_event_dialog(eeg, edit):
                 dialog.close()
 
     return pop_editeventvals(deepcopy(eeg), gui=True, renderer=Renderer(), return_com=True)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("rename", [False, True])
+def test_ok_preserves_checked_nan_epoch(rename):
+    eeg = checked_eeg_with_nan_epoch()
+    eeg["saved"] = "yes"
+
+    def edit(_dialog, widgets, _qt):
+        if rename:
+            widgets["field_type"].setText("Z")
+
+    out, command = _drive_event_dialog(eeg, edit)
+
+    assert [event["latency"] for event in out["event"]] == [21, 121, 221, 151]
+    np.testing.assert_array_equal([event["epoch"] for event in out["event"]], [1, 2, 3, np.nan])
+    assert [event["type"] for event in out["event"]] == ["Z" if rename else "X", "X", "X", "Y"]
+    if rename:
+        assert command == "EEG = pop_editeventvals(EEG, 'changefield', {1 'type' 'Z'});"
+    else:
+        assert command == ""
+        assert out["saved"] == "yes"
 
 
 def test_event_number_enter_loads_that_event_and_ok_keeps_the_edit():

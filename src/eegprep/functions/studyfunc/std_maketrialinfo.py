@@ -7,10 +7,13 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _is_float_nan
 from eegprep.functions.studyfunc._study_utils import sync_study_datasets, trialinfo_from_eeg
 
 
 EVENT_TRIALINFO_EXCLUDE = {"latency", "urevent", "epoch"}
+# eeg_uniformepochinfo.m groups all other fields by trial before selecting events.
+UNIFORM_EPOCH_EXCLUDE = {"latency", "epoch", "type", "mffkeys", "mffkeysbackup", "begintime"}
 
 
 def std_maketrialinfo(
@@ -88,6 +91,10 @@ def _event_epoch(event: dict[str, Any]) -> int | None:
     if isinstance(value, (list, tuple)):
         value = value[0] if value else None
     if _empty_value(value):
+        return None
+    if _is_float_nan(value):
+        if event.keys() - UNIFORM_EPOCH_EXCLUDE:
+            raise ValueError("A numbered epoch is required to group event metadata by trial.")
         return None
     epoch = int(value)
     return epoch if epoch >= 1 else None
