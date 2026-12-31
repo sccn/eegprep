@@ -1,0 +1,1 @@
+``eeg_checkset`` now warns and clears original event records when events remain but none has a ``urevent`` field.
