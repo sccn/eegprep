@@ -1232,6 +1232,30 @@ def test_parity_pop_select_reject_and_stats_match_matlab(case_name, eeglab_matla
     _assert_struct_fields_match_matlab(python_eeg["stats"], saved["stats"], "stats")
 
 
+def test_nochannel_preserves_stored_icaact():
+    path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    eeg = pop_select(pop_loadset(str(path)), trial=list(range(1, 21)))
+    expected = eeg["icaact"].copy()
+
+    selected = pop_select(eeg, nochannel=["FPz"])
+
+    np.testing.assert_array_equal(selected["icaact"], expected)
+
+
+def test_nochannel_icaact_matches_matlab(eeglab_matlab_engine, tmp_path):
+    path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    mat_path = tmp_path / "activations.mat"
+    eeglab_matlab_engine.eval(
+        f"E = pop_select(pop_loadset('{_matlab_literal(path)}'), 'trial', 1:20); "
+        "M = pop_select(E, 'nochannel', {'FPz'}); icaact = M.icaact; "
+        f"save('{_matlab_literal(mat_path)}', 'icaact', '-v7'); clear E M icaact;",
+        nargout=0,
+    )
+    eeg = pop_select(pop_loadset(str(path)), trial=list(range(1, 21)))
+    selected = pop_select(eeg, nochannel=["FPz"])
+    np.testing.assert_allclose(selected["icaact"], scipy.io.loadmat(mat_path)["icaact"], rtol=0, atol=1e-4)
+
+
 def test_pop_select_nochannel_keeps_unrescaled_sliced_icawinv():
     set_path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
     loaded = pop_loadset(str(set_path))

@@ -9,11 +9,11 @@ from scipy.linalg import svd
 
 from eegprep.extras import import_optional_dependency
 
-from ..adminfunc.eeg_checkset import eeg_checkset
-from ..adminfunc.eeg_options import EEG_OPTIONS
+from ..adminfunc.eeg_checkset import _refresh_icaact, eeg_checkset
+from ..adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
 from ..popfunc._chanutils import chanlocs_as_list
 from ..popfunc._file_io import _mne_chanloc
-from ..popfunc._ica_utils import flatten_ica_data, reshape_ica_activations, scale_ica_to_rms_microvolt
+from ..popfunc._ica_utils import scale_ica_to_rms_microvolt
 from ..popfunc._matlab_fields import normalize_icachansind
 from ..sigprocfunc.convertlocs import convertlocs, _has_coordinate
 from .misc import finite_matmul, finite_pinv
@@ -764,6 +764,5 @@ def _apply_ica_to_eeg(EEG, inst, ica):
     EEG['icachansind'] = indices
     for key in ('icaweights', 'icasphere', 'icawinv'):
         EEG[key] = saved[key].copy()
-    unmixing = finite_matmul(EEG['icaweights'], EEG['icasphere'])
-    activations = finite_matmul(unmixing, flatten_ica_data(EEG['data'][indices]))
-    EEG['icaact'] = reshape_ica_activations(activations, EEG['pnts'], EEG['trials'])
+    apply_option_single(EEG)
+    _refresh_icaact(EEG)

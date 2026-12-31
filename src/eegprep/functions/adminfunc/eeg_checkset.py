@@ -553,12 +553,36 @@ def _ica_activation_matrix(EEG, ica_data):
     flat = np.asarray(ica_data).reshape(ica_data.shape[0], -1, order="F")
     unmixing = matlab_mtimes(np.asarray(EEG["icaweights"]), np.asarray(EEG["icasphere"]))
     product = matlab_mtimes(unmixing, flat)
+    return product.reshape(_icaact_shape(EEG), order="F")
+
+
+def _icaact_shape(EEG):
     components = EEG["icaweights"].shape[0]
     pnts = int(EEG["pnts"])
     trials = int(EEG["trials"])
     if trials == 1:
-        return np.reshape(product, (components, pnts), order="F")
-    return np.reshape(product, (components, pnts, trials), order="F")
+        return (components, pnts)
+    return (components, pnts, trials)
+
+
+def _warn_icaact_mismatch(EEG):
+    # eeg_checkset.m:1051 uses up to 1000 columns for GEMM rounding, but compares only the first.
+    data = EEG['data']
+    stored = EEG['icaact']
+    if data.ndim == 3:
+        samples = np.arange(min(1000, data.shape[1] * data.shape[2]))
+        data = data[:, samples % data.shape[1], samples // data.shape[1]]
+    else:
+        data = data[:, :1000]
+    first = stored[:, 0, 0] if stored.ndim == 3 else stored[:, 0]
+    indices = EEG['icachansind']
+    unmixing = matlab_mtimes(EEG['icaweights'], EEG['icasphere'])
+    product = matlab_mtimes(unmixing, data[indices] if indices.size else data)
+    if np.mean(np.abs(product[:, 0] - first)) > 1e-6:
+        logger.warning(
+            'ICA activities and weights mismatch, click on the link below for more information\n'
+            'https://eeglab.org/others/TIPS_and_FAQ.html#ica-activity-warning'
+        )
 
 
 def _empty_coord_transform(stored):
@@ -754,7 +778,12 @@ def eeg_checkset(EEG, *checks):
                 logger.error("Error scaling ICA components: " + str(e))
 
         try:
-            _refresh_icaact(EEG)
+            if icaact_stale or np.size(icaact) != math.prod(_icaact_shape(EEG)):
+                _refresh_icaact(EEG)
+            else:
+                EEG['icaact'] = np.asarray(icaact).reshape(_icaact_shape(EEG), order='F')
+            if all(not _array_is_empty(EEG.get(key)) for key in ('icaact', 'icaweights', 'icasphere')):
+                _warn_icaact_mismatch(EEG)
         except exception_type as e:
             logger.error("Error computing ICA activations: " + str(e))
             EEG['icaact'] = np.array([])
