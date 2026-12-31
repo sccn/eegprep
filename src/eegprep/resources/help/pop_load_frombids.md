@@ -29,6 +29,7 @@ events, while `"merge"` and `"append"` add nothing.
 
 In `events.tsv` columns that mix numbers and text, EEGPrep uses MATLAB
 `num2str` formatting for numbers, so `01` becomes `1` and `1.50` becomes `1.5`.
+In `"merge"` mode, a matching event keeps the recording's original label.
 
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.

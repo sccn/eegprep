@@ -22,10 +22,10 @@ from tests.fixtures import SAMPLE_DATASET_PATH
 EDF_SRATE = 100
 EDF_SECONDS = 10
 # annotation onsets in seconds -> expected 1-based latencies 1, 101, 1000 (last sample)
-EDF_ANNOTATIONS = [(0.0, "A"), (1.0, "B"), (9.99, "C")]
+EDF_ANNOTATIONS = ((0.0, "A"), (1.0, "B"), (9.99, "C"))
 
 
-def _write_edf_bids_dataset(root: Path) -> Path:
+def _write_edf_bids_dataset(root: Path, annotations: tuple[tuple[float, str], ...] = EDF_ANNOTATIONS) -> Path:
     """Write a minimal EDF+ BIDS dataset with annotations and an events.tsv sidecar."""
     eeg_dir = root / "sub-01" / "eeg"
     eeg_dir.mkdir(parents=True)
@@ -51,7 +51,7 @@ def _write_edf_bids_dataset(root: Path) -> Path:
         ]
     )
     writer.writeSamples(signals)
-    for onset, text in EDF_ANNOTATIONS:
+    for onset, text in annotations:
         writer.writeAnnotation(onset, 0.5, text)
     writer.close()
     (eeg_dir / "sub-01_task-x_eeg.json").write_text(
@@ -534,6 +534,19 @@ def test_sample_field_matches_matlab_bids_importeventfile(eeglab_matlab_engine, 
     assert by_type.keys() == set(types)
     samples = [by_type[t] if np.size(by_type[t]) else np.nan for t in types]
     np.testing.assert_array_equal(samples, saved["samples"])
+
+
+def test_pop_load_frombids_merge_keeps_original_mixed_labels(tmp_path: Path) -> None:
+    recording = _write_edf_bids_dataset(tmp_path, annotations=((0.0, "01"), (1.0, "02"), (2.0, "A")))
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n0\t0.5\t01\n1\t0.5\t02\n2\t0.5\tA\n"
+    )
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", return_report=True, verbose=False)
+
+    for key in ("event", "urevent"):
+        assert [(e["type"], e["latency"]) for e in merged[key]] == [("01", 1), ("02", 101), ("A", 201)]
+    assert report["NumEventsFromBids"] == 0
 
 
 def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path) -> None:
