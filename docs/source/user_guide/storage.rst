@@ -39,7 +39,9 @@ activations. Event and channel indices load as integers, and integral
 In MATLAB v6 and v7 (MAT5) files, ``pop_loadset`` reads MATLAB ``string``
 scalars as Python text. This includes subject, condition and group labels,
 event types and channel metadata. String arrays keep their MATLAB shape.
-Missing strings load as empty strings.
+Missing strings load as empty strings. As in EEGLAB, a channel label saved
+as a MATLAB string such as ``"Cz"`` loads as ``ECz``. Save it as a character
+vector such as ``'Cz'`` to keep the label ``Cz``.
 
 If ``subject01.set`` is a symbolic link, saving writes to its target and
 keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes

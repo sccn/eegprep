@@ -203,12 +203,12 @@ def _unwrap(value, field, lookup):
         if stub is not None:
             return lookup(stub.ravel(order="F"), field)
     if isinstance(value, mat_struct):
-        return _struct_dict(value, lookup)
+        return _struct_dict(value, field, lookup)
     if isinstance(value, np.ndarray):
         if value.size == 0:
             return matlab_empty(value)
         if value.dtype == object:
-            return _unwrap_object(value, lookup)
+            return _unwrap_object(value, field, lookup)
         if value.dtype.kind in "SU":
             return _unwrap_char(value)
         return value
@@ -221,7 +221,7 @@ def _vector_shape(shape: tuple[int, ...]) -> bool:
     return len(shape) <= 1 or (len(shape) == 2 and (shape[0] == 1 or shape[1] == 1))
 
 
-def _unwrap_object(value: np.ndarray, lookup):
+def _unwrap_object(value: np.ndarray, field, lookup):
     if not _vector_shape(value.shape):
         grid = np.empty(value.shape, dtype=object)
         flat = value.reshape(-1, order="F")
@@ -231,20 +231,25 @@ def _unwrap_object(value: np.ndarray, lookup):
         return grid
     items = value.reshape(-1, order="F")
     if len(items) and all(isinstance(item, mat_struct) for item in items):
-        records = [_struct_dict(item, lookup) for item in items]
+        records = [_struct_dict(item, field, lookup) for item in items]
         if value.shape in {(1, 1), (1,), ()}:
             return records[0]
         return records
     return [convert_matlab(item, lookup=lookup) for item in items]
 
 
-def _struct_dict(value: mat_struct, lookup) -> dict:
+def _struct_dict(value: mat_struct, field, lookup) -> dict:
     converted = {}
     for name in getattr(value, "_fieldnames"):
         if name == "tracking":
             converted[name] = "<unsupported>"
         else:
-            converted[name] = convert_matlab(getattr(value, name), name, lookup)
+            raw = getattr(value, name)
+            item = convert_matlab(raw, name, lookup)
+            # eeg_checkchanlocs.m prefixes non-char labels, including MATLAB string scalars.
+            if field == "chanlocs" and name == "labels" and isinstance(raw, MatlabOpaque) and isinstance(item, str):
+                item = "E" + item
+            converted[name] = item
     return converted
 
 

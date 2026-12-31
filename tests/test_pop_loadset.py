@@ -51,12 +51,14 @@ def test_mat7_string_metadata(filename):
 
 
 def test_mat7_string_dataset_fields():
-    # MATLAB R2025b saved mat7_strings.set with three more string scalars using -v7 -struct.
+    # MATLAB R2025b saved these fields with -v7 -struct, including labels "Cz" and 'Pz'.
     eeg = pop_loadset(Path(__file__).parent / 'fixtures' / 'mat7_fields.set')
     assert eeg['subject'] == 'S01'
     assert eeg['condition'] == 'rest'
     assert eeg['group'] == 'ctl'
     assert 'None' not in eeg
+    assert [channel['labels'] for channel in eeg['chanlocs']] == ['ECz', 'Pz']
+    assert eeg['etc']['labels'] == 'Cz'
 
 
 @pytest.mark.parametrize('damage', ['missing_workspace', 'invalid_id'])
