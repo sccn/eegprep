@@ -253,6 +253,67 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
                 np.testing.assert_array_equal(actual, expected_values)
 
 
+def _pooled_study(split, factor, savetrials, **params):
+    eeg = pop_loadset(str(Path(__file__).parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+    datasets = []
+    for start, stop in [(1, 5), (5, 10)] if split else [(1, 10)]:
+        part = pop_select(eeg, trial=list(range(start, stop)))
+        part.update(subject="S01", run=len(datasets) + 1)
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Pooled trials")
+    study = std_makedesign(study, alleeg, 1, variable1=factor)
+    return std_precomp(
+        study,
+        alleeg,
+        ["Cz"],
+        ersp="on",
+        savetrials=savetrials,
+        erspparams={"cycles": 0, "nfreqs": 4, "timesout": 12, **params},
+    )
+
+
+@pytest.mark.parametrize("savetrials", ["on", "off"])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"baseline": np.nan},
+        {"scale": "abs"},
+        {"basenorm": "on"},
+        {"trialbase": "on"},
+        {"trialbase": "full"},
+        {"trialbase": "full", "basenorm": "on"},
+        {"trialbase": "on", "basenorm": "on"},
+    ],
+)
+def test_pooled_channel_cells_match_unsplit_recording(double_precision, savetrials, params):
+    whole = _pooled_study(False, "", savetrials, **params)
+    study, alleeg = _pooled_study(True, "", savetrials, **params)
+    expected = std_erspplot(*whole, channels=["Cz"], noplot="on")[1]
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on")
+    study["datasetinfo"].reverse()
+    actual = std_erspplot(study, alleeg[::-1], channels=["Cz"], noplot="on")[1]
+    assert len(actual) == 1
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("field", ["ntrials", "erspparams", "erspmean"])
+def test_pooled_ersp_requires_current_cache(field):
+    study, alleeg = _pooled_study(True, "", "off", basenorm="on")
+    cache = study["changrp"][0]
+    (cache if field == "erspmean" else cache["measureinfo"]).pop(field, None)
+    with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
+        std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+
+
+def test_pooled_ersp_omits_missing_power_and_its_baseline():
+    study, alleeg = _pooled_study(True, "", "off")
+    cache = study["changrp"][0]
+    cache["erspdata"][0][0][0] = np.nan
+    cells = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")[1]
+    np.testing.assert_allclose(cells[0][0, 0, 0], cache["erspdata"][1][0][0], rtol=0, atol=1e-12)
+
+
 @pytest.mark.parametrize("component", [False, True], ids=["channel", "cluster"])
 @pytest.mark.parametrize(
     ("specparams", "logtrials"),
@@ -292,7 +353,7 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
         std_specplot(study, alleeg, channels=[1], noplot="on")
 
 
-def _pooled_study(split, factor, savetrials, specmode, **params):
+def _pooled_trials_study(split, factor, savetrials, specmode, **params):
     logtrials = params.pop("logtrials", "notset")
     data = np.random.default_rng(1648).normal(size=(2, 64, 9))
     datasets = []
@@ -356,14 +417,12 @@ def _pooled_study(split, factor, savetrials, specmode, **params):
         (std_specplot, "condition", "on", "fft", {"logtrials": "off", "baseline": np.nan}),
         (std_specplot, "", "off", "psd", {"logtrials": "on", "baseline": np.nan}),
         (std_specplot, "", "off", "fft", {"logtrials": "off", "baseline": np.nan}),
-        (std_erspplot, "", "off", "psd", {}),
-        (std_erspplot, "", "on", "psd", {}),
         (std_erspplot, "", "off", "psd", {"baseline": [180, 500]}),
     ],
 )
-def test_pooled_channel_cells_match_unsplit_recording(plotter, factor, savetrials, specmode, params):
-    whole = _pooled_study(False, factor, savetrials, specmode, **params)
-    split = _pooled_study(True, factor, savetrials, specmode, **params)
+def test_pooled_measures_match_unsplit_recording(plotter, factor, savetrials, specmode, params):
+    whole = _pooled_trials_study(False, factor, savetrials, specmode, **params)
+    split = _pooled_trials_study(True, factor, savetrials, specmode, **params)
     expected = plotter(*whole, channels=[1], noplot="on")[1]
     actual = plotter(*split, channels=[1], noplot="on")[1]
     assert len(expected) == (2 if factor else 1)
@@ -371,20 +430,11 @@ def test_pooled_channel_cells_match_unsplit_recording(plotter, factor, savetrial
 
 
 @pytest.mark.parametrize(
-    ("key", "value"), [("scale", "abs"), ("basenorm", "on"), ("trialbase", "on"), ("trialbase", "full")]
-)
-def test_pooled_ersp_rejects_unsupported_settings(key, value):
-    study, alleeg = _pooled_study(True, "", "off", "psd", **{key: value})
-    with pytest.raises(ValueError, match=key):
-        std_erspplot(study, alleeg, channels=[1], noplot="on")
-
-
-@pytest.mark.parametrize(
     ("field", "plotter"),
     [("ntrials", std_erpplot), ("itcangle", std_itcplot), ("erspbase", std_erspplot), ("erspparams", std_erspplot)],
 )
 def test_pooled_channel_cells_require_current_cache(field, plotter):
-    study, alleeg = _pooled_study(True, "", "off", "psd")
+    study, alleeg = _pooled_trials_study(True, "", "off", "psd")
     cache = study["changrp"][0]
     (cache["measureinfo"] if field in {"ntrials", "erspparams"} else cache).pop(field, None)
     with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
@@ -392,7 +442,7 @@ def test_pooled_channel_cells_require_current_cache(field, plotter):
 
 
 def test_pooled_channel_cells_do_not_depend_on_the_dataset_order():
-    study, alleeg = _pooled_study(True, "", "off", "psd")
+    study, alleeg = _pooled_trials_study(True, "", "off", "psd")
     plotters = (std_erpplot, std_specplot, std_erspplot, std_itcplot)
     expected = [plotter(study, alleeg, channels=[1], noplot="on")[1] for plotter in plotters]
     study["datasetinfo"] = study["datasetinfo"][::-1]
@@ -402,17 +452,9 @@ def test_pooled_channel_cells_do_not_depend_on_the_dataset_order():
 
 
 def test_pooled_erp_omits_missing_samples_per_channel():
-    study, alleeg = _pooled_study(True, "", "off", "psd")
+    study, alleeg = _pooled_trials_study(True, "", "off", "psd")
     alleeg[0]["data"][0, 0, :] = np.nan
     study, alleeg = std_precomp(study, alleeg, [1, 2], erp="on", recompute="on")
     cells = std_erpplot(study, alleeg, channels=[1, 2], noplot="on")[1]
     expected = np.nanmean(np.concatenate([eeg["data"] for eeg in alleeg], axis=2), axis=2)
     np.testing.assert_allclose(cells[0][..., 0], expected.T, rtol=0, atol=1e-12)
-
-
-def test_pooled_ersp_omits_missing_power_and_its_baseline():
-    study, alleeg = _pooled_study(True, "", "off", "psd")
-    cache = study["changrp"][0]
-    cache["erspdata"][0][0][0] = np.nan
-    cells = std_erspplot(study, alleeg, channels=[1], noplot="on")[1]
-    np.testing.assert_allclose(cells[0][0, 0, 0], cache["erspdata"][1][0][0], rtol=0, atol=1e-12)
