@@ -150,17 +150,63 @@ def test_reordering_remaps_dipfit_list_without_ica():
     assert eeg["dipfit"]["chansel"] == [31, 8, 19, 4]
 
 
-@pytest.mark.parametrize("restore", [False, True], ids=["same_order", "restore_channel_10"])
-def test_dipfit_indices_stay_unchanged_without_a_pure_reorder(restore):
+def test_dipfit_indices_stay_unchanged_in_the_same_order():
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    eeg["dipfit"] = {"chansel": [31, 8, 19, 4]}
+
+    out = eeg_interp(eeg, list(eeg["chanlocs"]), "spherical")
+
+    assert out["dipfit"]["chansel"] == [31, 8, 19, 4]
+
+
+@pytest.mark.parametrize(
+    "order, selection, expected",
+    [
+        ("restore", np.array([[30, 8, 18, 4]]), [[31, 8, 19, 4]]),
+        ("restore", np.array([[30], [8], [18], [4]]), [[31], [8], [19], [4]]),
+        ("restore", [31, 8, 19, 4], [32, 8, 20, 4]),
+        ("no_ica", [30, 8, 18, 4], [31, 8, 19, 4]),
+        ("reverse", [30, 8, 18, 4], [2, 25, 14, 29]),
+        ("append", [30, 8, 18, 4], [30, 8, 18, 4]),
+        ("restore", list(range(1, 33)), None),
+        ("append", list(range(1, 33)), None),
+        ("restore", np.array([8, np.nan]), None),
+    ],
+)
+def test_restoring_preserves_dipfit_electrodes(order, selection, expected, caplog):
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
     locations = list(eeg["chanlocs"])
-    if restore:
-        eeg = pop_select(eeg, nochannel=[9])
-    eeg["dipfit"] = {"chansel": [31, 8, 19, 4]}
+    eeg = pop_select(eeg, nochannel=[9])
+    if order == "no_ica":
+        for field in ("icasphere", "icaweights", "icawinv", "icaact", "icachansind"):
+            eeg[field] = np.array([])
+    if order == "reverse":
+        locations.reverse()
+    elif order == "append":
+        locations = [locations[9]]
+    eeg["dipfit"] = {"chansel": selection.copy()}
+    original = eeg["data"].copy()
+    labels = [loc["labels"] for loc in eeg["chanlocs"]]
+    caplog.clear()
 
     out = eeg_interp(eeg, locations, "spherical")
 
-    assert out["dipfit"]["chansel"] == [31, 8, 19, 4]
+    selected = out["dipfit"]["chansel"]
+    assert isinstance(selected, type(selection))
+    np.testing.assert_array_equal(eeg["dipfit"]["chansel"], selection)
+    np.testing.assert_array_equal(eeg["data"], original)
+    assert [loc["labels"] for loc in eeg["chanlocs"]] == labels
+    warning = "eeg_interp: EEG.dipfit.chansel exceeds the number of channels and was left unchanged"
+    if expected is None:
+        np.testing.assert_array_equal(selected, selection)
+        assert caplog.messages.count(warning) == 1
+        return
+    assert warning not in caplog.messages
+    np.testing.assert_array_equal(selected, expected)
+    old_rows = np.ravel(selection) - 1
+    new_rows = np.ravel(selected) - 1
+    assert [out["chanlocs"][i]["labels"] for i in new_rows] == [labels[i] for i in old_rows]
+    np.testing.assert_array_equal(out["data"][new_rows], original[old_rows])
 
 
 @pytest.mark.parametrize("dipfit", [{}, {"chansel": []}, {"chansel": ["Oz", "FC1"]}])
