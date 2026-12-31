@@ -63,6 +63,7 @@ from eegprep.functions.studyfunc.std_readdata import (
 from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
+from eegprep.functions.timefreqfunc.newtimef import _IMAGE_COLORMAP
 from tests.eeglab_tests.backend import call_matlab
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
 
@@ -2978,6 +2979,22 @@ def test_study_time_frequency_plot_draws_each_row_at_its_frequency(plotter, grid
 
     _study, _cells, times, freqs, figure = plotter(study, datasets, channels=[1])
     _assert_interior_rows_drawn_at_their_frequencies(figure, times, freqs)
+    plt.close(figure)
+
+
+@pytest.mark.parametrize("plotter", [std_erspplot, std_itcplot])
+def test_study_time_frequency_plot_uses_the_newtimef_colormap(plotter):
+    """tftopo.m uses DEFAULT_COLORMAP, which icadefs.m sets to turbo on current MATLAB."""
+    study, datasets = _study_pair()
+    erspparams = {"cycles": [3, 0.5], "timesout": 5, "baseline": np.nan, "freqs": [8, 40], "nfreqs": 6}
+    study, datasets = std_precomp(study, datasets, [1], ersp="on", itc="on", erspparams=erspparams)
+
+    *_, figure = plotter(study, datasets, channels=[1])
+    meshes = [axis.collections[0] for axis in figure.axes if axis.get_ylabel() == "Frequency (Hz)"]
+    assert len(meshes) == 2
+    for mesh in meshes:
+        assert mesh.get_cmap().name == _IMAGE_COLORMAP
+    assert meshes[-1].colorbar.cmap.name == _IMAGE_COLORMAP
     plt.close(figure)
 
 

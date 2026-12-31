@@ -375,6 +375,9 @@ value of ``itclim`` to set both ends of the color scale. For example,
 ``itclim=[0, 0.5]`` and ``itclim=0.5`` both give a scale from −0.5 to 0.5,
 with zero in the middle. To start the scale at zero, use ``caxis=[0, 0.5]``.
 
+Time and frequency images use the same turbo color map as the scalp maps and
+``newtimef``.
+
 ERP images
 ----------
 

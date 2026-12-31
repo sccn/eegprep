@@ -37,6 +37,7 @@ from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
 logger = logging.getLogger(__name__)
 
+_IMAGE_COLORMAP = "turbo"  # tftopo.m line 324 uses DEFAULT_COLORMAP, which icadefs.m sets to turbo
 LINE_MEASURES = {"erp", "spec"}
 PARAMETER_SECTIONS = {"erp": "erpparams", "spec": "specparams", "ersp": "erspparams", "itc": "erspparams"}
 PARAMETER_OPTIONS = {
@@ -503,7 +504,7 @@ def _draw_time_frequency_image(
     )
     # tftopo.m line 474 ('logfreq', 'native'): rows are split halfway in log(Hz).
     freq_edges = np.exp(_cell_edges(np.log(freqs))) if log_spaced else _cell_edges(freqs)
-    mesh = axis.pcolormesh(_cell_edges(times), freq_edges, image, shading="flat", **kwargs)
+    mesh = axis.pcolormesh(_cell_edges(times), freq_edges, image, shading="flat", cmap=_IMAGE_COLORMAP, **kwargs)
     if log_spaced:
         axis.set_yscale("log")
         # tftopo.m lines 477 to 498: ticks at whole frequencies, evenly spread in log(Hz).

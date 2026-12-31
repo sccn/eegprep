@@ -1,0 +1,3 @@
+``std_erspplot`` and ``std_itcplot`` now draw time and frequency images and
+their color bars with the turbo color map, as EEGLAB and ``newtimef`` do.
+Before, they used viridis. The "Test" image of ``pop_precomp`` changes too.
