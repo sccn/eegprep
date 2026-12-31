@@ -1,3 +1,5 @@
-For float32 data with multiple explicit references and up to eight included
-channels, ``pop_reref`` and ``reref`` now follow EEGLAB's rounding more closely
-on long recordings. Short segments can still differ.
+For float32 data with multiple explicit references, ``pop_reref`` and ``reref``
+now sum weighted samples in channel order for any channel count. In tests on
+six channels this matched EEGLAB on an Apple M1 Max (Accelerate) but differed
+on an Intel server (MKL AVX2). EEGLAB rounding varies with the processor
+and matrix size.
