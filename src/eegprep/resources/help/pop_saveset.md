@@ -43,6 +43,12 @@ existing writable `.set` and `.fdt` files in place.
 All files needed for the save must already exist.
 An interrupted copy can leave a file incomplete.
 
+If either `.set` or `.fdt` is a symbolic link, the save keeps the link and
+writes to its target. The dataset keeps the name you gave it. For example,
+saving through `s.set` writes `s.fdt` beside the link unless `s.fdt` is
+itself a link. Read-only linked files cannot be saved. For a locked DataLad
+file, run `datalad unlock` first.
+
 The saved dataset stores `icaact` as `[]`. The dataset kept in memory still
 has its activations, and loading the file recomputes them.
 

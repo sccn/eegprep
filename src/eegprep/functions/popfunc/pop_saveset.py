@@ -1,6 +1,7 @@
 """EEG data saving and loading utilities."""
 
 import copy
+import errno
 import json
 import os
 import shutil
@@ -48,6 +49,23 @@ def _existing_mode(*paths: str | Path) -> int | None:
         except FileNotFoundError:
             continue
     return None
+
+
+def _link_target(path: str | Path) -> Path:
+    """Return the file a save through this path writes, as MATLAB save does."""
+    path = Path(path)
+    if not path.is_symlink():
+        return path
+    try:
+        target = Path(os.path.realpath(path, strict=True))
+    except FileNotFoundError:
+        # Only the final file may be missing. Non-strict resolution drops a missing "old/..".
+        while path.is_symlink():
+            path = Path(os.path.realpath(path.parent, strict=True)) / path.readlink()
+        return Path(os.path.realpath(path.parent, strict=True)) / path.name
+    if not os.access(target, os.W_OK):
+        raise PermissionError(errno.EACCES, "the linked file is read-only", str(target))
+    return target
 
 
 def _private_temporary(destination: str | Path) -> str:
@@ -668,6 +686,10 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
             empty_indices.fill(default_empty)
             columns = [channels[name] for name in fields]
             channels = np.rec.fromarrays([*columns, empty_indices], names=[*fields, 'urchan'])
+        # Mixed empty and populated indices use an object field inside a struct,
+        # which the final _matlab_double pass leaves untouched.
+        elif 'urchan' in fields and channels['urchan'].dtype == object:
+            channels['urchan'] = _matlab_double(channels['urchan'])
         eeglab_dict['chanlocs'] = channels
 
     # Normalize event latencies to float before saving so MATLAB loads them
@@ -693,18 +715,23 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     for key in eeglab_dict:
         eeglab_dict[key] = _matlab_double(eeglab_dict[key])
 
-    set_tmp = f"{file_name}.{os.getpid()}.tmp"
     fdt_final = Path(save_dir) / datfile_name
-    fdt_tmp = Path(save_dir) / f"{datfile_name}.{os.getpid()}.tmp"
+    if savemode == "resave" and save_two_files and fdt_final.is_symlink():
+        _refuse_raw_bids_resave(fdt_final)
+    set_tmp = fdt_tmp = ""
     try:
         if not os.path.isdir(save_dir):
             os.makedirs(save_dir)
-        set_mode = _existing_mode(file_name)
-        fdt_mode = _existing_mode(fdt_final, file_name) if save_two_files else None
+        set_target = _link_target(file_name)
+        fdt_target = _link_target(fdt_final) if save_two_files else fdt_final
+        set_tmp = f"{set_target}.{os.getpid()}.tmp"
+        fdt_tmp = f"{fdt_target}.{os.getpid()}.tmp"
+        set_mode = _existing_mode(set_target)
+        fdt_mode = _existing_mode(fdt_target, set_target) if save_two_files else None
         if set_mode is not None:
-            set_tmp = _staging_file(file_name)
+            set_tmp = _staging_file(set_target)
         if fdt_mode is not None:
-            fdt_tmp = _staging_file(fdt_final)
+            fdt_tmp = _staging_file(fdt_target)
         if save_two_files:
             write_fdt(data_value, fdt_tmp, EEG)
         if version == '7.3':
@@ -720,14 +747,14 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
                     raise
                 scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False, long_field_names=True, **savemat_kwargs)
         # Files staged in the system temporary directory keep their private mode.
-        if set_mode is not None and _same_path(Path(set_tmp).parent, Path(file_name).parent):
+        if set_mode is not None and _same_path(Path(set_tmp).parent, set_target.parent):
             os.chmod(set_tmp, set_mode)
-        if fdt_mode is not None and _same_path(Path(fdt_tmp).parent, fdt_final.parent):
+        if fdt_mode is not None and _same_path(Path(fdt_tmp).parent, fdt_target.parent):
             os.chmod(fdt_tmp, fdt_mode)
         if save_two_files:
-            with _unlocked_sidecar(data_value, fdt_final):
-                _install(fdt_tmp, fdt_final)
-        _install(set_tmp, file_name)
+            with _unlocked_sidecar(data_value, fdt_target):
+                _install(fdt_tmp, fdt_target)
+        _install(set_tmp, set_target)
     except (_MappedFileInUse, _IncompleteOverwrite):
         for temporary in (set_tmp, fdt_tmp):
             if os.path.exists(temporary):
@@ -835,6 +862,8 @@ def _dataset_type(folder: Path) -> str:
 
 def _refuse_raw_bids_resave(path: Path) -> None:
     root = raw_bids_root(path)
+    if root is None and path.is_symlink() and os.access(path, os.W_OK):
+        root = raw_bids_root(Path(os.path.realpath(path)))
     if root is None:
         return
     raise ValueError(

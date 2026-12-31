@@ -226,8 +226,21 @@ def _load_normalized_config(config_path: str | Path) -> tuple[dict[str, Any], li
             path=str(path),
             suggestion="Use a .yaml or .yml pipeline config.",
         )
+    return _normalize_config(_read_pipeline_yaml(path), config_path=path)
+
+
+def _read_pipeline_yaml(path: Path) -> Any:
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise CommandError(
+            "CONFIG_SCHEMA_ERROR",
+            f"Pipeline file {path} must be saved as UTF-8.",
+            path=str(path),
+            suggestion="Save the pipeline file as UTF-8 and rerun.",
+        ) from exc
+    try:
+        return yaml.safe_load(text)
     except yaml.YAMLError as exc:
         raise CommandError(
             "CONFIG_SCHEMA_ERROR",
@@ -235,7 +248,6 @@ def _load_normalized_config(config_path: str | Path) -> tuple[dict[str, Any], li
             path=str(path),
             suggestion="Fix the YAML syntax and rerun pipeline validate.",
         ) from exc
-    return _normalize_config(raw, config_path=path)
 
 
 def _normalize_config(raw: Any, *, config_path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
