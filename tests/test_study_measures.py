@@ -2295,6 +2295,26 @@ def test_std_limodesign_skips_missing_trial_values():
     np.testing.assert_array_equal(cont.ravel(), [1, 0, 3])
 
 
+def test_std_limodesign_skips_later_blank_in_continuous_field():
+    factors = [{"label": "rt", "vartype": "continuous"}]
+    _, cont, _ = std_limodesign(factors, [{"rt": rt} for rt in (320, "", 340)])
+    np.testing.assert_array_equal(cont.ravel(), [320, 0, 340])
+
+
+@pytest.mark.parametrize(
+    ("levels", "loads", "expected"),
+    [
+        ((1, 2), (1, "", 2), [1, np.nan, 2]),
+        (("1", "2"), (1, 2, 1), [np.nan, np.nan, np.nan]),
+        (("1", "2"), (49, 2, 50), [1, np.nan, 2]),
+    ],
+)
+def test_std_limodesign_numeric_categorical_field(levels, loads, expected):
+    factors = [{"label": "load", "value": level} for level in levels]
+    cat, _, _ = std_limodesign(factors, [{"load": load} for load in loads])
+    np.testing.assert_array_equal(cat.ravel(), expected)
+
+
 def test_std_limodesign_builds_categorical_continuous_and_split_exports(tmp_path):
     factors = [
         {"label": "condition", "value": "target", "vartype": "categorical"},

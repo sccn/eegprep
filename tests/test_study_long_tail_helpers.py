@@ -30,6 +30,16 @@ def test_std_gettrialsind_rejects_all_blank_text_for_continuous_query():
         std_gettrialsind([{"type": ""}, {"type": ""}], "type", "")
 
 
+def test_std_gettrialsind_rejects_blank_first_trial_for_continuous_query():
+    with pytest.raises(ValueError, match="numerical"):
+        std_gettrialsind([{"rt": ""}, {"rt": 320}], "rt", "")
+
+
+def test_std_gettrialsind_rejects_merged_text_levels_on_numeric_field():
+    with pytest.raises(ValueError, match="Type error"):
+        std_gettrialsind([{"load": 1}, {"load": 2}], "load", ["1", "2"])
+
+
 def test_std_gettrialsind_skips_missing_categorical_values():
     assert std_gettrialsind([{"type": "rare"}, {"rt": 320.0}, {"type": []}], "type", "rare") == [1]
 

@@ -48,8 +48,12 @@ def std_gettrialsind(
 
 
 def _field_hits(values: list[Any], expected: Any, label: str) -> tuple[np.ndarray, list[Any]]:
+    # EEGLAB uses ischar(dattrials{1}) even when the first trial is blank.
+    text_field = bool(values) and isinstance(values[0], str)
     if isinstance(expected, str) and (expected == "" or "<" in expected):
-        numeric = [_numeric_or_none(value) for value in values]
+        if text_field:
+            raise ValueError(f"Type error - excepting string numerical for field {label} in data file")
+        numeric = [None if is_matlab_empty(value) else float(value) for value in values]
         if expected == "":
             hits = np.asarray([value is not None for value in numeric], dtype=bool)
         else:
@@ -60,16 +64,20 @@ def _field_hits(values: list[Any], expected: Any, label: str) -> tuple[np.ndarra
             )
         return hits, [np.nan if value is None else value for value in numeric]
     expected_values = _as_values(expected)
+    if text_field:
+        if any(not isinstance(item, str) for item in expected_values):
+            raise ValueError(f"Type error - excepting numerical values for field {label}")
+    elif isinstance(expected, str):
+        # MATLAB compares a character vector to numeric trials one character at a time.
+        expected_values = [ord(char) for char in expected]
+    elif any(isinstance(item, str) for item in expected_values):
+        raise ValueError(f"Type error - excepting string values for field {label}")
+
     hits = []
     for value in values:
-        if isinstance(value, str):
-            if any(not isinstance(item, str) for item in expected_values):
-                raise ValueError(f"Type error: expected string values for field {label}")
-        elif is_matlab_empty(value):
+        if not text_field and is_matlab_empty(value):
             hits.append(False)
             continue
-        elif any(isinstance(item, str) for item in expected_values):
-            raise ValueError(f"Type error: expected numerical values for field {label}")
         hits.append(any(_equal(value, item) for item in expected_values))
     return np.asarray(hits, dtype=bool), []
 
@@ -79,14 +87,6 @@ def _continuous_bounds(text: str) -> tuple[float, float]:
         raise ValueError("continuous ranges must use strict 'lower<upper' syntax")
     lower, upper = text.split("<", 1)
     return float(lower), float(upper)
-
-
-def _numeric_or_none(value: Any) -> float | None:
-    if isinstance(value, str):
-        raise ValueError("continuous trialinfo queries require numerical field values")
-    if is_matlab_empty(value):
-        return None
-    return float(value)
 
 
 def _as_values(value: Any) -> list[Any]:

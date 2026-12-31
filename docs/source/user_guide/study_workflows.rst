@@ -727,9 +727,14 @@ and their exact design matrix.
 When building matrices, ``std_limodesign`` uses ``std_gettrialsind``, which
 reserves a scalar ``""`` for continuous numerical fields. A blank text level
 on its own raises ``ValueError``. A merged level such as ``["", "square"]``
-includes trials with either label. Use ``None`` or ``[]`` for missing numerical
-values. With ``desconly="on"``, only descriptions are built. ``pop_limo``
-fits blank text levels directly.
+includes trials with either label.
+
+The first trial determines the field type. In a numeric field, ``None``
+and ``[]`` mark missing values. A blank string (``""``) also counts as
+missing after the first trial. A blank first value makes the field text.
+
+With ``desconly="on"``, only descriptions are built. ``pop_limo`` fits
+blank text levels directly.
 
 Pass ``outputdir`` to ``pop_limo`` to write versioned ``.npz`` model files.
 These files never require pickle and can be reopened with
