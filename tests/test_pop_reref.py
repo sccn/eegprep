@@ -79,22 +79,22 @@ def test_pop_reref_current_suite_standard_method_with_multiple_references():
     np.testing.assert_allclose(output["data"], eeg["data"][[2]] - expected_reference)
 
 
-@pytest.mark.parametrize("refs, rows", [([2, 1], 4), ([3, 1, 2], 3)])
-def test_pop_reref_explicit_float32(eeglab_matlab_engine, tmp_path, refs, rows):
+@pytest.mark.parametrize("nchan, refs, rows", [(6, [2, 1], 4), (6, [3, 1, 2], 3), (16, [2, 1], 14)])
+def test_pop_reref_explicit_float32(eeglab_matlab_engine, tmp_path, nchan, refs, rows):
     mat_path = tmp_path / "reref.mat"
     dataset = SAMPLE_DATASET_PATH.as_posix().replace("'", "''")
     destination = mat_path.as_posix().replace("'", "''")
     channels = " ".join(map(str, refs))
     eeglab_matlab_engine.eval(
         f"EEG = pop_loadset('filename', '{dataset}'); "
-        "EEG = pop_select(EEG, 'channel', 1:6); source = EEG.data; "
+        f"EEG = pop_select(EEG, 'channel', 1:{nchan}); source = EEG.data; "
         f"result = pop_reref(EEG, [{channels}]); data = result.data; "
         f"save('{destination}', 'source', 'data', '-v7'); "
         "clear EEG source result data;",
         nargout=0,
     )
     saved = scipy.io.loadmat(mat_path)
-    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), channel=list(range(6)))
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), channel=list(range(nchan)))
     assert eeg["data"].dtype == saved["source"].dtype == np.float32
     np.testing.assert_array_equal(eeg["data"], saved["source"])
 

@@ -10,8 +10,6 @@ import numpy as np
 from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty, matlab_ints, struct_records
 from eegprep.functions.popfunc._chanutils import normalise_reflocs as _normalise_reflocs
 
-_MAX_PAIRED_CHANNELS = 8
-
 
 def reref(
     data: Any,
@@ -84,9 +82,9 @@ def reref(
         work[chansin_array, :] = _huber_average_reference(work[chansin_array, :], float(huber))
     elif ref_indices:
         mean_data = work[np.asarray(ref_indices), :].mean(axis=0)
-        if original_dtype == np.float32 and len(ref_indices) > 1 and len(chansin) <= _MAX_PAIRED_CHANNELS:
+        if original_dtype == np.float32 and len(ref_indices) > 1:
             columns = [chansin.index(idx) for idx in ref_indices]
-            work[chansin_array] = _paired_reference(work[chansin_array], columns)
+            work[chansin_array] = _float32_reference(work[chansin_array], columns)
         else:
             work[chansin_array, :] = work[chansin_array, :] - mean_data
     else:
@@ -115,21 +113,16 @@ def reref(
     return out, locs, removed, mean_data
 
 
-def _paired_reference(data: np.ndarray, columns: list[int]) -> np.ndarray:
-    # Two float32 sums reproduce reref.m:236 on long recordings with R2025b and MKL AVX2.
+def _float32_reference(data: np.ndarray, columns: list[int]) -> np.ndarray:
+    # Accumulate reref.m:236 in channel order, as observed with Apple Accelerate.
     weights = np.eye(len(data))
-    weights[:, columns] -= 1 / len(columns)
-    result = np.empty(data.shape, dtype=np.float32)
-    paired = len(data) - len(data) % 2
+    np.subtract.at(weights, (slice(None), columns), 1 / len(columns))
+    result = np.zeros(data.shape, dtype=np.float32)
     for row, coefficients in enumerate(weights.astype(np.float32)):
-        sums = np.zeros((2, data.shape[1]), dtype=np.float32)
-        for col in range(paired):
-            if coefficients[col] != 0:  # Zero weights must not spread unrelated NaNs.
-                # The float64 input lets the multiply and add round together on assignment.
-                sums[col % 2] += coefficients[col] * data[col]
-        result[row] = sums[0] + sums[1]
-        if paired < len(data) and coefficients[-1] != 0:
-            result[row] += coefficients[-1] * data[-1]
+        # Skip zero weights so unrelated NaNs stay local. The float64 samples
+        # let the product and sum round together on each float32 assignment.
+        for col in np.flatnonzero(coefficients):
+            result[row] += coefficients[col] * data[col]
     return result
 
 
