@@ -978,6 +978,37 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     plt.close(figure)
 
 
+@pytest.mark.parametrize(
+    ("sizes", "grid", "means", "members"),
+    [
+        ([8], (3, 4), [0], [[2, 3, 6, 7, 8, 9, 10, 11]]),
+        ([1], (2, 3), [0], [[2]]),
+        ([5], (3, 3), [0], [[2, 5, 6, 7, 8]]),
+        ([8, 1], (5, 4), [0, 12], [[2, 3, 6, 7, 8, 9, 10, 11], [14]]),
+    ],
+)
+def test_std_topoplot_mean_spans_four_cells(sizes, grid, means, members):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    study["cluster"] = study["cluster"][:1] + [
+        {"name": f"Cls {index}", "sets": [[1] * size], "comps": list(range(1, size + 1))}
+        for index, size in enumerate(sizes, start=2)
+    ]
+    _, figure = std_topoplot(study, alleeg, clusters=list(range(2, len(sizes) + 2)), mode="apart")
+    try:
+        axes = iter(figure.axes)
+        rows, columns = grid
+        for mean, cells in zip(means, members, strict=True):
+            assert next(axes).get_subplotspec().get_geometry() == (rows, columns, mean, mean + columns + 1)
+            for component, cell in enumerate(cells, start=1):
+                axis = next(axes)
+                assert axis.get_title() == f"S1/IC{component}"
+                assert axis.get_subplotspec().get_geometry() == (rows, columns, cell, cell)
+        assert next(axes, None) is None
+    finally:
+        plt.close(figure)
+
+
 # EEGLAB 7620314b, std_readtopoclust on fresh clusters of ICs 1 through 8 and 1 through 32.
 @pytest.mark.parametrize(
     "polarity",
