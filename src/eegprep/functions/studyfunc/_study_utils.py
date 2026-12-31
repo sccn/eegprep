@@ -50,6 +50,7 @@ STUDY_DATA_FIELDS = (
     "erspdatatrials",
     "erspsubjinds",
     "erspbase",
+    "erspmean",
     "ersptrialinfo",
     "itcdata",
     "itcfreqs",
@@ -61,11 +62,13 @@ STUDY_DATA_FIELDS = (
     "erpimevents",
     "erpimtrials",
     "erpimtimes",
+    "topodata",
     "topo",
     "topox",
     "topoy",
     "topoall",
     "topopol",
+    "topokey",
     "dipoles",
 )
 MEASURE_DATA_FIELDS = {"erp": "erpdata", "spec": "specdata", "ersp": "erspdata", "itc": "itcdata", "erpim": "erpimdata"}
