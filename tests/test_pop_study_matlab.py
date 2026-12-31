@@ -183,6 +183,26 @@ def _prepare_three_datasets_with_dipoles(tmp_path: Path) -> list[Path]:
 
 
 @pytest.mark.skipif(os.environ.get("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")
+def test_pop_study_trialinfo_and_default_design_match_eeglab(tmp_path: Path) -> None:
+    path = str(_SAMPLE_DIR / "eeglab_data_epochs_ica.set")
+    study, _ = pop_study(None, [pop_loadset(path)], name="Sample epochs")
+
+    engine = get_eeglab("MAT", auto_file_roundtrip=False)
+    try:
+        engine.eval(
+            f"[STUDY, ALLEEG] = pop_study([], pop_loadset({_matlab_quote(path)}), 'name', 'Sample epochs');",
+            nargout=0,
+        )
+        rows = _struct_rows(read_matlab_value(engine, "STUDY.datasetinfo(1).trialinfo", tmp_path))
+        variables = _struct_rows(read_matlab_value(engine, "STUDY.design(1).variable", tmp_path))
+    finally:
+        engine.eval("clear STUDY ALLEEG;", nargout=0)
+
+    assert study["datasetinfo"][0]["trialinfo"] == rows
+    assert study["design"][0]["variable"] == variables == []
+
+
+@pytest.mark.skipif(os.environ.get("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")
 def test_pop_study_and_std_editset_match_eeglab_exactly(tmp_path: Path) -> None:
     paths = _prepare_three_datasets_with_dipoles(tmp_path)
     qpaths = [_matlab_quote(str(p)) for p in paths]
