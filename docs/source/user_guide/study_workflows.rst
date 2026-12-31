@@ -226,7 +226,7 @@ For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
 also remove components from clusters 2 and 3, counting each component once.
 For removal, EEGPrep computes component activations from the current data and
-ICA weights, ignoring stored ``icaact``.
+ICA weights, ignoring stored ``icaact`` and legacy ``.icaact`` files.
 EEGPrep then fills missing requested channels by spherical interpolation
 when ``interp='on'``. The dialog enables interpolation by default. Scripts
 default to off. The original datasets stay unchanged. After editing samples or

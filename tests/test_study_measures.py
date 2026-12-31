@@ -1417,23 +1417,29 @@ def test_precomp_dialog_removal_interpolation():
         np.testing.assert_array_equal(actual["changrp"][0]["erpdata"][index], cleaned[0].astype(float).mean(axis=1))
 
 
-def _edit_samples_with_stale_activations(eeg):
+def _store_activations(eeg, *, edit_samples=True):
     eeg["icaact"] = component_activations(eeg, use_stored=False)
-    eeg["data"] = eeg["data"].copy()
-    eeg["data"][:, 99:200, :] *= 2
-    eeg["saved"] = "no"
+    if edit_samples:
+        eeg["data"] = eeg["data"].copy()
+        eeg["data"][:, 99:200, :] *= 2
+        eeg["saved"] = "no"
     return eeg["data"].copy(), eeg["icaact"].copy()
 
 
-def test_std_precomp_channels_removal_ignores_stale_activations():
+@pytest.mark.parametrize(("edited", "expected"), [(False, 2.551769), (True, 5.103540)])
+def test_std_precomp_channels_removal_ignores_stale_activations(tmp_path, edited, expected):
     eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 25)))
     eeg["reject"]["gcompreject"] = np.isin(np.arange(1, 33), [1])
     study, datasets = std_editset(None, [eeg], name="ica", updatedat="off", commands=[["index", 1, "subject", "A"]])
-    data, activations = _edit_samples_with_stale_activations(datasets[0])
+    eeg = datasets[0]
+    eeg.update(filename="A.set", filepath=str(tmp_path))
+    data, activations = _store_activations(eeg, edit_samples=edited)
+    # Legacy files store all samples and trials of each component consecutively.
+    (3 * activations).reshape(len(activations), -1, order="F").astype("<f4").tofile(tmp_path / "A.icaact")
     out, _ = std_precomp(study, datasets, "channels", rmicacomps="on", erp="on", recompute="on")
 
-    # MATLAB R2025b, EEGLAB 0a729ec47, channel 1 at sample 181.
-    np.testing.assert_allclose(np.asarray(out["changrp"][0]["erpdata"])[0, 180], 5.103540, rtol=0, atol=1e-5)
+    # MATLAB R2025b, EEGLAB 198df1ca0, channel 1 at sample 181.
+    np.testing.assert_allclose(np.asarray(out["changrp"][0]["erpdata"])[0, 180], expected, rtol=0, atol=1e-5)
     np.testing.assert_array_equal(datasets[0]["data"], data)
     np.testing.assert_array_equal(datasets[0]["icaact"], activations)
 
@@ -1444,7 +1450,7 @@ def test_std_precomp_channels_removal_ignores_stale_activations():
 def test_std_precomp_removal_measures_ignore_stale_activations(options):
     study, datasets = _removal_study("interp" in options)
     datasets = [pop_select(eeg, trial=list(range(1, 25))) for eeg in datasets]
-    originals = [_edit_samples_with_stale_activations(eeg) for eeg in datasets]
+    originals = [_store_activations(eeg) for eeg in datasets]
     cleared = [{**eeg, "icaact": []} for eeg in datasets]
     params = dict(
         erp="on",
