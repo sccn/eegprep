@@ -1,0 +1,2 @@
+``eeg_checkset`` now sets ``EEG.ref`` to the first channel's reference when present.
+This keeps the dataset reference consistent after BIDS import and rereferencing.

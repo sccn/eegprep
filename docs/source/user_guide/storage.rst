@@ -36,6 +36,12 @@ array's dtype. ``pop_subcomp`` subtracts components with those stored
 activations. Event and channel indices load as integers, and integral
 ``run`` and ``session`` labels stay integers.
 
+If ``subject01.set`` is a symbolic link, saving writes to its target and
+keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes
+``subject01.fdt`` beside the link and follows that file's own link if present.
+Open the dataset through ``subject01.set`` to find its samples. Unlock any
+read-only linked files before saving.
+
 When an existing two-file dataset is saved with ``savemode="resave"``,
 EEGPrep keeps writing the same ``.fdt`` sidecar. Resave requires a ``.set``
 filename. A dataset imported from a raw file (``.vhdr``, ``.edf``, and the

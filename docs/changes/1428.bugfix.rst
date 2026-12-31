@@ -1,0 +1,5 @@
+``eegprep batch run`` now reads ``output.overwrite`` from the pipeline file in
+the same way as ``eegprep pipeline run``. A pipeline file with
+``output.overwrite: true`` or ``'on'`` now replaces existing outputs without
+``--overwrite``. Any value other than ``true``, ``false``, ``'on'``, ``'off'``,
+or ``null`` is now rejected with ``CONFIG_SCHEMA_ERROR``.

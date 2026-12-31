@@ -1,0 +1,2 @@
+``std_topoplot`` now centers the color scale of each cluster and component
+scalp map on zero.
