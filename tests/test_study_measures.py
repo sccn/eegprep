@@ -1065,9 +1065,9 @@ def test_std_precomp_removes_only_recomputed_trials():
     second, _ = std_precomp(first, alleeg, [1], ersp="on", recompute="on", erspparams={**_SMALL_GRID, "timesout": 7})
     group = second["changrp"][0]
     assert group.keys().isdisjoint({"erspdatatrials", "erspsubjinds", "ersptrialinfo"})
-    for field in ("erpdatatrials", "itcdatatrials"):
+    for field in ("erpdatatrials", "itcdatatrials", "itcamptrials"):
         np.testing.assert_array_equal(group[field], first["changrp"][0][field])
-    assert set(group["measureinfo"]["trial_cache"]) == {"erpdatatrials", "itcdatatrials"}
+    assert set(group["measureinfo"]["trial_cache"]) == {"erpdatatrials", "itcdatatrials", "itcamptrials"}
 
 
 def test_std_precomp_keeps_stored_channel_positions():
@@ -3570,3 +3570,57 @@ def test_matlab_std_erspplot_position(eeglab_matlab_engine, double_precision, sp
         assert np.isrealobj(actual) and np.isrealobj(expected)
         assert np.isfinite(actual).all() and np.isfinite(expected).all()
         np.testing.assert_allclose(actual[..., 0], expected.squeeze(), rtol=0, atol=1e-5)
+
+
+@pytest.mark.parity
+def test_matlab_std_measureplot_singletrials(eeglab_matlab_engine, double_precision):
+    reference, probabilities, amplitudes = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_measureplot_singletrials", str(_SAMPLE_EPOCHS), nargout=3
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    runs = [pop_select(eeg, trial=list(range(start, start + 40))) for start in (1, 41)]
+    for index, run in enumerate(runs, 1):
+        run.update(subject=f"S{index:02d}", session=1)
+    study, alleeg = pop_study(None, runs, name="Position")
+    study, info = eegprep.std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    params = dict(cycles=0, nfreqs=8, freqs=[5, 20], timesout=20)
+    study, alleeg = std_precomp(
+        study,
+        alleeg,
+        ["Cz"],
+        erp="on",
+        spec="on",
+        specparams={"specmode": "fft"},
+        ersp="on",
+        itc="on",
+        savetrials="on",
+        recompute="on",
+        erspparams=params,
+    )
+    study = eegprep.pop_statparams(study, condstats="on", singletrials="on", method="param")
+    stored = study["changrp"][0]["itcamptrials"]
+    for level, expected in enumerate(amplitudes.flat, 1):
+        actual = np.concatenate(
+            [
+                np.asarray(values)[..., [row["position"] == level for row in rows]]
+                for values, rows in zip(stored, info, strict=True)
+            ],
+            axis=-1,
+        )
+        np.testing.assert_allclose(actual, expected.squeeze(), rtol=1e-5, atol=0)
+    index = 0
+    for options in ({}, {"subject": "S01"}, {"subbaseline": "on"}, {"timerange": [100, 600]}):
+        for plot in (std_erpplot, std_specplot, std_erspplot, std_itcplot):
+            if (
+                "subbaseline" in options
+                and plot in (std_erpplot, std_specplot)
+                or "timerange" in options
+                and plot == std_specplot
+            ):
+                continue
+            result = plot(study, alleeg, channels=["Cz"], noplot="on", return_stats=True, **options)
+            for actual, expected in zip(result[1], reference[index], strict=True):
+                np.testing.assert_allclose(actual.squeeze(), expected.squeeze(), rtol=0, atol=1e-5)
+            np.testing.assert_allclose(result[-3][0].squeeze(), probabilities.flat[index].squeeze(), rtol=0, atol=1e-5)
+            index += 1

@@ -31,8 +31,12 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS
+from eegprep.functions.studyfunc.std_precomp import _ersp_scale
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
+from eegprep.functions.timefreqfunc.newtimef import _power_to_output
+from eegprep.functions.timefreqfunc.newtimefbaseln import _newtimefbaseln_list
+from eegprep.functions.timefreqfunc.newtimefitc import newtimefitc
 
 
 logger = logging.getLogger(__name__)
@@ -132,7 +136,34 @@ def std_measureplot(
         if averagemode not in {"rms", "ave"}:
             raise ValueError("averagemode must be 'rms' or 'ave'")
 
-    study, grouped, x_axis, y_axis, target_titles = _read_grouped(
+    stats_config = _statistics_config(STUDY, statistic_options, design=design)
+    singletrials = is_on(stats_config.get("singletrials"))
+    topography = _topography_requested(parameters, datatype)
+    if singletrials:
+        if channels is None:
+            if len(_cluster_indices(STUDY, clusters)) > 1:
+                raise ValueError("Cannot plot several components on the same figure when using single trial statistics")
+            if (
+                datatype not in LINE_MEASURES
+                and components is not None
+                and np.size(components) == 1
+                and str(components).lower() != "all"
+            ):
+                logger.warning("Statistics cannot be computed for single component")
+                stats_config["condstats"] = stats_config["groupstats"] = "off"
+        elif (
+            not topography
+            and (
+                len(channel_groups_holding(STUDY, MEASURE_DATA_FIELDS[datatype]))
+                if all_channels_requested(channels)
+                else np.size(channels)
+            )
+            > 1
+        ):
+            raise ValueError("Cannot plot several channels on the same figure when using single trial statistics")
+
+    common_baseline = is_on(parameters.get("subbaseline", "off"))
+    study, grouped, x_axis, y_axis, target_titles, caches = _read_grouped(
         STUDY,
         ALLEEG,
         datatype,
@@ -141,7 +172,8 @@ def std_measureplot(
         components=components,
         design=design,
         subject=subject,
-        common_baseline=is_on(parameters.get("subbaseline", "off")),
+        singletrials=singletrials,
+        common_baseline=common_baseline,
     )
     channel_names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype]) if channels is not None else None
     grouped = [_apply_group_ranges(item, datatype, x_axis, y_axis, timerange, freqrange) for item in grouped]
@@ -149,17 +181,24 @@ def std_measureplot(
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
 
-    stats_config = _statistics_config(study, statistic_options, design=design)
     _disable_unsupported_statistics(stats_config, datatype, subject=subject)
     maskdata = is_on(parameters.get("maskdata", "off"))
     effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
     if effect not in {"main", "marginal"}:
         raise ValueError("effect must be 'main' or 'marginal'")
-    topography = _topography_requested(parameters, datatype)
-    averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
+    averaged_tf = datatype in {"ersp", "itc"} and not topography and not singletrials
     statistics = []
     warned = False
     for item in grouped:
+        scale = "log"
+        if singletrials and datatype == "ersp":
+            scale = _baseline_trials(item, caches, x_axis, common_baseline)
+        if (
+            singletrials
+            and datatype in LINE_MEASURES
+            and any(cell.shape[-1] == 1 for row in item.cells for cell in row)
+        ):
+            stats_config["condstats"] = stats_config["groupstats"] = "off"
         compare = (len(item.conditions) > 1 and is_on(stats_config.get("condstats"))) or (
             len(item.groups) > 1 and is_on(stats_config.get("groupstats"))
         )
@@ -171,6 +210,16 @@ def std_measureplot(
         else:
             result = std_stat(item.cells, stats_config, return_result=True)
         statistics.append(result)
+        if singletrials and datatype not in LINE_MEASURES:
+            for row, labels in zip(item.cells, item.cases, strict=True):
+                for index, cell in enumerate(row):
+                    if not cell.shape[-1]:
+                        continue
+                    labels[index] = ["Trial average"]
+                    if datatype == "itc":
+                        row[index] = np.abs(newtimefitc(cell))[..., None]
+                    else:
+                        row[index] = _power_to_output(cell.mean(axis=-1, keepdims=True), scale)
     if topography and channels is None:
         raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
@@ -280,6 +329,27 @@ def _disable_unsupported_statistics(config: dict[str, Any], datatype: str, *, su
     config["condstats"] = config["groupstats"] = "off"
 
 
+def _baseline_trials(item: GroupedMeasure, caches, times: np.ndarray, common_baseline: bool) -> str:
+    cells = [cell for row in item.cells for cell in row if cell.shape[-1]]
+    for index, cache in enumerate(caches):
+        params = cache["measureinfo"]["erspparams"]
+        # newtimefbaseln expects frequency, time, trial for each channel.
+        powers = cells if len(caches) == 1 else [cell[:, :, index, :] for cell in cells]
+        corrected, _, _ = _newtimefbaseln_list(
+            powers,
+            times,
+            singletrials="on",
+            commonbase="on" if common_baseline else "off",
+            baseline=params["baseline"],
+            basenorm=params["basenorm"],
+            trialbase=params["trialbase"],
+            powbase=None,
+        )
+        for power, values in zip(powers, corrected, strict=True):
+            power[:] = values
+    return _ersp_scale(caches[0]["measureinfo"]["erspparams"])
+
+
 def _read_grouped(
     study: dict[str, Any],
     alleeg: list[dict[str, Any]] | None,
@@ -290,8 +360,9 @@ def _read_grouped(
     components: Any,
     design: int,
     subject: Any,
+    singletrials: bool,
     common_baseline: bool,
-) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
+) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str], list[dict[str, Any]]]:
     if channels is not None:
         study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
@@ -302,9 +373,16 @@ def _read_grouped(
         }
         caches = [cache_lookup[name.lower()] for name in names]
         grouped = group_channel_measures(
-            study, raw, datatype, design=design, subject=subject, caches=caches, common_baseline=common_baseline
+            study,
+            raw,
+            datatype,
+            design=design,
+            subject=subject,
+            caches=caches,
+            singletrials=singletrials,
+            common_baseline=common_baseline,
         )
-        return study, [grouped], x_axis, y_axis, [", ".join(names)]
+        return study, [grouped], x_axis, y_axis, [", ".join(names)], caches
 
     cluster_indices = _cluster_indices(study, clusters)
     grouped_targets = []
@@ -316,7 +394,7 @@ def _read_grouped(
             study,
             alleeg,
             datatype=datatype,
-            clusters=cluster_index,
+            clusters=1 if singletrials else cluster_index,
             components=None,
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
@@ -330,11 +408,13 @@ def _read_grouped(
                 components=components,
                 design=design,
                 subject=subject,
+                singletrials=singletrials,
                 common_baseline=common_baseline,
             )
         )
-        target_titles.append(str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))
-    return study, grouped_targets, x_axis, y_axis, target_titles
+        entries = cluster_list(study)
+        target_titles.append(str(entries[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))
+    return study, grouped_targets, x_axis, y_axis, target_titles, [entries[0]]
 
 
 def _shared_axis(existing: np.ndarray, current: np.ndarray, name: str) -> np.ndarray:

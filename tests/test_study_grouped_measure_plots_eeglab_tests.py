@@ -1136,7 +1136,7 @@ def component_studies():
     [
         ("full", "C01", "off", (0, 0, 0)),
         ("single", "C01", "off", (0, 0, 0)),
-        ("single", "C01", "on", (0, 1, 0)),
+        ("single", "C01", "on", None),
         ("full", "", "off", (0, 2, 3)),
         ("full", ["C01", "C02", "P01", "P02"], "off", (0, 2, 3)),
     ],
@@ -1147,6 +1147,10 @@ def test_selected_subject_statistics(component_studies, caplog, plot, study_name
     stored = deepcopy(study["etc"]["statistics"])
     options = dict(clusters=[1], subject=subject, singletrials=singletrials, return_stats=True, noplot="on")
     caplog.clear()
+    if counts is None:
+        with pytest.raises(ValueError, match="savetrials=.*recompute="):
+            plot(study, alleeg, condstats="on", **options)
+        return
     result = plot(study, alleeg, condstats="on", **options)
     assert tuple(map(len, result[-4:-1])) == counts
     np.testing.assert_equal(study["etc"]["statistics"], stored)
@@ -1515,3 +1519,76 @@ def test_reference_std_topoplot(eeglab_backend, eeglab_writable_study, request):
     ):
         eeglab_backend("std_topoplot", study, alleeg, **options, nargout=0)
         close_reference_gui(eeglab_backend, request)
+
+
+@pytest.fixture(params=["channels", "components"])
+def trial_study(request):
+    _, datasets = _factorial_study()
+    for eeg in datasets[2:4]:
+        eeg["data"] *= 10
+        eeg["icaact"] *= 10
+    study, alleeg = pop_study(None, datasets[:4])
+    target = request.param
+    grid = dict(cycles=0, padratio=4, freqs=[8, 28], nfreqs=6, timesout=10, baseline=[0, 500])
+    study, alleeg = std_precomp(
+        study,
+        alleeg,
+        [1] if target == "channels" else target,
+        erp="on",
+        spec="on",
+        ersp="on",
+        itc="on",
+        savetrials="on",
+        erspparams=grid,
+    )
+    return pop_statparams(study, singletrials="on", condstats="on", method="param"), alleeg, target
+
+
+@pytest.mark.parametrize("subject", ["", "C01"])
+def test_singletrials_statistics(trial_study, subject):
+    study, alleeg, target = trial_study
+    channels = target == "channels"
+    cache = study["changrp" if channels else "cluster"][0]
+    options = {"channels" if channels else "clusters": [1]}
+    for plot, field in [
+        (std_erpplot, "erpdatatrials"),
+        (std_specplot, "specdatatrials"),
+        (std_erspplot, "erspdatatrials"),
+        (std_itcplot, "itcamptrials"),
+    ]:
+        result = plot(study, alleeg, subject=subject, return_stats=True, noplot="on", **options)
+        samples = []
+        for index, cell in enumerate(result[1]):
+            rows = cache[field][index : 2 if subject else 4 : 2]
+            x = np.concatenate(
+                [np.asarray(row) for row in rows] if channels else [np.asarray(ic) for row in rows for ic in row],
+                axis=-1,
+            )
+            if plot == std_specplot:
+                x = 10 * np.log10(x)
+            if plot == std_erspplot:
+                x = x / x[:, result[2] <= 500, :].mean(axis=(1, 2), keepdims=True)
+                np.testing.assert_allclose(cell[..., 0], 10 * np.log10(x.mean(axis=-1)), atol=1e-10)
+            if plot in (std_erpplot, std_specplot):
+                np.testing.assert_allclose(cell, x)
+            else:
+                assert cell.shape[-1] == 1
+            samples.append(x)
+        np.testing.assert_allclose(result[-3][0].squeeze(), ttest_rel(*samples, axis=-1).pvalue, atol=1e-8)
+
+
+def test_singletrials_targets_and_cache(trial_study):
+    study, alleeg, target = trial_study
+    if target == "components":
+        study["cluster"].append(dict(sets=[[1], [2], [1], [np.nan]], comps=[1], name="Shared"))
+        result = std_erpplot(study, alleeg, clusters=[2], noplot="on")
+        assert [cell.shape[-1] for cell in result[1]] == [4, 4]
+        options = dict(clusters=[1, 2])
+    else:
+        options = dict(channels=["Ch1", "Ch2"])
+        del study["changrp"][0]["itcamptrials"]
+        with pytest.raises(ValueError, match="savetrials=.*recompute="):
+            std_itcplot(study, alleeg, channels=[1], noplot="on")
+    for plot in (std_erpplot, std_specplot, std_erspplot, std_itcplot):
+        with pytest.raises(ValueError, match=f"Cannot plot several {target}"):
+            plot(study, alleeg, noplot="on", **options)

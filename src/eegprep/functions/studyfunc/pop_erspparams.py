@@ -32,6 +32,7 @@ ERSP_FIELDS = (
     "itctimes",
     "itcfreqs",
     "itcdatatrials",
+    "itcamptrials",
     "itcsubjinds",
     "itctrialinfo",
 )

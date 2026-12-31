@@ -60,6 +60,9 @@ def std_stat(
     """
     config = _statistics_options(options, kwargs)
     grid = _condition_grid(data)
+    if np.iscomplexobj(grid[0][0]):
+        logger.info("ITC significance: converting complex values to absolute amplitude")
+        grid = [[np.abs(cell) for cell in row] for row in grid]
     if not _enabled(config.get("condstats")) and not _enabled(config.get("groupstats")):
         result = StudyStatistics(
             [],

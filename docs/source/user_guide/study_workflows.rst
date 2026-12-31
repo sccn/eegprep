@@ -510,11 +510,29 @@ default) uses one mask for the selected factor across all panels.
 within each condition. The same choice controls the white outlines when
 ``maskdata="off"``.
 
-When you select one subject, these plots warn you and turn off requested
+By default, when you select one subject, these plots warn you and turn off
 condition and group statistics. With ``return_stats=True``, you get three
-empty lists. With ``singletrials="on"``, the tests stay on, but EEGPrep
-does not yet use trials as cases. The call can fail or compare components
-from the same subject (see `issue 2162 <https://github.com/sccn/eegprep/issues/2162>`_).
+empty lists.
+
+To compare trials within one person, run ``std_precomp`` with
+``savetrials="on"``. Add ``recompute="on"`` to refresh older caches.
+Then set ``singletrials="on"`` in ``pop_statparams`` or in the plot call.
+Select one channel or one cluster for a regular plot. For example::
+
+   result = std_erpplot(STUDY, ALLEEG, channels=["Cz"], subject="S01",
+                        singletrials="on", condstats="on", return_stats=True)
+
+Each selected trial counts as one case. ERP and spectrum plots return
+one column per trial, in amplitude and decibels respectively. ERSP and ITC
+plots return one image per cell after testing the trials. ERSP uses linear
+power for the test. It computes the baseline over all selected trials in
+each cell within the plotted time range. With ``subbaseline="on"``, the
+baseline is the mean of the cell baselines. ITC tests use the amplitudes
+in ``itcamptrials``. The image shows phase coherence.
+
+Avoid pooling trials from several people for population inference.
+Trials from one person are not independent observations of the population.
+Treating them as independent can make p values too small.
 
 When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
 still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
@@ -529,7 +547,7 @@ in effect for later plots.
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
-and aggregate them within each subject before forming condition and group
+and, by default, average them within each subject before forming condition and group
 cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
 each trial's power to decibels before averaging. With ``logtrials="off"``
 (the default for ``'psd'``), EEGPrep averages power before converting it to
@@ -543,7 +561,7 @@ and before the cell baseline. With ``basenorm="on"`` and ``trialbase="on"`` or
 ``"full"``, it stores signed z scores instead. Rebuild older trial caches with
 ``std_precomp`` using ``ersp="on"``, ``savetrials="on"`` and ``recompute="on"``.
 
-For a trial design, ``std_erspplot`` pools each subject's selected channel
+With ``singletrials="off"``, ``std_erspplot`` pools each subject's selected channel
 trials across recordings. Cluster members remain separate. By default,
 each cell uses its own baseline. Set ``subbaseline="on"`` to share a baseline
 across cells for the same subject or component. With ``trialbase="full"``,

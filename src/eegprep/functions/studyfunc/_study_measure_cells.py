@@ -12,6 +12,7 @@ from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
 from eegprep.functions.studyfunc.std_precomp import (
     _ersp_scale,
+    _power_to_db,
     _raw_power,
     _trial_average_db,
     ersp_average,
@@ -44,6 +45,7 @@ def group_channel_measures(
     *,
     design: int,
     subject: Any = None,
+    singletrials: bool = False,
     common_baseline: bool = False,
     caches: list[dict[str, Any]] | None = None,
 ) -> GroupedMeasure:
@@ -58,7 +60,7 @@ def group_channel_measures(
     if len(arrays) == 1:
         raw = raw[:, 0, ...]
     dataset_ids = np.arange(1, raw.shape[0] + 1, dtype=int)
-    trial_values, trialinfo = _channel_trial_cases(study, caches or [], datatype, raw.shape[0])
+    trial_values, trialinfo = _channel_trial_cases(study, caches or [], datatype, raw.shape[0], singletrials)
     return _group_cases(
         study,
         raw,
@@ -66,8 +68,9 @@ def group_channel_measures(
         datatype,
         design=design,
         subject=subject,
-        component_cases=False,
+        component_ids=None,
         caches=caches or [],
+        singletrials=singletrials,
         common_baseline=common_baseline,
         trial_values=trial_values,
         trialinfo=trialinfo,
@@ -83,6 +86,7 @@ def group_component_measures(
     components: Any,
     design: int,
     subject: Any = None,
+    singletrials: bool = False,
     common_baseline: bool = False,
     source_cache: dict[str, Any] | None = None,
 ) -> GroupedMeasure:
@@ -98,47 +102,42 @@ def group_component_measures(
     values = np.asarray(data)
     if cluster_index == 1:
         selection = _component_positions(components, component_axis)
-        rows = []
-        dataset_ids = []
-        case_labels = []
-        trial_values = []
-        trialinfo = []
-        for dataset_position, dataset_id in enumerate(dataset_axis.tolist()):
-            stored_dataset_position = int(aligned.dataset_positions[dataset_position])
-            for component_position in selection.tolist():
-                row = values[dataset_position, component_position, ...]
-                if np.isnan(row).all():
-                    continue
-                component_id = int(component_axis[component_position])
-                stored_component_position = int(aligned.comp_positions[component_position])
-                rows.append(row)
-                dataset_ids.append(int(dataset_id))
-                case_labels.append(_component_label(study, int(dataset_id), component_id))
-                trial_value, trial_rows = _component_trial_case(
-                    cache, datatype, stored_dataset_position, stored_component_position
-                )
-                trial_values.append(trial_value)
-                trialinfo.append(trial_rows)
+        members = [(dataset_id, component_axis[pos], None) for dataset_id in dataset_axis for pos in selection]
     else:
         cluster = clusters[cluster_index - 1]
-        sets = sets_array(cluster.get("sets")).astype(int)[0]
-        comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
-        positions = _cluster_member_positions(components, comps.size)
-        rows = [values[position] for position in positions]
-        dataset_ids = [int(sets[position]) for position in positions]
-        case_labels = [_component_label(study, int(sets[position]), int(comps[position])) for position in positions]
-        trial_values = []
-        trialinfo = []
-        for position in positions.tolist():
-            dataset_position = _axis_position(dataset_axis, int(sets[position]), "dataset")
-            component_position = _axis_position(component_axis, int(comps[position]), "component")
-            stored_dataset_position = int(aligned.dataset_positions[dataset_position])
-            stored_component_position = int(aligned.comp_positions[component_position])
-            trial_value, trial_rows = _component_trial_case(
-                cache, datatype, stored_dataset_position, stored_component_position
-            )
-            trial_values.append(trial_value)
-            trialinfo.append(trial_rows)
+        sets = sets_array(cluster["sets"])
+        comps = cluster["comps"]
+        positions = _cluster_member_positions(components, len(comps))
+        # A column can span several recordings that share one ICA decomposition.
+        members = [
+            (int(dataset_id), comps[pos], pos)
+            for pos in positions
+            for dataset_id in dict.fromkeys(sets[:, pos] if singletrials else sets[:1, pos])
+            if np.isfinite(dataset_id)
+        ]
+    rows = []
+    dataset_ids = []
+    component_ids = []
+    trial_values = []
+    trialinfo = []
+    for dataset_id, component_id, member in members:
+        dataset_position = _axis_position(dataset_axis, dataset_id, "dataset")
+        component_position = _axis_position(component_axis, component_id, "component")
+        row = values[dataset_position, component_position] if member is None or singletrials else values[member]
+        if member is None and np.isnan(row).all():
+            continue
+        rows.append(row)
+        dataset_ids.append(dataset_id)
+        component_ids.append(int(component_id))
+        trial_value, trial_rows = _component_trial_case(
+            cache,
+            datatype,
+            int(aligned.dataset_positions[dataset_position]),
+            int(aligned.comp_positions[component_position]),
+            singletrials,
+        )
+        trial_values.append(trial_value)
+        trialinfo.append(trial_rows)
     if not rows:
         raise ValueError("Selected STUDY cluster contains no cached components")
     return _group_cases(
@@ -148,10 +147,10 @@ def group_component_measures(
         datatype,
         design=design,
         subject=subject,
-        component_cases=True,
+        component_ids=component_ids,
         caches=[cache],
+        singletrials=singletrials,
         common_baseline=common_baseline,
-        case_labels=case_labels,
         trial_values=trial_values,
         trialinfo=trialinfo,
     )
@@ -165,10 +164,10 @@ def _group_cases(
     *,
     design: int,
     subject: Any,
-    component_cases: bool,
+    component_ids: list[int] | None,
     caches: list[dict[str, Any]],
+    singletrials: bool,
     common_baseline: bool,
-    case_labels: list[str] | None = None,
     trial_values: list[np.ndarray | None],
     trialinfo: list[list[dict[str, Any]]],
 ) -> GroupedMeasure:
@@ -180,7 +179,17 @@ def _group_cases(
     groups = _levels(variables[1]) if len(variables) > 1 else [("All groups", None)]
     datasetinfo = study.get("datasetinfo") or []
     selected_subjects = _subject_values(subject)
-    allowed_cases = {str(value) for value in (design_info.get("cases") or {}).get("value", [])}
+    allowed_cases = {str(value): i for i, value in enumerate((design_info.get("cases") or {}).get("value", []))}
+    positions = list(enumerate(dataset_ids.tolist()))
+    if singletrials:
+
+        def trial_order(item):
+            pos, dataset = item
+            name = str(datasetinfo[dataset - 1].get("subject") or f"S{dataset}")
+            component = component_ids[pos] if component_ids else 0
+            return allowed_cases.get(name, 0), component, dataset
+
+        positions.sort(key=trial_order)
 
     cells: list[list[np.ndarray]] = []
     labels: list[list[list[str]]] = []
@@ -192,7 +201,7 @@ def _group_cases(
             selections: dict[str | int, list[tuple[int, np.ndarray | None]]] = {}
             selected_values = []
             labels_for_cell = []
-            for position, dataset_id in enumerate(dataset_ids.tolist()):
+            for position, dataset_id in positions:
                 info = datasetinfo[dataset_id - 1]
                 subject_name = str(info.get("subject") or f"S{dataset_id}")
                 if selected_subjects and subject_name not in selected_subjects:
@@ -207,9 +216,17 @@ def _group_cases(
                 matches, trial_mask = _case_selection(info, variables, levels, trial_rows, trial_value)
                 if not matches:
                     continue
-                key = position if component_cases else subject_name
+                label = _component_label(study, dataset_id, component_ids[position]) if component_ids else subject_name
+                if singletrials:
+                    if trial_value is None:
+                        raise ValueError("Missing trials. Rerun std_precomp with savetrials='on' and recompute='on'.")
+                    indices = np.arange(trial_value.shape[-1]) if trial_mask is None else np.flatnonzero(trial_mask)
+                    labels_for_cell.extend(f"{label}/trial {i + 1}" for i in indices)
+                    selected_values.append(np.moveaxis(trial_value[..., indices], -1, 0))
+                    continue
+                key = position if component_ids else subject_name
                 if key not in selections:
-                    labels_for_cell.append(case_labels[position] if case_labels else subject_name)
+                    labels_for_cell.append(label)
                 selections.setdefault(key, []).append((position, trial_mask))
             shared_indices = {}
             for key, cases in selections.items():
@@ -220,7 +237,14 @@ def _group_cases(
                 else:
                     value = _subject_mean(study, raw, cases, datatype, trial_values, caches)
                 selected_values.append(value)
-            selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
+            if singletrials and selected_values:
+                selected = np.concatenate(selected_values)
+                if datatype == "spec":
+                    selected = _power_to_db(selected)
+                elif datatype == "ersp":
+                    _check_ersp_units(caches)
+            else:
+                selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
             # Keep views into the cell so each case can share its baseline across conditions.
             for key, index in shared_indices.items():
                 shared.setdefault(key, []).append(selected[index])
@@ -255,7 +279,9 @@ def _case_selection(
         if not any(label in row for row in trialinfo):
             return False, None
         if trial_values is None:
-            raise ValueError(f"design variable {label!r} is trial-level; rerun std_precomp with savetrials='on'")
+            raise ValueError(
+                f"design variable {label!r} is trial-level; rerun std_precomp with savetrials='on' and recompute='on'"
+            )
         if len(trialinfo) != trial_values.shape[-1]:
             raise ValueError("single-trial measure cache and trialinfo lengths do not match")
         current = np.asarray([_matches(row.get(label), level) for row in trialinfo], dtype=bool)
@@ -269,18 +295,7 @@ def _has_dataset_value(value: Any) -> bool:
     return value is not None and not (isinstance(value, str) and value == "")
 
 
-def _ersp_cell(
-    cases: list[tuple[int, np.ndarray | None]],
-    trial_values: list[np.ndarray | None],
-    caches: list[dict[str, Any]],
-    common_baseline: bool,
-) -> np.ndarray:
-    selected = []
-    for position, mask in cases:
-        trials = trial_values[position]
-        if trials is None:
-            raise ValueError("Trial-level ERSP requires std_precomp with savetrials='on'")
-        selected.append(trials if mask is None else trials[..., mask])
+def _check_ersp_units(caches: list[dict[str, Any]]) -> None:
     output_units = set()
     for cache in caches:
         info = cache.get("measureinfo", {})
@@ -295,6 +310,20 @@ def _ersp_cell(
             'Mixed ERSP units. Rerun std_precomp for these channels together with recompute="on" and savetrials="on".'
         )
 
+
+def _ersp_cell(
+    cases: list[tuple[int, np.ndarray | None]],
+    trial_values: list[np.ndarray | None],
+    caches: list[dict[str, Any]],
+    common_baseline: bool,
+) -> np.ndarray:
+    selected = []
+    for position, mask in cases:
+        trials = trial_values[position]
+        if trials is None:
+            raise ValueError("Trial-level ERSP requires std_precomp with savetrials='on'")
+        selected.append(trials if mask is None else trials[..., mask])
+    _check_ersp_units(caches)
     mean = np.nanmean(np.concatenate(selected, axis=-1), axis=-1)
     if not common_baseline:
         channels = mean[None] if len(caches) == 1 else mean
@@ -399,7 +428,7 @@ def _weighted_mean(values: np.ndarray, weights: list[int]) -> np.ndarray:
 
 
 def _channel_trial_cases(
-    study: dict[str, Any], caches: list[dict[str, Any]], datatype: str, dataset_count: int
+    study: dict[str, Any], caches: list[dict[str, Any]], datatype: str, dataset_count: int, singletrials: bool
 ) -> tuple[list[np.ndarray | None], list[list[dict[str, Any]]]]:
     field = _trial_field(datatype)
     info_field = _trialinfo_field(datatype)
@@ -420,7 +449,11 @@ def _channel_trial_cases(
                 channel_trials = []
                 break
             stored_position = int(positions[current_position])
-            channel_trials.append(np.asarray(stored[stored_position], dtype=float))
+            trials = _trial_array(cache, datatype, stored_position, None, singletrials)
+            if trials is None:
+                channel_trials = []
+                break
+            channel_trials.append(trials)
             cached_rows = cache.get(info_field)
             if isinstance(cached_rows, list) and stored_position < len(cached_rows):
                 rows = [row for row in cached_rows[stored_position] if isinstance(row, dict)]
@@ -435,15 +468,31 @@ def _channel_trial_cases(
     return values, all_trialinfo
 
 
+def _trial_array(
+    cache: dict[str, Any], datatype: str, dataset: int, component: int | None, singletrials: bool
+) -> np.ndarray | None:
+    def read(field):
+        stored = cache.get(field)
+        if not isinstance(stored, list) or dataset >= len(stored):
+            return None
+        values = stored[dataset]
+        if component is not None:
+            if not isinstance(values, list) or component >= len(values):
+                return None
+            values = values[component]
+        return None if values is None else np.asarray(values, dtype=float)
+
+    trials = read(_trial_field(datatype))
+    if singletrials and datatype == "itc" and trials is not None:
+        amplitude = read("itcamptrials")
+        return None if amplitude is None else amplitude * np.exp(1j * trials)
+    return trials
+
+
 def _component_trial_case(
-    source: dict[str, Any], datatype: str, dataset_position: int, component_position: int
+    source: dict[str, Any], datatype: str, dataset_position: int, component_position: int, singletrials: bool
 ) -> tuple[np.ndarray | None, list[dict[str, Any]]]:
-    stored = source.get(_trial_field(datatype))
-    value = None
-    if isinstance(stored, list) and dataset_position < len(stored):
-        dataset = stored[dataset_position]
-        if isinstance(dataset, list) and component_position < len(dataset) and dataset[component_position] is not None:
-            value = np.asarray(dataset[component_position], dtype=float)
+    value = _trial_array(source, datatype, dataset_position, component_position, singletrials)
     stored_rows = source.get(_trialinfo_field(datatype))
     rows = []
     if isinstance(stored_rows, list) and dataset_position < len(stored_rows):

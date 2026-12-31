@@ -60,7 +60,7 @@ _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
     "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
     "ersp": ("erspdatatrials", "erspsubjinds", "ersptrialinfo"),
-    "itc": ("itcdatatrials", "itcsubjinds", "itctrialinfo"),
+    "itc": ("itcdatatrials", "itcamptrials", "itcsubjinds", "itctrialinfo"),
     "erpim": (),
 }
 
@@ -128,7 +128,7 @@ def std_precomp(
     data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
     computed, and these epochs are its trials. ``savetrials='on'`` also
     retains baseline-corrected ERP trials, linear spectral power, ERSP values before the cell baseline,
-    and ITC phase. Field names follow EEGLAB's cached-measure names without
+    and ITC phase and amplitude. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
 
     Omitted ``erspparams`` keys default to ``cycles=[3, 0.5]``, ``padratio=1``,
@@ -481,7 +481,8 @@ def _precompute_channels(
             else True
         )
         itc_cached = (
-            _keep_cached(prior, "itcdata", force) and (not savetrials or "itcdatatrials" in prior)
+            _keep_cached(prior, "itcdata", force)
+            and (not savetrials or ("itcdatatrials" in prior and "itcamptrials" in prior))
             if "itc" in computed
             else True
         )
@@ -523,7 +524,7 @@ def _precompute_channels(
                 _carry(
                     entry,
                     prior,
-                    ("itcdata", "itctimes", "itcfreqs", "itcdatatrials", "itcsubjinds", "itctrialinfo"),
+                    ("itcdata", "itctimes", "itcfreqs", "itcdatatrials", "itcamptrials", "itcsubjinds", "itctrialinfo"),
                 )
             else:
                 entry["itcdata"] = tf["itcdata"]
@@ -531,6 +532,7 @@ def _precompute_channels(
                 entry["itcfreqs"] = tf["freqs"]
                 if savetrials:
                     entry["itcdatatrials"] = tf["itcdatatrials"]
+                    entry["itcamptrials"] = tf["itcamptrials"]
                     entry["itcsubjinds"] = tf["subjinds"]
                     entry["itctrialinfo"] = tf["trialinfo"]
         if savetrials:
@@ -543,6 +545,7 @@ def _precompute_channels(
                 trial_cache["erspdatatrials"] = ersp_trial_unit(entry["measureinfo"]["erspparams"])
             if "itc" in computed:
                 trial_cache["itcdatatrials"] = "phase radians"
+                trial_cache["itcamptrials"] = "time-frequency amplitude"
             entry["measureinfo"]["trial_cache"] = trial_cache
         groups.append(entry)
     return groups
@@ -633,7 +636,9 @@ def _precompute_components(
         else True
     )
     itc_cached = (
-        same_components and _keep_cached(cached, "itcdata", force) and (not savetrials or "itcdatatrials" in cached)
+        same_components
+        and _keep_cached(cached, "itcdata", force)
+        and (not savetrials or ("itcdatatrials" in cached and "itcamptrials" in cached))
         if "itc" in computed
         else True
     )
@@ -665,7 +670,7 @@ def _precompute_components(
             _carry(
                 cluster,
                 cached,
-                ("itcdata", "itctimes", "itcfreqs", "itcdatatrials", "itcsubjinds", "itctrialinfo"),
+                ("itcdata", "itctimes", "itcfreqs", "itcdatatrials", "itcamptrials", "itcsubjinds", "itctrialinfo"),
             )
         else:
             cluster["itcdata"] = tf["itcdata"]
@@ -673,6 +678,7 @@ def _precompute_components(
             cluster["itcfreqs"] = tf["freqs"]
             if savetrials:
                 cluster["itcdatatrials"] = tf["itcdatatrials"]
+                cluster["itcamptrials"] = tf["itcamptrials"]
                 cluster["itcsubjinds"] = tf["subjinds"]
                 cluster["itctrialinfo"] = tf["trialinfo"]
     if savetrials:
@@ -685,6 +691,7 @@ def _precompute_components(
             trial_cache["erspdatatrials"] = ersp_trial_unit(cluster["measureinfo"]["erspparams"])
         if "itc" in computed:
             trial_cache["itcdatatrials"] = "phase radians"
+            trial_cache["itcamptrials"] = "time-frequency amplitude"
         cluster["measureinfo"]["trial_cache"] = trial_cache
     return cluster
 
@@ -992,6 +999,7 @@ def _channel_time_frequency(
     freqs = None
     trial_power = []
     trial_phase = []
+    trial_amplitude = []
     for eeg, row in zip(datasets, channel_rows):
         result = _newtimef(eeg_epoch_data(eeg)[row, :, :], eeg, params, settings)
         average, mean, trials = _ersp_power(result, settings, savetrials)
@@ -1006,6 +1014,7 @@ def _channel_time_frequency(
         if savetrials:
             trial_power.append(trials)
             trial_phase.append(np.angle(result.tfdata))
+            trial_amplitude.append(np.abs(result.tfdata))
     output = {
         "erspdata": np.asarray(values, dtype=float).tolist(),
         "erspparams": settings,
@@ -1018,7 +1027,7 @@ def _channel_time_frequency(
     if means:
         output["erspmean"] = np.asarray(means).tolist()
     if savetrials:
-        output.update(_trial_cache_metadata(datasets, trial_power, trial_phase))
+        output.update(_trial_cache_metadata(datasets, trial_power, trial_phase, trial_amplitude))
     return output
 
 
@@ -1039,6 +1048,7 @@ def _component_time_frequency(
     freqs = None
     trial_power: list[list[np.ndarray | None]] = []
     trial_phase: list[list[np.ndarray | None]] = []
+    trial_amplitude: list[list[np.ndarray | None]] = []
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
         _log_component_dataset("ersp/itc", dataset_index, datasets)
         dataset_ersp = []
@@ -1046,6 +1056,7 @@ def _component_time_frequency(
         dataset_powbase = []
         dataset_trial_power = []
         dataset_trial_phase = []
+        dataset_trial_amplitude = []
         for component_position, component_index in enumerate(selected):
             if not selection_mask[dataset_index, component_position]:
                 dataset_ersp.append(None)
@@ -1053,6 +1064,7 @@ def _component_time_frequency(
                 dataset_powbase.append(None)
                 dataset_trial_power.append(None)
                 dataset_trial_phase.append(None)
+                dataset_trial_amplitude.append(None)
                 continue
             result = _newtimef(acts[component_index, :, :], eeg, params, settings)
             average, _, trials = _ersp_power(result, settings, savetrials)
@@ -1064,12 +1076,14 @@ def _component_time_frequency(
             if savetrials:
                 dataset_trial_power.append(trials)
                 dataset_trial_phase.append(np.angle(result.tfdata))
+                dataset_trial_amplitude.append(np.abs(result.tfdata))
         values.append(dataset_ersp)
         itc_values.append(dataset_itc)
         powbase_values.append(dataset_powbase)
         if savetrials:
             trial_power.append(dataset_trial_power)
             trial_phase.append(dataset_trial_phase)
+            trial_amplitude.append(dataset_trial_amplitude)
     if times is None or freqs is None:
         raise ValueError("component time-frequency precompute has no selected components")
     tf_shape = (len(freqs), len(times))
@@ -1082,7 +1096,7 @@ def _component_time_frequency(
         "freqs": np.asarray(freqs, dtype=float).tolist(),
     }
     if savetrials:
-        output.update(_component_trial_cache_metadata(datasets, trial_power, trial_phase))
+        output.update(_component_trial_cache_metadata(datasets, trial_power, trial_phase, trial_amplitude))
     return output
 
 
@@ -1156,11 +1170,15 @@ def _ersp_power(
 
 
 def _trial_cache_metadata(
-    datasets: list[dict[str, Any]], trial_power: list[np.ndarray], trial_phase: list[np.ndarray]
+    datasets: list[dict[str, Any]],
+    trial_power: list[np.ndarray],
+    trial_phase: list[np.ndarray],
+    trial_amplitude: list[np.ndarray],
 ) -> dict[str, Any]:
     return {
         "erspdatatrials": [values.tolist() for values in trial_power],
         "itcdatatrials": [values.tolist() for values in trial_phase],
+        "itcamptrials": [values.tolist() for values in trial_amplitude],
         "subjinds": [list(range(1, values.shape[-1] + 1)) for values in trial_power],
         "trialinfo": [_dataset_trialinfo(eeg, values.shape[-1]) for eeg, values in zip(datasets, trial_power)],
     }
@@ -1186,6 +1204,7 @@ def _component_trial_cache_metadata(
     datasets: list[dict[str, Any]],
     trial_power: list[list[np.ndarray | None]],
     trial_phase: list[list[np.ndarray | None]],
+    trial_amplitude: list[list[np.ndarray | None]],
 ) -> dict[str, Any]:
     return {
         "erspdatatrials": [
@@ -1193,6 +1212,9 @@ def _component_trial_cache_metadata(
         ],
         "itcdatatrials": [
             [None if values is None else values.tolist() for values in dataset] for dataset in trial_phase
+        ],
+        "itcamptrials": [
+            [None if values is None else values.tolist() for values in dataset] for dataset in trial_amplitude
         ],
         "subjinds": [
             [None if values is None else list(range(1, values.shape[-1] + 1)) for values in dataset]
