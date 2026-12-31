@@ -404,6 +404,16 @@ def pop_saveset_old(EEG, file_path):
     return EEG
 
 
+def _struct_fields_to_double(array):
+    """Copy channel records with integer fields stored as MATLAB doubles."""
+    names = array.dtype.names
+    out = array.astype([(n, np.float64 if array.dtype[n].kind in 'iu' else array.dtype[n]) for n in names])
+    for name in names:
+        if out.dtype[name] == object:
+            out[name] = _matlab_double(out[name])
+    return out
+
+
 def _chanlocs_to_struct_array(chanlocs_list):
     """Convert a list/array of chanloc dicts to a structured numpy array.
 
@@ -419,7 +429,8 @@ def _chanlocs_to_struct_array(chanlocs_list):
     # Normalise: accept numpy object-arrays of dicts as well as plain lists
     items = list(chanlocs_list)
     if not isinstance(items[0], dict):
-        return np.array(chanlocs_list)  # already structured, leave as-is
+        array = np.asarray(chanlocs_list)
+        return _struct_fields_to_double(array) if array.dtype.names else array
 
     matlab_null = np.array([])
 
@@ -474,7 +485,7 @@ def _chanlocs_to_struct_array(chanlocs_list):
         ],
         dtype=dtype,
     )
-    return arr
+    return _struct_fields_to_double(arr)
 
 
 def _serialize_chaninfo(chaninfo):
@@ -500,6 +511,8 @@ def _serialize_chaninfo(chaninfo):
                 first = v[0] if isinstance(v, list) else v.flat[0]
                 if isinstance(first, dict):
                     out[k] = _chanlocs_to_struct_array(v)
+                elif isinstance(v, np.ndarray) and v.dtype.names:
+                    out[k] = _struct_fields_to_double(np.atleast_1d(v))
                 else:
                     out[k] = v
             else:
@@ -652,10 +665,6 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
             empty_indices.fill(default_empty)
             columns = [channels[name] for name in fields]
             channels = np.rec.fromarrays([*columns, empty_indices], names=[*fields, 'urchan'])
-        # Mixed empty and populated indices use an object field inside a struct,
-        # which the final _matlab_double pass leaves untouched.
-        elif 'urchan' in fields and channels['urchan'].dtype == object:
-            channels['urchan'] = _matlab_double(channels['urchan'])
         eeglab_dict['chanlocs'] = channels
 
     # Normalize event latencies to float before saving so MATLAB loads them

@@ -1,0 +1,2 @@
+``pop_saveset`` now writes integer coordinates and indices as MATLAB doubles
+for active, removed, and nondata channels. Missing coordinates stay empty.

@@ -759,9 +759,8 @@ def test_saveset_v73_matlab_contract(tmp_path, dtype, expected_class):
         assert bytes(data.attrs['MATLAB_class']) == expected_class
 
 
-@pytest.mark.parametrize('version', ['6', '7.3'])
-@pytest.mark.parametrize('structured', [False, True], ids=['dicts', 'structured'])
-def test_saveset_mixed_urchan(tmp_path, version, structured):
+@pytest.fixture
+def two_channel_eeg():
     eeg = eeg_emptyset()
     eeg.update(
         nbchan=2,
@@ -773,6 +772,13 @@ def test_saveset_mixed_urchan(tmp_path, version, structured):
         times=np.arange(8) * 10.0,
         data=np.arange(16, dtype=np.float32).reshape(2, 8),
     )
+    return eeg
+
+
+@pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('structured', [False, True], ids=['dicts', 'structured'])
+def test_saveset_mixed_urchan(tmp_path, version, structured, two_channel_eeg):
+    eeg = two_channel_eeg
     eeg['urchanlocs'] = np.array([('Cz',), ('Pz',)], dtype=[('labels', 'U2')])
     if structured:
         eeg['chanlocs'] = np.array([('Cz', np.array([])), ('Pz', 1)], dtype=[('labels', 'U2'), ('urchan', object)])
@@ -799,6 +805,54 @@ def test_saveset_mixed_urchan(tmp_path, version, structured):
         np.testing.assert_array_equal(index, [[2.0]])
         assert eeg['chanlocs'][0]['urchan'].size == 0
         assert eeg['chanlocs'][1]['urchan'] == 1
+
+
+@pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('table', ['chanlocs', 'removedchans', 'nodatchans'])
+@pytest.mark.parametrize('structured', [False, True], ids=['dicts', 'structured'])
+def test_saveset_integer_channel_fields(tmp_path, two_channel_eeg, version, table, structured):
+    eeg = two_channel_eeg
+    if structured:
+        channels = np.array(
+            [('Cz', np.array([]), 0), ('Pz', 1, 1)],
+            dtype=[('labels', 'U2'), ('X', object), ('urchan', np.int64)],
+        )
+        original_dtype = channels.dtype
+    else:
+        channels = [{'labels': 'Cz', 'X': np.array([]), 'urchan': 0}, {'labels': 'Pz', 'X': 1, 'urchan': 1}]
+    if table == 'chanlocs':
+        eeg[table] = channels
+    else:
+        eeg['chaninfo'] = {table: channels}
+
+    path = tmp_path / 'channels.set'
+    pop_saveset(eeg, str(path), savemode='onefile', version=version)
+    if version == '6':
+        raw = scipy.io.loadmat(path, struct_as_record=False)
+        saved = raw[table] if table == 'chanlocs' else getattr(raw['chaninfo'][0, 0], table)
+        assert saved[0, 0].X.size == 0
+        assert saved[0, 1].X.dtype == np.float64
+        assert saved[0, 1].X.item() == 1.0
+        for channel in saved.flat:
+            assert channel.urchan.dtype == np.float64
+    else:
+        with h5py.File(path) as handle:
+            saved = handle[table] if table == 'chanlocs' else handle['chaninfo'][table]
+            empty = handle[saved['X'][0, 0]]
+            assert empty.attrs['MATLAB_empty'] == 1
+            np.testing.assert_array_equal(empty[()], [0, 0])
+            x = handle[saved['X'][1, 0]]
+            assert x.attrs['MATLAB_class'] == b'double'
+            assert x[()].item() == 1.0
+            for ref in saved['urchan'][()].flat:
+                assert handle[ref].attrs['MATLAB_class'] == b'double'
+
+    if structured:
+        assert channels.dtype == original_dtype
+    assert channels[0]['X'].size == 0
+    assert isinstance(channels[1]['X'], int)
+    assert channels[1]['X'] == 1
+    assert [channel['urchan'] for channel in channels] == [0, 1]
 
 
 def test_saveset_v73_rejects_unsupported_values(tmp_path):
