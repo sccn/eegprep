@@ -183,7 +183,7 @@ def _space(files: Sequence[Any]) -> str:
     return files[0].entities.get('space', '') if files else ''
 
 
-def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, Any]:
+def recording_coordsystem(recording: str, loaded: Dict[str, Any], apply_chanlocs: bool) -> Dict[str, Any]:
     """Return the ``coordsystem.json`` fields of a raw recording, with an explicit frame for its landmarks.
 
     The files that the recording inherits are merged, closest last. Files with a
@@ -191,7 +191,8 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, A
     electrodes file, else of the file that ``pop_load_frombids`` applied. If none of
     these names a space, the closest labelled file only adds fields that the files
     without a label do not give. ``loaded``, the fields of the applied file, also only
-    adds fields, since that file can belong to another task or run.
+    adds fields, since that file can belong to another task or run. Without
+    ``apply_chanlocs``, no electrodes file is in use, so none can name the space.
     """
     layout = layout_for_fpath(recording)
     recording = os.path.abspath(recording)
@@ -221,9 +222,10 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any]) -> Dict[str, A
     # the same lookups as pop_load_frombids, which uses the first match
     lenient: Dict[str, Any] = {'return_type': 'object', 'expect_one': True}
     tolerated = ('desc', 'task', 'run')
-    query = query_for_adjacent_fpath(recording, suffix='electrodes', extension='.tsv')
-    electrodes = layout_get_lenient(layout, **query, **lenient, tolerate_missing=tolerated)[:1]
-    applied = []
+    electrodes, applied = [], []
+    if apply_chanlocs:
+        query = query_for_adjacent_fpath(recording, suffix='electrodes', extension='.tsv')
+        electrodes = layout_get_lenient(layout, **query, **lenient, tolerate_missing=tolerated)[:1]
     if electrodes:
         query = query_for_adjacent_fpath(electrodes[0].path, suffix='coordsystem', extension='.json')
         applied = layout_get_lenient(layout, **query, **lenient, tolerate_missing=(*tolerated, 'space'))[:1]

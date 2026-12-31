@@ -314,7 +314,8 @@ without their own coordinate system get the one that their file gives or
 inherits. A description of a coordinate system is only inherited together with
 that system. If a subject has files for several spaces (``space-<label>``), the
 recording's file keeps the space in the recording's own name, or else the space
-of the electrode positions in use. Fields of another space are then left out.
+of the electrode positions in use. With ``ApplyChanlocs=False``, no
+``*_electrodes.tsv`` file is in use. Fields of another space are then left out.
 If neither names a space, a file with a ``space-<label>`` only adds fields that
 the files without one do not give. Landmarks from a file with a
 ``space-<label>`` keep the coordinate system given for that space, even if a

@@ -1751,6 +1751,45 @@ def test_coordsystem_file_of_another_space_than_the_electrodes_is_not_used(bids_
     assert set(fields) == {"EEGCoordinateSystem", "EEGCoordinateUnits", "EEGCoordinateSystemDescription"}
 
 
+@pytest.mark.parametrize(
+    "apply_chanlocs, system, unit, landmarks",
+    [(False, "CTF", "cm", {"NAS": [9, 0, 0]}), (True, "CapTrak", "m", LANDMARKS)],
+)
+def test_unused_electrodes_file_does_not_choose_the_space(bids_recording, apply_chanlocs, system, unit, landmarks):
+    ds, recording = bids_recording
+    ctf = {
+        "EEGCoordinateSystem": "CTF",
+        "EEGCoordinateUnits": "cm",
+        "AnatomicalLandmarkCoordinates": {"NAS": [9, 0, 0]},
+    }
+    (ds / "coordsystem.json").write_text(json.dumps(ctf), encoding="utf-8")
+    recording.with_name("sub-01_space-CapTrak_coordsystem.json").write_text(json.dumps(CAPTRAK), encoding="utf-8")
+    chanlocs = pop_loadset(str(recording))["chanlocs"]
+    channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(channels, encoding="utf-8")
+    rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    recording.with_name("sub-01_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        ApplyChanlocs=apply_chanlocs,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    fields = json.loads(written.read_text(encoding="utf-8"))
+    assert fields["AnatomicalLandmarkCoordinates"] == landmarks
+    assert fields["AnatomicalLandmarkCoordinateSystem"] == system
+    assert fields["AnatomicalLandmarkCoordinateUnits"] == unit
+
+
 def test_coordsystem_file_of_another_run_only_fills_in(bids_recording):
     ds, recording = bids_recording
     eeg = pop_loadset(str(recording))

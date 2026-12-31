@@ -1391,7 +1391,7 @@ def bids_preproc(
                 # rewrite/update the coordsystem file
                 fpath_coordsystem = gen_derived_fpath(fn, outputdir=OutputDir, suffix='coordsystem', extension='.json')
                 coordsystem = EEG['etc'].get('BIDSCoordsystem', {})
-                inherited_coordsystem = recording_coordsystem(fn, coordsystem)
+                inherited_coordsystem = recording_coordsystem(fn, coordsystem, ApplyChanlocs)
                 coordsystem.clear()  # the loader can take the file of a recording with another desc label
                 coordsystem.update(inherited_coordsystem)
                 coordsystem.update(
