@@ -32,6 +32,9 @@ STUDY, com, _ = pop_clustedit(
 )
 ```
 
+The list skips components whose first dataset entry is NaN. The displayed
+positions and the positions in command history refer to the original cluster.
+
 Dipole plotting actions use localized models stored in `EEG["dipfit"]["model"]`
 through `std_dipplot`.
 

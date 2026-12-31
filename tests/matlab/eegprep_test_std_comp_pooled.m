@@ -1,4 +1,4 @@
-function [sp, sf, er, et, ef, it] = eegprep_test_std_comp_pooled(filename, variable, baseline, varargin)
+function [sp, sf, er, et, ef, it] = eegprep_test_std_comp_pooled(filename, variable, baseline, options, varargin)
 % Pool two conditions from one decomposition in EEGLAB.
 folder = tempname;
 mkdir(folder);
@@ -27,7 +27,7 @@ if ~isequal(baseline, 'default')
 end
 [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, 'components', 'recompute', 'on', ...
     'scalp', 'on', 'spec', 'on', 'ersp', 'on', 'itc', 'on', 'savetrials', 'on', ...
-    'specparams', varargin, 'erspparams', tf);
+    'specparams', varargin, 'erspparams', [tf options]);
 args = {'clusters', 1, 'noplot', 'on'};
 [~, sp, sf] = std_specplot(STUDY, ALLEEG, args{:});
 [~, er, et, ef] = std_erspplot(STUDY, ALLEEG, args{:});

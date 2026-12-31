@@ -1,0 +1,2 @@
+``std_rmalldatafields`` and ``pop_savestudy`` now remove a cluster's
+``topokey`` with its scalp maps, matching EEGLAB.
