@@ -802,7 +802,9 @@ before falling back to shared sidecars.</p>
 root.</p>
 <p>The dataset root is the folder that holds <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>.
 <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> treats a dataset stored under another dataset’s <code class="docutils literal notranslate"><span class="pre">derivatives/</span></code>
-folder as a separate dataset.</p>
+folder as a separate dataset. That dataset needs its own
+<code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>. Without it, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> stops with an error
+when you pass one of its recordings.</p>
 <p>Use capitalized option names for the current EEGPrep API:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">eegprep</span><span class="w"> </span><span class="kn">import</span> <span class="n">bids_preproc</span>
 
