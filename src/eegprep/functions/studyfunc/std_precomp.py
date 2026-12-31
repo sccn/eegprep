@@ -11,6 +11,7 @@ from scipy.signal import detrend
 
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._rejection import component_rejection_flags
@@ -464,12 +465,12 @@ def _precompute_channels(
             if spec_cached:
                 _carry(entry, prior, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
             else:
-                specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
+                specdata, specfreqs, spectrials, sources = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 if savetrials:
                     entry["specdatatrials"] = spectrials
                     counts = [len(values[0]) for values in spectrials]
-                    entry["spectrialinfo"] = _spec_trialinfo(study, datasets, counts, specparams)
+                    entry["spectrialinfo"] = _spec_trialinfo(study, datasets, counts, sources)
                     entry["speclogtrials"] = _spec_logtrials(specparams)
         ersp_cached = (
             _keep_cached(prior, "erspdata", force) and (not savetrials or "erspdatatrials" in prior)
@@ -615,14 +616,14 @@ def _precompute_components(
         if spec_cached:
             _carry(cluster, cached, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
         else:
-            specdata, specfreqs, spectrials = _component_spec(
+            specdata, specfreqs, spectrials, sources = _component_spec(
                 datasets, activations, selected, selection_mask, specparams
             )
             cluster["specdata"], cluster["specfreqs"] = specdata, specfreqs
             if savetrials:
                 cluster["specdatatrials"] = spectrials
                 counts = [_first_serialized_trial_count(values) for values in spectrials]
-                cluster["spectrialinfo"] = _spec_trialinfo(study, datasets, counts, specparams)
+                cluster["spectrialinfo"] = _spec_trialinfo(study, datasets, counts, sources)
                 cluster["speclogtrials"] = _spec_logtrials(specparams)
     ersp_cached = (
         same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
@@ -822,20 +823,23 @@ def _component_erp(
 
 def _channel_spec(
     datasets: list[dict[str, Any]], channel_rows: list[int], params: dict[str, Any]
-) -> tuple[list[list[float]], list[float], list[Any]]:
+) -> tuple[list[list[float]], list[float], list[Any], list[np.ndarray | None]]:
     spectra = []
     trials = []
+    sources = []
     freqs = None
     for eeg, row in zip(datasets, channel_rows):
         data = eeg_epoch_data(eeg)[row : row + 1, :, :]
-        trial_power, frequency_values = _single_trial_spectra(data, eeg, params)
+        trial_power, frequency_values, source = _single_trial_spectra(data, eeg, params)
         freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
         spectra.append(_trial_average_db(trial_power, params)[0])
         trials.append(trial_power[0])
+        sources.append(source)
     return (
         np.asarray(spectra, dtype=float).tolist(),
         np.asarray(freqs, dtype=float).tolist(),
         [item.tolist() for item in trials],
+        sources,
     )
 
 
@@ -845,20 +849,22 @@ def _component_spec(
     selected: np.ndarray,
     selection_mask: np.ndarray,
     params: dict[str, Any],
-) -> tuple[list[Any], list[float], list[Any]]:
+) -> tuple[list[Any], list[float], list[Any], list[np.ndarray | None]]:
     spectra: list[list[np.ndarray | None]] = []
     trials: list[list[np.ndarray | None]] = []
+    sources = []
     freqs = None
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
         _log_component_dataset("spec", dataset_index, datasets)
         dataset_values = []
         dataset_trials = []
+        source = None
         for component_position, component_index in enumerate(selected):
             if not selection_mask[dataset_index, component_position]:
                 dataset_values.append(None)
                 dataset_trials.append(None)
                 continue
-            trial_power, frequency_values = _single_trial_spectra(
+            trial_power, frequency_values, source = _single_trial_spectra(
                 acts[component_index : component_index + 1, :, :],
                 eeg,
                 params,
@@ -868,25 +874,29 @@ def _component_spec(
             dataset_trials.append(trial_power[0])
         spectra.append(dataset_values)
         trials.append(dataset_trials)
+        sources.append(source)
     if freqs is None:
         raise ValueError("component spectrum precompute has no selected components")
     return (
         _fill_missing_component_rows(spectra, len(freqs)).tolist(),
         np.asarray(freqs, dtype=float).tolist(),
         [[None if item is None else item.tolist() for item in dataset] for dataset in trials],
+        sources,
     )
 
 
 def _single_trial_spectra(
     data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
     specmode = _specmode(params)
     if specmode not in {"fft", "psd"}:
         raise ValueError(f"std_precomp: the spectral method '{specmode}' is not available, use 'fft' or 'psd'")
+    source = None
     if data.shape[-1] == 1 or is_on(params.get("continuous", "off")):
-        data = _one_second_epochs(data, eeg)
+        data, source = _one_second_epochs(data, eeg)
     if specmode == "fft":
-        return _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
+        power, freqs = _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
+        return power, freqs, source
     powers = []
     freqs = None
     for trial_index in range(data.shape[-1]):
@@ -900,10 +910,10 @@ def _single_trial_spectra(
         )
         freqs = _check_axis(freqs, frequency_values, "spectrum frequencies")
         powers.append(10.0 ** (np.asarray(spectrum, dtype=float) / 10.0))
-    return np.stack(powers, axis=-1), np.asarray(freqs, dtype=float)
+    return np.stack(powers, axis=-1), np.asarray(freqs, dtype=float), source
 
 
-def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
+def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:
     """Cut one dataset into overlapping windows without crossing boundaries."""
     channels, points, trials = data.shape
     if trials == 1:
@@ -925,26 +935,41 @@ def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
         event=[{"type": "boundary", "latency": latency} for latency in latencies],
     )
     try:
-        epochs = eeg_epoch_data(eeg_regepochs(continuous, _SPEC_EPOCH_RECURRENCE, _SPEC_EPOCH_LIMITS))
+        windows, triggers = eeg_regepochs(continuous, _SPEC_EPOCH_RECURRENCE, _SPEC_EPOCH_LIMITS, return_indices=True)
+        epochs = eeg_epoch_data(windows)
     except ValueError as error:
         raise ValueError(_NO_SPEC_EPOCH_ERROR) from error
     if epochs.shape[-1] == 0:
         raise ValueError(_NO_SPEC_EPOCH_ERROR)
-    return epochs
+    if trials == 1:
+        return epochs, np.zeros(epochs.shape[-1], dtype=int)
+
+    # Keep std_spec's one-based samples until both ends have been checked.
+    srate = continuous["srate"]
+    first = np.floor(1 + _SPEC_EPOCH_RECURRENCE * np.asarray(triggers) * srate) + round_mat(
+        _SPEC_EPOCH_LIMITS[0] * srate
+    )
+    last = first + epochs.shape[1] - 1
+    source = np.ceil(first / points).astype(int)
+    if len(source) != epochs.shape[-1]:
+        raise ValueError(f"std_spec: {epochs.shape[-1]} windows but {len(source)} source indices.")
+    bad = np.flatnonzero((source < 1) | (source > trials) | (source != np.ceil(last / points)))
+    if bad.size:
+        raise ValueError(f"std_spec: window {bad[0] + 1} does not belong to one source epoch.")
+    return epochs, source - 1
 
 
 def _spec_trialinfo(
-    study: dict[str, Any], datasets: list[dict[str, Any]], counts: list[int], params: dict[str, Any]
+    study: dict[str, Any], datasets: list[dict[str, Any]], counts: list[int], sources: list[np.ndarray | None]
 ) -> list[list[dict[str, Any]]]:
-    continuous = is_on(params.get("continuous", "off"))
+    trials = [eeg["trials"] for eeg in datasets]
     rows = []
-    for index, (eeg, count) in enumerate(zip(datasets, counts), start=1):
-        if continuous and eeg["trials"] > 1:
-            # std_spec assigns every window the first combined row of its dataset.
-            first = std_combtrialinfo(study["datasetinfo"], index)[0]
-            rows.append([deepcopy(first) for _ in range(count)])
-        else:
+    for index, (eeg, count, source) in enumerate(zip(datasets, counts, sources, strict=True), start=1):
+        if source is None:
             rows.append(_dataset_trialinfo(eeg, count))
+        else:
+            combined = std_combtrialinfo(study["datasetinfo"], index, trials)
+            rows.append([deepcopy(combined[trial]) for trial in source])
     return rows
 
 

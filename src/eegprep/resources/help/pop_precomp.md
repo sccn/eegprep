@@ -101,8 +101,9 @@ dialog proposes `'specmode', 'psd'`, the Welch spectrum.
 For epoched data, the power spectrum uses the original epochs by default.
 Enter `'continuous', 'on'` in the spectrum parameters to use 1 s windows
 every 0.5 s for channels or components. Windows containing an epoch join
-are dropped. Each saved window uses the first trial's labels for that dataset.
-Recompute saved spectra when changing this setting.
+are dropped. Each saved window inherits the labels of the epoch containing
+its samples. For a continuous recording, every window carries the dataset
+record. Use `recompute='on'` to refresh saved labels or change this setting.
 
 ## Differences from EEGLAB
 

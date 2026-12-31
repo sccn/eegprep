@@ -2024,9 +2024,58 @@ def test_std_precomp_continuous_spectrum_condition_labels(spectrum_epochs):
     group = study["changrp"][0]
     for info, rows in zip(study["datasetinfo"], group["spectrialinfo"], strict=True):
         assert [row["condition"] for row in rows] == [info["condition"]] * 73
-        assert [row["eventurevent"] for row in rows] == [info["trialinfo"][0]["eventurevent"]] * 73
+        events = [trial["eventurevent"] for trial in info["trialinfo"]]
+        assert [row["eventurevent"] for row in rows] == [event for event in events for _ in range(4)] + events[-1:]
     a, b = np.asarray(group["specdata"])
     np.testing.assert_allclose(b - a, 20 * np.log10(3), atol=1e-6, rtol=0)
+
+
+@pytest.mark.parametrize(("method", "target"), [("fft", [1]), ("psd", [1]), ("fft", "components")])
+@pytest.mark.parametrize("groups", [(range(1, 21),), (range(1, 4), range(4, 8))])
+def test_std_precomp_continuous_spectrum_trial_records(method, target, groups):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = [pop_select(eeg, trial=list(ids)) for ids in groups]
+    commands = [["index", i, "subject", "A", "session", i] for i in range(1, len(groups) + 1)]
+    study, datasets = std_editset(None, datasets, updatedat="off", commands=commands)
+    for info, ids in zip(study["datasetinfo"], groups, strict=True):
+        info["trialinfo"] = [{"id": i, "cond": "a" if i % 2 else "b"} for i in ids]
+        info["comps"] = [2]
+    study, datasets = std_precomp(
+        study,
+        datasets,
+        target,
+        spec="on",
+        savetrials="on",
+        recompute="on",
+        specparams={"specmode": method, "continuous": "on"},
+    )
+    group = study["cluster" if target == "components" else "changrp"][0]
+    for rows, ids in zip(group["spectrialinfo"], groups, strict=True):
+        expected = [i for i in ids for _ in range(4)] + [ids[-1]]
+        assert [row["id"] for row in rows] == expected
+        assert [row["cond"] for row in rows] == ["a" if i % 2 else "b" for i in expected]
+
+    if len(groups) == 1 and target != "components":
+        study = std_makedesign(study, datasets, 1, variable1="cond", values1=["a", "b"])
+        _, cells, _, _ = std_specplot(study, datasets, channels=["FPz"], noplot="on")
+        power = np.asarray(group["specdatatrials"][0])
+        b = [row["cond"] == "b" for row in group["spectrialinfo"][0]]
+        assert sum(b) == 41
+        selected = power[:, b]
+        expected_db = (
+            (10 * np.log10(selected)).mean(axis=1) if method == "fft" else 10 * np.log10(selected.mean(axis=1))
+        )
+        np.testing.assert_allclose(cells[1].ravel(), expected_db, atol=1e-6, rtol=0)
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_std_precomp_spectrum_windows_without_trial_records(count):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, count + 1)))
+    study, datasets = std_editset(None, [eeg], updatedat="off", commands=[["index", 1, "subject", "A"]])
+    study["datasetinfo"][0]["trialinfo"] = []
+    study, _ = std_precomp(study, datasets, [1], spec="on", savetrials="on", specparams={"continuous": "on"})
+    rows = study["changrp"][0]["spectrialinfo"][0]
+    assert [row["subject"] for row in rows] == ["A"] * (4 * count + 1)
 
 
 def test_std_precomp_continuous_component_spectrum():
