@@ -581,6 +581,9 @@ Select datasets or trials from STUDY metadata:
        ["target"],
    )
 
+``pop_addindepvar(STUDY)`` offers fields with at least two distinct values
+across datasets or across trials and uses the dataset values when both vary.
+
 These helpers return EEGLAB-facing 1-based dataset and trial indices. Trial
 metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms

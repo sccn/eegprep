@@ -12,10 +12,9 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc.plot_utils import python_literal
 from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
-    ensure_study,
     parse_design_values,
-    variable_values,
 )
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 from eegprep.functions.studyfunc.std_indvarmatch import std_indvarmatch
 
 
@@ -86,28 +85,8 @@ def _factor_lists(varlist: dict[str, Any] | list[str]) -> tuple[list[str], list[
         while len(numerical) < len(factors):
             numerical.append(False)
         return factors, values, numerical
-    study = ensure_study(varlist)
-    factors = []
-    values = []
-    numerical = []
-    for label in _study_factor_names(study):
-        factor_values = variable_values(study, label)
-        factors.append(label)
-        values.append(factor_values)
-        numerical.append(bool(factor_values) and all(isinstance(value, (int, float)) for value in factor_values))
-    return factors, values, numerical
-
-
-def _study_factor_names(study: dict[str, Any]) -> list[str]:
-    names = []
-    for info in study.get("datasetinfo") or []:
-        if not isinstance(info, dict):
-            continue
-        for key, value in info.items():
-            if key not in {"index", "setname", "filename", "filepath", "comps"} and value not in (None, "", []):
-                if key not in names:
-                    names.append(key)
-    return names
+    factors, values, _subjects, _paired = std_getindvar(varlist)
+    return factors, values, [_values_are_numeric(levels) for levels in values]
 
 
 def pop_addindepvar_dialog_spec(
@@ -354,6 +333,8 @@ def _pop_addindepvar_gui(
     return_com: bool,
 ) -> Any:
     normalized = normalize_addindepvar_varlist(varlist)
+    if not normalized["factors"]:
+        raise ValueError("No STUDY independent variables are available")
     spec = pop_addindepvar_dialog_spec(normalized, var=var, values=values)
     result = inputgui(spec, renderer=renderer)
     if result is None:
