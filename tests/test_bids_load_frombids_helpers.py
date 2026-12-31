@@ -235,6 +235,10 @@ def test_pop_load_frombids_skips_missing_onset_before_epoching(tmp_path: Path) -
         ("X", 2.5, 10, "first"),
         ("X", 101, 20, "last"),
     ]
+    assert [e["urevent"] for e in eeg["event"]] == [0, 2]
+    assert [(e["duration"], e["label"]) for e in eeg["urevent"]] == [(10, "first"), (30, "missing"), (20, "last")]
+    np.testing.assert_array_equal([e["latency"] for e in eeg["urevent"]], [2.5, np.nan, 101])
+    assert ["removed 1 event" in message for message in report["Warnings"]].count(True) == 1
 
 
 @pytest.fixture
@@ -596,6 +600,14 @@ def test_pop_load_frombids_skips_row_missing_sample_and_onset(tmp_path: Path) ->
         ("D", 4.0, 1.0, "first"),
         ("F", 8.0, 3.0, "third"),
     ]
+    assert [e["urevent"] for e in imported["event"]] == [0, 2]
+    assert [(str(e["type"]), float(e["duration"]), str(e["label"])) for e in imported["urevent"]] == [
+        ("D", 1.0, "first"),
+        ("E", 2.0, "dropped"),
+        ("F", 3.0, "third"),
+    ]
+    np.testing.assert_array_equal([e["latency"] for e in imported["urevent"]], [4, np.nan, 8])
+    assert ["removed 1 event" in message for message in report["Warnings"]].count(True) == 1
     epochs, _ = pop_epoch(imported, ["D", "E", "F"], [0, 0.05])
     assert epochs["trials"] == 2
 
@@ -759,13 +771,15 @@ def test_missing_sample_300hz_and_nan_match_matlab_bids_importeventfile(eeglab_m
         f"EEG = bids_importeventfile(EEG, '{nan_tsv_q}', 'eventtype', 'trial_type'); "
         "nan_lat = double([EEG.event.latency]); "
         "nan_types = cellfun(@char, {EEG.event.type}, 'UniformOutput', false); "
+        "nan_links = [EEG.event.urevent]; ur_lat = double([EEG.urevent.latency]); "
+        "ur_types = cellfun(@char, {EEG.urevent.type}, 'UniformOutput', false); "
         f"EEG2 = pop_loadset('{rec_q}'); "
         f"EEG2 = bids_importeventfile(EEG2, '{rate_tsv_q}', 'eventtype', 'trial_type'); "
         "rate_lat = double([EEG2.event.latency]); "
         "ep = pop_epoch(EEG2, {'x'}, [0 0.01], 'epochinfo', 'yes'); "
         "ep_data = ep.data; "
-        f"save('{mat_q}', 'nan_lat', 'nan_types', 'rate_lat', 'ep_data', '-v7'); "
-        "clear EEG EEG2 ep nan_lat nan_types rate_lat ep_data;",
+        f"save('{mat_q}', 'nan_lat', 'nan_types', 'nan_links', 'ur_lat', 'ur_types', 'rate_lat', 'ep_data', '-v7'); "
+        "clear EEG EEG2 ep nan_lat nan_types nan_links ur_lat ur_types rate_lat ep_data;",
         nargout=0,
     )
     saved = scipy.io.loadmat(mat_path, squeeze_me=True, chars_as_strings=True)
@@ -775,6 +789,9 @@ def test_missing_sample_300hz_and_nan_match_matlab_bids_importeventfile(eeglab_m
         [float(e["latency"]) for e in nan_imported["event"]],
         np.atleast_1d(saved["nan_lat"]).astype(float),
     )
+    np.testing.assert_array_equal([e["urevent"] + 1 for e in nan_imported["event"]], saved["nan_links"])
+    assert [str(e["type"]) for e in nan_imported["urevent"]] == [str(t) for t in saved["ur_types"]]
+    np.testing.assert_array_equal([float(e["latency"]) for e in nan_imported["urevent"]], saved["ur_lat"])
     np.testing.assert_array_equal(
         [float(e["latency"]) for e in rate_imported["event"]],
         np.atleast_1d(saved["rate_lat"]).astype(float),

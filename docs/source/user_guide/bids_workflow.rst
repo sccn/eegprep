@@ -267,9 +267,10 @@ latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
 If the events file provides a ``sample`` column, the loader uses it instead and
 stores each event's ``latency`` as ``sample + 1``, keeping decimals so
 ``128.0087`` loads as ``129.0087``.
-A row whose ``sample`` is ``n/a`` is placed from its ``onset``, and a row with
-neither value is skipped.
-When timing comes from ``onset``, the loader skips rows with a missing onset.
+A row whose ``sample`` is ``n/a`` is placed from its ``onset``.
+A row with no usable ``sample`` or ``onset`` does not become an event. The
+loader warns about it and keeps the row in ``urevent`` with a NaN latency, so
+each event still points to its own row of the table.
 If the table has only a header or no usable rows, the default
 ``"replace"`` mode removes the recording's events and warns if it removes
 any. The original events in ``urevent`` remain available.
