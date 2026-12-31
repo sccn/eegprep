@@ -14,6 +14,7 @@ from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc._ica_utils import clear_ica
 from eegprep.functions.popfunc.eeg_interp import eeg_interp
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
@@ -281,6 +282,7 @@ def _interpolate_channels(EEG: dict[str, Any], data: np.ndarray, locations: Any)
     temporary["data"] = data[:, :, 0] if data.shape[2] == 1 else data
     temporary["event"] = []
     temporary["epoch"] = []
+    clear_ica(temporary)
     interpolated = eeg_interp(temporary, requested_locations, "spherical", dtype="float64")
     return _as_3d(np.asarray(interpolated["data"]), int(EEG["pnts"]), int(EEG.get("trials", 1)))
 

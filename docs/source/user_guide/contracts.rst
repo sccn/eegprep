@@ -36,6 +36,10 @@ while the dataset holds ICA weights. After the weights are removed, for
 example when re-referencing drops a channel of a partial decomposition, the
 old indices may remain and are ignored, as in EEGLAB.
 
+Compute ICA and subtract unwanted components before interpolation because
+changing samples on any ICA input removes the decomposition and its component
+results with one warning (see `EEGLAB issue 1476 <https://github.com/sccn/eeglab/issues/1476>`_).
+
 DIPFIT counts channels from one in ``EEG["dipfit"]["chansel"]``, while
 ``icachansind`` counts from zero. When ``eeg_interp`` reorders a complete
 list of uniquely labeled channels, it updates the numeric DIPFIT indices

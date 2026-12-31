@@ -1,0 +1,5 @@
+When interpolation changes samples on an ICA input, ``eeg_interp`` and
+``pop_interp`` now warn once and remove the decomposition and its component
+results. Restoring channels outside the ICA preserves it. Compute ICA and
+subtract unwanted components before interpolating. The corresponding
+EEGLAB change is tracked in `issue 1476 <https://github.com/sccn/eeglab/issues/1476>`_.
