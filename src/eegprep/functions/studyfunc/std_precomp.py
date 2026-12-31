@@ -582,7 +582,7 @@ def _precompute_components(
     if same_components and "erspdata" in cached:
         _carry(cluster["measureinfo"], cached["measureinfo"], ("erspparams",))
     if scalp:
-        cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
+        cluster["topodata"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
         if same_components and _keep_cached(cached, "erpimdata", force):
             _carry(cluster, cached, ERPIMAGE_FIELDS)

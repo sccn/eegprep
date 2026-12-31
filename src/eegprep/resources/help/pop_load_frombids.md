@@ -46,4 +46,10 @@ sidecars with the same `desc` before falling back to shared sidecars.
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.
 
+When lookup runs because all positions are missing, channel labels lose
+the first hyphen and everything after it. Use `Cz` to select `Cz-REF` after
+lookup. The suffix stays if positions already exist, `infer_locations=False`,
+or the loaded metadata identifies EGI equipment (`Manufacturer` contains
+`EGI` or `ManufacturersModelName` contains `GES`, ignoring case).
+
 See also: POP_IMPORTBIDS, POP_EXPORTBIDS, BIDS_PREPROC
