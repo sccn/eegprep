@@ -1,0 +1,3 @@
+The baseline spectrum panel of the ``newtimef`` figure now shows a ratio with
+``trialbase`` on, and a line at zero with ``baseline`` NaN, as in EEGLAB. The
+axis limits follow EEGLAB too. The returned values are unchanged.
