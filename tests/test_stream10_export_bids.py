@@ -18,6 +18,7 @@ from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace, _consol
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_export import pop_export, pop_export_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
@@ -596,24 +597,24 @@ def test_imported_subject_keeps_the_bids_prefix(tmp_path):
         (
             [("S01", 1, 1, "rest"), ("S01", 2, 1, "rest"), ("S02", 1, 1, "rest")],
             [
-                "sub-S01/ses-01/eeg/sub-S01_ses-01_task-rest_eeg.set",
-                "sub-S01/ses-02/eeg/sub-S01_ses-02_task-rest_eeg.set",
-                "sub-S02/ses-01/eeg/sub-S02_ses-01_task-rest_eeg.set",
+                "sub-S01/ses-1/eeg/sub-S01_ses-1_task-rest_eeg.set",
+                "sub-S01/ses-2/eeg/sub-S01_ses-2_task-rest_eeg.set",
+                "sub-S02/ses-1/eeg/sub-S02_ses-1_task-rest_eeg.set",
             ],
         ),
         (
             [("S1", "", "", "rest"), ("S1", "", "", "rest"), ("S2", "", "", "rest")],
             [
-                "sub-S1/ses-01/eeg/sub-S1_ses-01_task-rest_eeg.set",
-                "sub-S1/ses-02/eeg/sub-S1_ses-02_task-rest_eeg.set",
-                "sub-S2/ses-01/eeg/sub-S2_ses-01_task-rest_eeg.set",
+                "sub-S1/ses-1/eeg/sub-S1_ses-1_task-rest_eeg.set",
+                "sub-S1/ses-2/eeg/sub-S1_ses-2_task-rest_eeg.set",
+                "sub-S2/ses-1/eeg/sub-S2_ses-1_task-rest_eeg.set",
             ],
         ),
         (
             [("S1", 1, 1, "rest"), ("S1", "", "", "rest")],
             [
-                "sub-S1/ses-01/eeg/sub-S1_ses-01_task-rest_eeg.set",
-                "sub-S1/ses-02/eeg/sub-S1_ses-02_task-rest_eeg.set",
+                "sub-S1/ses-1/eeg/sub-S1_ses-1_task-rest_eeg.set",
+                "sub-S1/ses-2/eeg/sub-S1_ses-2_task-rest_eeg.set",
             ],
         ),
     ],
@@ -640,10 +641,49 @@ def test_pop_exportbids_createids_keeps_one_id_per_subject(tmp_path):
     root = Path(pop_exportbids([first, second], tmp_path / "bids", createids=True))
     assert [path.name for path in root.iterdir() if path.is_dir() and path.name.startswith("sub-")] == ["sub-001"]
     sessions = sorted(path.name for path in (root / "sub-001").iterdir() if path.name.startswith("ses-"))
-    assert sessions == ["ses-01", "ses-02"]
+    assert sessions == ["ses-1", "ses-2"]
     names = sorted(path.name for path in (root / "sub-001").rglob("*_eeg.set"))
-    assert names == ["sub-001_ses-01_task-eeg_run-01_eeg.set", "sub-001_ses-02_task-eeg_run-03_eeg.set"]
+    assert names == ["sub-001_ses-1_task-eeg_run-1_eeg.set", "sub-001_ses-2_task-eeg_run-3_eeg.set"]
     assert _participant_ids(root) == ["sub-001"]
+
+
+@pytest.mark.parametrize(
+    ("sessions", "runs", "expected"),
+    [
+        (
+            (1, 2),
+            (1, 2),
+            [
+                "sub-S01/ses-1/eeg/sub-S01_ses-1_task-eeg_run-1_eeg.set",
+                "sub-S01/ses-1/eeg/sub-S01_ses-1_task-eeg_run-2_eeg.set",
+                "sub-S01/ses-2/eeg/sub-S01_ses-2_task-eeg_run-1_eeg.set",
+                "sub-S01/ses-2/eeg/sub-S01_ses-2_task-eeg_run-2_eeg.set",
+            ],
+        ),
+        (
+            ("01", "02"),
+            ("01", "02"),
+            [
+                "sub-S01/ses-01/eeg/sub-S01_ses-01_task-eeg_run-01_eeg.set",
+                "sub-S01/ses-01/eeg/sub-S01_ses-01_task-eeg_run-02_eeg.set",
+                "sub-S01/ses-02/eeg/sub-S01_ses-02_task-eeg_run-01_eeg.set",
+                "sub-S01/ses-02/eeg/sub-S01_ses-02_task-eeg_run-02_eeg.set",
+            ],
+        ),
+    ],
+)
+def test_pop_exportbids_does_not_pad_numeric_session_and_run(tmp_path, sessions, runs, expected):
+    datasets = []
+    for session in sessions:
+        for run in runs:
+            eeg = _eeg()
+            eeg["subject"] = "S01"
+            eeg["session"] = session
+            eeg["run"] = run
+            datasets.append(eeg)
+    root = Path(pop_exportbids(datasets, tmp_path / "bids"))
+    paths = sorted(path.relative_to(root).as_posix() for path in root.rglob("*_eeg.set"))
+    assert paths == expected
 
 
 def test_pop_exportbids_raises_when_a_study_dataset_has_no_subject(tmp_path):
@@ -861,6 +901,7 @@ def filtered_bids_root(tmp_path):
         ("subjects", [1, 2]),
         ("subjects", ["01", "03"]),
         ("sessions", ["pre", "post"]),
+        ("sessions", ["ses-pre", "ses-post"]),
         ("runs", [1, 3]),
         ("tasks", ["rest", "nback"]),
         ("bidstask", ["rest", "nback"]),
@@ -868,10 +909,7 @@ def filtered_bids_root(tmp_path):
     ],
 )
 def test_import_numpy_filters_match_lists(filtered_bids_root, tmp_path, key, values):
-    expected = [
-        "sub-01_ses-pre_task-rest_run-1_recording-head_eeg.set",
-        "sub-03_ses-post_task-nback_run-3_recording-neck_eeg.set",
-    ]
+    expected = [_PRE, _POST]
     for folder, value in [("list", values), ("array", np.array(values))]:
         output = tmp_path / folder
         pop_importbids(filtered_bids_root, outputdir=output, **{key: value})
@@ -1046,7 +1084,7 @@ def test_import_argument_history_replays_the_same_study(filtered_bids_root, tmp_
 
 
 @pytest.mark.parametrize(
-    ("key", "label"), [("subjects", "01"), ("sessions", "pre"), ("runs", "01"), ("recordings", "head")]
+    ("key", "label"), [("subjects", "01"), ("sessions", "ses-pre"), ("runs", "01"), ("recordings", "head")]
 )
 def test_import_history_writes_one_label_as_a_cell(filtered_bids_root, tmp_path, key, label):
     commands = []
@@ -1064,7 +1102,7 @@ def test_import_history_writes_one_label_as_a_cell(filtered_bids_root, tmp_path,
     ("options", "recorded", "subject"),
     [
         ({"recordings": 0}, "'recordings', {'aux'}", "sub-02"),
-        ({"sessions": 0}, "'sessions', {'mid'}", "sub-02"),
+        ({"sessions": 0}, "'sessions', {'ses-mid'}", "sub-02"),
         ({"tasks": 0}, "'bidstask', {'nback'}", "sub-03"),
         ({"subjects": ["01", "03"], "recordings": 0}, "'recordings', {'head'}", "sub-01"),
     ],
@@ -1078,6 +1116,73 @@ def test_import_history_names_a_label_selected_by_number(filtered_bids_root, tmp
     replayed_study, replayed = _replay_assignment(command)
     assert _imported_subjects(replayed) == [subject]
     assert replayed_study["task"] == study["task"] == ("nback" if "tasks" in options else "")
+
+
+_PRE = "sub-01_ses-pre_task-rest_run-1_recording-head_eeg.set"
+_MID = "sub-02_ses-mid_task-oddball_run-2_recording-aux_eeg.set"
+_POST = "sub-03_ses-post_task-nback_run-3_recording-neck_eeg.set"
+
+
+@pytest.mark.parametrize(
+    ("sessions", "cell", "expected"),
+    [
+        ("ses-pre", "{'ses-pre'}", [_PRE]),
+        (["ses-pre"], "{'ses-pre'}", [_PRE]),
+        ("pre", "{'ses-pre'}", [_PRE]),
+        (["pre", "post"], "{'ses-pre' 'ses-post'}", [_PRE, _POST]),
+        (["ses-pre", "ses-post"], "{'ses-pre' 'ses-post'}", [_PRE, _POST]),
+        (0, "{'ses-mid'}", [_MID]),
+        ([], None, [_PRE, _MID, _POST]),
+    ],
+)
+def test_import_session_history(filtered_bids_root, tmp_path, sessions, cell, expected):
+    original = list(sessions) if isinstance(sessions, list) else sessions
+    _, datasets, command = pop_importbids(
+        filtered_bids_root, sessions=sessions, outputdir=tmp_path / "out", return_com=True
+    )
+    assert sessions == original
+    assert sorted(eeg["filename"] for eeg in datasets) == expected
+    assert all(eeg["history"] == command for eeg in datasets)
+    assert command.count("'sessions'") == (0 if cell is None else 1)
+    if cell is not None:
+        assert f"'sessions', {cell}" in command
+    assert sorted(eeg["filename"] for eeg in _replay_assignment(command)[1]) == expected
+
+
+def test_import_session_history_dialog_overrides_argument(filtered_bids_root):
+    _, datasets, command = pop_importbids(
+        filtered_bids_root,
+        sessions=["post"],
+        gui=True,
+        renderer=_Renderer({"bidssessions": True, "bidsessionstr": [3]}),
+        return_com=True,
+    )
+    assert [eeg["filename"] for eeg in datasets] == [_PRE]
+    assert datasets[0]["history"] == command
+    assert command.count("'sessions'") == 1
+    assert "'sessions', {'ses-pre'}" in command
+    assert [eeg["filename"] for eeg in _replay_assignment(command)[1]] == [_PRE]
+
+
+@pytest.mark.parametrize(
+    ("options", "cell"),
+    [
+        ({"sessions": ["ses-pre"]}, "{'ses-pre'}"),
+        ({"sessions": ["ses-pre", "ses-post"]}, "{'ses-pre' 'ses-post'}"),
+        ({"gui": True, "renderer": _Renderer({"bidssessions": True, "bidsessionstr": [3]})}, "{'ses-pre'}"),
+    ],
+)
+def test_import_session_history_matches_matlab(filtered_bids_root, tmp_path, eeglab_matlab_engine, options, cell):
+    engine = eeglab_matlab_engine
+    skip_without_matlab_plugin(engine, "pop_importbids", "EEG-BIDS")
+    _, datasets, command = pop_importbids(filtered_bids_root, outputdir=tmp_path / "python", return_com=True, **options)
+    root = format_history_value(filtered_bids_root)
+    out = format_history_value(tmp_path / "matlab")
+    engine.eval(f"[~, ref] = pop_importbids({root}, 'outputdir', {out}, 'sessions', {cell});", nargout=0)
+    expected = sorted(json.loads(engine.eval("jsonencode({ref.filename})", nargout=1)))
+    assert sorted(eeg["filename"] for eeg in datasets) == expected
+    engine.eval(command, nargout=0)
+    assert sorted(json.loads(engine.eval("jsonencode({ALLEEG.filename})", nargout=1))) == expected
 
 
 def test_import_loader_options_history_replays_file_locations_and_events(tmp_path):
@@ -1520,7 +1625,7 @@ def test_reference_import_history_selects_the_same_files(eeglab_matlab_engine, f
     )
     shutil.rmtree(out)
     eeglab_matlab_engine.eval(command, nargout=0)
-    subjects = eeglab_matlab_engine.eval("strjoin(strrep({ALLEEG.subject}, 'sub-', ''), ' ')", nargout=1)
+    subjects = eeglab_matlab_engine.eval("strjoin({ALLEEG.subject}, ' ')", nargout=1)
     assert str(subjects).split() == _imported_subjects(alleeg)
 
 
