@@ -120,11 +120,19 @@ For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.
 
 When you pass a folder such as ``study/derivatives/prev`` to
-``pop_importbids``, it reads recordings and sidecars from that folder even
-if it has no ``dataset_description.json``. It imports only the ``sub-*`` folders
-directly inside the selected folder. It uses shared sidecars there and
-ignores recordings and sidecars in nested pipelines. If the selected
-folder contains only pipelines, the import stops before writing any files.
+``pop_importbids``, it imports recordings from the ``sub-*`` folders directly
+inside that folder, even without a ``dataset_description.json`` file.
+It ignores recordings and sidecars in nested pipelines.
+
+At the top of the selected folder, ``pop_importbids`` reads shared JSON
+sidecars such as ``task-rest_eeg.json``. It does not apply shared
+``*_events.tsv``, ``*_channels.tsv`` or ``*_electrodes.tsv`` files there.
+To use these tables, place them alongside the recording with matching
+file names, such as ``sub-01_task-rest_events.tsv`` for
+``sub-01_task-rest_eeg.set``.
+
+If the selected folder contains only pipelines, the import stops before
+writing any files.
 Select a pipeline folder that contains its own ``sub-*`` folders.
 If no recordings match your filters, the import stops without searching
 the parent study.
