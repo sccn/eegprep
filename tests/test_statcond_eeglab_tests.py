@@ -804,6 +804,53 @@ def test_statcond_unpaired_t_matches_independent_reference():
     _assert_unpaired_t_reference()
 
 
+def _unequal_conditions():
+    a = np.array([[1, 2, 4, 7, 5], [2, 1, 3, 9, 4.0]])
+    b = np.array([[3, 5, 8], [1, 1, 6.0]])
+    return a, b
+
+
+@pytest.mark.parametrize("paired", ["on", True])
+def test_statcond_unequal_counts_warn_and_use_welch(paired, caplog):
+    result = statcond(_unequal_conditions(), paired=paired, verbose="off")
+
+    assert result.paired is False
+    np.testing.assert_allclose(result.stat, [-0.85039495, 0.52178179], rtol=0, atol=1e-7)
+    np.testing.assert_allclose(result.df, [4.1396404, 4.638003], rtol=0, atol=1e-7)
+    np.testing.assert_allclose(result.pvalue, [0.44149948, 0.62576462], rtol=0, atol=1e-7)
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelname == "WARNING"
+    assert "case counts differ" in caplog.messages[0]
+    assert "using unpaired statistics" in caplog.messages[0]
+
+
+def test_statcond_compatible_pairing_modes_do_not_warn(caplog):
+    a, b = _unequal_conditions()
+    for mode in ("auto", "off", False):
+        assert statcond([a, b], paired=mode).paired is False
+
+    result = statcond([a[:, :3], b], paired="on")
+    assert result.paired is True
+    assert result.df == 2
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("cluster", [None, "off", "on"])
+def test_statcond_unequal_counts_use_unpaired_permutations(cluster):
+    data = _unequal_conditions()
+    options = dict(method="perm", rng=1766, naccu=40)
+    if cluster is not None:
+        options.update(stats=[4.0, -4.0], surrog=np.linspace(-3, 3, 80).reshape(2, 40), alpha=0.05, cluster=cluster)
+    if cluster == "on":
+        options["variance"] = "homogenous"
+
+    expected = statcond(data, paired="off", **options)
+    result = statcond(data, paired="on", **options)
+    assert result.paired is False
+    np.testing.assert_array_equal(result.surrogate, expected.surrogate)
+    np.testing.assert_array_equal(result.pvalue, expected.pvalue)
+
+
 def test_statcond_paired_one_way_anova_matches_independent_reference():
     _assert_paired_one_way_reference()
 
