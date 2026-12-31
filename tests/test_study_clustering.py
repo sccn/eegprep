@@ -942,6 +942,21 @@ def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans(
     assert shared_cluster_components(two_row_shared) == [(2, "Cls 1", 3, "Cls 2", [(1, 3), (2, 3)])]
 
 
+@pytest.mark.parametrize(("mode", "count"), [("together", 1), ("apart", 5)])
+def test_std_topoplot_color_limits_are_symmetric(mode, count):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    _, figure = std_topoplot(study, alleeg, clusters=1, components=[1, 2, 3, 4], mode=mode)
+    try:
+        images = [image for axis in figure.axes for image in axis.images]
+        assert len(images) == count
+        for image in images:
+            limit = np.nanmax(np.abs(image.get_array().compressed()))
+            assert image.get_clim() == (-limit, limit)
+    finally:
+        plt.close(figure)
+
+
 def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
@@ -969,3 +984,27 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
     assert titles == [f"{cluster['name']} mean", *(f"S1/IC{comp}" for comp in comps)]
     plt.close(figure)
+
+
+# EEGLAB 7620314b, std_readtopoclust on fresh clusters of ICs 1 through 8 and 1 through 32.
+@pytest.mark.parametrize(
+    "polarity",
+    [
+        [1] * 8,
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 1, 1],
+    ],
+)
+def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    count = len(polarity)
+    study["cluster"].append({"name": "Sample", "comps": list(range(1, count + 1)), "sets": [[1] * count]})
+
+    result, figure = std_topoplot(study, alleeg, clusters=2)
+    plt.close(figure)
+
+    cluster = result["cluster"][1]
+    assert cluster["topopol"] == polarity
+    signed = np.asarray(alleeg[0]["icawinv"])[:, :count].T * np.asarray(polarity)[:, None]
+    np.testing.assert_array_equal(cluster["topoall"], signed)
+    np.testing.assert_allclose(cluster["topo"], signed.mean(axis=0))
