@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tests.test_study_measures import _singleton_study, _SINGLETON_GRID, _SAMPLE_EPOCHS
+from tests.test_study_measures import _prepare_double_ica, _singleton_study, _SINGLETON_GRID, _SAMPLE_EPOCHS
 from eegprep import (
     pop_loadset,
     pop_select,
@@ -331,8 +331,9 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
 
 
 @pytest.mark.parametrize("trialbase", ["off", "on"])
-def test_component_singleton_trial_cells_match_selected_epochs(trialbase):
+def test_component_singleton_trial_cells_match_selected_epochs(double_precision, trialbase):
     study, datasets = _singleton_study()
+    _prepare_double_ica(datasets)
     for dataset, indices in zip(datasets, ([1], range(2, 14)), strict=True):
         dataset["trialinfo"] = [{"parity": i % 2} for i in indices]
     for info, dataset in zip(study["datasetinfo"], datasets, strict=True):
@@ -347,6 +348,7 @@ def test_component_singleton_trial_cells_match_selected_epochs(trialbase):
         part.update(subject="S01", condition="c1")
         control_study, selected = pop_study(None, [part], name="Selected")
         control_study = std_makedesign(control_study, selected, 1, variable1="condition", values1=["c1"])
+        _prepare_double_ica(selected)
         control = std_precomp(control_study, selected, "components", erspparams=_SINGLETON_GRID, **options)
         for plotter in (std_erspplot, std_itcplot):
             actual = plotter(*result, clusters=1, noplot="on")[1][index]

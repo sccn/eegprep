@@ -3507,16 +3507,25 @@ def _singleton_study(split_at=1, folder=None, eeg=None):
     return study, alleeg
 
 
+def _prepare_double_ica(datasets):
+    # Single precision ICA can round differently for one epoch and a full recording.
+    for eeg in datasets:
+        eeg.update(data=eeg["data"].astype(float), icaact=[])
+
+
 @pytest.mark.parametrize("measures", [("ersp",), ("itc",), ("ersp", "itc")])
 @pytest.mark.parametrize("savetrials", ["on", "off"])
-def test_component_singleton_matches_whole(tmp_path, measures, savetrials):
+def test_component_singleton_matches_whole(tmp_path, double_precision, measures, savetrials):
     options = {name: "on" for name in measures}
     options.update(savetrials=savetrials, erspparams=_SINGLETON_GRID)
     study, datasets = _singleton_study(folder=tmp_path)
+    _prepare_double_ica(datasets)
     limits = [(e["xmin"], e["xmax"]) for e in datasets]
     result = std_precomp(study, datasets, "components", **options)
     assert [(e["xmin"], e["xmax"]) for e in result[1]] == limits
-    whole = std_precomp(*_singleton_study(split_at=None), "components", **options)
+    whole_study, unsplit = _singleton_study(split_at=None)
+    _prepare_double_ica(unsplit)
+    whole = std_precomp(whole_study, unsplit, "components", **options)
     cache = result[0]["cluster"][0]
     for name in measures:
         plotter = std_erspplot if name == "ersp" else std_itcplot
@@ -3630,8 +3639,7 @@ def test_matlab_component_singleton(eeglab_matlab_engine, eeglab_options_directo
     )
     params = {**_SINGLETON_GRID, "freqs": [4, 64]}
     study, datasets = _singleton_study()
-    for eeg in datasets:
-        eeg.update(data=eeg["data"].astype(float), icaact=[])
+    _prepare_double_ica(datasets)
     result = std_precomp(study, datasets, "components", ersp="on", itc="on", savetrials="on", erspparams=params)
     for plotter, expected, atol in ((std_erspplot, ersp, 1e-5), (std_itcplot, itc, 1e-6)):
         _, cells, t, f, _ = plotter(*result, clusters=1, noplot="on")
