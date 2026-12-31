@@ -294,6 +294,19 @@ def test_clean_artifacts_restores_excluded_channels(option, rejection):
     np.testing.assert_allclose(cleaned["data"], expected["data"], rtol=0, atol=2e-5)
 
 
+@pytest.mark.parametrize("noisy_row", [9, 10])
+def test_clean_artifacts_rejects_repeated_label(noisy_row):
+    eeg = pop_loadset(ensure_file("eeglab_data.set"))
+    eeg["chanlocs"][10]["labels"] = eeg["chanlocs"][9]["labels"]
+    eeg["data"][noisy_row] = np.random.default_rng(1).normal(0, 50, eeg["pnts"])
+    options = dict(Channels_ignore=["EOG1"], BurstCriterion="off", WindowCriterion="off")
+    cleaned, *_ = clean_artifacts(eeg, **options)
+    expected = eeglabcompat.get_eeglab("MAT").clean_artifacts(eeg, **options)
+
+    assert [loc["labels"] for loc in cleaned["chanlocs"]] == [loc["labels"] for loc in expected["chanlocs"]]
+    np.testing.assert_allclose(cleaned["data"], expected["data"], rtol=0, atol=2e-5)
+
+
 class TestCleanArtifacts(DebuggableTestCase):
     def setUp(self):
         # Use the same dataset as other heavy‑duty tests

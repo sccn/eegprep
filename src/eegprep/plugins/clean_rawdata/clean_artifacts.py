@@ -74,7 +74,7 @@ def _rounded_once_at_the_end(function):
     return rounded
 
 
-def _restore_channels(original: dict, cleaned: dict, selected_labels: set[str]) -> dict:
+def _restore_channels(original: dict, cleaned: dict, selected_counts: Counter[str]) -> dict:
     cleaned = eeg_checkset(cleaned, "eventconsistency")
     boundaries = [cleaned["event"][i] for i in eeg_findboundaries(EEG=cleaned)]
     if boundaries:
@@ -90,15 +90,18 @@ def _restore_channels(original: dict, cleaned: dict, selected_labels: set[str]) 
     # The noisy-channel mask can be indexed after flatline removal. Match labels across both stages.
     labels = [loc["labels"] for loc in original["chanlocs"]]
     cleaned_labels = [loc["labels"] for loc in cleaned["chanlocs"]]
+    # EEGLAB removes every match when even one channel with that label is rejected.
+    removed = selected_counts - Counter(cleaned_labels)
     # MATLAB intersect uses the first occurrence in each list.
     common, original_rows, cleaned_rows = np.intersect1d(labels, cleaned_labels, return_indices=True)
     counts = Counter(labels)
     for label, dest, src in zip(common, original_rows, cleaned_rows):
+        if label in removed:
+            continue
         if counts[label] > 1:
             logger.warning("Repeated channel label %s. Only the first occurrence receives cleaned data.", label)
         original["data"][dest] = cleaned["data"][src]
 
-    removed = selected_labels.difference(common)
     if removed:
         removed_mask = np.array([label in removed for label in labels])
         original = pop_select(original, rmchannel=np.flatnonzero(removed_mask).tolist())
@@ -272,7 +275,7 @@ def clean_artifacts(
         original = EEG
         EEG = pop_select(EEG, nochannel=list(Channels_ignore))
     if original is not None:
-        selected_labels = {loc["labels"] for loc in EEG["chanlocs"]}
+        selected_counts = Counter(loc["labels"] for loc in EEG["chanlocs"])
         # Only boundaries introduced by this run should be replayed on the original recording.
         EEG["event"] = []
         _round_after_channel_select(EEG)
@@ -400,6 +403,6 @@ def clean_artifacts(
     logger.info('Use vis_artifacts to compare the cleaned data to the original.')
 
     if original is not None:
-        EEG = _restore_channels(original, EEG, selected_labels)
+        EEG = _restore_channels(original, EEG, selected_counts)
 
     return EEG, HP, BUR, removed_channels

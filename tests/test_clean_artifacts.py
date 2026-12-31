@@ -94,6 +94,26 @@ def test_channels_ignore_restores_only_first_match_for_repeated_label(caplog):
     assert any("FC6" in record.message and "first" in record.message for record in caplog.records)
 
 
+@pytest.mark.parametrize("noisy_row", [9, 10])
+def test_channels_ignore_removes_all_matches_for_rejected_label(noisy_row):
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg["chanlocs"][10]["labels"] = eeg["chanlocs"][9]["labels"]
+    eeg["data"][noisy_row] = np.random.default_rng(1).normal(0, 50, eeg["pnts"])
+
+    cleaned, hp, burst, removed = clean_artifacts(
+        eeg, Channels_ignore=["EOG1"], BurstCriterion="off", WindowCriterion="off"
+    )
+
+    assert sum(loc["labels"] == "FC6" for loc in burst["chanlocs"]) == 1
+    rejected = {loc["labels"] for loc, reject in zip(hp["chanlocs"], removed) if reject}
+    assert "FC6" in rejected
+    keep = [loc["labels"] not in rejected for loc in eeg["chanlocs"]]
+    assert [loc["labels"] for loc in cleaned["chanlocs"]] == [
+        loc["labels"] for loc in eeg["chanlocs"] if loc["labels"] not in rejected
+    ]
+    np.testing.assert_array_equal(cleaned["etc"]["clean_channel_mask"], keep)
+
+
 def test_channels_ignore_cuts_the_same_samples_and_shifts_original_events():
     eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
     eeg["data"][:, 10000:10600] += np.random.default_rng(2).normal(0, 2000, (32, 600))
@@ -137,13 +157,15 @@ def test_channels_ignore_removes_flat_and_noisy_channels_by_label():
     eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
     eeg["data"][4] = 3
     eeg["data"][9] = np.random.default_rng(1).normal(0, 50, eeg["pnts"])
-    cleaned, _, _, removed = clean_artifacts(
+    cleaned, hp, burst, removed = clean_artifacts(
         eeg, Channels_ignore=["P3", "EOG1", "T8"], BurstCriterion="off", WindowCriterion="off"
     )
     expected = [loc["labels"] for loc in eeg["chanlocs"] if loc["labels"] not in ("F4", "FC6")]
     assert [loc["labels"] for loc in cleaned["chanlocs"]] == expected
     assert vis_artifacts_diagnostics(cleaned, eeg)["removed_channel_labels"] == ["F4", "FC6"]
-    assert removed.dtype == bool and removed.shape == (29,)
+    assert hp["nbchan"] == 28
+    assert removed.dtype == bool
+    assert np.count_nonzero(~removed) == burst["nbchan"] == 27
 
 
 @pytest.mark.parametrize("option", ["Channels_ignore", "Channels"])
