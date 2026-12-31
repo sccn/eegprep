@@ -572,6 +572,9 @@ A missing session folder gives session 1. A missing run label gives run 1.
 <code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> omits the <code class="docutils literal notranslate"><span class="pre">ses-</span></code> folder and label when each subject has
 one session, even if the source included them. The same rule applies
 independently to <code class="docutils literal notranslate"><span class="pre">run-</span></code>. (#1729)</p></li>
+<li><p>When a pipeline file contains invalid UTF-8, <code class="docutils literal notranslate"><span class="pre">pipeline</span> <span class="pre">validate</span></code> and
+<code class="docutils literal notranslate"><span class="pre">batch</span> <span class="pre">run</span></code> now report <code class="docutils literal notranslate"><span class="pre">CONFIG_SCHEMA_ERROR</span></code>, name the file, and suggest
+saving it as UTF-8. (#1724)</p></li>
 <li><p>Plugin readers now appear under File &gt; Import data &gt; Using EEGPrep functions
 and plugins, with a separator before each plugin’s group. (#1719)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now remove <code class="docutils literal notranslate"><span class="pre">chanlocs.urchan</span></code> when the
