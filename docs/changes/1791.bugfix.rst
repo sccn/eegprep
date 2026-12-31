@@ -1,0 +1,3 @@
+``clean_artifacts`` now reports ``removed_channels`` in the channel order of
+the highpass output (HP), excluding flat channels and channels removed
+on earlier calls.

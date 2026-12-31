@@ -1,0 +1,5 @@
+Existing ITC scalp maps and time frequency plots made with ``itclim`` will
+change color when redrawn if the original scale was asymmetric.
+``std_itcplot`` now centers the scale on zero using the last value, so
+``itclim=[0, 0.5]`` gives a range from −0.5 to 0.5.
+Use ``caxis=[0, 0.5]`` to keep the scale starting at zero.

@@ -52,6 +52,7 @@ def _event_type_text(value: Any) -> Any:
 # a list of column names that we interpret to contain event timing information
 event_timing_columns = ['onset', 'duration', 'sample']
 
+_MERGE_TOLERANCE_SAMPLES = 0.5
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
 
@@ -109,9 +110,9 @@ def pop_load_frombids(
         event data from BIDS. Can be one of the following:
 
         * ``"replace"``/``True``: replace events from EEG file with those from
-          the BIDS event file.
-        * ``"merge"``: selectively override events from EEG file with those
-          from the BIDS event file.
+          the BIDS event file. A file with no usable rows leaves no events.
+        * ``"merge"``: keep file events and add BIDS events that do not
+          match an existing event by type and latency within 0.5 sample.
         * ``"append"``: append events from the BIDS event file to those from
           the EEG file. This mode can result in duplicate events; use with
           caution.
@@ -131,6 +132,11 @@ def pop_load_frombids(
         * ``str``: filename of a locations file to infer locations from. See
           files in ``resources/montages``; this can disambiguate alternative
           montages that use the same naming system.
+
+        If lookup runs with no existing positions, labels lose the first
+        hyphen and everything after it (e.g., ``Cz-REF`` becomes ``Cz``).
+        The suffix stays for EGI recordings identified by the loaded
+        metadata and when overriding existing positions.
     dtype : np.dtype
         The data type to use for the EEG data. With ``option_single`` set (the
         default), the returned data are single precision whatever this
@@ -149,6 +155,11 @@ def pop_load_frombids(
     -------
     EEG : dict
         A dictionary containing the EEG data and metadata.
+        After an event import, ``EEG["urevent"]`` keeps the rows in
+        ``events.tsv`` order, after the recording's events in ``"merge"``
+        and ``"append"`` modes. ``EEG["event"]`` is sorted by latency, with
+        ties in their original order. Each ``event["urevent"]`` points to the
+        original row, counting from 0 in EEGPrep and 1 in EEGLAB.
     Report : dict, optional
         optionally the import report to return, if desired.
     """
@@ -175,7 +186,7 @@ def pop_load_frombids(
     if verbose:
         logger.info(f"Loading EEG data from {filename}...")
     basename = os.path.basename(filename)
-    EEG, Fs, times_sec, raw_report = load_raw_eeg_file(filename, dtype=dtype)
+    EEG, Fs, raw_report = load_raw_eeg_file(filename, dtype=dtype)
     if not isinstance(EEG.get("etc"), dict):
         EEG["etc"] = {}
     report.update(raw_report)
@@ -185,12 +196,13 @@ def pop_load_frombids(
     report['EEGFileHadEvents'] = len(EEG['event'])
     report['EventsFrom'] = os.path.relpath(filename, root)
 
+    metadata: Dict[str, Any] = {}
     if bidsmetadata:
         if verbose:
             logger.info("  applying BIDS metadata...")
         bids = import_optional_dependency("bids", feature="pop_load_frombids")
         layout: bids.BIDSLayout = layout_for_fpath(filename)
-        metadata: Dict[str, Any] = metadata_for_bids_file(layout, filename, include_entities=True)
+        metadata = metadata_for_bids_file(layout, filename, include_entities=True)
 
         EEG['subject'] = metadata.get('subject', '')
         if EEG['ref'] == 'unknown':
@@ -207,7 +219,7 @@ def pop_load_frombids(
             layout,
             **query_entities,
             return_type='object',
-            tolerate_missing=('task', 'run'),
+            tolerate_missing=('desc', 'task', 'run'),
             expect_one=True,
         )
         if len(channel_file_list) > 1:
@@ -216,6 +228,7 @@ def pop_load_frombids(
                 f"{', '.join([fo.filename for fo in channel_file_list])}. "
                 f"Using the first one only."
             )
+        orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
         for fo in channel_file_list:
             if verbose:
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
@@ -226,7 +239,6 @@ def pop_load_frombids(
             notfound = []
             notype = False
             has_ref = 'reference' in chans.columns
-            orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
             for ch in chans.iloc:
                 lab = ch['name']
                 if lab not in orig_labels:
@@ -262,7 +274,7 @@ def pop_load_frombids(
             layout,
             **query_entities,
             return_type='object',
-            tolerate_missing=('task', 'run'),
+            tolerate_missing=('desc', 'task', 'run'),
             expect_one=True,
         )
         if len(elec_file_list) > 1:
@@ -274,7 +286,7 @@ def pop_load_frombids(
             elec_file_list = elec_file_list[:1]
         for elec_fo in elec_file_list:
             if verbose:
-                logger.info(f"  applying BIDS electrode locations from {fo.filename}...")
+                logger.info(f"  applying BIDS electrode locations from {elec_fo.filename}...")
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
             elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
@@ -283,7 +295,7 @@ def pop_load_frombids(
                 layout,
                 **query_entities,
                 return_type='object',
-                tolerate_missing=('task', 'run', 'space'),
+                tolerate_missing=('desc', 'task', 'run', 'space'),
                 expect_one=True,
             )
             if len(coordsystem_file_list) > 1:
@@ -298,7 +310,7 @@ def pop_load_frombids(
                 coord_system = 'ALS' if ext == '.set' else 'RAS'
                 coord_units = 'guess'
                 warning(
-                    f"Found no BIDS coordsystem files for {fo.filename}; your "
+                    f"Found no BIDS coordsystem files for {elec_fo.filename}; your "
                     f"dataset is not fully BIDS-compliant. Assuming coordinate "
                     f"system {coord_system!r} and guessing units from the data."
                 )
@@ -328,11 +340,12 @@ def pop_load_frombids(
                     warnings.simplefilter('ignore')
                     max_coord = np.nanmax(np.abs(coords))
                 if not np.isnan(max_coord):
+                    # All three limits represent the same length of 0.2 m.
                     if max_coord < 0.2:
                         coord_units = 'm'
-                    elif max_coord < 2:
-                        coord_units = 'cm'
                     elif max_coord < 20:
+                        coord_units = 'cm'
+                    elif max_coord < 200:
                         coord_units = 'mm'
                     else:
                         coord_units = ''
@@ -346,7 +359,7 @@ def pop_load_frombids(
 
             if coord_units == '':
                 warning(
-                    f"Coordinate units for {fo.filename} could not be inferred "
+                    f"Coordinate units for {elec_fo.filename} could not be inferred "
                     f"or were invalid; not overriding channel locations."
                 )
             elif coord_system is None:
@@ -406,12 +419,12 @@ def pop_load_frombids(
                     rec['radius'] = polar_radius[k]
                 if notfound:
                     warning(
-                        f"Electrodes {','.join(notfound)} from BIDS file {fo.filename} "
+                        f"Electrodes {','.join(notfound)} from BIDS file {elec_fo.filename} "
                         f"not found in EEG data structure; skipping."
                     )
                 if num_updated:
                     logger.info(
-                        f"Updated {num_updated} channel locations from BIDS file {fo.filename} "
+                        f"Updated {num_updated} channel locations from BIDS file {elec_fo.filename} "
                         f"into the EEG data structure."
                     )
                     report['NumUpdatedChanlocs'] = num_updated
@@ -424,12 +437,15 @@ def pop_load_frombids(
         query_entities = query_for_adjacent_fpath(filename, suffix='events', extension='.tsv')
         try:
             # retrieve the list of all such files
-            events_file_list = layout.get(**query_entities, return_type='object')
+            events_file_list = layout_get_lenient(
+                layout, **query_entities, return_type='object', tolerate_missing=('desc',)
+            )
             for fo in events_file_list:
                 if verbose:
                     logger.info(f"  applying BIDS events from {fo.filename}...")
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
-                events = read_bids_table(fo.path)
+                # Parsing onset text directly avoids rounding below a sample boundary before epoching.
+                events = read_bids_table(fo.path, dtype={'onset': str})
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
@@ -437,16 +453,17 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    ev_lats = ev_lats.astype(int)
+                    # bids_importeventfile.m keeps the fraction of sample; rows without a sample are unchanged (#1494).
+                    match_lats = ev_lats + 1
+                    whole_lats = ev_lats.astype(int)
+                    ev_lats = np.where(np.isnan(ev_lats), whole_lats, ev_lats)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
                     try:
+                        # eeg_checkset.m eventconsistency removes events with missing latencies.
+                        events = events.dropna(subset=['onset'])
                         onsets = events['onset'].to_numpy(dtype=float)
-                        if np.all(np.isnan(onsets)):
-                            raise ValueError(f"onset column in {fo.filename} is all NaN; cannot proceed.")
-                        report['EventTimingSource'] = 'onset'
-                        ev_lats = np.searchsorted(times_sec, onsets)
                     except (KeyError, ValueError):
                         raise ValueError(
                             f"Your BIDS file {fo.filename} does not contain "
@@ -457,6 +474,10 @@ def pop_load_frombids(
                             f"when using pop_load_frombids, or equivalently "
                             f"ApplyEvents=False when using  bids_preproc()."
                         )
+                    report['EventTimingSource'] = 'onset'
+                    # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
+                    ev_lats = onsets * Fs
+                    match_lats = ev_lats + 1
                 # convert to 1-based indexes for MATLAB compat
                 ev_lats = ev_lats + 1
 
@@ -500,7 +521,7 @@ def pop_load_frombids(
                     )
                     ev_types = np.full_like(ev_lats, '', dtype=object)
 
-                ev_types = [_event_type_text(typ) or ('boundary' if typ == 'New Segment' else '') for typ in ev_types]
+                ev_types = [_event_type_text(typ) for typ in ev_types]
 
                 # this does not in
                 extra_columns = sorted(set(events.columns) - set(used_columns))
@@ -513,21 +534,36 @@ def pop_load_frombids(
                     except Exception:
                         pass
 
+                if report['EventTimingSource'] == 'sample':
+                    # bids_importeventfile.m:70-78 keeps one-based samples and leaves missing values empty.
+                    ev_extra['sample'] = [
+                        _blank_numeric(numeric_null) if np.isnan(value) else value + 1
+                        for value in events['sample'].to_numpy(dtype=float)
+                    ]
+
                 # filter out any events that are already in the EEG data structure itself
                 # noinspection PyBroadException
                 try:
                     if bidsevent in ('replace', True):
+                        if len(events) == 0 and (num_cleared := len(EEG['event'])):
+                            warning(
+                                f"{fo.filename} has no usable event; removed the {num_cleared} events "
+                                f"stored in {basename}."
+                            )
                         EEG['event'] = np.array([], dtype=object)  # clear existing events
                         keep = np.ones_like(ev_types, dtype=bool)
                     elif bidsevent == 'merge':
                         if len(EEG['event']):
                             orig_events = np.asarray(EEG['event'], dtype=object).reshape(-1)
+                            # A recording can store its events out of order.
+                            orig_events = orig_events[np.argsort([event['latency'] for event in orig_events])]
                             orig_lats = [event['latency'] for event in orig_events]
-                            indexes = np.atleast_1d(np.searchsorted(orig_lats, ev_lats))
-                            # an index past the end: no embedded event at or after this one
+                            # Converting seconds back to samples can put a duplicate on either side of its latency.
+                            starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
+                            stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
                             keep = [
-                                index == len(orig_events) or orig_events[index]['type'] != ev_type
-                                for index, ev_type in zip(indexes, ev_types)
+                                not any(event['type'] == kind for event in orig_events[start:stop])
+                                for start, stop, kind in zip(starts, stops, ev_types)
                             ]
                         else:
                             keep = np.ones_like(ev_types, dtype=bool)
@@ -564,16 +600,14 @@ def pop_load_frombids(
                         EEG_events = np.asarray(EEG['event'], dtype=object).tolist() + new_events
                         EEG['event'] = np.array(EEG_events, dtype=object)
 
-                        # re-sort events by latency
-                        lats = [ev['latency'] for ev in EEG['event']]
-                        EEG['event'] = EEG['event'][np.argsort(lats)]
-
-                        # rewrite the urevent index since it'll have gotten scrambled
-                        for i, ev in enumerate(EEG['event']):
-                            ev['urevent'] = i
-
-                        # rewrite urevent itself
+                        # bids_importeventfile.m calls makeur before eventconsistency sorts by latency.
                         EEG['urevent'] = copy.deepcopy(EEG['event'])
+                        for i, original in enumerate(EEG['urevent']):
+                            original.pop('urevent', None)
+                            EEG['event'][i]['urevent'] = i
+
+                        lats = [ev['latency'] for ev in EEG['event']]
+                        EEG['event'] = EEG['event'][np.argsort(lats, kind='stable')]
 
                         logger.info(
                             f"Merged {count} events from the BIDS events file {fo.filename} "
@@ -623,6 +657,14 @@ def pop_load_frombids(
         _fill_missing_coordinates(EEG.get("chanlocs"), numeric_null)
     except ImportError:
         logger.info("eeg_checkchanlocs not available, skipping channel location check.")
+
+    # EEG-BIDS runs cleanlabels after eeg_checkchanlocs, except for EGI recordings.
+    if infer_locations and not have_coords:
+        manufacturer = str(metadata.get("Manufacturer", "")).lower()
+        model = str(metadata.get("ManufacturersModelName", "")).lower()
+        if "egi" not in manufacturer and "ges" not in model:
+            for channel in EEG["chanlocs"]:
+                channel["labels"] = channel["labels"].split("-", 1)[0]
 
     # Assign channel types based on channel labels (matching MATLAB's eeg_getchantype behavior)
     # Standard 10-20 channel names that should be classified as EEG
