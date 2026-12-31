@@ -1,0 +1,3 @@
+``pop_loadset`` now validates ``check`` and ``verbose`` and raises a
+``ValueError`` unless the value is ``"on"``, ``"off"``, or a boolean, matching
+EEGLAB's ``finputcheck`` validation.

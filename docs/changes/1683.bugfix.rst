@@ -1,0 +1,3 @@
+Plotting the parent cluster with ``std_topoplot`` now preserves the original
+component maps for repeat plots and for ``std_readtopo`` calls on parent and
+child clusters.
