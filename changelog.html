@@ -675,6 +675,11 @@ On three sets of 20 trials from <code class="docutils literal notranslate"><span
 differences from EEGLAB 7620314bc across both modes and one or two
 channels fell from 7.18 to 1.06e-6 dB for ERSP and from 0.0520 to
 8.99e-8 for ITC. (#1644)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> now set nonsignificant pixels to zero
+with <code class="docutils literal notranslate"><span class="pre">maskdata=&quot;on&quot;</span></code> and a finite threshold for one factor. In designs
+with multiple conditions and groups, masks and white outlines now use
+the main effect by default. Set <code class="docutils literal notranslate"><span class="pre">effect=&quot;marginal&quot;</span></code> for comparisons
+within each group or condition. (#1643)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> now stops before computing channel or component ERSP or ITC
 if any dataset is continuous or contains only one epoch. (#1642)</p></li>
 <li><p>When <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> processes a recording again and the new data have no

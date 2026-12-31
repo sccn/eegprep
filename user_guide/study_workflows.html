@@ -949,6 +949,16 @@ For example, 71 channels at one time point and a threshold of 0.05 need
 at least 2,840 permutations.</p>
 <p>The same masks are attached to <code class="docutils literal notranslate"><span class="pre">fig.eegprep_plot_metadata[&quot;statistics&quot;]</span></code> so
 downstream reporting code can inspect exactly what the plot highlighted.</p>
+<p>For <code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code>, set <code class="docutils literal notranslate"><span class="pre">maskdata=&quot;on&quot;</span></code> to show
+nonsignificant pixels as zero. Set a finite <code class="docutils literal notranslate"><span class="pre">threshold</span></code> and turn on either
+<code class="docutils literal notranslate"><span class="pre">condstats</span></code> or <code class="docutils literal notranslate"><span class="pre">groupstats</span></code>. With both on, EEGPrep warns and draws the
+full images without outlines. Masking leaves the returned data unchanged.
+By default, masked panels share symmetric color limits.</p>
+<p>In designs with multiple conditions and groups, <code class="docutils literal notranslate"><span class="pre">effect=&quot;main&quot;</span></code> (the
+default) uses one mask for the selected factor across all panels.
+<code class="docutils literal notranslate"><span class="pre">effect=&quot;marginal&quot;</span></code> compares conditions within each group or groups
+within each condition. The same choice controls the white outlines when
+<code class="docutils literal notranslate"><span class="pre">maskdata=&quot;off&quot;</span></code>.</p>
 <p>When each nonempty cell has only one case, <code class="docutils literal notranslate"><span class="pre">std_erspplot</span></code> and <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code>
 still draw the images, including with <code class="docutils literal notranslate"><span class="pre">plotsubjects=&quot;on&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">mode=&quot;apart&quot;</span></code>.
 If you request a condition or group comparison, they warn once with
