@@ -60,7 +60,9 @@ component activity from ``icaweights``, ``icasphere``, and the channel data.
 With ``rmcomps``, ``eeg_getdatact`` logs the number of components it removes
 at INFO level unless you pass ``verbose="off"``. When it computes activations
 from a sample file, it logs the file name even with verbosity off, so the
-name can appear twice for a single read.
+name can appear twice for a single read. With ``component``, it omits the
+sample file message when activations are stored in the ``.set`` file or in
+a separate ``.icaact`` file.
 
 In ``eeg_getdatact``, omit ``channel`` or pass an empty list to select all
 channels. Otherwise, use positive channel numbers. The function returns

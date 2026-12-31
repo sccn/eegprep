@@ -532,3 +532,8 @@ def test_eeg_getdatact_removal_without_second_float_message(source, tmp_path, ca
     quiet = eeg_getdatact(path, rmcomps=[1, 2, 3], verbose="off")
     assert _removal_messages(caplog) == []
     np.testing.assert_array_equal(quiet, result, strict=True)
+
+    for verbose in ("on", "off"):
+        caplog.clear()
+        eeg_getdatact(path, component=[1, 2, 3], verbose=verbose)
+        assert _removal_messages(caplog) == []

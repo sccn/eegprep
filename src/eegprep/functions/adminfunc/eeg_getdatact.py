@@ -82,8 +82,7 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
         dataset = EEG
         activity_file = None
         if isinstance(EEG, (str, Path)):
-            # eeg_getdatact.m computes component activity with a separate, verbose sample read.
-            log_float_file = verbose == "on" or not is_empty_value(options.get("component"))
+            log_float_file = verbose == "on" and is_empty_value(options.get("component"))
             dataset, activity_file = _load_dataset(str(Path(EEG)), log_float_file=log_float_file)
         if not isinstance(dataset, dict):
             raise TypeError("EEG must be a dataset dictionary, .set path, or sequence of datasets")
@@ -105,6 +104,7 @@ def _extract_one(
     if components:
         if interpolation_locations is not None:
             raise ValueError("interp cannot be used with component extraction")
+        _log_activity_file(EEG, activity_file)
         selected = _component_data(EEG, None, components, pnts, trials)
     else:
         verbose = str(options.get("verbose", "on")).lower() == "on"
@@ -121,9 +121,7 @@ def _extract_one(
                 logger.info("Removing %d artifactual components", len(remove_components))
             if activity_file is None and is_empty_value(EEG.get("icaact")):
                 activity_file = _float_file(EEG)
-            # eeg_getdatact.m calls itself for activations without forwarding verbose.
-            if activity_file is not None and _external_activity_file(EEG) is None:
-                logger.info("Reading float file '%s'...", activity_file)
+            _log_activity_file(EEG, activity_file)
             selected -= _removed_component_projection(EEG, data3d, channel_indices, remove_components)
         if select_after_interpolation:
             selected = _interpolate_channels(EEG, selected, interpolation_locations)
@@ -149,6 +147,12 @@ def _extract_one(
     if reshape == "2d":
         selected = selected.reshape(selected.shape[0], selected.shape[1] * selected.shape[2], order="F")
     return selected, _continuous_boundaries(EEG, options.get("samples"))
+
+
+def _log_activity_file(EEG: dict[str, Any], activity_file: Path | None) -> None:
+    # eeg_getdatact.m reads samples for uncached activations without forwarding verbose.
+    if activity_file is not None and _external_activity_file(EEG) is None:
+        logger.info("Reading float file '%s'...", activity_file)
 
 
 def _float_file(EEG: dict[str, Any]) -> Path | None:
