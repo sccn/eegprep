@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 from copy import deepcopy
-import errno
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +16,7 @@ from eegprep.functions.popfunc._file_io import write_json
 from eegprep.functions.popfunc._mat73 import _mat73_header
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.popfunc.pop_saveset import _existing_mode, _private_temporary, pop_saveset
+from eegprep.functions.popfunc.pop_saveset import _existing_mode, _link_target, _private_temporary, pop_saveset
 from eegprep.functions.studyfunc._study_utils import build_matlab_call, ensure_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
@@ -145,22 +144,6 @@ def _mat5_too_large(exc: BaseException) -> bool:
         return True
     text = str(exc).lower()
     return "2gb" in text or "2 gb" in text or "too large" in text or "too big" in text
-
-
-def _link_target(path: Path) -> Path:
-    """Return the file that MATLAB ``save`` writes for this path. Renaming over a link would replace the link."""
-    if not path.is_symlink():
-        return path
-    try:
-        target = Path(os.path.realpath(path, strict=True))
-    except FileNotFoundError:
-        # Only the final file may be missing. Resolution that is not strict drops a missing "old/..".
-        while path.is_symlink():
-            path = Path(os.path.realpath(path.parent, strict=True)) / path.readlink()
-        return Path(os.path.realpath(path.parent, strict=True)) / path.name
-    if not os.access(target, os.W_OK):
-        raise PermissionError(errno.EACCES, "the linked file is read-only", str(target))
-    return target
 
 
 class _Mat73Writer:
