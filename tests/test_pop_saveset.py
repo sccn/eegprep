@@ -3,6 +3,7 @@ import os
 import stat
 import tempfile
 import unittest
+from pathlib import Path
 
 import h5py
 import numpy as np
@@ -15,6 +16,7 @@ from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.eeg_compare import eeg_compare
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
+from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5
 from eegprep.functions.popfunc.pop_mneio import pop_mneio
 
 
@@ -48,6 +50,81 @@ def test_saveset_preserves_private_permissions(tmp_path, first, second):
         assert stat.S_IMODE(sidecar.stat().st_mode) == 0o600
     assert not list(tmp_path.glob("*.tmp"))
     np.testing.assert_array_equal(pop_loadset(str(target))["data"], samples)
+
+
+@pytest.fixture
+def linked_eeg():
+    eeg = eeg_emptyset()
+    eeg["data"] = np.arange(20, dtype=np.float32).reshape(2, 10)
+    eeg["srate"] = 100
+    eeg["setname"] = "Second"
+    return eeg_checkset(eeg)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Creating symbolic links may require privileges on Windows")
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize(("savemode", "link_fdt"), [("onefile", False), ("twofiles", False), ("twofiles", True)])
+@pytest.mark.parametrize("target_exists", [True, False])
+def test_saveset_writes_through_symbolic_links(tmp_path, linked_eeg, version, savemode, link_fdt, target_exists):
+    target = tmp_path / "store" / "real.set"
+    target.parent.mkdir()
+    link = tmp_path / "s.set"
+    sidecar = link.with_suffix(".fdt")
+    link.symlink_to("store/real.set")
+    if link_fdt:
+        sidecar.symlink_to("store/real.fdt")
+    if target_exists:
+        first = dict(linked_eeg, setname="First", data=-linked_eeg["data"])
+        pop_saveset(first, target, version=version, savemode="twofiles" if link_fdt else "onefile")
+
+    saved = pop_saveset(linked_eeg, link, version=version, savemode=savemode)
+
+    assert link.readlink() == Path("store/real.set")
+    header = _read_set_h5(str(target)) if version == "7.3" else scipy.io.loadmat(target, simplify_cells=True)
+    assert header["setname"] == "Second"
+    for dataset in (saved, header):
+        assert dataset["filename"] == "s.set"
+        assert dataset["filepath"] == str(tmp_path)
+        if savemode == "twofiles":
+            assert dataset["datfile"] == "s.fdt"
+    if link_fdt:
+        assert sidecar.readlink() == Path("store/real.fdt")
+        samples = np.fromfile(target.with_suffix(".fdt"), dtype="<f4")
+        np.testing.assert_array_equal(samples, linked_eeg["data"].ravel(order="F"))
+    else:
+        assert not sidecar.is_symlink()
+        assert sidecar.is_file() == (savemode == "twofiles")
+        assert not target.with_suffix(".fdt").exists()
+    np.testing.assert_array_equal(pop_loadset(str(link))["data"], linked_eeg["data"])
+    assert not list(tmp_path.rglob("*.tmp"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires POSIX permissions and symbolic links")
+@pytest.mark.parametrize("problem", ["missing_folder", "readonly_set", "readonly_fdt"])
+def test_saveset_refuses_invalid_symbolic_links(tmp_path, linked_eeg, problem):
+    if problem.startswith("readonly") and os.geteuid() == 0:
+        pytest.skip("Root can write read-only files")
+    target = tmp_path / "real.set"
+    data = target.with_suffix(".fdt")
+    pop_saveset(dict(linked_eeg, setname="First", data=-linked_eeg["data"]), target, savemode="twofiles")
+    link = tmp_path / "s.set"
+    sidecar = link.with_suffix(".fdt")
+    destination = Path("old/../real.set") if problem == "missing_folder" else Path("real.set")
+    link.symlink_to(destination)
+    sidecar.symlink_to(data.name)
+    if problem == "readonly_set":
+        target.chmod(0o444)
+    if problem == "readonly_fdt":
+        data.chmod(0o444)
+    before = target.read_bytes(), data.read_bytes()
+
+    with pytest.raises(ValueError, match="could not write" if problem == "missing_folder" else "read-only"):
+        pop_saveset(linked_eeg, link, savemode="twofiles")
+
+    assert link.readlink() == destination
+    assert sidecar.readlink() == Path(data.name)
+    assert (target.read_bytes(), data.read_bytes()) == before
+    assert not list(tmp_path.rglob("*.tmp"))
 
 
 class TestPopSaveset(unittest.TestCase):
@@ -405,6 +482,8 @@ class TestPopSaveset(unittest.TestCase):
             {'labels': 'E4'},
             {'labels': 'E5', 'urchan': 4},
         ]
+        # Without original channels, loading removes urchan (eeg_checkchanlocs.m:111).
+        EEG['urchanlocs'] = [{'labels': f'E{number}'} for number in range(1, 6)]
         before = copy.deepcopy(EEG['chanlocs'])
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, 'empty-urchan.set')
@@ -678,6 +757,48 @@ def test_saveset_v73_matlab_contract(tmp_path, dtype, expected_class):
         assert data.shape == eeg['data'].shape[::-1]
         assert data.dtype == np.dtype(dtype)
         assert bytes(data.attrs['MATLAB_class']) == expected_class
+
+
+@pytest.mark.parametrize('version', ['6', '7.3'])
+@pytest.mark.parametrize('structured', [False, True], ids=['dicts', 'structured'])
+def test_saveset_mixed_urchan(tmp_path, version, structured):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=2,
+        pnts=8,
+        trials=1,
+        srate=100.0,
+        xmin=0.0,
+        xmax=0.07,
+        times=np.arange(8) * 10.0,
+        data=np.arange(16, dtype=np.float32).reshape(2, 8),
+    )
+    eeg['urchanlocs'] = np.array([('Cz',), ('Pz',)], dtype=[('labels', 'U2')])
+    if structured:
+        eeg['chanlocs'] = np.array([('Cz', np.array([])), ('Pz', 1)], dtype=[('labels', 'U2'), ('urchan', object)])
+    else:
+        eeg['chanlocs'] = [{'labels': 'Cz', 'urchan': np.array([])}, {'labels': 'Pz', 'urchan': 1}]
+
+    for name in ('first.set', 'second.set'):
+        path = tmp_path / name
+        pop_saveset(eeg, str(path), savemode='onefile', version=version)
+        if version == '6':
+            raw = scipy.io.loadmat(path, mat_dtype=True, struct_as_record=False, squeeze_me=False)
+            assert raw['chanlocs'][0, 0].urchan.size == 0
+            index = raw['chanlocs'][0, 1].urchan
+        else:
+            with h5py.File(path, 'r') as handle:
+                refs = handle['chanlocs/urchan']
+                empty = handle[refs[0, 0]]
+                assert empty.attrs['MATLAB_empty'] == 1
+                np.testing.assert_array_equal(empty[()], [0, 0])
+                populated = handle[refs[1, 0]]
+                assert populated.attrs['MATLAB_class'] == b'double'
+                index = populated[()]
+        assert index.dtype == np.float64
+        np.testing.assert_array_equal(index, [[2.0]])
+        assert eeg['chanlocs'][0]['urchan'].size == 0
+        assert eeg['chanlocs'][1]['urchan'] == 1
 
 
 def test_saveset_v73_rejects_unsupported_values(tmp_path):

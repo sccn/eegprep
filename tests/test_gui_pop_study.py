@@ -1284,6 +1284,28 @@ def test_pop_studydesign_add_rename_and_delete_match_std_makedesign():
     assert "del STUDY['design'][1]" in delete_command
 
 
+@pytest.mark.parametrize("use_editor", [True, False])
+def test_pop_studydesign_removed_group_stays_removed_on_replay(use_editor):
+    _, datasets = _two_condition_study()
+    datasets[0]["group"], datasets[1]["group"] = "g1", "g2"
+    study, alleeg = pop_study(None, datasets)
+    state = _editor_state(study, alleeg)
+    assert [v["label"] for v in state["variables"]] == ["condition", "group"]
+    if use_editor:
+        state["variable_index"] = 2
+        assert apply_studydesign_delete_variable(state)
+        edited, _, command = _commit_editor(study, alleeg, state)
+    else:
+        renderer = _Renderer({"variable_summary": state["variables"][:1]})
+        edited, _, command = pop_studydesign(study, alleeg, gui=True, renderer=renderer, return_com=True)
+
+    variables = edited["design"][0]["variable"]
+    assert [v["label"] for v in variables] == ["condition"]
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == variables
+
+
 def test_pop_studydesign_subject_text_rejects_unknown_names():
     study, alleeg = _two_condition_study()
     state = _editor_state(study, alleeg)

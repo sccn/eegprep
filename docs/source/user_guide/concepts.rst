@@ -90,6 +90,11 @@ Practical rules:
 
 * Use event ``latency`` values as EEGLAB-facing sample positions when reading
   or writing event metadata.
+* ``eeg_checkset(EEG, "eventconsistency")`` warns once if it removes events
+  with latencies below 0.5 or above ``pnts * trials + 1``. A count of ``1/2``
+  means it removed one of the two events that reached this check. The count
+  excludes events already removed for a NaN latency or a leading boundary
+  with a duration shorter than one sample.
 * Use Python zero-based indexing when slicing ``EEG["data"]``.
 * Most ``pop_*`` command strings print user-facing values so history can be
   read and reused later.
@@ -101,9 +106,21 @@ Practical rules:
   empty is saved without one. The same rule applies to a channel whose
   ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
   original channels, an existing ``urchan`` field stays in the file even
-  when every index is empty.
+  when every index is empty. The other indices are saved as MATLAB doubles.
+* If events remain after checking and none has a ``urevent`` field,
+  ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
+  An empty event list leaves the original records unchanged.
+* When ``eeg_checkset(EEG, "eventconsistency")`` removes the last event, it
+  clears ``eventdescription`` and removes epoch fields whose names start with
+  ``event``. It keeps other fields, such as condition labels, when there is
+  one epoch record per trial. Otherwise, or if no fields remain, it clears
+  ``epoch``. The original ``urevent`` records are preserved. This cleanup
+  does not run if the event list was already empty.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
+  The optional ``eeg_checkset(EEG, "eventconsistency")`` check first
+  removes events whose epoch is below or above 1. Events with epoch 1,
+  a missing epoch or NaN pass this check.
 * When ``chanlocs`` has entries but ``urchanlocs`` is empty, ``pop_saveset``
   omits ``urchan`` from excluded channels in ``chaninfo.nodatchans``.
   The excluded channels in memory stay unchanged.
@@ -121,13 +138,24 @@ Practical rules:
   your selection follows the dataset it was on rather than the number. Editing a STUDY design, precomputing measures, and
   preclustering leave ``ALLEEG`` untouched, as in EEGLAB.
 
-Two deliberate differences from EEGLAB:
+Deliberate differences from EEGLAB:
 
 * After a delete, EEGPrep selects the nearest remaining dataset at or above the
   deleted number, while EEGLAB always falls back to the lowest-numbered dataset.
   Staying near the deleted dataset is friendlier when you delete from a long list.
 * EEGLAB refuses to delete when only one dataset is loaded and tells you to clear
   all datasets instead. EEGPrep deletes it and leaves an empty ``ALLEEG``.
+* When you delete a dataset from memory, EEGPrep keeps the current STUDY and
+  clears the dataset's row in ``STUDY["datasetinfo"]``. If another dataset
+  follows it, the empty row stays in place as ``{}``. Skip empty rows when
+  reading ``row["subject"]``. The STUDY returned by ``std_checkset`` omits empty
+  rows. If you delete all datasets, EEGPrep keeps the STUDY with no rows.
+  The file on disk stays unchanged until you save the STUDY again.
+
+  EEGLAB clears the STUDY if an empty slot remains before another dataset.
+  It first offers to save any unsaved changes to the STUDY. If you delete all
+  datasets, EEGLAB restores the selected datasets from ``EEG`` when it redraws
+  the main window and keeps the STUDY.
 * ``pop_saveset`` writes the MATLAB classes EEGLAB expects: integer fields
   become ``double``, boolean masks stay ``logical``, and ``epoch`` event fields
   are cell arrays when any epoch holds more than one event.
