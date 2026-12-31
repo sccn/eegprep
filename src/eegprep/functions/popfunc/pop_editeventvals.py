@@ -42,7 +42,7 @@ def pop_editeventvals(
             return (EEG, "") if return_com else EEG
         options = result
     output = _apply_options(EEG, options)
-    command = _history_command(options)
+    command = _history_command(options, gui=gui)
     return (output, command) if return_com else output
 
 
@@ -298,7 +298,6 @@ def _apply_options(EEG: dict[str, Any], options: list[tuple[str, Any]]) -> dict[
         else:
             raise ValueError(f"Unsupported pop_editeventvals action: {key}")
     output["event"] = events
-    output["saved"] = "no"
     return eeg_checkset(output, "eventconsistency")
 
 
@@ -457,14 +456,15 @@ def _parse_gui_value(value: Any) -> Any:
     return int(numeric) if numeric.is_integer() else numeric
 
 
-def _history_command(options: list[tuple[str, Any]]) -> str:
+def _history_command(options: list[tuple[str, Any]], *, gui: bool) -> str:
     if not options:
         return ""
     pieces = []
     for key, value in options:
         pieces.append(format_history_value(str(key)))
-        pieces.append(format_history_value(value, cell_for_sequence="any_strings"))
-    return f"EEG = pop_editeventvals(EEG, {', '.join(pieces)});"
+        pieces.append(format_history_value(value, cell_for_sequence="any_strings", string_separator=","))
+    space = "" if gui else " "
+    return f"EEG = pop_editeventvals(EEG,{space}{','.join(pieces)});"
 
 
 __all__ = ["pop_editeventvals", "pop_editeventvals_dialog_spec"]

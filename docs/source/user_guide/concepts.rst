@@ -115,7 +115,9 @@ Practical rules:
   with numbered epochs and leaves them out of every trial's event list.
   In **Edit event values**, pressing **OK** without edits preserves the
   dataset and adds no history. Editing another event leaves the NaN epoch
-  and its sample position unchanged.
+  and its sample position unchanged. A direct call to ``pop_editeventvals``
+  preserves ``saved``. Storing the edit in the session marks the dataset as
+  unsaved.
   When you crop the time range, ``pop_select`` uses the event latency to
   assign a trial. ``eeg_eeg2mne`` also uses latency to assign the trial on
   export. The original event keeps its NaN, but the event imported back

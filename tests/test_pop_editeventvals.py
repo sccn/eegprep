@@ -87,7 +87,7 @@ def test_run_gui_submits_change_for_navigated_event_index():
     out, com = pop_editeventvals(deepcopy(eeg), gui=True, renderer=Renderer(), return_com=True)
     assert out["event"][0]["type"] == eeg["event"][0]["type"]
     assert out["event"][1]["type"] == "renamed"
-    assert "'changefield', {2 'type' 'renamed'}" in com
+    assert "'changefield',{2,'type','renamed'}" in com
 
 
 def test_qt_renderer_navigation_updates_eventnum_and_fields():
@@ -201,11 +201,14 @@ def test_ok_preserves_checked_nan_epoch(rename):
     assert [event["latency"] for event in out["event"]] == [21, 121, 221, 151]
     np.testing.assert_array_equal([event["epoch"] for event in out["event"]], [1, 2, 3, np.nan])
     assert [event["type"] for event in out["event"]] == ["Z" if rename else "X", "X", "X", "Y"]
+    assert out["saved"] == "yes"
     if rename:
-        assert command == "EEG = pop_editeventvals(EEG, 'changefield', {1 'type' 'Z'});"
+        assert command == "EEG = pop_editeventvals(EEG,'changefield',{1,'type','Z'});"
+        replayed = _replay_event_command(eeg, command)
+        assert replayed["event"][0]["type"] == "Z"
+        assert replayed["event"][-1]["latency"] == 151
     else:
         assert command == ""
-        assert out["saved"] == "yes"
 
 
 def test_event_number_enter_loads_that_event_and_ok_keeps_the_edit():
