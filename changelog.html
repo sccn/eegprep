@@ -520,6 +520,9 @@ subject with the same session and task need distinct run numbers. (#1889)</p></l
 <code class="docutils literal notranslate"><span class="pre">topokey</span></code> with its scalp maps, matching EEGLAB. (#1874)</p></li>
 <li><p>Restored the separator between the plugins submenu and the BIOSIG interface in <strong>File &gt; Import data</strong>. (#1873)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now warns and clears original event records when events remain but none has a <code class="docutils literal notranslate"><span class="pre">urevent</span></code> field. (#1861)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> now validates <code class="docutils literal notranslate"><span class="pre">check</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose</span></code> and raises a
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> unless the value is <code class="docutils literal notranslate"><span class="pre">&quot;on&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;off&quot;</span></code>, or a boolean, matching
+EEGLAB’s <code class="docutils literal notranslate"><span class="pre">finputcheck</span></code> validation. (#1852)</p></li>
 <li><p>Unpaired one way ANOVA (<code class="docutils literal notranslate"><span class="pre">anova1_cell</span></code> and <code class="docutils literal notranslate"><span class="pre">statcond(...,</span> <span class="pre">paired=&quot;off&quot;)</span></code>)
 with unequal group sizes now keeps its precision when complex observations are
 nearly constant. (#1848)</p></li>
