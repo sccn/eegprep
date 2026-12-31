@@ -537,6 +537,9 @@ scalp map on zero. (#1823)</p></li>
 <li><p>Saving preferences now updates the linked options file and keeps the symbolic
 link intact. On Unix, existing options files keep their access permissions
 whether or not you use a link. (#1822)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_saveset</span></code> now keeps symbolic links for <code class="docutils literal notranslate"><span class="pre">.set</span></code> and <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> files and
+writes to their targets while keeping the dataset name you supplied.
+It refuses to write through a link to a read-only file. (#1821)</p></li>
 <li><p>Existing ITC scalp maps and time frequency plots made with <code class="docutils literal notranslate"><span class="pre">itclim</span></code> will
 change color when redrawn if the original scale was asymmetric.
 <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> now centers the scale on zero using the last value, so
