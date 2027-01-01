@@ -274,6 +274,39 @@ def test_pooled_channel_cells_match_unsplit_recording(double_precision, savetria
     np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
 
 
+@pytest.mark.parametrize("params", [{}, {"baseline": np.nan}, {"basenorm": "on"}])
+def test_pooled_ersp_ignores_session_without_channel(double_precision, params):
+    options = {"cycles": 0, "nfreqs": 4, "timesout": 12, **params}
+    whole = _pooled_study(False, "", "off", **params)
+    expected = std_erspplot(*whole, channels=["Cz"], noplot="on")[1]
+    _, parts = _pooled_study(True, "", "off", **params)
+    without = pop_select(parts[0], nochannel=["Cz"])
+    without["session"] = 2
+    study, alleeg = pop_study(None, [without, *parts], name="Pooled trials, one session without Cz")
+    study = std_makedesign(study, alleeg, 1, variable1="")
+    study, alleeg = std_precomp(study, alleeg, ["Cz", "Pz"], ersp="on", erspparams=options)
+    assert study["changrp"][0]["sets"] == [2, 3]
+    for order in ([0, 1, 2], [1, 0, 2], [2, 0, 1]):
+        current = deepcopy(study)
+        current["datasetinfo"] = [current["datasetinfo"][index] for index in order]
+        actual = std_erspplot(current, [alleeg[index] for index in order], channels=["Cz"], noplot="on")[1]
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("missing", [0, 2], ids=["first recording", "last recording"])
+def test_precomp_stops_when_recordings_of_one_session_differ_in_channels(missing):
+    _, parts = _pooled_study(True, "", "off")
+    datasets = [*parts, deepcopy(parts[0])]
+    datasets[missing] = pop_select(datasets[missing], nochannel=["Cz"])
+    for measure in ("erp", "spec", "ersp", "itc", "erpim"):
+        with pytest.raises(ValueError, match="subject S01.*Cz.*interp='on'"):
+            std_precomp({}, datasets, ["Cz", "Pz"], **{measure: "on"})
+    study, _ = std_precomp({}, datasets, ["Pz"], erp="on")
+    assert study["changrp"][0]["sets"] == [1, 2, 3]
+    study, _ = std_precomp({}, datasets, ["Cz", "Pz"], erp="on", interp="on")
+    assert study["changrp"][0]["sets"] == [1, 2, 3]
+
+
 @pytest.mark.parametrize("field", ["ntrials", "erspparams", "erspmean"])
 def test_pooled_ersp_requires_current_cache(field):
     study, alleeg = _pooled_study(True, "", "off", basenorm="on")
