@@ -35,6 +35,7 @@ from eegprep.functions.studyfunc._study_utils import (
     STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
+    channel_row_lookups,
     dataset_identities,
     ensure_study,
     measures_match_datasets,
@@ -351,26 +352,7 @@ def _precompute_channels(
     savetrials: bool,
 ) -> list[dict[str, Any]]:
     dataset_labels = [channel_labels(eeg) for eeg in datasets]
-    lookups: list[dict[str, int]] = []
-    duplicates: dict[str, tuple[str, list[str]]] = {}
-    for dataset_num, ds_labels in enumerate(dataset_labels, start=1):
-        lookup: dict[str, int] = {}
-        seen_duplicates: set[str] = set()
-        for row, label in enumerate(ds_labels):
-            key = label.lower()
-            if key not in lookup:
-                lookup[key] = row
-            elif key not in seen_duplicates:
-                seen_duplicates.add(key)
-                _, sets = duplicates.setdefault(key, (ds_labels[lookup[key]], []))
-                sets.append(str(dataset_num))
-        lookups.append(lookup)
-    if duplicates:
-        duplicate_items = [
-            f"{label} ({'dataset' if len(sets) == 1 else 'datasets'} {', '.join(sets)})"
-            for label, sets in duplicates.values()
-        ]
-        raise ValueError(f"Duplicate channel label(s) in STUDY datasets: {', '.join(duplicate_items)}.")
+    lookups = channel_row_lookups(dataset_labels)
     montages = []
     for eeg, ds_labels in zip(datasets, dataset_labels):
         locs = chanlocs_as_list(eeg.get("chanlocs")) if interp else []

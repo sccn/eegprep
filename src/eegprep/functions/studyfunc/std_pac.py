@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
     component_activations,
@@ -18,8 +19,10 @@ from eegprep.functions.popfunc.plot_utils import (
 from eegprep.functions.popfunc._file_io import json_safe
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.studyfunc._study_utils import (
+    STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
+    channel_row_lookups,
     dataset_identities,
     ensure_study,
     pac_dataset_identities,
@@ -67,9 +70,15 @@ def std_pac(
     Single-dataset calls return ``(pacdata, times, freqs, parameters)``. STUDY
     calls return ``(STUDY, ALLEEG)`` and store the computed cache under
     ``STUDY.changrp[*].pacdata`` using EEGPrep's in-memory measure contract.
+    On a STUDY, amplitude and phase channels are matched across datasets by
+    label, and numeric selections start at 1 in the merged montage from
+    ``eeg_mergelocs``. Missing selected channels or duplicate channel labels in
+    a dataset raise ``ValueError`` naming the channel and datasets.
     A stored STUDY PAC is reused only for the same datasets in the same order.
     Use ``recompute="on"`` after changing data in memory under the same names.
     It is also reused only for the same options, phase channels and ranges.
+    Run ``std_pac`` again on a STUDY saved earlier with PAC from differing
+    montages. Until then, ``std_readpac`` still returns the old rows.
     """
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     components1 = options.pop("components1", components1)
@@ -204,11 +213,29 @@ def _std_pac_study(
     if phase_freqs.size != 1:
         raise ValueError("std_pac STUDY caches require one freqphase value")
 
-    selected1 = _channel_indices(channels1, channel_labels(datasets[0]))
-    selected2 = _channel_indices(channels2, channel_labels(datasets[0]))
-    request = _pac_request(params, selected2, timerange, freqrange)
-    groups = _ensure_channel_groups(study, datasets[0], selected1)
-    for group in groups:
+    dataset_labels = [channel_labels(eeg) for eeg in datasets]
+    lookups = channel_row_lookups(dataset_labels)
+    merged_locs, _ = eeg_mergelocs(*[[{"labels": label} for label in labels] for labels in dataset_labels])
+    merged_labels = [str(loc["labels"]) for loc in merged_locs]
+    selected1 = _channel_indices(channels1, merged_labels)
+    selected2 = _channel_indices(channels2, merged_labels)
+    missing: list[str] = []
+    for channel_index in dict.fromkeys([*selected1.tolist(), *selected2.tolist()]):
+        label = merged_labels[channel_index]
+        key = label.lower()
+        missing_sets = [str(idx) for idx, lookup in enumerate(lookups, start=1) if key not in lookup]
+        if missing_sets:
+            noun = "dataset" if len(missing_sets) == 1 else "datasets"
+            missing.append(f"{label} ({noun} {', '.join(missing_sets)})")
+    if missing:
+        raise ValueError(
+            f"Channel(s) missing from STUDY datasets: {', '.join(missing)}. "
+            "Run std_interp first or select channels common to all datasets."
+        )
+    phase_keys = [merged_labels[int(index)].lower() for index in selected2]
+    request = _pac_request(params, phase_keys, timerange, freqrange)
+    groups = _ensure_channel_groups(study, merged_labels, selected1)
+    for channel_index, group in zip(selected1, groups, strict=True):
         if (
             "pacdata" in group
             and not is_on(recompute)
@@ -216,17 +243,18 @@ def _std_pac_study(
             and pac_request(group) == request
         ):
             continue
-        amp_channel = int(group["inds"][0])
+        amp_channel = int(channel_index) + 1
+        amp_key = merged_labels[int(channel_index)].lower()
         cache_rows = []
-        for eeg in datasets:
+        for eeg, lookup in zip(datasets, lookups, strict=True):
             dataset_pairs = []
-            for phase_channel in selected2:
+            for phase_key in phase_keys:
                 pacdata, times, pacfreqs, _parameters_dict = _std_pac_dataset(
                     eeg,
                     components1=None,
                     components2=None,
-                    channels1=[amp_channel],
-                    channels2=[int(phase_channel) + 1],
+                    channels1=[lookup[amp_key] + 1],
+                    channels2=[lookup[phase_key] + 1],
                     timerange=timerange,
                     freqrange=freqrange,
                     padratio=padratio,
@@ -249,26 +277,25 @@ def _std_pac_study(
         group["pacfreqs"] = np.asarray(pacfreqs, dtype=float).tolist()
         group["pacphasefreqs"] = phase_freqs.tolist()
         group["pacchannels2"] = (selected2 + 1).astype(int).tolist()
-        group["sets"] = list(range(1, len(datasets) + 1))
+        no_other_measures = group.keys().isdisjoint(STUDY_DATA_FIELDS)
+        if no_other_measures:
+            group["sets"] = list(range(1, len(datasets) + 1))
         measureinfo = group.setdefault("measureinfo", {})
         computed = list(measureinfo.get("computed") or [])
         if "pac" not in computed:
             computed.append("pac")
-        measureinfo.update(
-            {
-                "kind": "channels",
-                "datasets": list(range(1, len(datasets) + 1)),
-                "computed": computed,
-                "pac": {
-                    "channels1": [amp_channel],
-                    "channels2": (selected2 + 1).astype(int).tolist(),
-                    "parameters": params,
-                    "storage": "STUDY.changrp in-memory pacdata",
-                    "dataset_ids": list(dataset_ids),
-                    "request": request,
-                },
-            }
-        )
+        measureinfo["kind"] = "channels"
+        if no_other_measures:
+            measureinfo["datasets"] = list(range(1, len(datasets) + 1))
+        measureinfo["computed"] = computed
+        measureinfo["pac"] = {
+            "channels1": [amp_channel],
+            "channels2": (selected2 + 1).astype(int).tolist(),
+            "parameters": params,
+            "storage": "STUDY.changrp in-memory pacdata",
+            "dataset_ids": list(dataset_ids),
+            "request": request,
+        }
     _drop_stale_pac(study, dataset_ids)
     study["changrp"] = _replace_channel_groups(study, groups)
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_pac"] = {
@@ -441,13 +468,13 @@ def _parameters(
     }
 
 
-def _pac_request(params: dict[str, Any], channels2: np.ndarray, timerange: Any, freqrange: Any) -> str:
+def _pac_request(params: dict[str, Any], channels2: list[str], timerange: Any, freqrange: Any) -> str:
     # One JSON text, since the separate fields change type after a .study save and reload.
     parameters = deepcopy(params)
     parameters["pac_options"].pop("newfig", None)
     request = {
         "parameters": parameters,
-        "channels2": (channels2 + 1).astype(int).tolist(),
+        "channels2": [label.lower() for label in channels2],
         "timerange": numeric_vector(timerange, dtype=float).tolist(),
         "freqrange": numeric_vector(freqrange, dtype=float).tolist(),
     }
@@ -482,32 +509,35 @@ def _check_axis(existing: Any, candidate: np.ndarray, name: str) -> np.ndarray:
     return np.asarray(existing, dtype=float)
 
 
-def _ensure_channel_groups(study: dict[str, Any], eeg: dict[str, Any], selected: np.ndarray) -> list[dict[str, Any]]:
-    labels = channel_labels(eeg)
+def _ensure_channel_groups(study: dict[str, Any], labels: list[str], selected: np.ndarray) -> list[dict[str, Any]]:
     existing = [group for group in study.get("changrp") or [] if isinstance(group, dict)]
-    by_index: dict[int, dict[str, Any]] = {}
+    by_name: dict[str, dict[str, Any]] = {}
     for group in existing:
-        indices = numeric_vector(group.get("inds"), dtype=int)
-        if indices.size:
-            by_index[int(indices[0])] = deepcopy(group)
+        key = str(group.get("name") or "").lower()
+        if key and key not in by_name:
+            by_name[key] = group
+    dataset_numbers = list(range(1, len(study.get("datasetinfo") or []) + 1))
     groups = []
     for channel_index in selected:
         eeglab_index = int(channel_index + 1)
-        group = by_index.get(eeglab_index)
-        if group is None:
-            label = labels[int(channel_index)]
+        label = labels[int(channel_index)]
+        existing_group = by_name.get(label.lower())
+        if existing_group is None:
             group = {
                 "name": label,
                 "channels": [label],
-                "sets": list(range(1, len(study.get("datasetinfo") or []) + 1)),
+                "sets": list(dataset_numbers),
                 "inds": [eeglab_index],
                 "measureinfo": {
                     "kind": "channels",
-                    "datasets": list(range(1, len(study.get("datasetinfo") or []) + 1)),
+                    "datasets": list(dataset_numbers),
                     "channels": [label],
                     "computed": [],
                 },
             }
+        else:
+            group = deepcopy(existing_group)
+            group["inds"] = [eeglab_index]
         groups.append(group)
     return groups
 
@@ -530,20 +560,18 @@ def _drop_stale_pac(study: dict[str, Any], dataset_ids: list[str]) -> None:
 
 def _replace_channel_groups(study: dict[str, Any], updated: list[dict[str, Any]]) -> list[dict[str, Any]]:
     groups = [deepcopy(group) for group in study.get("changrp") or [] if isinstance(group, dict)]
-    lookup = {
-        int(numeric_vector(group.get("inds"), dtype=int)[0]): index
-        for index, group in enumerate(groups)
-        if numeric_vector(group.get("inds"), dtype=int).size
-    }
+    lookup: dict[str, int] = {}
+    for index, group in enumerate(groups):
+        key = str(group.get("name") or "").lower()
+        if key and key not in lookup:
+            lookup[key] = index
     for group in updated:
-        indices = numeric_vector(group.get("inds"), dtype=int)
-        if indices.size == 0:
-            groups.append(group)
-            continue
-        key = int(indices[0])
-        if key in lookup:
+        key = str(group.get("name") or "").lower()
+        if key and key in lookup:
             groups[lookup[key]] = group
         else:
+            if key:
+                lookup[key] = len(groups)
             groups.append(group)
     return groups
 
