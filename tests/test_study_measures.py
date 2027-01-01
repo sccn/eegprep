@@ -2474,6 +2474,35 @@ def test_pop_chanplot_gui_component_mode_uses_cached_measures():
     plt.close(figure)
 
 
+def test_std_limodesign_sorts_categorical_factors_by_name():
+    factors = [
+        {"label": "type", "value": "a", "vartype": "categorical"},
+        {"label": "type", "value": "b", "vartype": "categorical"},
+        {"label": "load", "value": 1, "vartype": "categorical"},
+        {"label": "load", "value": 2, "vartype": "categorical"},
+        {"label": "rt", "vartype": "continuous"},
+    ]
+    trials = [
+        {"type": "a", "load": 1, "rt": 1.0},
+        {"type": "b", "load": 1, "rt": 2.0},
+        {"type": "a", "load": 2, "rt": 3.0},
+        {"type": "b", "load": 2, "rt": 4.0},
+    ]
+    catmat, _, design = std_limodesign(factors, trials, interaction="off")
+    np.testing.assert_array_equal(catmat, [[1, 1], [1, 2], [2, 1], [2, 2]])
+    assert design["categorical"] == [[[("load", 1)], [("load", 2)]], [[("type", "a")], [("type", "b")]]]
+
+    interactions = [[("load", load), ("type", kind)] for load in (1, 2) for kind in ("a", "b")]
+    catmat, _, design = std_limodesign(factors, trials, interaction="on", splitreg="on")
+    np.testing.assert_array_equal(catmat, [[1], [2], [3], [4]])
+    assert design["categorical"] == [interactions]
+    assert design["continuous"] == [[("rt", ""), *pair] for pair in interactions]
+
+    factors.insert(2, {"label": "Zeta", "value": 1, "vartype": "categorical"})
+    _, _, design = std_limodesign(factors, [], desconly="on")
+    assert [levels[0][0][0] for levels in design["categorical"]] == ["Zeta", "load", "type"]
+
+
 def test_std_limodesign_builds_categorical_continuous_and_split_exports(tmp_path):
     factors = [
         {"label": "condition", "value": "target", "vartype": "categorical"},

@@ -786,7 +786,9 @@ testing many hypotheses. ``bootstat`` keeps exact proportions.
 EEGPrep provides a standalone LIMO-compatible path from design preparation to
 core hierarchical statistics. ``std_limodesign`` builds categorical and
 continuous matrices from ``pop_listfactors`` output and trial metadata,
-including interaction and split-regressor descriptions. ``pop_limo`` uses the
+including interaction and split-regressor descriptions.
+Categorical factors are sorted by name (uppercase first), and each factor's
+levels keep the order given. ``pop_limo`` uses the
 active STUDY design to fit mass-univariate OLS, LIMO PCOut-weighted WLS, or
 Tukey-bisquare IRLS models to epoched channel or component data. The
 returned model dictionaries contain betas, fitted values, residuals, R²,

@@ -1332,6 +1332,17 @@ def test_pop_studydesign_subject_text_rejects_unknown_names():
     assert "subjselect=['S02']" in command
 
 
+def test_pop_studydesign_lists_first_level_factors_by_name():
+    design = {
+        "variable": [
+            {"label": "type", "value": ["a", "b"], "vartype": "categorical"},
+            {"label": "load", "value": [1, 2], "vartype": "categorical"},
+        ]
+    }
+    lines = studydesign_factor_lines(design, [])
+    assert lines[2:] == ["1. load = 1", "2. load = 2", "3. type = a", "4. type = b", "5. Constant"]
+
+
 def test_pop_studydesign_edits_and_lists_factors_without_a_four_variable_cap():
     study, alleeg = _two_condition_study()
     state = _editor_state(study, alleeg)
