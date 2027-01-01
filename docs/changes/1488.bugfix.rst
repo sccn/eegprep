@@ -1,0 +1,4 @@
+A ``bids_preproc`` report started in a run that loads the cleaned file from a
+saved file now lists the import and channel selection steps. Cleaned files
+written by older versions do not store these steps. To refresh them, delete
+them or run once with ``SkipIfPresent=False``.

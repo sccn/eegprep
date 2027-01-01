@@ -1,0 +1,3 @@
+``pop_load_frombids`` now keeps ``EEG["urevent"]`` in the original input order
+and links each sorted event to its original row. Events with the same latency
+keep their input order.
