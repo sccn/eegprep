@@ -523,7 +523,10 @@ The images have no significance masks. With ``return_stats=True``, ``pgroup``,
 in effect for later plots.
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
-dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
+dataset. Newly computed measures use the trial labels in
+``datasetinfo[*]["trialinfo"]``. If the STUDY has no trial labels, the measures
+save none. Use ``recompute="on"`` to refresh labels on existing measures.
+The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
 cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
 each trial's power to decibels before averaging. With ``logtrials="off"``
@@ -598,7 +601,19 @@ metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms
 before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
-and later STUDY synchronization preserves those derived rows.
+when all loaded datasets have epoch information.
+
+If any loaded dataset has an empty or missing ``EEG["epoch"]``, a new STUDY
+gets no trial labels. For a saved STUDY, ``std_checkset`` keeps the labels if
+every dataset has one label row per trial. Otherwise, it removes ``trialinfo``
+from all rows and logs a warning. ``pop_limo`` runs the same check.
+``std_makedesign`` alone never removes labels. You can still select datasets
+by condition.
+
+Calling ``std_maketrialinfo`` while epoch information is missing clears all
+trial labels, including manual ratings. Save manual ratings separately before
+rebuilding. To recover event labels, restore the missing epoch information
+and run ``std_maketrialinfo``.
 
 When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
 creates a separate cell for each combination of condition and group.

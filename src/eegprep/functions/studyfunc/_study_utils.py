@@ -296,14 +296,22 @@ def ensure_study(STUDY: dict[str, Any] | None = None) -> dict[str, Any]:
     return study
 
 
+def count_datasets_without_epochs(datasets: list[dict[str, Any]]) -> int:
+    """Count loaded datasets with no epoch metadata."""
+    return sum(_empty_value(eeg.get("epoch")) for eeg in datasets)
+
+
 def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:
     """Synchronize STUDY.datasetinfo with loaded datasets while preserving metadata edits."""
     study = ensure_study(study)
     existing = _datasetinfo_list(study.get("datasetinfo"))
     infos: list[dict[str, Any]] = []
+    missing_epochs = count_datasets_without_epochs(datasets) > 0
     for index, eeg in enumerate(datasets, start=1):
         previous = existing[index - 1] if index <= len(existing) else {}
         info = dataset_info_from_eeg(index, eeg)
+        if missing_epochs:
+            info.pop("trialinfo", None)
         for field in ("subject", "condition", "group", "session", "run", "comps", "trialinfo"):
             if not _empty_value(previous.get(field)):
                 info[field] = previous[field]
@@ -608,11 +616,10 @@ def available_variables(study: dict[str, Any]) -> list[str]:
         for key, value in info.items():
             if key not in RESERVED_VARIABLE_FIELDS and not _empty_value(value) and key not in names:
                 names.append(key)
-        for row in info.get("trialinfo") or []:
-            if isinstance(row, dict):
-                for key, value in row.items():
-                    if not _empty_value(value) and key not in names:
-                        names.append(key)
+        for row in trialinfo_rows(info.get("trialinfo")):
+            for key, value in row.items():
+                if not _empty_value(value) and key not in names:
+                    names.append(key)
     preferred = [field for field in ("condition", "group", "session", "run", "subject") if field in names]
     return preferred + sorted(name for name in names if name not in preferred)
 
@@ -623,8 +630,8 @@ def variable_values(study: dict[str, Any], label: str) -> list[Any]:
     for info in _datasetinfo_list(study.get("datasetinfo")):
         if label in info and not _empty_value(info.get(label)):
             values.append(info[label])
-        for row in info.get("trialinfo") or []:
-            if isinstance(row, dict) and label in row and not _empty_value(row.get(label)):
+        for row in trialinfo_rows(info.get("trialinfo")):
+            if label in row and not _empty_value(row.get(label)):
                 values.append(row[label])
     return _unique_eeglab_values(values)
 

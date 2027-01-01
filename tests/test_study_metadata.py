@@ -32,8 +32,8 @@ from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, zero_bytes
 
 
-def _eeg(setname="demo", *, subject="", condition="", group="", session=None, run=None, srate=250.0):
-    eeg = create_test_eeg(n_channels=4, n_samples=20, srate=srate)
+def _eeg(setname="demo", *, subject="", condition="", group="", session=None, run=None, srate=250.0, trials=1):
+    eeg = create_test_eeg(n_channels=4, n_samples=20, srate=srate, n_trials=trials)
     eeg.update(
         {
             "setname": setname,
@@ -785,7 +785,7 @@ def test_rebuild_keeps_selected_text_when_another_dataset_is_unlabelled(label, l
 
 
 def test_rebuild_distinguishes_blank_trial_text_from_empty_numbers():
-    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01", trials=2)])
     study["datasetinfo"][0]["trialinfo"] = [{"cue": "square", "code": 1}, {"cue": "circle", "code": 2}]
     study = std_makedesign(study, alleeg, 1, variable1="cue", variable2="code")
     study["datasetinfo"][0]["trialinfo"][1] = {"cue": "", "code": []}
@@ -824,7 +824,7 @@ def test_rebuild_keeps_condition_after_reload_with_variable_length_trial_events(
 
 
 def test_rebuild_preserves_trial_code_order_after_reload(tmp_path):
-    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01", trials=3)])
     study["datasetinfo"][0]["trialinfo"] = [{"code": code} for code in (1, 2, 3)]
     study = std_makedesign(study, alleeg, 1, variable1="code", values1=[3, 1])
     pop_savestudy(study, alleeg, filename="codes.study", filepath=tmp_path)
@@ -833,7 +833,7 @@ def test_rebuild_preserves_trial_code_order_after_reload(tmp_path):
     rebuilt = std_rebuilddesign(loaded, alleeg)
     assert rebuilt["design"][0]["variable"][0]["value"] == [3, 1]
     rebuilt["datasetinfo"][0]["trialinfo"] = [{"code": 2}, {"code": 3}]
-    updated = std_rebuilddesign(rebuilt, alleeg)
+    updated = std_rebuilddesign(rebuilt, [_eeg("one", subject="S01", trials=2)])
     variable = updated["design"][0]["variable"][0]
     assert variable["value"] == [3]
     assert variable["levelindex"] == [1]
