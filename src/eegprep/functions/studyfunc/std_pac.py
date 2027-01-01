@@ -142,12 +142,13 @@ def std_pac(
         freqscale=freqscale,
         pac_options=options,
     )
-    if saved["kind"] is None:
-        logger.warning("Cannot save PAC for mixed channel and component pairs")
-    elif (path := pac_file_path(EEG_or_STUDY, outputfile, saved["kind"])) is None:
-        logger.warning("Cannot save PAC without a dataset filename or outputfile")
-    else:
-        save_pac_file(path, EEG_or_STUDY, saved, parameters)
+    if not is_on(getparams):
+        if saved["kind"] is None:
+            logger.warning("Cannot save PAC for mixed channel and component pairs")
+        elif (path := pac_file_path(EEG_or_STUDY, outputfile, saved["kind"])) is None:
+            logger.warning("Cannot save PAC without a dataset filename or outputfile")
+        else:
+            save_pac_file(path, EEG_or_STUDY, saved, parameters)
     command = _dataset_history_command(
         components1=components1,
         components2=components2,

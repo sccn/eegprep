@@ -164,6 +164,33 @@ def test_std_pac_files(tmp_path):
     assert not {"rmcomps", "interp", "chanlabels1", "chanlabels2"}.intersection(components)
 
 
+@pytest.mark.parametrize("option", ["subwin", "winsize"])
+def test_std_pac_saves_none_as_matlab_empty(epochs, tmp_path, option):
+    eeg = pop_select(epochs, trial=list(range(1, 21)))
+    eeg.update(filename="S1.set", filepath=str(tmp_path))
+    std_pac(eeg, channels1=[1], channels2=[2], **_FILE_OPTIONS, **{option: None})
+
+    data = loadmat(tmp_path / "S1.datpac")
+    params = data["parameters"][0]
+    assert params[-4].item() == option
+    assert params[-3].shape == (0, 0)
+    assert params[-3].dtype == np.float64
+    assert data["chan1_2_pac"].shape == (4, 25)
+
+
+def test_std_pac_getparams_preserves_file(epochs, tmp_path):
+    eeg = pop_select(epochs, trial=list(range(1, 21)))
+    eeg.update(filename="S1.set", filepath=str(tmp_path))
+    path = tmp_path / "S1.datpac"
+    std_pac(eeg, channels1=[1, 3], channels2=[2], **_FILE_OPTIONS)
+    before = path.read_bytes()
+
+    std_pac(eeg, channels1=[1], channels2=[2], getparams="on", **_FILE_OPTIONS)
+    assert path.read_bytes() == before
+    std_pac(eeg, channels1=[1], channels2=[2], getparams="on", outputfile=str(tmp_path / "new"), **_FILE_OPTIONS)
+    assert not (tmp_path / "new.datpac").exists()
+
+
 def test_std_pac_without_filename(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)))

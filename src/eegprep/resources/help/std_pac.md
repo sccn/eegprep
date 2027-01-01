@@ -13,11 +13,12 @@ channel pairs or `S1.icapac` for component pairs beside the dataset.
 Use `outputfile` to supply a path without the extension. If neither name
 is set, the function returns the result without writing a file.
 
-Each call replaces the file with the requested pairs. The file keeps the
-full time and frequency grid, including complex values for methods that
-produce them. Only the returned values are limited by `timerange` and
-`freqrange`. EEGLAB can reuse the file when the options and input signals
-match. EEGPrep recomputes the result on each single dataset call.
+With `getparams="on"`, the call leaves existing files untouched and writes
+no new file. Otherwise, each save replaces the file with the requested pairs.
+The file keeps the full time and frequency grid, including complex values
+for methods that produce them. Only the returned values are limited by
+`timerange` and `freqrange`. EEGLAB can reuse the file when the options
+and input signals match. EEGPrep recomputes the result on each single dataset call.
 
 On a STUDY, amplitude and phase channels are matched across datasets by label.
 Numeric channel selections start at 1 in the merged montage from

@@ -55,7 +55,7 @@ def save_pac_file(path: Path, EEG: dict[str, Any], saved: dict[str, Any], params
     ]
     for key, value in params["pac_options"].items():
         if key != "newfig":
-            parameters.extend([key, value])
+            parameters.extend([key, np.zeros((0, 0)) if value is None else value])
     parameters.extend(["freqs", params["freqs"]])
 
     trials = source.shape[2] if source.ndim == 3 else 1
