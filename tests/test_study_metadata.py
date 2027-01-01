@@ -835,6 +835,39 @@ def test_rebuild_drops_missing_group_selection_only_in_requested_design():
     assert updated["currentdesign"] == 2
 
 
+@pytest.mark.parametrize("field", ["group", "condition"])
+def test_rebuild_keeps_cleared_study_label(field):
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", **{field: "a"}), _eeg("two", subject="S02", **{field: "b"})]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1=field, values1=["a"])
+    assert study["design"][0]["variable"][0]["value"] == ["a"]
+    study["datasetinfo"][0][field] = ""
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["datasetinfo"][0][field] == ""
+    assert rebuilt[field] == ["b"]
+    assert rebuilt["design"][0]["variable"] == []
+    assert alleeg[0][field] == "a"
+
+
+@pytest.mark.parametrize("field", ["session", "run"])
+def test_checkset_keeps_cleared_study_number(field):
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", **{field: 1}), _eeg("two", subject="S02", **{field: 2})]
+    )
+    study["datasetinfo"][0][field] = []
+
+    checked, _ = std_checkset(study, alleeg)
+    assert checked["datasetinfo"][0][field] == []
+    assert alleeg[0][field] == 1
+
+
+def test_pop_study_assigns_missing_subjects():
+    study, _ = pop_study(None, [_eeg("one"), _eeg("two")])
+    assert study["subject"] == ["S1", "S2"]
+
+
 def test_rebuild_keeps_condition_after_reload_with_variable_length_trial_events(epochs, tmp_path):
     study, alleeg = pop_study(None, [dict(epochs, subject="S01", condition=c) for c in ("pre", "post")])
     study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["pre"])
