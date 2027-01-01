@@ -3523,6 +3523,29 @@ def test_std_erpplot_topography_omits_colorbar(options):
         plt.close(figure)
 
 
+def test_topography_rejects_color_limits_that_do_not_increase():
+    study, alleeg, labels = _sample_topography_study()
+    study, alleeg = std_precomp(study, alleeg, "channels", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID)
+    window = {"topotime": [100, 200]}
+    grid = {"topotime": 500, "topofreq": 8}
+    cases = [
+        (std_erpplot, {**window, "caxis": [14, -7]}),
+        (std_erpplot, {**window, "caxis": [5, 5]}),
+        (std_erpplot, {**window, "caxis": 5}),
+        (std_erpplot, {**window, "caxis": [-1, 0, 1]}),
+        (std_erpplot, {**window, "caxis": [np.nan, 5]}),
+        (std_erpplot, {**window, "caxis": [-np.inf, 5]}),
+        (std_specplot, {"topofreq": 10, "ylim": [5, 5]}),
+        (std_erspplot, {**grid, "ersplim": [3, -3]}),
+        (std_itcplot, {**grid, "caxis": [0.5, -0.5]}),
+    ]
+    before = plt.get_fignums()
+    for plot, options in cases:
+        with pytest.raises(ValueError, match="two finite increasing values"):
+            plot(study, alleeg, channels=labels, **options)
+    assert plt.get_fignums() == before
+
+
 def test_std_erpplot_topography_constant_maps_match_colorbar():
     study, alleeg, labels = _sample_topography_study(constant=True)
     *_, figure = std_erpplot(study, alleeg, channels=labels, topotime=[100, 200])
