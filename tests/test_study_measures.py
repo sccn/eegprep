@@ -319,17 +319,9 @@ def _rotate_distinct_ica(eeg: dict, shift: int, angle: float, trial_offset: int)
     updated["icaact"] = []
     updated["chanlocs"] = list(updated["chanlocs"])
     trials = int(updated.get("trials", 1) or 1)
-    raw_epochs = updated.get("epoch")
-    epochs = raw_epochs.tolist() if isinstance(raw_epochs, np.ndarray) else list(raw_epochs or [])
-    trial_rows = []
-    new_epochs = []
-    for idx in range(trials):
-        cond = "target" if (idx + trial_offset) % 2 == 0 else "standard"
-        base_epoch = epochs[idx] if idx < len(epochs) and isinstance(epochs[idx], dict) else {}
-        new_epochs.append({**base_epoch, "trial_cond": cond})
-        trial_rows.append({"trial_cond": cond})
-    updated["epoch"] = new_epochs
-    updated["trialinfo"] = trial_rows
+    conditions = ["target" if (idx + trial_offset) % 2 == 0 else "standard" for idx in range(trials)]
+    updated["event"] = [{**event, "trial_cond": conditions[int(event["epoch"]) - 1]} for event in updated["event"]]
+    updated["trialinfo"] = [{"trial_cond": condition} for condition in conditions]
     return updated
 
 

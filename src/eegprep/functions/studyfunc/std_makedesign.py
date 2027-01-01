@@ -145,12 +145,13 @@ def _design_variables(
     defaultdesign: str,
 ) -> list[dict[str, Any]]:
     labels = available_variables(study)
-    factors, _factor_values, _subjects, paired = std_getindvar(study)
+    factors, factor_values, _subjects, paired = std_getindvar(study)
+    levels = dict(zip(factors, factor_values, strict=True))
     first = specs[0][0]
     if defaultdesign != "forceoff" and all(label is None for label, _, _ in specs[1:]):
         if first is None:
-            specs = _default_specs(study, labels)
-        elif not _empty_label(first) and first != "group" and "group" in factors:
+            specs = tuple((label, levels[label], "categorical") for label in ("condition", "group") if label in levels)
+        elif not _empty_label(first) and first != "group" and "group" in levels:
             # Avoid duplicating group when it is already first (sccn/eeglab#1323).
             specs = (specs[0], ("group", *specs[1][1:]), *specs[2:])
     paired_by_label = dict(zip(factors, paired, strict=True))
@@ -165,7 +166,7 @@ def _design_variables(
             raise ValueError(f"Unknown STUDY design variable: {label}")
         parsed_values = parse_design_values(values)
         if not parsed_values:
-            parsed_values = variable_values(study, label)
+            parsed_values = levels.get(label) or variable_values(study, label)
         vartype_text = _vartype(vartype)
         variable = {
             "label": label,
@@ -176,13 +177,6 @@ def _design_variables(
         }
         variables.append(variable)
     return variables
-
-
-def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str | None, Any, str], ...]:
-    varying_labels = [label for label in labels if len(variable_values(study, label)) > 1]
-    first = "condition" if "condition" in varying_labels else (varying_labels[0] if varying_labels else None)
-    second = "group" if "group" in varying_labels and first != "group" else None
-    return ((first, None, "categorical"), (second, None, "categorical"), (None, None, ""), (None, None, ""))
 
 
 def _has_field(study: dict[str, Any], label: str) -> bool:
