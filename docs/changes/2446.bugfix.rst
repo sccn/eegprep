@@ -1,0 +1,4 @@
+With ``ReturnData=True``, ``bids_preproc`` keeps a locked or unreadable final file,
+reports that recording as failed, and continues processing the other recordings.
+A single-file call now returns ``None`` in this case instead of raising
+``PermissionError``.

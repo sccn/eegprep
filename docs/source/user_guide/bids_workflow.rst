@@ -559,7 +559,9 @@ continues with the next recording. This repair keeps the existing
 ``desc-epoch`` file, unless cleaning, ICA or ICLabel has to run again too: the
 ``desc-epoch`` file is then rebuilt as described in the next section. The
 repair does not replace a file that it has no permission to read, or a MATLAB
-v7.3 file that another program is writing. With ``ReturnData=False``,
+v7.3 file that another program is writing. The recording is reported as
+failed, its entry in the returned list is ``None``, and the other recordings
+are still processed. With ``ReturnData=False``,
 ``bids_preproc`` checks the header and that the sample file exists, and repairs
 the ``desc-final`` file in the same way. It does not read the samples, so it
 cannot detect damaged ones.
