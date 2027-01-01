@@ -1783,11 +1783,12 @@ def test_pop_limo_stores_channel_locations_of_a_loaded_dataset():
     ]
 
 
-@pytest.mark.parametrize(("selected", "indices"), [([""], [1]), (["S02"], [2])])
-def test_pop_limo_selects_by_stored_subject(selected, indices):
+@pytest.mark.parametrize("selected", [[""], ["S02"]])
+def test_pop_limo_fits_all_datasets_without_changing_design_cases(selected):
     study, alleeg = pop_study(None, [_limo_eeg(1), _limo_eeg(2)], name="Subjects")
     study["datasetinfo"][0]["subject"] = ""
     study, _ = std_maketrialinfo(study, alleeg)
     study = std_makedesign(study, alleeg, 1, variable1="face", subjselect=selected)
-    _, _, files = pop_limo(study, alleeg, method="OLS")
-    assert files["dataset_indices"] == indices
+    fitted, _, files = pop_limo(study, alleeg, method="OLS")
+    assert fitted["design"][0]["cases"]["value"] == selected
+    assert files["dataset_indices"] == [1, 2]

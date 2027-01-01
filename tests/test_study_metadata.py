@@ -1119,3 +1119,31 @@ def test_subject_fallback_requires_missing_key(fields, expected):
     row.update(fields)
     checked, _ = std_checkset(study, alleeg)
     assert checked["datasetinfo"][0]["subject"] == expected
+
+
+@pytest.mark.parametrize("selected", [["", "S02"], [""]])
+def test_loadstudy_keeps_blank_design_cases(tmp_path, selected):
+    datasets = [_eeg("one"), _eeg("two", subject="S02")]
+    for eeg in datasets:
+        eeg["filepath"] = str(tmp_path)
+        eeg["saved"] = "no"
+    study, alleeg = std_editset(None, datasets, name="Subjects")
+    study = std_makedesign(study, alleeg, 1, variable1="", variable2="", subjselect=selected)
+    assert study["design"][0]["cases"]["value"] == selected
+    pop_savestudy(study, alleeg, filename="subjects.study", filepath=tmp_path, resavedatasets="on")
+
+    loaded, _ = pop_loadstudy("subjects.study", filepath=tmp_path)
+    assert loaded["design"][0]["cases"]["value"] == selected
+
+
+def test_blank_subjects_pair_conditions_but_not_numeric_trial_ratings():
+    study, alleeg = std_editset(None, [_eeg(c, condition=c) for c in "ab"], name="Ratings")
+    for rating, info in enumerate(study["datasetinfo"], 1):
+        info["trialinfo"] = [{"rating": rating, "face": face} for face in "xyxy"]
+
+    factors, _, _, paired = std_getindvar(study)
+    assert paired[factors.index("condition")] == "on"
+    for field, pairing in [("rating", "off"), ("face", "on")]:
+        assert paired[factors.index(field)] == pairing
+        design = std_makedesign(study, alleeg, 1, variable1=field, variable2="none")
+        assert design["design"][0]["variable"][0]["pairing"] == pairing

@@ -21,7 +21,11 @@ def std_getindvar(
     mode: str = "both",
     scandesign: bool | int = False,
 ) -> tuple[list[str], list[list[Any]], list[list[list[Any]]], list[str]]:
-    """Return STUDY factor names, values, subject groupings, and pairing flags."""
+    """Return STUDY factor names, values, subject groupings, and pairing flags.
+
+    Trial factors have empty subject lists. Text trial factors are paired
+    and numeric trial factors are unpaired.
+    """
     study = ensure_study(STUDY)
     mode = str(mode or "both").lower()
     if mode not in {"datinfo", "trialinfo", "both"}:
@@ -87,16 +91,21 @@ def _append_trial_factors(
             continue
         factors.append(label)
         factorvals.append(values)
-        value_subjects = [
-            _unique_subjects(
-                info.get("subject")
-                for info in infos
-                if any(_equal_value(row.get(label), value) for row in trialinfo_rows(info.get("trialinfo")))
-            )
-            for value in values
-        ]
-        subjects.append(value_subjects)
-        paired.append("on" if _paired_subject_sets(value_subjects) else "off")
+        subjects.append([])
+        paired.append("on" if _has_text_values(infos, label) else "off")
+
+
+def _has_text_values(infos: list[dict[str, Any]], label: str) -> bool:
+    # std_getindvar.m lines 133 to 137 check the first value per dataset. Blank fields can be absent here.
+    for info in infos:
+        for row in trialinfo_rows(info.get("trialinfo")):
+            value = row.get(label)
+            if _empty_value(value):
+                continue
+            if isinstance(value, str):
+                return True
+            break
+    return False
 
 
 def _append_design_values(study: dict[str, Any], factors: list[str], factorvals: list[list[Any]]) -> None:

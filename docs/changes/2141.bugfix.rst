@@ -1,2 +1,4 @@
 STUDY checks now keep blank subject codes instead of restoring a dataset code or assigning a new one.
 Datasets with blank codes count as one subject for pairing and averaging.
+Saving and loading a STUDY preserves blank subjects in the design.
+First-level LIMO models include every dataset even when the design selects only some subjects.
