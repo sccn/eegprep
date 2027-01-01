@@ -201,16 +201,20 @@ For example, two datasets with 32 and 31 components contribute 63 pairs.
 The component axis has 32 positions, and only the second dataset has
 ``NaN`` in place of component 32.
 
-``std_precomp`` reuses measures only for the same datasets in the same order.
-If you add, remove, replace, rename or reorder datasets, the next call for
-channels or components recomputes the requested measures and discards the
-other stored measures for that target. Changing a subject, condition, group,
-session or run in ``STUDY.datasetinfo`` has the same effect. A STUDY from an
-earlier version without dataset identities needs this update once.
+After you remove, rename or reorder datasets, ``std_precomp`` recalculates
+the measures you request. It keeps other measures and unselected channels
+when each remaining dataset matches exactly one stored row. For example,
+after removing S1 with ``std_rmdat`` or a removal command in ``std_editset``,
+you can recompute S2's ERP and still read S2's spectrum. Combining removal
+with metadata edits in ``std_editset`` clears stored measures.
 
-EEGPrep checks the set name, file name, folder and dataset metadata. If you
-change data in memory without changing these values, use ``recompute='on'``
-for each measure you need.
+EEGPrep checks the set name, file name, folder and dataset metadata. For a
+rename, it matches subject, condition, group, session and run. A conflict
+with these fields in ALLEEG rules out a rename. If a dataset is new, the
+match is ambiguous or the stored identities are missing, recompute all
+measures you need. Replacing data under the same metadata can look like
+a rename. Use ``recompute='on'`` for **each affected measure** after such
+a replacement or after changing data in memory.
 
 The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
 ``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
@@ -219,9 +223,7 @@ reordering datasets returns the stored rows of the current datasets in
 ``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` removes
 subjects who are no longer in the STUDY from design cases. It logs one warning
 per affected design. If it removes child clusters, it logs a separate warning
-and keeps stored parent component measures. Replacing a file under the same
-subject and metadata returns the old stored rows until ``std_precomp`` runs
-again. Adding an uncached dataset,
+and keeps stored parent component measures. Adding an uncached dataset,
 changing ``subject`` or other metadata to an uncached combination, or reading
 measures without dataset identities raises an error that asks you to run
 ``std_precomp`` again.

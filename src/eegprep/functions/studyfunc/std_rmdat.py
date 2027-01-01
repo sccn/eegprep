@@ -12,6 +12,7 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     sync_study_datasets,
 )
+from eegprep.functions.studyfunc.std_precomp import _restore_removed_dataset_measures
 from eegprep.functions.studyfunc.std_substudy import std_substudy
 
 
@@ -74,6 +75,7 @@ def std_rmdat(
         return (study, datasets, removed, command) if return_com else (study, datasets, removed)
     keep = [index for index in range(1, total + 1) if index not in remove]
     output_study, output_alleeg, _sub_command = std_substudy(study, datasets, dataset=keep, rmdat="on", return_com=True)
+    _restore_removed_dataset_measures(study, output_study, output_alleeg)
     return (output_study, output_alleeg, removed, command) if return_com else (output_study, output_alleeg, removed)
 
 
