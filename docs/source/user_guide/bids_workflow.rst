@@ -259,6 +259,9 @@ by channel number (for example, ``E3`` for the third channel). A numeric label
 uses its stored value, so the number 12 becomes ``E12``. If channel import is
 enabled and ``channels.tsv`` has a row for that channel, its name replaces
 the generated label. Text names such as ``01`` keep their leading zeros.
+For these recordings, the default lookup uses the standard DIPFIT template
+unless the metadata identifies an EGI system. A generated name like ``E3``
+alone does not establish an electrode position.
 
 A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``

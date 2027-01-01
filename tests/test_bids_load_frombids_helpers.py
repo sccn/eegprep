@@ -1799,6 +1799,17 @@ def test_pop_load_frombids_set_labels(tmp_path: Path, labels, names, repaired, b
     if bidschanloc and names:
         assert [ch["type"] for ch in channels[:2]] == ["EEG", "EOG"]
         assert [ch["ref"] for ch in channels[:2]] == ["R1", "R2"]
+    # Recorded from pop_importbids with DIPFIT standard_1005.elc. E labels have no match.
+    positions = {
+        "C1": [-9.983899999999986, 36.158, 89.752],
+        "Cz": [-9.167000000000016, -0.40089999999999965, 100.244],
+        "Pz": [-81.11499999999997, -0.3246999999999847, 82.61499999999998],
+    }
+    for ch in channels:
+        if infer_locations is None and ch["labels"] in positions:
+            np.testing.assert_array_equal([ch[a] for a in "XYZ"], positions[ch["labels"]])
+        else:
+            assert all(_empty_coordinate(ch[a]) for a in "XYZ")
     assert not any("not found in EEG" in msg for msg in report["Warnings"])
     assert report["Warnings"].count("channel labels should not be empty, creating unique labels") == int("" in labels)
 
