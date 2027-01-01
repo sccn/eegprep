@@ -17,6 +17,7 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
 from eegprep.functions.studyfunc.pop_importgroupvar import pop_importgroupvar
 from eegprep.functions.studyfunc.pop_listfactors import pop_listfactors
+from eegprep.functions.studyfunc.pop_studydesign import pop_studydesign
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_builddesignmat import std_builddesignmat
 from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
@@ -327,6 +328,27 @@ def test_std_makedesign_keeps_explicit_trial_subject(epochs):
     (variable,) = result["design"][0]["variable"]
     assert variable["label"] == "subject"
     assert variable["value"] == ["S01", "S02"]
+
+
+def test_pop_studydesign_reads_trial_subject_of_a_new_study(epochs):
+    datasets = [
+        dict(epochs, subject=subject, event=[dict(event, subject=subject) for event in epochs["event"]])
+        for subject in ("S01", "S02")
+    ]
+    new_study, new_alleeg = pop_study(None, datasets)
+    study, _, command = pop_studydesign(
+        new_study, new_alleeg, 1, variable1="subject", variable2="none", return_com=True
+    )
+    namespace = {
+        "STUDY": new_study,
+        "ALLEEG": new_alleeg,
+        "std_maketrialinfo": std_maketrialinfo,
+        "std_makedesign": std_makedesign,
+    }
+    exec(command, namespace)
+    for result in (study, namespace["STUDY"]):
+        (variable,) = result["design"][0]["variable"]
+        assert (variable["label"], variable["value"]) == ("subject", ["S01", "S02"])
 
 
 @pytest.mark.parametrize(

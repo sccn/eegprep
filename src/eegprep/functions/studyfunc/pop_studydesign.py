@@ -804,7 +804,13 @@ def _ensure_trialinfo(
         and key.removeprefix("variable").isdigit()
         and str(options[key]).strip().lower() not in {"", "none", "[]"}
     ]
-    if not labels or all(label in available_variables(study) for label in labels):
+    known = set(available_variables(study))
+    if "subject" not in std_getindvar(study)[0] and any(
+        "subject" in event for eeg in datasets for event in eeg["event"]
+    ):
+        # The dataset subjects are the cases. Only the events make subject a design variable.
+        known.discard("subject")
+    if known.issuperset(labels):
         return study, ""
     study, _rows = std_maketrialinfo(study, datasets)
     return study, "STUDY, alltrialinfo = std_maketrialinfo(STUDY, ALLEEG)\n"
