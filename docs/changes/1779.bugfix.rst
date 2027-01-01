@@ -1,0 +1,3 @@
+``pop_loadstudy`` now preserves numeric design levels and restores missing
+trial information from the STUDY when there is one row per epoch. Recomputing
+ERPs with ``savetrials="on"`` keeps the same trials in each design cell.
