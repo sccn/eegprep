@@ -425,12 +425,7 @@ def _store_removed_ref_channels(EEG: dict, removed: list[dict[str, Any]]) -> Non
     if not removed:
         return
     chaninfo = EEG.setdefault("chaninfo", {})
-    existing = chaninfo.get("nodatchans", [])
-    if isinstance(existing, np.ndarray):
-        existing = existing.tolist()
-    if isinstance(existing, dict):
-        existing = [existing]
-    chaninfo["nodatchans"] = list(existing) + removed
+    chaninfo["nodatchans"] = _chanlocs_as_list(chaninfo.get("nodatchans", [])) + removed
 
 
 def _remove_channels_by_labels(EEG: dict, labels: list[str]) -> dict:

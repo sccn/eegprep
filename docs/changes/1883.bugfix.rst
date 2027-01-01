@@ -1,0 +1,10 @@
+When you request a column other than ``type``, ``pop_load_frombids`` now
+renames ``type`` to ``trial_type`` before lookup if ``trial_type`` is absent.
+For example, if the table has ``value`` and ``type`` but no ``trial_type``,
+``eventtype="value"`` now uses ``value`` for labels and preserves ``type``
+as ``trial_type``.
+If the requested column is still missing, labels come from ``type`` when
+both ``type`` and ``trial_type`` are present. Otherwise the labels are empty.
+
+When ``pop_importbids`` applies ``eventtype="value"`` across files, a file
+with only ``type`` for labels gets empty labels and a warning.

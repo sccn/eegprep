@@ -8,12 +8,14 @@ from typing import Any
 from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.studyfunc._study_utils import (
+    RESERVED_VARIABLE_FIELDS,
     _empty_value,
     available_variables,
     build_python_call,
     parse_design_values,
     store_consistency,
     sync_study_datasets,
+    trialinfo_rows,
     variable_values,
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
@@ -49,10 +51,17 @@ def std_makedesign(
 ) -> Any:
     """Create or replace a 1-based STUDY design.
 
+    When only ``variable1`` is named, a varying ``group`` becomes the second
+    factor unless it is already first or ``defaultdesign="forceoff"``.
+    Set ``variable2="none"`` or ``variable2=""`` to keep one factor.
+
     Design metadata and factor selections are stored. ``delfiles`` controls
     cached measure arrays: ``'on'`` or ``'limited'`` clear them on the design
     change, while ``'off'`` preserves any precomputed ``changrp``/``cluster``
     measures attached to the redefined design.
+
+    A named variable is omitted if its field is empty in every dataset and
+    trial. A name found in no dataset or trial raises ``ValueError``.
     """
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
@@ -136,18 +145,22 @@ def _design_variables(
     defaultdesign: str,
 ) -> list[dict[str, Any]]:
     labels = available_variables(study)
-    # Omitted variables fall back to condition/group. An explicit '' or 'none'
-    # clears that slot, matching EEGLAB, and must not restore the fallback.
-    omitted = all(label is None for label, _values, _vartype in specs)
-    if omitted and defaultdesign != "forceoff":
-        specs = _default_specs(study, labels)
     factors, _factor_values, _subjects, paired = std_getindvar(study)
+    first = specs[0][0]
+    if defaultdesign != "forceoff" and all(label is None for label, _, _ in specs[1:]):
+        if first is None:
+            specs = _default_specs(study, labels)
+        elif not _empty_label(first) and first != "group" and "group" in factors:
+            # Avoid duplicating group when it is already first (sccn/eeglab#1323).
+            specs = (specs[0], ("group", *specs[1][1:]), *specs[2:])
     paired_by_label = dict(zip(factors, paired, strict=True))
     variables = []
     for label, values, vartype in specs:
         if _empty_label(label):
             continue
         label = str(label)
+        if label not in labels and _has_field(study, label):
+            continue
         if label not in labels:
             raise ValueError(f"Unknown STUDY design variable: {label}")
         parsed_values = parse_design_values(values)
@@ -170,6 +183,14 @@ def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str 
     first = "condition" if "condition" in varying_labels else (varying_labels[0] if varying_labels else None)
     second = "group" if "group" in varying_labels and first != "group" else None
     return ((first, None, "categorical"), (second, None, "categorical"), (None, None, ""), (None, None, ""))
+
+
+def _has_field(study: dict[str, Any], label: str) -> bool:
+    return any(
+        (label in info and label not in RESERVED_VARIABLE_FIELDS)
+        or any(label in row for row in trialinfo_rows(info.get("trialinfo")))
+        for info in study["datasetinfo"]
+    )
 
 
 def _subject_values(study: dict[str, Any], subjselect: Any) -> list[Any]:
@@ -203,10 +224,10 @@ def _history_command(
 ) -> str:
     kwargs: dict[str, Any] = {"name": design["name"], "delfiles": delfiles, "defaultdesign": defaultdesign}
     variables = [variable for variable in design.get("variable") or [] if variable.get("label")]
-    # EEGLAB's recorded command omits empty labels. Re-running it restores the
-    # default condition variable, so an empty design records explicit 'none'.
+    # Explicit clears keep replay from restoring omitted default factors.
     if not variables:
         kwargs["variable1"] = "none"
+    if len(variables) < 2:
         kwargs["variable2"] = "none"
     for index, variable in enumerate(variables, start=1):
         kwargs[f"variable{index}"] = variable["label"]

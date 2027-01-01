@@ -14,9 +14,9 @@ from scipy.cluster import vq
 import eegprep
 from eegprep.functions.statistics import StatcondFieldtripResult, statcondfieldtrip
 from tests.eeglab_tests import eeglab_test
-from tests.test_statcond_eeglab_tests import _legacy_assertsame, _matlab_cells
+from tests.test_statcond_eeglab_tests import _legacy_assertsame, _matlab_cells, _unequal_conditions
 
-# Cluster-policy oracle: fieldtrip/fieldtrip@8e2307d7e7284c6870a5d12e244d9dc95a1faae3,
+# Cluster-policy oracle: fieldtrip/fieldtrip@1dc3bf1d56f7641564e4dc2e9427fd2fd3140c80,
 # ft_statistics_montecarlo.m and private/clusterstat.m. The exhaustive fixtures
 # below independently check its label-exchangeability and maxsum principles.
 
@@ -147,6 +147,26 @@ def _reference_conditions() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     second = rng.normal(loc=0.5, size=10)
     third = rng.normal(loc=0.2, size=10)
     return first, second, third
+
+
+@pytest.mark.parametrize(("n_conditions", "df"), [(2, 6), (3, (2, 9))])
+def test_statcondfieldtrip_unequal_counts_use_unpaired_test(n_conditions, df, caplog):
+    a, b = _unequal_conditions()
+    data = [a, b, a[:, :4]][:n_conditions]
+    expected = statcondfieldtrip(data, paired="off")
+    result = statcondfieldtrip(data, paired="on")
+
+    assert result.paired is False
+    assert result.df == expected.df == df
+    np.testing.assert_array_equal(result.stat, expected.stat)
+    np.testing.assert_array_equal(result.pvalue, expected.pvalue)
+    assert len(caplog.records) == 1
+    assert "using unpaired statistics" in caplog.messages[0]
+
+
+def test_statcondfieldtrip_equal_counts_still_reject_paired_anova():
+    with pytest.raises(NotImplementedError, match="paired one-way ANOVA"):
+        statcondfieldtrip(_reference_conditions(), paired="on")
 
 
 def _assert_active_vector_calls() -> None:
@@ -328,13 +348,57 @@ def test_statcondfieldtrip_montecarlo_max_correction_is_seeded_and_familywise():
     assert result.method == "montecarlo"
     assert result.surrogate.shape == (5, 128)
     np.testing.assert_array_equal(result.pvalue, repeated.pvalue)
-    null_maximum = np.max(np.abs(result.surrogate), axis=0)
-    expected = (np.sum(null_maximum >= np.abs(result.stat)[:, np.newaxis], axis=-1) + 1) / 129
+    observed = result.stat[:, np.newaxis]
+    right = np.sum(result.surrogate.max(axis=0) >= observed, axis=-1)
+    left = np.sum(result.surrogate.min(axis=0) <= observed, axis=-1)
+    expected = np.minimum(1.0, 2 * (np.minimum(right, left) + 1) / 129)
     np.testing.assert_array_equal(result.pvalue, expected)
-    np.testing.assert_allclose(result.pvalue * 129, np.round(result.pvalue * 129), atol=1e-13)
 
-    pointwise_expected = (np.sum(np.abs(result.surrogate) >= np.abs(result.stat)[:, np.newaxis], axis=-1) + 1) / 129
+    right = np.sum(result.surrogate >= observed, axis=-1)
+    left = np.sum(result.surrogate <= observed, axis=-1)
+    pointwise_expected = np.minimum(1.0, 2 * (np.minimum(right, left) + 1) / 129)
     np.testing.assert_array_equal(result.raw_pvalue, pointwise_expected)
+
+
+def test_statcondfieldtrip_exact_max_ignores_undefined_f_tests():
+    rng = np.random.default_rng(1656)
+    rng.standard_normal(126)
+    shift = np.array([1.5, 1.2, 0.0, -1.4, -1.1, 0.3])[:, None]
+    fa = rng.standard_normal((6, 2))
+    fb = rng.standard_normal((6, 2)) + shift
+    fc = rng.standard_normal((6, 3)) - shift
+    for group in (fa, fb, fc):
+        group[2] = 0.0
+
+    result = statcondfieldtrip([fa, fb, fc], paired=False, method="montecarlo", naccu="all", mcorrect="max", alpha=0.05)
+
+    expected = np.array([4, 180, np.nan, 38, 120, 140]) / 210
+    np.testing.assert_allclose(result.pvalue, expected, rtol=0, atol=1e-12, equal_nan=True)
+    np.testing.assert_array_equal(result.mask, [True, False, False, False, False, False])
+
+
+@pytest.mark.parametrize("mcorrect", ["none", "max", "cluster"])
+def test_statcondfieldtrip_exact_unequal_groups_double_the_smaller_tail(mcorrect):
+    first = np.array([[9, 7], [1, 2]])
+    second = np.array([[1, 2, 4], [6, 8, 9.5]])
+    options = {"neighbours": np.zeros((2, 2)), "clustercritval": 1.0} if mcorrect == "cluster" else {}
+
+    result = statcondfieldtrip(
+        [first, second], paired="off", method="montecarlo", naccu="all", mcorrect=mcorrect, **options
+    )
+
+    np.testing.assert_array_equal(result.pvalue, [0.2, 0.2])
+
+
+def test_statcondfieldtrip_exact_max_ignores_undefined_tests():
+    first = np.array([[1, 2, 3, 4], [1, -2, 3, 1], [0, 0, 0, 0]])
+
+    result = statcondfieldtrip(
+        [first, np.zeros_like(first)], paired="on", method="montecarlo", naccu="all", mcorrect="max"
+    )
+
+    np.testing.assert_array_equal(result.pvalue, [0.125, 0.75, np.nan])
+    np.testing.assert_array_equal(result.mask, [False, False, False])
 
 
 def test_statcondfieldtrip_exact_paired_cluster_null_is_exhaustively_checkable():
@@ -358,8 +422,8 @@ def test_statcondfieldtrip_exact_paired_cluster_null_is_exhaustively_checkable()
     np.testing.assert_allclose(result.cluster_critical_value, critical)
     np.testing.assert_allclose(np.sort(result.cluster_null), [0.0] * 6 + [5 * np.sqrt(3)] * 2, atol=1e-14)
     np.testing.assert_allclose(result.raw_pvalue, [0.25, 0.25, 0.25])
-    np.testing.assert_allclose(result.pvalue, [0.25, 0.25, 0.25])
-    np.testing.assert_array_equal(result.mask, [True, True, True])
+    np.testing.assert_allclose(result.pvalue, [0.25, 0.25, 0.5])
+    np.testing.assert_array_equal(result.mask, [True, True, False])
     np.testing.assert_array_equal(result.cluster_labels, [1, 1, 2])
     assert result.exact is True
     assert [(cluster.sign, cluster.indices) for cluster in result.clusters] == [
@@ -367,11 +431,10 @@ def test_statcondfieldtrip_exact_paired_cluster_null_is_exhaustively_checkable()
         (-1, (2,)),
     ]
     np.testing.assert_allclose([cluster.mass for cluster in result.clusters], [5 * np.sqrt(3), 3 * np.sqrt(3)])
-    np.testing.assert_allclose([cluster.pvalue for cluster in result.clusters], [0.25, 0.25])
+    np.testing.assert_allclose([cluster.pvalue for cluster in result.clusters], [0.25, 0.5])
 
-    # Three paired cases have exactly 2**3 label-swap assignments. Independent
-    # enumeration confirms that only the unchanged and globally swapped designs
-    # cross the two-sided threshold, so the exact cluster probability is 2/8.
+    # Of eight swaps, one reaches the positive mass and two reach the negative
+    # mass in their respective tails. Doubling gives 2 * 1/8 and 2 * 2/8.
     exhaustive = []
     for signs in product((-1.0, 1.0), repeat=3):
         statistic = scipy_stats.ttest_1samp(first * np.asarray(signs), 0.0, axis=-1).statistic
