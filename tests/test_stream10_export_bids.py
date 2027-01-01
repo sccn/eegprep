@@ -697,7 +697,7 @@ def test_import_participant_index_ignores_trailing_tabs(filtered_bids_root, tmp_
         f"participant_id\tage\nsub-03\t3{tab}\nsub-01\t4{tab}\nsub-02\t1\t\n"
     )
     _, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out", subjects=[1])
-    assert _imported_subjects(alleeg) == ["03"]
+    assert _imported_subjects(alleeg) == ["sub-03"]
 
 
 @pytest.mark.parametrize(
