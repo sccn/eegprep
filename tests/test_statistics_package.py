@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 import os
 from itertools import permutations
 from pathlib import Path
@@ -185,6 +186,21 @@ def test_statcond_unpaired_default_matches_explicit_inhomogenous_variance():
     npt.assert_array_equal(np.asarray(default.df), np.asarray(explicit.df))
     npt.assert_array_equal(default.pvalue, explicit.pvalue)
     assert not np.allclose(default.stat, pooled.stat)
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
+@pytest.mark.parametrize("offset", [False, True])
+def test_statcond_unpaired_unequal_groups_preserve_f_across_orders(order, offset):
+    x = [np.array([v], dtype=float) for v in ([-1, 1], [1, 3] * 2, [1, 3] * 3)]
+    groups = [1 + math.ulp(1.0) * x[k] if offset else x[k] for k in order]
+
+    f_values, df = anova1_cell(groups)
+    result = statcond(groups, paired="off")
+
+    assert df == result.df == (2, 9)
+    npt.assert_allclose(f_values, 2.5, rtol=1e-12)
+    npt.assert_allclose(result.stat, 2.5, rtol=1e-12)
+    npt.assert_allclose(result.pvalue, 0.13693520992717229, rtol=1e-12)
 
 
 def _nearly_constant_complex_cases() -> list[tuple[str, list[np.ndarray]]]:

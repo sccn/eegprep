@@ -78,7 +78,8 @@ def test_pop_importegimat_applies_latency_offset_in_milliseconds(tmp_path: Path)
     assert eeg["times"][0] == pytest.approx(-100)
     assert [event["latency"] for event in eeg["event"]] == [26, 66]
     assert len(eeg["chanlocs"]) == 128
-    assert eeg["chaninfo"] == {}
+    assert set(eeg["chaninfo"]) == {"icachansind"}
+    assert eeg["chaninfo"]["icachansind"].size == 0
 
 
 def test_pop_importegimat_handles_one_millisecond_offset(tmp_path: Path) -> None:

@@ -121,6 +121,8 @@ Practical rules:
   The optional ``eeg_checkset(EEG, "eventconsistency")`` check first
   removes events whose epoch is below or above 1. Events with epoch 1,
   a missing epoch or NaN pass this check.
+  It then sorts the events by ``epoch``, with NaN after numbered epochs, and by
+  ``latency``.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
@@ -179,6 +181,15 @@ The **File format** list defaults to ``autodetect``, which uses the extension.
 For an EGI Cartesian file named ``cap.xyz``, choose the BESA or EGI ``.sfp``
 entry. The editor records the format in history so you can repeat the import
 with ``pop_chanedit(EEG, "load", ["cap.xyz", "filetype", "sfp"])``.
+
+In Python, pass an empty list to load locations without a dataset. Use
+``locs, chaninfo, urchans = pop_chanedit([], "load", "cap.sfp")``.
+In ``eegprep-console``, the history command is included automatically, so use
+``locs, chaninfo, urchans, command = pop_chanedit([], "load", "cap.sfp")``.
+In Python, add ``return_com=True`` for the same four outputs.
+
+Data channels are in ``locs`` and fiducials are in ``chaninfo["nodatchans"]``.
+Only ``rplurchanloc`` fills ``urchans`` (``urchanlocs``).
 
 ICA and ICLabel Fields
 ======================
