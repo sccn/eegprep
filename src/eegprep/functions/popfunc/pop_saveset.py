@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 import scipy.io
+from numpy.lib.recfunctions import drop_fields
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.storage import (
@@ -24,7 +25,7 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
-from eegprep.functions.miscfunc.matlab_inputs import struct_records
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty, struct_records
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
@@ -516,6 +517,10 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     channel's ``urchan``. With original channel locations, an explicitly
     supplied ``urchan`` field is kept even when every index is empty.
 
+    When the original channel table ``urchanlocs`` exists but is empty, the file
+    omits ``chanlocs.urchan``. A dataset without an ``urchanlocs`` field keeps it.
+    Saving leaves channel indices unchanged in memory.
+
     Parameters
     ----------
     EEG : dict
@@ -593,19 +598,27 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
 
     # urchan is 0-based in memory. A structured chanlocs record compares
     # ``'urchan' in record`` against field values, which raises when a field is itself a struct.
+    # eeg_checkchanlocs.m:111 removes the field when the original channel table exists and is empty.
     chanlocs = eeglab_dict['chanlocs']
+    no_originals = 'urchanlocs' in EEG and is_matlab_empty(EEG['urchanlocs'])
     has_urchan = False
     if isinstance(chanlocs, np.ndarray) and chanlocs.dtype.names:
-        if chanlocs.size and 'urchan' in chanlocs.dtype.names:
-            chanlocs = chanlocs.copy()
+        if 'urchan' in chanlocs.dtype.names:
+            if no_originals:
+                chanlocs = drop_fields(chanlocs, 'urchan', usemask=False)
+            else:
+                chanlocs = chanlocs.copy()
+                for record in chanlocs.ravel():
+                    record['urchan'] = _ur_index_for_disk(record['urchan'])
             eeglab_dict['chanlocs'] = chanlocs
-            for record in chanlocs.ravel():
-                record['urchan'] = _ur_index_for_disk(record['urchan'])
     else:
         for record in chanlocs:
             if isinstance(record, dict) and 'urchan' in record:
-                has_urchan = True
-                record['urchan'] = _ur_index_for_disk(record['urchan'])
+                if no_originals:
+                    del record['urchan']
+                else:
+                    has_urchan = True
+                    record['urchan'] = _ur_index_for_disk(record['urchan'])
 
     # urevent is 0-based in memory. MATLAB event structs share one field set
     # (eeg_checkset.m assigns event(index).urevent). A Python event list does
@@ -644,7 +657,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         channels = _chanlocs_to_struct_array(chanlocs)
         # EEGLAB keeps an explicitly empty urchan column when the original table exists.
         fields = channels.dtype.names or ()
-        if has_urchan and len(eeglab_dict['urchanlocs']) and 'urchan' not in fields:
+        if has_urchan and 'urchan' not in fields:
             empty_indices = np.empty(len(chanlocs), dtype=object)
             empty_indices.fill(default_empty)
             columns = [channels[name] for name in fields]

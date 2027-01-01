@@ -107,6 +107,9 @@ Practical rules:
   ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
   original channels, an existing ``urchan`` field stays in the file even
   when every index is empty. The other indices are saved as MATLAB doubles.
+  If ``urchanlocs`` exists but is empty, ``pop_saveset`` omits ``urchan``
+  from the saved channels. A dataset without an ``urchanlocs`` field keeps
+  ``urchan`` in the file. Saving leaves the channels in memory unchanged.
 * With one trial, ``eeg_checkset(EEG, "eventconsistency")`` removes events
   whose ``epoch`` is nonempty text, including ``"1"``. It keeps events with
   numeric 1, NaN, or an empty or missing epoch.

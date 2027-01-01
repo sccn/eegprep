@@ -1,0 +1,1 @@
+``pop_saveset`` now omits ``chanlocs.urchan`` when ``urchanlocs`` exists but is empty.
