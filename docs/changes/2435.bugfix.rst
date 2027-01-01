@@ -1,0 +1,1 @@
+The STUDY **Add variable** dialog and ``std_getindvar`` now list dataset variables in alphabetical order before trial variables.

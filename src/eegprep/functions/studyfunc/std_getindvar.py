@@ -52,7 +52,7 @@ def _append_dataset_factors(
         for label, value in info.items():
             if label not in DATASETINFO_EXCLUDE and not _empty_value(value) and label not in labels:
                 labels.append(label)
-    for label in labels:
+    for label in sorted(labels):
         values = _unique_values(info.get(label) for info in infos)
         if len(values) <= 1:
             continue
