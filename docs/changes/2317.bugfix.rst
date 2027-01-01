@@ -1,0 +1,3 @@
+``std_topoplot`` now labels parent cluster maps by subject and component.
+When subjects select different components, the displayed maps and the
+stored ``topoall`` and ``topopol`` follow cluster member order.

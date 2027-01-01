@@ -555,7 +555,10 @@ For a single cluster, ``components`` selects members by position, starting
 at 1. For example, ``clusters=2, components=[14, 1]`` draws the 14th member
 followed by the first, each on its own axis in one figure. Both modes omit
 the mean panel for a numeric selection. Sign alignment and all stored maps
-still use the full cluster.
+still use the full cluster. Titles identify the subject and component.
+For example, if the fourth member of the parent cluster is component 2
+of subject S2, selecting it shows ``S2 / IC2, ParentCluster``. The same
+map is labeled ``S2/IC2`` in the full ``mode="apart"`` view.
 
 Each plotted cluster stores the final signs in ``topopol`` in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of

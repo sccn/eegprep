@@ -13,7 +13,7 @@ from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
+from eegprep.functions.studyfunc._cluster_utils import cluster_list, ensure_parent_cluster, sets_array
 from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_readdata import std_readtopo
 
@@ -83,36 +83,33 @@ def std_topoplot(
 
 
 def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster_index: int) -> dict[str, Any]:
-    _study, raw, _channel_axis = std_readtopo(study, datasets, clusters=cluster_index)
-    maps = np.asarray(raw[0], dtype=float)
-    cluster = cluster_list(study)[cluster_index - 1]
-    sets = sets_array(cluster.get("sets")).astype(int)
-    if maps.ndim == 3:
-        present = ~np.isnan(maps).all(axis=2)
-        dataset_indices = np.nonzero(present)[0]
-        maps = maps[present]
+    source = ensure_parent_cluster(study, datasets) if cluster_index == 1 else study
+    cluster = cluster_list(source)[cluster_index - 1]
+    dataset_indices = sets_array(cluster["sets"])[0].astype(int) - 1
+    comps = np.asarray(cluster["comps"], dtype=int)
+    if cluster_index == 1:
+        # std_readtopoclust uses member order, which can differ from the cache's component axis.
+        axis, columns = np.unique(comps, return_inverse=True)
+        _study, raw, _channel_axis = std_readtopo(study, datasets, clusters=1, components=axis)
+        maps = np.asarray(raw[0], dtype=float)[dataset_indices, columns]
     else:
-        dataset_indices = sets[0] - 1
+        _study, raw, _channel_axis = std_readtopo(study, datasets, clusters=cluster_index)
+        maps = np.asarray(raw[0], dtype=float)
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     locations = {index: _ica_locations(datasets[index]) for index in np.unique(dataset_indices)}
     aligned, polarity = _align_polarity(maps, [locations[index] for index in dataset_indices])
-    comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
-    labels = []
-    for position in range(len(aligned)):
-        if cluster_index == 1 or position >= comps.size or sets.size == 0:
-            labels.append(f"Map {position + 1}")
-            continue
-        dataset_id = int(sets[0, position])
-        subject = str((study.get("datasetinfo") or [{}])[dataset_id - 1].get("subject") or f"S{dataset_id}")
-        labels.append(f"{subject}/IC{int(comps[position])}")
+    members = []
+    for index, comp in zip(dataset_indices, comps, strict=True):
+        subject = study["datasetinfo"][index].get("subject") or f"S{index + 1}"
+        members.append((subject, comp))
     return {
         "index": cluster_index,
         "name": str(cluster.get("name") or f"Cluster {cluster_index}"),
         "maps": aligned,
         "centroid": np.nanmean(aligned, axis=0),
         "polarity": polarity,
-        "labels": labels,
+        "members": members,
     }
 
 
@@ -177,7 +174,8 @@ def _plot_selection(
     chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     for axis, position in zip(axes.flat, positions):
         _draw_topography(axis, record["maps"][position], chanlocs, plotrad)
-        axis.set_title(f"{record['labels'][position]}, {record['name']}")
+        subject, comp = record["members"][position]
+        axis.set_title(f"{subject} / IC{comp}, {record['name']}")
     _hide_unused(axes, len(positions))
     setattr(fig, "eegprep_plot_metadata", {"mode": "components", "clusters": [record["index"]]})
     fig.tight_layout()
@@ -195,9 +193,9 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
         _draw_topography(axes.flat[position], record["centroid"], chanlocs, plotrad)
         axes.flat[position].set_title(f"{record['name']} mean")
         position += 1
-        for values, label in zip(record["maps"], record["labels"]):
+        for values, (subject, comp) in zip(record["maps"], record["members"], strict=True):
             _draw_topography(axes.flat[position], values, chanlocs, plotrad)
-            axes.flat[position].set_title(label)
+            axes.flat[position].set_title(f"{subject}/IC{comp}")
             position += 1
     _hide_unused(axes, position)
     fig.suptitle("Cluster component scalp maps")
