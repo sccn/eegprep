@@ -16,7 +16,10 @@ tables, and EEG dataset files. Event tables have `onset`, `duration`, `sample`,
 and `value`. `sample` is `latency - 1` (zero based) and keeps decimals as MATLAB
 `num2str` writes them, so latency `129.00875` is written `128.0087`. A numeric
 event type is written as `1`, not `1.0`. Electrode and
-coordinate-system file names omit `task-` and `desc-`.
+coordinate-system file names omit `task-` and `desc-`. Exports with several
+runs keep `run-` in both names so each run keeps its own positions.
+`validate_bids` reports the `run-` label in `*_coordsystem.json` names because
+the BIDS schema does not allow it there.
 
 `pop_exportbids(EEG, folder)` writes that dataset from memory. The File menu
 offers BIDS import only. `pop_exportbids(EEG, gui=True)` opens the

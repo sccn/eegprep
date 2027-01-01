@@ -95,7 +95,9 @@ based) and keeps decimals the way MATLAB ``num2str`` writes them, so latency
 the way MATLAB ``num2str`` does, so a numeric type ``1`` stays ``1``. A
 ``trial_type`` column is added only when the dataset events already have that
 field. The electrodes and coordinate-system file names omit ``task-`` and
-``desc-``.
+``desc-``. Exports with several runs keep ``run-`` in both names so each run
+keeps its own positions. ``validate_bids`` reports the ``run-`` label in
+``*_coordsystem.json`` names because the BIDS schema does not allow it there.
 
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
 memory. The File menu imports BIDS but does not export it. From a script or

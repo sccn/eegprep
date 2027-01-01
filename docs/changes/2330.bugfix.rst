@@ -1,0 +1,4 @@
+``pop_exportbids`` now writes one electrode table and coordinate system file per
+run when an export has several runs. Scripts that read ``sub-X_electrodes.tsv``
+from these exports should use the corresponding ``*_run-<run>_electrodes.tsv``
+file.

@@ -650,8 +650,9 @@ def _write_eeg_json(path: Path, eeg: dict[str, Any], task_info: dict[str, Any]) 
 
 
 def _electrode_basename(stem: str) -> str:
+    # bids_writeelectrodefile.m:32-50 removes task and desc while keeping the run.
     name = stem
-    for token in ("task-", "desc-", "run-"):
+    for token in ("task-", "desc-"):
         name = _drop_filename_entity(name, token)
     return name
 
