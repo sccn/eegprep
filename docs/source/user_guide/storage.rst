@@ -23,6 +23,11 @@ dataset always writes one file.
 
    pop_saveset(EEG, "subject01.set", savemode="twofiles")
 
+After a successful one-file save, EEGPrep deletes the matching old ``.fdt``
+beside the ``.set`` unless a copy still shares its memory map.
+If the ``.fdt`` is a link to a file, EEGPrep removes only the link.
+``savemode="resave"`` never deletes the ``.fdt``.
+
 The ``.fdt`` sidecar uses EEGLAB's channel-fast float32 layout. Continuous data
 round-trips as ``(nbchan, pnts)`` and epoched data round-trips as
 ``(nbchan, pnts, trials)``. Length-1 channel, sample, and trial axes are kept
@@ -37,7 +42,7 @@ activations. Event and channel indices load as integers, and integral
 ``run`` and ``session`` labels stay integers.
 
 If ``subject01.set`` is a symbolic link, saving writes to its target and
-keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes
+keeps the link. The dataset keeps the name ``subject01.set``. A two-file save writes
 ``subject01.fdt`` beside the link and follows that file's own link if present.
 Open the dataset through ``subject01.set`` to find its samples. Unlock any
 read-only linked files before saving.

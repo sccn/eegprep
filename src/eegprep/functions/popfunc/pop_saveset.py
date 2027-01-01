@@ -3,6 +3,7 @@
 import copy
 import errno
 import json
+import logging
 import os
 import stat
 import sys
@@ -28,6 +29,7 @@ from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
 
+logger = logging.getLogger(__name__)
 default_empty = np.array([])
 
 
@@ -102,6 +104,23 @@ def _release_mapped_sidecar(data: MemmapData) -> None:
             "a new file. The original file was left unchanged."
         )
     data.close_file()
+
+
+def _delete_old_sidecar(sidecar: Path, data: Any) -> None:
+    try:
+        if not sidecar.is_file():
+            return
+        if isinstance(data, MemmapData) and _same_path(data.path, sidecar):
+            if data._backing.references > 1:
+                logger.warning("Old .fdt file kept, another dataset still reads it: %s", sidecar)
+                return
+            if os.name == "nt" and not _memmap_has_live_view(data):
+                data.close_file()
+        sidecar.unlink()
+    except OSError as exc:
+        logger.warning("Error while attempting to remove file %s: %s", sidecar, exc)
+        return
+    logger.warning("Deleted old .fdt file because the .set file now contains all the data: %s", sidecar)
 
 
 def _memmap_has_live_view(data: MemmapData) -> bool:
@@ -519,6 +538,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     channel's ``urchan``. With original channel locations, an explicitly
     supplied ``urchan`` field is kept even when every index is empty.
 
+    A successful one-file save removes the matching old ``.fdt`` file unless
+    a copy shares its memory map or the save mode is ``resave``.
+
     Parameters
     ----------
     EEG : dict
@@ -541,7 +563,15 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     data_value = EEG.get('data', default_empty)
     if isinstance(data_value, OffloadedData):
         raise RuntimeError("Cannot save offloaded EEG data; retrieve the dataset before saving it.")
-    mat_data = datfile_name if save_two_files else np.asarray(data_value)
+    if not save_two_files and isinstance(data_value, str):
+        raise ValueError("Load the samples before saving a one-file dataset.")
+    if save_two_files:
+        mat_data = datfile_name
+    elif isinstance(data_value, MemmapData):
+        # A view held by the writer would keep the .fdt locked on Windows.
+        mat_data = np.asarray(data_value).copy()
+    else:
+        mat_data = np.asarray(data_value)
     eeglab_dict = {
         'setname': _string_field(EEG.get('setname', '')),
         'filename': save_name,
@@ -747,7 +777,11 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     if save_two_files and isinstance(data_value, MemmapData):
         EEG['data'] = memmap_fdt(Path(save_dir) / datfile_name, EEG)
     elif not save_two_files and isinstance(data_value, MemmapData):
-        EEG['data'] = np.asarray(data_value).copy()
+        EEG['data'] = mat_data
+    if not save_two_files and savemode != "resave":
+        # The .set link may itself depend on this .fdt path.
+        if not file_path.is_symlink() or not _same_path(file_path, fdt_final):
+            _delete_old_sidecar(fdt_final, data_value)
     return EEG
 
 

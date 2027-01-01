@@ -61,6 +61,80 @@ def linked_eeg():
     return eeg_checkset(eeg)
 
 
+@pytest.mark.parametrize("version", ["6", "7.3"])
+def test_onefile_removes_old_fdt(tmp_path, linked_eeg, version):
+    target = tmp_path / "s.set"
+    pop_saveset(linked_eeg, target, savemode="twofiles", version=version)
+    assert target.with_suffix(".fdt").is_file()
+
+    pop_saveset(linked_eeg, target, savemode="onefile", version=version)
+
+    assert not target.with_suffix(".fdt").exists()
+    assert not list(tmp_path.glob("*.tmp"))
+    np.testing.assert_array_equal(pop_loadset(str(target))["data"], linked_eeg["data"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Creating symbolic links may require privileges on Windows")
+@pytest.mark.parametrize("exists", [True, False])
+def test_onefile_removes_only_working_fdt_link(tmp_path, linked_eeg, exists):
+    other = tmp_path / "other.fdt"
+    if exists:
+        other.write_bytes(b"original")
+    link = tmp_path / "s.fdt"
+    link.symlink_to(other.name)
+
+    pop_saveset(linked_eeg, tmp_path / "s.set", savemode="onefile")
+
+    assert link.is_symlink() is not exists
+    if exists:
+        assert other.read_bytes() == b"original"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Creating symbolic links may require privileges on Windows")
+def test_onefile_keeps_fdt_when_it_is_the_set_target(tmp_path, linked_eeg):
+    target = tmp_path / "s.set"
+    target.symlink_to("s.fdt")
+    pop_saveset(linked_eeg, target, savemode="onefile")
+    np.testing.assert_array_equal(pop_loadset(str(target))["data"], linked_eeg["data"])
+
+
+def test_resave_keeps_stray_fdt(tmp_path, linked_eeg):
+    pop_saveset(linked_eeg, tmp_path / "s.set", savemode="onefile")
+    sidecar = tmp_path / "s.fdt"
+    sidecar.write_bytes(b"original")
+    linked_eeg["saved"] = "no"
+    pop_saveset(linked_eeg, savemode="resave")
+    assert sidecar.read_bytes() == b"original"
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_onefile_keeps_fdt_only_for_shared_mapping(tmp_path, linked_eeg, shared):
+    target = tmp_path / "s.set"
+    pop_saveset(linked_eeg, target, savemode="twofiles")
+    mapped = pop_loadset(str(target), memmap=True)
+    other = copy.deepcopy(mapped) if shared else None
+
+    pop_saveset(mapped, target, savemode="onefile")
+
+    assert target.with_suffix(".fdt").exists() is shared
+    np.testing.assert_array_equal(mapped["data"], linked_eeg["data"])
+    if other is not None:
+        np.testing.assert_array_equal(other["data"], linked_eeg["data"])
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
+def test_onefile_refuses_header_only_and_keeps_fdt(tmp_path, linked_eeg, version):
+    target = tmp_path / "s.set"
+    pop_saveset(linked_eeg, target, savemode="twofiles", version=version)
+    original = {path: path.read_bytes() for path in (target, target.with_suffix(".fdt"))}
+    header = pop_loadset(str(target), loadmode="info")
+
+    with pytest.raises(ValueError):
+        pop_saveset(header, target, savemode="onefile", version=version)
+    for path, content in original.items():
+        assert path.read_bytes() == content
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Creating symbolic links may require privileges on Windows")
 @pytest.mark.parametrize("version", ["6", "7.3"])
 @pytest.mark.parametrize(("savemode", "link_fdt"), [("onefile", False), ("twofiles", False), ("twofiles", True)])
