@@ -31,7 +31,8 @@ events, while `"merge"` and `"append"` add nothing.
 locations from known channel labels or a packaged montage resource.
 
 EEGPrep matches channel and electrode names exactly first, then ignores letter case
-for unmatched labels and keeps the recording's spelling.
+for unmatched labels and keeps the recording's spelling. If `_channels.tsv` renames
+a channel, its electrode must match the recording's label exactly.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.

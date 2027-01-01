@@ -240,7 +240,8 @@ A channel with no electrode coordinates, including a channel missing from
 Saving the dataset and loading it again keeps those empty values.
 
 EEGPrep matches channel and electrode names exactly first, then ignores letter case
-for unmatched labels and keeps the recording's spelling.
+for unmatched labels and keeps the recording's spelling. If ``_channels.tsv`` renames
+a channel, its electrode must match the recording's label exactly.
 
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
 When no unit is given, EEGPrep uses the largest absolute coordinate to guess

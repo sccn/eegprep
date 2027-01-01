@@ -2,7 +2,7 @@
 
 import os
 import copy
-from typing import Dict, Any, Tuple, Union, Optional
+from typing import Collection, Dict, Any, Tuple, Union, Optional
 import logging
 import warnings
 from eegprep.plugins.EEG_BIDS.bids import (
@@ -36,8 +36,11 @@ logger = logging.getLogger(__name__)
 event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code']
 
 
-def _match_channel_names(names: Any, labels: list) -> list[Optional[int]]:
-    """Match each name to a recording index, preferring exact spelling."""
+def _match_channel_names(names: Any, labels: list, renamed: Collection[int] = ()) -> list[Optional[int]]:
+    """Match each name to a recording index, preferring exact spelling.
+
+    Channels in ``renamed`` are matched by exact spelling only.
+    """
     names = list(names)
     exact: dict = {}
     for index, label in enumerate(labels):
@@ -46,7 +49,7 @@ def _match_channel_names(names: Any, labels: list) -> list[Optional[int]]:
     spelled = set(names)
     folded: dict = {}
     for index, label in enumerate(labels):
-        if label not in spelled:
+        if label not in spelled and index not in renamed:
             folded.setdefault(str(label).lower(), index)
     return [exact.get(name, folded.get(str(name).lower())) for name in names]
 
@@ -233,6 +236,7 @@ def pop_load_frombids(
                 f"Using the first one only."
             )
         orig_labels = [cl['labels'] for cl in EEG['chanlocs']]
+        renamed: set[int] = set()
         for fo in channel_file_list:
             if verbose:
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
@@ -244,6 +248,10 @@ def pop_load_frombids(
             notype = False
             has_ref = 'reference' in chans.columns
             matches = _match_channel_names(chans['name'], orig_labels)
+            if len(chans) == len(orig_labels):
+                # bids_importchanlocs.m matches electrodes to the names in channels.tsv,
+                # so a channel missing from a complete table has another name there.
+                renamed = set(range(len(orig_labels))).difference(matches)
             for ch, idx in zip(chans.iloc, matches):
                 if idx is None:
                     notfound.append(ch['name'])
@@ -397,7 +405,7 @@ def pop_load_frombids(
 
                 notfound = []
                 num_updated = 0
-                matches = _match_channel_names(elecs['name'], orig_labels)
+                matches = _match_channel_names(elecs['name'], orig_labels, renamed)
                 for k, (ch, idx) in enumerate(zip(elecs.iloc, matches)):
                     if idx is None:
                         notfound.append(ch['name'])
