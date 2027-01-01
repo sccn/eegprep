@@ -44,6 +44,92 @@ def _chan_labels(EEG):
     return labs
 
 
+@pytest.mark.parametrize("override", [False, True])
+def test_multi_select_channel_history(override):
+    pair = [pop_loadset(str(SAMPLE_DATASET_PATH)) for _ in range(2)]
+    pair[1]["chanlocs"][0]["labels"] = "OnlyB"
+    args = ("erroronempty", "on") if override else ()
+    selected, command = pop_select(pair, *args, "channel", ["F3"], return_com=True)
+
+    explicit = "'erroronempty', 'on', " if override else ""
+    assert command == f"EEG = pop_select( EEG, 'erroronempty', 'off', {explicit}'channel', {{'F3'}});"
+    for source, result in zip(pair, selected, strict=True):
+        assert _chan_labels(result) == ["F3"]
+        np.testing.assert_array_equal(result["data"], source["data"][[_chan_labels(source).index("F3")]])
+
+
+def test_single_select_history_and_empty_error():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    epochs = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+    two = pop_select(epochs, trial=[1, 2])
+    for single in (eeg, [eeg]):
+        _, command = pop_select(single, channel=["F3"], return_com=True)
+        assert command == "EEG = pop_select( EEG, 'channel', {'F3'});"
+    for single in (two, [two]):
+        with pytest.raises(ValueError, match="dataset .* is empty"):
+            pop_select(single, rmtrial=[1, 2])
+
+
+def test_multi_select_channel_matches_matlab(eeglab_matlab_engine, tmp_path):
+    path = tmp_path / "pair.mat"
+    eeglab_matlab_engine.eval(
+        f"A = pop_loadset('filename', '{_matlab_literal(SAMPLE_DATASET_PATH)}'); "
+        "B = A; B.chanlocs(1).labels = 'OnlyB'; EEG = [A B]; "
+        "[EEG, com] = pop_select(EEG, 'channel', {'F3'}); data = vertcat(EEG.data); "
+        f"save('{_matlab_literal(path)}', 'data', 'com', '-v7'); clear A B EEG data com;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(path)
+    pair = [pop_loadset(str(SAMPLE_DATASET_PATH)) for _ in range(2)]
+    pair[1]["chanlocs"][0]["labels"] = "OnlyB"
+    selected, command = pop_select(pair, channel=["F3"], return_com=True)
+    assert command.replace(", ", ",") == saved["com"].item().replace(", ", ",")
+    np.testing.assert_array_equal(np.vstack([item["data"] for item in selected]), saved["data"])
+
+
+def test_empty_selection_keeps_epoch_times():
+    epochs = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+    two = pop_select(epochs, trial=[1, 2])
+    empty = pop_select(two, erroronempty="off", rmtrial=[1, 2])
+    np.testing.assert_array_equal(empty["times"], two["times"])
+
+
+def test_multi_select_empty_trials():
+    epochs = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+    pair = [pop_select(epochs, trial=[1, 2, 3]), pop_select(epochs, trial=[1, 2])]
+    with pytest.raises(ValueError, match="dataset .* is empty"):
+        pop_select(pair, "erroronempty", "on", "rmtrial", [1, 2])
+
+    kept, empty = pop_select(pair, rmtrial=[1, 2])
+    assert kept["trials"] == 1
+    np.testing.assert_array_equal(kept["data"].squeeze(), epochs["data"][:, :, 2])
+    assert empty["trials"] == 0
+    assert empty["data"].size == 0
+
+
+def test_multi_select_empty_trials_matches_matlab(eeglab_matlab_engine, tmp_path):
+    path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    result_path = tmp_path / "trials.mat"
+    eeglab_matlab_engine.eval(
+        f"E = pop_loadset('filename', '{_matlab_literal(path)}'); "
+        "EEG = [pop_select(E, 'trial', 1:3) pop_select(E, 'trial', 1:2)]; "
+        "[EEG, com] = pop_select(EEG, 'rmtrial', [1 2]); "
+        "first = EEG(1).data; second = EEG(2).data; trials = [EEG.trials]; times = EEG(2).times; "
+        f"save('{_matlab_literal(result_path)}', 'first', 'second', 'trials', 'times', 'com', '-v7'); "
+        "clear E EEG com first second trials times;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(result_path)
+    epochs = pop_loadset(str(path))
+    pair = [pop_select(epochs, trial=[1, 2, 3]), pop_select(epochs, trial=[1, 2])]
+    selected, command = pop_select(pair, rmtrial=[1, 2], return_com=True)
+    assert command.replace(", ", ",") == saved["com"].item().replace(", ", ",")
+    np.testing.assert_array_equal([item["trials"] for item in selected], saved["trials"].ravel())
+    np.testing.assert_array_equal(selected[0]["data"].squeeze(), saved["first"])
+    np.testing.assert_array_equal(selected[1]["data"], saved["second"])
+    np.testing.assert_array_equal(selected[1]["times"], saved["times"].ravel())
+
+
 def test_channel_range_error_explains_zero_based_fix():
     eeg = create_test_eeg(n_channels=4, n_samples=8)
 

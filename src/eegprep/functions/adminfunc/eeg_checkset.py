@@ -896,7 +896,7 @@ def eeg_checkset(EEG, *checks):
     if 'srate' in EEG:
         EEG['srate'] = float(EEG['srate'])
 
-    if 'xmin' in EEG and int(EEG.get('trials', 1) or 1) == 1 and EEG['xmin'] != 0:
+    if 'xmin' in EEG and EEG['trials'] == 1 and EEG['xmin'] != 0:
         EEG['xmin'] = 0.0
         logger.info('eeg_checkset: xmin set to 0 for continuous data')
 

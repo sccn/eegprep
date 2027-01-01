@@ -62,6 +62,7 @@ from eegprep.functions.popfunc import pop_erpimage as pop_erpimage_module
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 from eegprep.functions.studyfunc.std_checkset import std_checkset
@@ -2746,6 +2747,18 @@ def test_console_python_command_converts_common_eeglab_history_syntax():
     ]
     for command in converted:
         ast.parse(command)
+
+
+@pytest.mark.parametrize("options", [{}, {"erroronempty": "on"}])
+def test_multi_select_console_replay(options):
+    pair = [pop_loadset(str(SAMPLE_DATASET_PATH)) for _ in range(2)]
+    pair[1]["chanlocs"][0]["labels"] = "OnlyB"
+    selected, command = pop_select(pair, channel=["F3"], return_com=True, **options)
+
+    namespace = {"EEG": pair, "pop_select": pop_select}
+    exec(console_module._console_python_command(command), namespace)
+    for result, replay in zip(selected, namespace["EEG"], strict=True):
+        np.testing.assert_array_equal(replay["data"], result["data"])
 
 
 def test_console_pop_select_numeric_channels_zero_based_on_replay():

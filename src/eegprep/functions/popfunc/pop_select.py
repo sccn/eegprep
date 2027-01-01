@@ -131,13 +131,17 @@ def pop_select(EEG, *args, gui=None, renderer=None, return_com=False, **kwargs):
         apply_options = _gui_options_for_apply(options)
     else:
         apply_options = options
+    pairs = list(options.items())
+    multiple = isinstance(EEG, list) and len(EEG) > 1
     if isinstance(EEG, list):
+        if multiple and options:
+            # eeg_eval records both pairs when the caller overrides the default.
+            pairs.insert(0, ("erroronempty", "off"))
+            apply_options = {"erroronempty": "off", **apply_options}
         output = [pop_select(item, gui=False, **apply_options) for item in EEG]
-        command = _history_command(options)
-        return (output, command) if return_com else output
-    output = _pop_select_apply(EEG, **apply_options)
-    command = _history_command(options)
-    return (output, command) if return_com else output
+    else:
+        output = _pop_select_apply(EEG, **apply_options)
+    return (output, _history_command(pairs, multiple=multiple)) if return_com else output
 
 
 def _pop_select_apply(EEG, **kwargs):
@@ -935,10 +939,14 @@ def _parse_numeric_token(value):
     return values
 
 
-def _history_command(options):
-    if not options:
+def _history_command(pairs, *, multiple=False):
+    if not pairs:
         return ""
     parts = []
-    for key, value in options.items():
-        parts.extend([f"'{key}'", format_history_value(value, empty_sequence="{}")])
+    for key, value in pairs:
+        literal = format_history_value(value, empty_sequence="{}")
+        # eeg_eval uses vararg2str, which leaves a space after row vectors.
+        if multiple and literal.startswith("[") and ";" not in literal:
+            literal += " "
+        parts.extend([f"'{key}'", literal])
     return f"EEG = pop_select( EEG, {', '.join(parts)});"
