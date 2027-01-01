@@ -196,6 +196,32 @@ def test_pop_saveset_refuses_to_resave_inside_a_raw_bids_folder(tmp_path):
     derivative = root / "derivatives" / "eeglab" / "sub-01" / "eeg" / "copy.set"
     pop_saveset(eeg, str(derivative))
     assert derivative.is_file()
+    if sys.platform != "win32":
+        linked = derivative.with_name("linked.set")
+        linked.symlink_to(target)
+        before = target.read_bytes()
+        eeg.update(filename=linked.name, filepath=str(linked.parent), setname="Changed")
+        with pytest.raises(ValueError, match="refusing to overwrite raw BIDS file"):
+            pop_saveset(eeg, savemode="resave")
+        assert linked.readlink() == target
+        assert target.read_bytes() == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Creating symbolic links may require privileges on Windows")
+def test_pop_saveset_refuses_to_resave_linked_raw_bids_samples(tmp_path):
+    (tmp_path / "dataset_description.json").write_text('{"DatasetType": "raw"}', encoding="utf-8")
+    raw = tmp_path / "raw.fdt"
+    raw.write_bytes(np.arange(10, dtype="<f4").tobytes())
+    derivative = tmp_path / "derivatives" / "copy.set"
+    eeg = pop_saveset(_continuous(), str(derivative))
+    sidecar = derivative.with_suffix(".fdt")
+    sidecar.symlink_to(raw)
+    eeg["datfile"] = sidecar.name
+    before = derivative.read_bytes(), raw.read_bytes()
+    with pytest.raises(ValueError, match="refusing to overwrite raw BIDS file"):
+        pop_saveset(eeg, savemode="resave")
+    assert sidecar.readlink() == raw
+    assert (derivative.read_bytes(), raw.read_bytes()) == before
 
 
 def test_export_bids_omits_run_for_one_dataset_and_counts_eog(tmp_path):
@@ -1120,13 +1146,27 @@ def test_pop_savestudy_strips_measures_resaves_json_as_mat_and_falls_back_to_v73
     eeg = _continuous()
     eeg["subject"] = "S01"
     study, alleeg = pop_study(None, [eeg], name="Audit")
-    study["cluster"] = [{"name": "Parent", "sets": [[1]], "comps": [1], "specdata": np.ones((2, 3))}]
+    topokey = [[1], ["abc"], ["1,2"], ["def"]]
+    study["cluster"] = [
+        {
+            "name": "Parent",
+            "sets": [[1]],
+            "comps": [1],
+            "specdata": np.ones((2, 3)),
+            "topo": 1,
+            "topokey": topokey,
+        }
+    ]
     saved, datasets, command = pop_savestudy(study, alleeg, filename="audit.study", filepath=tmp_path)
     assert command.startswith("[STUDY ALLEEG] = pop_savestudy(")
     assert datasets[0]["subject"] == "S01"
     assert saved["cluster"][0]["specdata"].shape == (2, 3)
+    assert saved["cluster"][0]["topo"] == 1
+    assert saved["cluster"][0]["topokey"] == topokey
     loaded, _alleeg = pop_loadstudy(tmp_path / "audit.study", load_datasets="off")
     assert "specdata" not in loaded["cluster"][0]
+    assert "topo" not in loaded["cluster"][0]
+    assert "topokey" not in loaded["cluster"][0]
     json_path = tmp_path / "legacy.study"
     json_path.write_text('{"name": "legacy"}', encoding="utf-8")
     study["filename"] = json_path.name
@@ -1607,6 +1647,34 @@ def test_recording_import_honours_an_explicit_format(tmp_path):
     assert imported["data"].shape[0] == 2
 
 
+@pytest.mark.parametrize("pnts", [10, 11])
+@pytest.mark.parametrize("latencies", [[], [13], [3, 13, 23]])
+def test_join_epochs(pnts, latencies):
+    from eegprep.functions.popfunc.pop_fileio import _join_epochs
+
+    eeg = eeg_emptyset()
+    samples = np.arange(1, 6 * pnts + 1, dtype=float)
+    eeg.update(
+        data=samples.reshape((2, pnts, 3), order="F"),
+        nbchan=2,
+        pnts=pnts,
+        trials=3,
+        srate=100.0,
+        xmin=0.0,
+        xmax=(pnts - 1) / 100,
+        event=[{"type": "stim", "latency": t, "epoch": (t - 1) // pnts + 1} for t in latencies],
+    )
+
+    joined = _join_epochs(eeg)
+
+    boundaries = [ev for ev in joined["event"] if ev["type"] == "boundary"]
+    assert [ev["latency"] for ev in boundaries] == [pnts + 0.5, 2 * pnts + 0.5]
+    assert all(np.isnan(ev["duration"]) for ev in boundaries)
+    assert [ev["latency"] for ev in joined["event"] if ev["type"] == "stim"] == latencies
+    assert joined["trials"] == 1
+    np.testing.assert_array_equal(joined["data"], samples.reshape((2, 3 * pnts), order="F"))
+
+
 def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
     pytest.importorskip("mne")
     pytest.importorskip("defusedxml")
@@ -1638,8 +1706,11 @@ def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
             np.testing.assert_array_equal(cropped["data"], joined[:, 50:350])
             first_stm = next(ev for ev in cropped["event"] if ev["type"] == "stm+")
             assert float(first_stm["latency"]) == pytest.approx(0.99)
-            boundaries = [float(ev["latency"]) for ev in cropped["event"] if ev["type"] == "boundary"]
-            assert (250.5 in boundaries) is is_segmented
+            boundaries = [ev for ev in cropped["event"] if ev["type"] == "boundary"]
+            assert [ev["latency"] for ev in boundaries] == ([0.5, 250.5, 300.5] if is_segmented else [0.5, 300.5])
+            np.testing.assert_array_equal(
+                [ev["duration"] for ev in boundaries], [50, np.nan, 250] if is_segmented else [50, 250]
+            )
 
     tail = _read_recording(path, blockrange=[1.2, 99])
     assert tail["pnts"] == 300
@@ -1698,6 +1769,60 @@ def test_real_testmff_matches_eeglab_epochs():
     first_value = float(np.asarray(first_latency).reshape(-1)[0])
     assert first_value == -2.042
     assert mne is not None
+
+
+@pytest.mark.parametrize(
+    ("name", "pause_us", "short_end"),
+    [
+        ("equalgap", 400_000, None),
+        ("catonly", 0, 2_400_000),
+        ("firstshort", 0, 1_200_000),
+        ("offgrid", 403_000, None),
+    ],
+)
+def test_segmented_mff_keeps_recorded_trials_and_events(tmp_path, name, pause_us, short_end):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = shutil.copytree(source, tmp_path / f"{name}.mff")
+    categories = folder / "categories.xml"
+    if pause_us:
+        for xml in (categories, folder / "epochs.xml"):
+            text = xml.read_text(encoding="utf-8")
+            text = text.replace("<beginTime>1200000", f"<beginTime>{1_200_000 + pause_us}")
+            text = text.replace("<endTime>2400000", f"<endTime>{2_400_000 + pause_us}")
+            text = text.replace(">1402002<", f">{1_402_002 + pause_us}<")
+            xml.write_text(text, encoding="utf-8")
+    else:
+        text = categories.read_text(encoding="utf-8")
+        text = text.replace(f"<endTime>{short_end}", f"<endTime>{short_end - 100_000}")
+        categories.write_text(text, encoding="utf-8")
+
+    original = pop_mffimport(source)
+    eeg = pop_mffimport(folder)
+    assert eeg["data"].shape == (257, 300, 2)
+    assert (eeg["srate"], eeg["pnts"], eeg["trials"]) == (250, 300, 2)
+    assert eeg["xmin"] == original["xmin"] == -0.202002
+    np.testing.assert_array_equal(eeg["data"], original["data"])
+    expected = [(e["type"], e["latency"], e["epoch"]) for e in original["event"]]
+    assert len(expected) == 10
+    assert [(e["type"], e["latency"], e["epoch"]) for e in eeg["event"]] == expected
+
+
+def test_segmented_mff_rejects_missing_category_segment(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = shutil.copytree(source, tmp_path / "missing.mff")
+    categories = folder / "categories.xml"
+    text = categories.read_text(encoding="utf-8")
+    categories.write_text(text[: text.index("<cat>")] + text.split("</cat>", 1)[1], encoding="utf-8")
+    with pytest.raises(ValueError, match="1 segment.*2 epochs"):
+        pop_mffimport(folder)
 
 
 def test_cluster_sets_round_trip_as_a_numeric_matrix(tmp_path):
@@ -2250,7 +2375,7 @@ def test_event_metadata_units_survive_table_and_export(qapp, tmp_path):
     sidecar = json.loads(next(Path(root).rglob("*_events.json")).read_text())
     assert cells == ["s", "m", term]
     assert sidecar["onset"] == {"Description": "Event onset", "Units": "s"}
-    assert sidecar["sample"]["Description"] == "1-based sample index of the event onset"
+    assert sidecar["sample"]["Description"] == "0-based sample index of the event onset"
     assert sidecar["duration"] == {"Units": "s"}
     assert sidecar["delay"] == {"Units": "ms"}
     assert sidecar["amplitude"] == {"Units": "uV"}

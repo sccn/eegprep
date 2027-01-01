@@ -36,6 +36,12 @@ array's dtype. ``pop_subcomp`` subtracts components with those stored
 activations. Event and channel indices load as integers, and integral
 ``run`` and ``session`` labels stay integers.
 
+If ``subject01.set`` is a symbolic link, saving writes to its target and
+keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes
+``subject01.fdt`` beside the link and follows that file's own link if present.
+Open the dataset through ``subject01.set`` to find its samples. Unlock any
+read-only linked files before saving.
+
 When an existing two-file dataset is saved with ``savemode="resave"``,
 EEGPrep keeps writing the same ``.fdt`` sidecar. Resave requires a ``.set``
 filename. A dataset imported from a raw file (``.vhdr``, ``.edf``, and the
@@ -176,9 +182,12 @@ Importing MFF and Neuroscan recordings
 ======================================
 
 For EGI MFF, select the ``.mff`` folder itself. Install the reader and XML
-support with ``pip install "eegprep[mne]"``. Events that share a latency stay
-in file order. Each track event keeps ``begintime``, ``classid`` (``EVNT``
-when the file omits it), ``relativebegintime``, ``mffkeys`` as
+support with ``pip install "eegprep[mne]"``. EEGPrep loads the XML parser
+automatically for both direct and BIDS imports.
+
+Events that share a latency stay in file order. Each track event keeps
+``begintime``, ``classid`` (``EVNT`` when the file omits it),
+``relativebegintime``, ``mffkeys`` as
 ``[cel#: 1, ...]``, ``mffkeysbackup``, ``status``, and ``urevent``. A clock
 latency is the exact microsecond difference between the event ``beginTime``
 and ``info.xml`` ``recordTime``, times ``srate``. EEGLAB's ``mff_decodetime``

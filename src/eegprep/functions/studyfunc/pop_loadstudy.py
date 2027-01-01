@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 import logging
 import os
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +18,7 @@ from eegprep.functions.adminfunc.storage import storedisk_enabled
 from eegprep.functions.popfunc._matlab_fields import convert_matlab
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.studyfunc._study_utils import build_matlab_call, ensure_study
+from eegprep.functions.studyfunc._study_utils import _empty_value, build_matlab_call, ensure_study, trialinfo_rows
 from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 
@@ -137,19 +139,17 @@ def _read_study(path: Path) -> dict[str, Any]:
 def _study_from_mat73(path: Path) -> dict[str, Any]:
     import h5py
 
-    from eegprep.functions.popfunc.pop_loadset_h5 import _read_value
+    from eegprep.functions.popfunc.pop_loadset_h5 import H5_DAMAGE_ERRORS, _read_value
 
     try:
-        handle = h5py.File(path, "r")
-    except OSError as exc:
+        with h5py.File(path, "r") as handle:
+            if "STUDY" not in handle:
+                raise ValueError(f"{path} does not contain a STUDY variable")
+            study = _read_value(handle["STUDY"], "STUDY")
+    except H5_DAMAGE_ERRORS as exc:
         raise ValueError(_read_error(path)) from exc
-    with handle:
-        if "STUDY" not in handle:
-            raise ValueError(f"{path} does not contain a STUDY variable")
-        group = handle["STUDY"]
-        study = _read_value(group, "STUDY")
-        if isinstance(study, list):
-            study = study[0] if len(study) == 1 and isinstance(study[0], dict) else {}
+    if isinstance(study, list):
+        study = study[0] if len(study) == 1 and isinstance(study[0], dict) else {}
     if not isinstance(study, dict):
         raise ValueError(f"{path} does not contain a STUDY structure")
     return _normalize_loaded_study(study)
@@ -165,7 +165,8 @@ def _study_from_mat(path: Path) -> dict[str, Any]:
             uint16_codec="latin-1",
         )
     # MAT header cut short: MatReadError, IndexError or TypeError. Body cut short: OSError or ValueError.
-    except (OSError, MatReadError, ValueError, IndexError, TypeError) as exc:
+    # Damaged compressed MAT data can raise zlib.error during decompression.
+    except (OSError, MatReadError, ValueError, IndexError, TypeError, zlib.error) as exc:
         raise ValueError(_read_error(path)) from exc
     if "STUDY" not in loaded:
         raise ValueError(f"{path} does not contain a STUDY variable")
@@ -203,10 +204,26 @@ def _normalize_loaded_study(study: dict[str, Any]) -> dict[str, Any]:
             for field in ("variable", "cell"):
                 if field in design:
                     design[field] = _as_list(design[field], wrap_dict=True)
+            for variable in design.get("variable", []):
+                if isinstance(variable, dict) and "value" in variable:
+                    variable["value"] = _loaded_design_levels(variable["value"])
             include = design.get("include")
             if isinstance(include, np.ndarray) and include.size == 0:
                 design["include"] = []
     return study
+
+
+def _loaded_design_levels(value: Any) -> list[Any]:
+    levels = _as_list(value, wrap_dict=False)
+    if not isinstance(levels, list):
+        levels = [levels]
+    # A vector inside a MATLAB cell represents one pooled level.
+    for index, level in enumerate(levels):
+        if isinstance(level, (list, tuple, np.ndarray)):
+            levels[index] = _loaded_design_levels(level)
+        elif isinstance(level, float) and level.is_integer():
+            levels[index] = int(level)
+    return levels
 
 
 def _loaded_cluster_field(array: np.ndarray, *, field: str) -> list[Any]:
@@ -280,7 +297,12 @@ def _load_datasets(study: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         info["filename"] = found.name
         info["filepath"] = str(found.parent)
-        datasets.append(pop_loadset(str(found), loadmode=loadmode))
+        eeg = pop_loadset(str(found), loadmode=loadmode)
+        if _empty_value(eeg.get("trialinfo")):
+            rows = trialinfo_rows(info.get("trialinfo"))
+            if rows and len(rows) == eeg["trials"]:
+                eeg["trialinfo"] = deepcopy(rows)
+        datasets.append(eeg)
     if missing:
         raise FileNotFoundError(
             "pop_loadstudy could not load all STUDY datasets; missing "
