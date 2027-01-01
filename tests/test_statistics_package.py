@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 import os
 from itertools import permutations
 from pathlib import Path
@@ -185,6 +186,21 @@ def test_statcond_unpaired_default_matches_explicit_inhomogenous_variance():
     npt.assert_array_equal(np.asarray(default.df), np.asarray(explicit.df))
     npt.assert_array_equal(default.pvalue, explicit.pvalue)
     assert not np.allclose(default.stat, pooled.stat)
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
+@pytest.mark.parametrize("offset", [False, True])
+def test_statcond_unpaired_unequal_groups_preserve_f_across_orders(order, offset):
+    x = [np.array([v], dtype=float) for v in ([-1, 1], [1, 3] * 2, [1, 3] * 3)]
+    groups = [1 + math.ulp(1.0) * x[k] if offset else x[k] for k in order]
+
+    f_values, df = anova1_cell(groups)
+    result = statcond(groups, paired="off")
+
+    assert df == result.df == (2, 9)
+    npt.assert_allclose(f_values, 2.5, rtol=1e-12)
+    npt.assert_allclose(result.stat, 2.5, rtol=1e-12)
+    npt.assert_allclose(result.pvalue, 0.13693520992717229, rtol=1e-12)
 
 
 def _nearly_constant_complex_cases() -> list[tuple[str, list[np.ndarray]]]:
@@ -415,8 +431,68 @@ def test_statcond_cluster_uses_test_degrees_of_freedom():
         stats=np.array([statistic, 0.0, 0.0, 0.0]),
     )
 
-    npt.assert_array_equal(clustered.pvalue, [1.0, 0.0, 0.0, 1.0])
-    npt.assert_array_equal(isolated.pvalue, [1.0, 1.0, 1.0, 1.0])
+    npt.assert_allclose(clustered.pvalue, [1, 0.6, 0.6, 1], rtol=0, atol=1e-12)
+    npt.assert_allclose(isolated.pvalue, [0.8, 1, 1, 1], rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "cases, paired, forceanova, observed, expected, mask",
+    [
+        ((17, 17), True, False, [0, 10, 0, 0], [1, 0.51, 1, 1], [False] * 4),
+        ((17, 17), True, False, [10, 10, 0, 0], [0.11, 0.11, 1, 1], [False] * 4),
+        ((17, 17), True, False, [10, 10, 10, 0], [0.01, 0.01, 0.01, 1], [True, True, True, False]),
+        ((17, 17), True, False, [0, 0, 2.13, -2.11], [1, 1, 0.51, 1], [False] * 4),
+        ((9, 9, 9), False, False, [0, 3.5, 0, 3.3], [1, 0.51, 1, 1], [False] * 4),
+        ((9, 12), False, False, [2.10, 2.08, 0, -2.10], [0.51, 1, 1, 0.51], [False] * 4),
+        ((9, 12), False, True, [4.4, 4.36, 0, 0], [0.51, 1, 1, 1], [False] * 4),
+    ],
+)
+def test_statcond_cluster_permutation_pvalues(cases, paired, forceanova, observed, expected, mask):
+    # EEGLAB check_statcond_cluster.m: longest runs of 2, 1 and 0 in 10, 40 and 49 permutations.
+    surrogate = np.zeros((4, 99))
+    surrogate[:2, :10] = 10
+    surrogate[2, 10:50] = 10
+    result = statcond(
+        [np.zeros((4, count)) for count in cases],
+        paired=paired,
+        forceanova=forceanova,
+        method="perm",
+        naccu=99,
+        alpha=0.05,
+        surrog=surrogate,
+        stats=np.array(observed),
+        cluster="on",
+    )
+
+    npt.assert_allclose(result.pvalue, expected, rtol=0, atol=1e-12)
+    npt.assert_array_equal(result.mask, mask)
+
+
+def test_statcond_cluster_welch_with_generated_permutations():
+    rng = np.random.default_rng(1)
+    first = rng.normal(size=(6, 12))
+    second = rng.normal(size=(6, 9))
+    second[1:4] += 3
+
+    result = statcond([first, second], paired="off", method="perm", naccu=199, alpha=0.05, cluster="on", rng=2)
+
+    npt.assert_allclose(result.pvalue, [1, 0.01, 0.01, 0.01, 1, 1], rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("paired", [True, False])
+@pytest.mark.parametrize("cluster", ["on", "off"])
+def test_statcond_supplied_surrogates_reject_mismatched_features(paired, cluster):
+    with pytest.raises(ValueError, match=r"statcond.*\(4,\).*\(5,\)"):
+        statcond(
+            [np.zeros((4, 17)), np.zeros((5, 17))],
+            paired=paired,
+            method="perm",
+            cluster=cluster,
+            alpha=0.05,
+            naccu=99,
+            surrog=np.zeros((4, 99)),
+            stats=np.array([10, 10, 10, 0]),
+        )
 
 
 # Masks from EEGLAB develop 5217af56 (it contains sccn/eeglab#1286), MATLAB R2025b.

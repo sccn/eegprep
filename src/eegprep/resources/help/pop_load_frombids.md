@@ -3,6 +3,9 @@
 `pop_load_frombids` loads a supported EEG recording from a BIDS dataset and
 applies BIDS metadata, channel, and event information when available.
 
+With BIDS metadata enabled, `EEG["subject"]` holds the BIDS folder name,
+such as `sub-02`, and `EEG["etc"]["BIDS"]["subject"]` holds the label `02`.
+
 Usage:
 
 ```python
@@ -17,8 +20,9 @@ Supported data files include EEGLAB `.set`, EDF, BDF, and BrainVision `.vhdr`
 files. BrainVision headers, including vectorized binary data, are read with
 `pop_loadbv`. Each channel uses the text in the `reference` column of
 `channels.tsv` unless the column is absent or the cell is blank or `n/a`,
-in which case it keeps the reference from the file. The dataset reference
-stays `common`. A BIDS `EEGReference` value is stored in
+in which case it keeps the reference from the file. For BrainVision, EDF, and BDF,
+the dataset uses the first channel's reference or `common` if that channel
+has none. The sidecar `EEGReference` value is stored in
 `EEG["etc"]["BIDS"]`. An `_eeg.json` sidecar applies to `EEG["etc"]["BIDS"]`
 only when it has the recording's full `desc-` label, hash included, or no
 `desc-` label. `bidsevent` can be `"replace"`,
@@ -53,5 +57,11 @@ sidecars with the same `desc` before falling back to shared sidecars.
 
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.
+
+When lookup runs because all positions are missing, channel labels lose
+the first hyphen and everything after it. Use `Cz` to select `Cz-REF` after
+lookup. The suffix stays if positions already exist, `infer_locations=False`,
+or the loaded metadata identifies EGI equipment (`Manufacturer` contains
+`EGI` or `ManufacturersModelName` contains `GES`, ignoring case).
 
 See also: POP_IMPORTBIDS, POP_EXPORTBIDS, BIDS_PREPROC
