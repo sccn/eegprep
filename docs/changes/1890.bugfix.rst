@@ -1,0 +1,5 @@
+``pop_exportbids`` now writes numeric session and run values without padding
+(``ses-1``, ``run-2``) to match EEGLAB, while keeping text labels such as
+``"01"`` unchanged. Scripts that read exported paths should look for ``ses-1``
+and ``run-1`` instead of ``ses-01`` and ``run-01``, and exporting again into an
+existing folder does not rename older ``ses-01`` files.

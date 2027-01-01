@@ -36,6 +36,12 @@ while the dataset holds ICA weights. After the weights are removed, for
 example when re-referencing drops a channel of a partial decomposition, the
 old indices may remain and are ignored, as in EEGLAB.
 
+DIPFIT counts channels from one in ``EEG["dipfit"]["chansel"]``, while
+``icachansind`` counts from zero. When ``eeg_interp`` reorders a complete
+list of uniquely labeled channels, it updates the numeric DIPFIT indices
+to keep the same electrodes in the same selection order. When it restores
+missing channels, it leaves the DIPFIT indices unchanged.
+
 Each channel's ``urchan`` index points to a record in ``urchanlocs``. Indices
 start at zero in Python and one in SET files. When ``urchanlocs`` is empty,
 ``eeg_checkset`` removes ``urchan`` from every channel. A populated table
@@ -67,6 +73,8 @@ each available channel once in ascending order and ignores numbers beyond
 the channel count after any interpolation. For example, on five channels,
 ``channel=[7, 5, 2, 5]`` returns rows 2 and 5, and ``channel=[7]`` returns
 zero rows with the original sample and trial dimensions.
+With ``interp``, the numbers are positions in the location list, even when
+they cover every recorded channel.
 
 ``event`` entries keep EEGLAB-facing ``latency`` values and, when available,
 ``urevent`` pointers back to ``urevent`` entries. ``urevent`` is the

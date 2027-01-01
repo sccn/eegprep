@@ -1,0 +1,3 @@
+For unpaired one way ANOVA with unequal group sizes, ``anova1_cell`` and
+``statcond`` now give consistent F statistics across group orders for nearly
+constant real data. The p value from ``statcond`` is also consistent.
