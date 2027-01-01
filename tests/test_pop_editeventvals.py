@@ -436,12 +436,17 @@ def test_inline_event_times_and_history(action, caplog):
     assert list(_replay_event_command(eeg, command)["event"]) == expected
 
 
-def test_inline_fractional_time_then_changefield():
+def test_inline_fractional_time_then_changefield(caplog):
+    caplog.set_level("INFO")
     eeg = _timed_events()
     eeg.update(xmin=-0.25, xmax=9.74)
     out, command = pop_editeventvals(
         eeg, "insert", [2, "Z", 3.125, 0.125], "changefield", [2, "type", "edited"], return_com=True
     )
+    assert caplog.messages == [
+        "eeg_checkset note: xmin set to 0 for continuous data",
+        "eeg_checkset note: upper time limit (xmax) adjusted so (xmax-xmin)*srate+1 = number of frames",
+    ]
     assert out["event"][1] == {"type": "edited", "latency": 338.5, "duration": 12.5}
     assert list(_replay_event_command(eeg, command)["event"]) == list(out["event"])
 
