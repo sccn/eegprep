@@ -40,6 +40,10 @@ the importer first renames `type` to `trial_type`. This lets
 is still missing, labels come from `type` when the table contains both
 `type` and `trial_type`. Otherwise the labels are empty.
 
+In `events.tsv`, the importer ignores trailing tabs. It preserves the spelling
+of `n/a` in text and mixed columns. In numeric columns, `n/a`, `N/a`,
+`n/A` and `N/A` all become `NaN`.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

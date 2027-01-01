@@ -313,6 +313,10 @@ If ``events.tsv`` contains at least one ``sample`` value, each event keeps a
 from 1, like ``latency``. An ``n/a`` row has an empty ``sample`` field. If the
 column is absent or contains only ``n/a``, events have no ``sample`` field.
 
+In ``events.tsv``, the importer ignores trailing tabs. It preserves the spelling
+of ``n/a`` in text and mixed columns. In numeric columns, ``n/a``, ``N/a``,
+``n/A`` and ``N/A`` all become ``NaN``.
+
 On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
 ``"derivative"``, ``pop_load_frombids`` stores derivative entities such as
 ``desc`` in ``EEG["etc"]["BIDS"]`` and prefers sidecars with the same ``desc``
