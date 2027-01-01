@@ -160,7 +160,7 @@ def _design_variables(
         keep_blank = any(isinstance(level, str) and not level for level in levels_by_label.get(label, []))
         parsed_values = parse_design_values(values, keep_blank=keep_blank)
         if not parsed_values:
-            parsed_values = variable_values(study, label)
+            parsed_values = list(levels_by_label.get(label) or variable_values(study, label))
         vartype_text = _vartype(vartype)
         variable = {
             "label": label,
