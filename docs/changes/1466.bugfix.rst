@@ -1,0 +1,5 @@
+When ``bids_preproc`` skips epoching because there is nothing to epoch, it
+removes the old ``desc-epoch`` file so that ``SkipIfPresent=True`` returns
+continuous data. With ``WithInterp=True``, it saves the continuous result as
+``desc-final``. With ``UseHashes=True``, a matching report lets the next run
+reuse that recording without processing it again.

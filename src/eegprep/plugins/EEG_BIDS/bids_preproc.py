@@ -303,6 +303,25 @@ def _write_events_tsv(EEG: dict, fpath: str) -> None:
             print('\t'.join(str(r) for r in row), file=fp)
 
 
+def _epoching_skipped(report: dict) -> bool:
+    """Whether the report records a run that found nothing to epoch and kept the recording continuous."""
+    epoching = report.get("Epoching", {})
+    return epoching.get("Applied") is False and "Reason" in epoching
+
+
+def _recording_files(*fpaths: str) -> list[str]:
+    """List the recording files that exist and their .fdt samples, even if the .set file is gone."""
+    paths = [path for fpath in fpaths for path in (fpath, os.path.splitext(fpath)[0] + '.fdt')]
+    return [path for path in paths if os.path.exists(path)]
+
+
+def _has_own_files(fpath: str, *inputs: str) -> bool:
+    """Whether a stage has files, and none of them is the source or belongs to an earlier stage."""
+    # Custom stage names or FinalDesc can reuse an earlier stage path.
+    files = _recording_files(fpath)
+    return bool(files) and not any(os.path.samefile(a, b) for a in files for b in _recording_files(*inputs))
+
+
 def _plain_hash_value(value: Any) -> Any:
     """Convert NumPy values for hashing while preserving Python container types."""
     if isinstance(value, (np.generic, np.ndarray)) and value.ndim == 0:
@@ -915,10 +934,24 @@ def bids_preproc(
             StagesToGo += ['ChannelInterp']
             need_final = True
 
+        skip_recorded = SkipIfPresent and EpochEvents is not None and _epoching_skipped(report)
+        epoch_inputs = (fn, fpath_cln, fpath_picard, fpath_iclabel)
+        # Older runs could leave epoch files beside a skip report. Repeat the stage to resolve it.
+        obsolete_epochs = skip_recorded and _has_own_files(fpath_epoch, *epoch_inputs)
+        kept_continuous = False
+        # Only a hashed report ties a skipped epoch stage to these processing options.
+        if skip_recorded and UseHashes:
+            # A run with different epoch limits can rebuild the shared inputs without updating this report.
+            report_time = os.stat(fpath_report).st_mtime_ns
+            kept_continuous = all(
+                os.path.exists(path) and os.stat(path).st_mtime_ns <= report_time for path in needed_files
+            )
+
         if EpochEvents is not None:
-            needed_files += [fpath_epoch]
             StagesToGo += ['Epoching']
-            need_final = False
+            if not kept_continuous:
+                needed_files += [fpath_epoch]
+                need_final = False
 
         if CommonAverageReference:
             StagesToGo += ['CommonAverageReference']
@@ -931,7 +964,7 @@ def bids_preproc(
         EEG = None
         last_file = needed_files[-1]
         last_file_readable = True
-        if SkipIfPresent and ReturnData and all(os.path.exists(fn) for fn in needed_files):
+        if SkipIfPresent and ReturnData and not obsolete_epochs and all(os.path.exists(fn) for fn in needed_files):
             try:
                 with eeg_checkset_strict_mode(False):
                     EEG = pop_loadset(last_file)
@@ -943,10 +976,15 @@ def bids_preproc(
                 logger.error(f"Failed to load existing file {last_file}: {e}. Recomputing.")
                 last_file_readable = False
 
+        # An interrupted run must not leave the skip of an earlier run in the report.
+        report.pop("Epoching", None)
+
         try:
             reuse_cleaned = SkipIfPresent and _stage_file_complete(fpath_cln)
-            others_complete = reuse_cleaned and all(
-                _stage_file_complete(fn) for fn in needed_files[:-1] if fn != fpath_cln
+            others_complete = (
+                reuse_cleaned
+                and not obsolete_epochs
+                and all(_stage_file_complete(fn) for fn in needed_files[:-1] if fn != fpath_cln)
             )
             if others_complete and last_file_readable and (last_file == fpath_cln or _stage_file_complete(last_file)):
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
@@ -1457,6 +1495,11 @@ def bids_preproc(
                             else:
                                 raise
 
+                    epoched = report["Epoching"]["Applied"]
+                    if not epoched and _has_own_files(fpath_epoch, *epoch_inputs):
+                        drop_stale(fpath_epoch)
+                    # The epoch file holds the interpolated data only when epochs were saved.
+                    need_final = CommonAverageReference or (WithInterp and not epoched)
                     StagesToGo.remove('Epoching')
                 else:
                     report["Epoching"] = {
