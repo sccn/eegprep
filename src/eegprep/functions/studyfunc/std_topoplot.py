@@ -185,21 +185,26 @@ def _plot_selection(
 
 
 def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any]], figure: Any, plotrad: float) -> Any:
-    count = sum(record["maps"].shape[0] + 1 for record in records)
-    rows, columns = _grid(count)
+    # EEGLAB counts the mean as four cells: a 2 by 2 block at the top left.
+    layouts = [_grid(record["maps"].shape[0] + 4) for record in records]
+    rows = sum(layout[0] for layout in layouts)
+    columns = max(layout[1] for layout in layouts)
     fig = _figure(figure, rows, columns)
-    axes = _axes(fig, rows, columns)
+    grid = fig.add_gridspec(rows, columns)
     chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
-    position = 0
-    for record in records:
-        _draw_topography(axes.flat[position], record["centroid"], chanlocs, plotrad)
-        axes.flat[position].set_title(f"{record['name']} mean")
-        position += 1
-        for values, label in zip(record["maps"], record["labels"]):
-            _draw_topography(axes.flat[position], values, chanlocs, plotrad)
-            axes.flat[position].set_title(label)
-            position += 1
-    _hide_unused(axes, position)
+    top = 0
+    for record, (cluster_rows, cluster_columns) in zip(records, layouts):
+        axis = fig.add_subplot(grid[top : top + 2, :2])
+        _draw_topography(axis, record["centroid"], chanlocs, plotrad)
+        axis.set_title(f"{record['name']} mean")
+        for index, (values, label) in enumerate(zip(record["maps"], record["labels"])):
+            # Members fill the cells left free by the mean, row by row.
+            cell = index + 2 if index < cluster_columns - 2 else index + 4
+            row, column = divmod(cell, cluster_columns)
+            axis = fig.add_subplot(grid[top + row, column])
+            _draw_topography(axis, values, chanlocs, plotrad)
+            axis.set_title(label)
+        top += cluster_rows
     fig.suptitle("Cluster component scalp maps")
     setattr(
         fig,
