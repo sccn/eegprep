@@ -21,7 +21,8 @@ standard 16-bit and 24-bit ranges. GDF uses float64 samples, so signal values
 are not quantized;
 numeric event types and sample timing are stored in the GDF event table. Since
 GDF event types are uint16 codes, free-text labels receive file-local codes and
-raise a warning that reports the mapping. Use `pop_saveset` for EEGPrep/EEGLAB
+raise a warning that reports the mapping. An unknown (NaN) event duration is stored
+as 0 in GDF, as in EEGLAB. Use `pop_saveset` for EEGPrep/EEGLAB
 `.set` files and `pop_exportbids` for BIDS folder output.
 
 Writing EDF and BDF files needs `pyedflib`, which every install includes except Pyodide
