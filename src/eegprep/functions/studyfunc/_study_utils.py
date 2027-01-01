@@ -893,11 +893,13 @@ def _unique_values(values: Any) -> list[Any]:
     for value in values:
         if _empty_value(value):
             continue
-        key = repr(json_safe(value))
+        item = json_safe(value)
+        # A reloaded dataset holds 1.0 where the one in memory holds 1.
+        key = repr(float(item)) if isinstance(item, (int, float)) else repr(item)
         if key in seen:
             continue
         seen.add(key)
-        unique.append(json_safe(value))
+        unique.append(item)
     return unique
 
 

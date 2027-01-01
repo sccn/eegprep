@@ -370,6 +370,38 @@ def test_std_makedesign_distinguishes_blank_and_absent_event_fields(second_field
     assert std_gettrialsind(trials[1], "rt", "300<380") == []
 
 
+@pytest.mark.parametrize("varies, expected", [(False, []), (True, [("block", [1, 2])])])
+def test_std_makedesign_numeric_levels_after_reloading_one_dataset(tmp_path, varies, expected):
+    datasets = []
+    for name in ("one", "two"):
+        eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+        eeg.update(setname=name, filename=f"{name}.set", subject=name)
+        for event in eeg["event"]:
+            event["block"] = 1 + int(varies and event["epoch"] % 2)
+        datasets.append(eeg)
+    pop_saveset(datasets[1], str(tmp_path / "two.set"))
+    datasets[1] = pop_loadset(str(tmp_path / "two.set"))
+    assert [type(eeg["event"][0]["block"]) for eeg in datasets] == [int, float]
+    study, alleeg = pop_study(None, datasets)
+    study, _ = std_maketrialinfo(study, alleeg)
+
+    result = std_makedesign(study, alleeg, 1, variable1="block", variable2="none")
+
+    assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == expected
+
+
+def test_std_gettrialsind_skips_blank_entries_of_a_numeric_field():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+    for event in eeg["event"]:
+        event["code"] = "resp" if event["type"] != "square" else 5 if event["epoch"] % 2 else ""
+    study, alleeg = pop_study(None, [eeg])
+    _, trials = std_maketrialinfo(study, alleeg)
+
+    assert std_gettrialsind(trials[0], "code", 5) == list(range(1, 81, 2))
+    with pytest.raises(ValueError, match="expected numerical values for field code"):
+        std_gettrialsind(trials[0], "code", "resp")
+
+
 @pytest.mark.parametrize("designind", [1, 2])
 @pytest.mark.parametrize("variable2", [None, "none", ""])
 def test_std_makedesign_group_default_and_history(designind, variable2):
