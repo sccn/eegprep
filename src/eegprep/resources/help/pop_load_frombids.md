@@ -33,6 +33,10 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+If a channel type in `channels.tsv` is `n/a`, the loader infers the type
+from the label when possible. For example, `Cz` becomes `EEG` and `EOG1`
+becomes `EOG`. For `X2`, the type stays `n/a`.
+
 `eventtype` selects the column in `events.tsv` that supplies event labels.
 If you request a column other than `type` and the table lacks `trial_type`,
 the importer first renames `type` to `trial_type`. This lets
