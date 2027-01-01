@@ -55,6 +55,28 @@ def _epoched_eeg():
     return eeg
 
 
+@pytest.mark.parametrize("text, remove", [("XYZ", False), ("Fz XYZ", False), ("XYZ", True)])
+def test_dialog_rejects_missing_channel_labels(text, remove):
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            return {"chans": text, "rmchannel": remove}
+
+    with pytest.raises(ValueError, match="Channel 'xyz' not found"):
+        pop_select(_eeg(), renderer=Renderer())
+
+
+def test_dialog_accepts_label_in_second_dataset():
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            return {"chans": "Pz"}
+
+    second = _eeg()
+    second["chanlocs"][0]["labels"] = "Pz"
+    first_out, second_out = pop_select([_eeg(), second], renderer=Renderer())
+    assert first_out["nbchan"] == 0
+    np.testing.assert_array_equal(second_out["data"], second["data"][:1])
+
+
 def test_tutorial_dialog_disables_absent_channel_types():
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
 

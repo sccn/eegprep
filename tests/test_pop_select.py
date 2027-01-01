@@ -1,4 +1,6 @@
 # test_pop_select.py
+import importlib
+import logging
 import os
 import unittest
 import math
@@ -711,11 +713,11 @@ def _matlab_literal(path):
     return str(path).replace('\\', '/').replace("'", "''")
 
 
-def _matlab_pop_select(engine, set_path, labels, mat_path):
+def _matlab_pop_select(engine, set_path, labels, mat_path, option='channel'):
     channel = ', '.join("'" + label.replace("'", "''") + "'" for label in labels)
     engine.eval(
         "EEG = pop_loadset('filename', '" + _matlab_literal(set_path) + "'); "
-        "EEG = pop_select(EEG, 'channel', {" + channel + "}); "
+        "EEG = pop_select(EEG, '" + option + "', {" + channel + "}); "
         "n = numel(EEG.event); "
         "event_type = cell(1, n); "
         "event_latency = nan(1, n); "
@@ -740,6 +742,75 @@ def _matlab_pop_select(engine, set_path, labels, mat_path):
         nargout=0,
     )
     return scipy.io.loadmat(mat_path, squeeze_me=False)
+
+
+@pytest.mark.parametrize("option", ["channel", "nochannel", "rmchannel"])
+@pytest.mark.parametrize("label", ["absent", "F3 Cz"])
+def test_unknown_single_channel_label_raises(option, label):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    with pytest.raises(ValueError, match=f"Channel '{label.lower()}' not found"):
+        pop_select(eeg, **{option: label})
+
+
+def test_single_channel_label_selects_one_row():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    out = pop_select(eeg, channel="F3")
+    np.testing.assert_array_equal(out["data"], eeg["data"][[_chan_labels(eeg).index("F3")]])
+
+
+def test_keep_label_without_chanlocs_requires_indices():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    eeg["chanlocs"] = []
+    with pytest.raises(ValueError, match="select by index"):
+        pop_select(eeg, channel=["XYZ"])
+    np.testing.assert_array_equal(pop_select(eeg, channel=[0])["data"], eeg["data"][:1])
+
+
+@pytest.mark.parametrize("with_table", [True, False])
+def test_invalid_channel_selection_matches_matlab(with_table, eeglab_matlab_engine):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    eeglab_matlab_engine.eval(f"EEG = pop_loadset('filename', '{_matlab_literal(SAMPLE_DATASET_PATH)}');", nargout=0)
+    if with_table:
+        selection, argument, message = "F3 Cz", "'F3 Cz'", "must be numeric"
+    else:
+        eeg["chanlocs"] = []
+        eeglab_matlab_engine.eval("EEG.chanlocs = [];", nargout=0)
+        selection, argument, message = ["XYZ"], "{'XYZ'}", "Dot indexing"
+
+    matlab_engine = importlib.import_module("matlab.engine")
+    with pytest.raises(matlab_engine.MatlabExecutionError, match=message):
+        eeglab_matlab_engine.eval(f"pop_select(EEG, 'channel', {argument});", nargout=0)
+    with pytest.raises(ValueError):
+        pop_select(eeg, channel=selection)
+
+
+@pytest.mark.parametrize(
+    "option, labels, count",
+    [("channel", ["1"], 0), ("channel", ["F3", "1"], 1), ("nochannel", ["1"], 32), ("rmchannel", ["1"], 32)],
+)
+def test_missing_channel_labels(option, labels, count, caplog):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    original = _chan_labels(eeg)
+    rows = [original.index("F3")] if count == 1 else list(range(count))
+    caplog.clear()
+    out = pop_select(eeg, **{option: labels})
+    assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert out["nbchan"] == count
+    assert out["data"].shape == (count, 30504)
+    np.testing.assert_array_equal(out["data"], eeg["data"][rows])
+    assert _chan_labels(out) == [original[i] for i in rows]
+    assert len(out["event"]) == 154
+    assert _event_rows(out) == _event_rows(eeg)
+
+
+@pytest.mark.parametrize("option, labels", [("channel", ["99"]), ("channel", ["F3", "99"]), ("nochannel", ["99"])])
+def test_missing_channel_labels_matlab(option, labels, eeglab_matlab_engine, tmp_path):
+    saved = _matlab_pop_select(eeglab_matlab_engine, SAMPLE_DATASET_PATH, labels, tmp_path / "missing.mat", option)
+    out = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), **{option: labels})
+    np.testing.assert_array_equal(out["data"], saved["data"])
+    events = _event_rows(out)
+    assert [row[0] for row in events] == _matlab_strings(saved["event_type"])
+    np.testing.assert_array_equal([row[1] for row in events], saved["event_latency"].ravel())
 
 
 def _assert_matlab_match(python_eeg, saved):

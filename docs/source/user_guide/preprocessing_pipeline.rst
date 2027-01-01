@@ -48,6 +48,12 @@ returned samples keep the input dtype:
 
    EEG, com = pop_select(EEG, channel=[1, 2, 3, 4, 5], return_com=True)
 
+To keep several labels, use ``channel=["F3", "Cz"]``. A list skips missing
+labels silently. If none of the requested labels match the channel table,
+the result has zero channels. Without a channel table, use indices such as
+``channel=[0]`` for the first channel. A plain string passed to ``channel``,
+``nochannel`` or ``rmchannel`` must match one label or the call raises an error.
+
 GUI path: ``Edit > Select data``. Channel/component values in GUI dialogs are
 EEGLAB-facing one-based values. ``pop_select`` then checks event consistency:
 a leading boundary whose duration is less than one sample is removed, a leading

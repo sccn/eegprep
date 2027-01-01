@@ -112,6 +112,10 @@ def pop_select(EEG, *args, gui=None, renderer=None, return_com=False, **kwargs):
     channel. Strings match labels, so ``channel=["5"]`` selects the channel
     labeled ``"5"``. The GUI uses one-based channel numbers.
 
+    Label lists skip missing entries. With a channel table, a nonempty
+    ``channel`` list with no matches selects zero channels. Without a table,
+    select by index. A single string and the dialog require a known label.
+
     With ``sorttrial='off'``, a repeated trial is kept at its first position.
     ``trial=[5, 4, 3, 2, 1, 5]`` stays ``[5, 4, 3, 2, 1]``. EEGLAB
     ``pop_select.m`` lines 282-286 call ``unique_bc``
@@ -124,7 +128,7 @@ def pop_select(EEG, *args, gui=None, renderer=None, return_com=False, **kwargs):
     if gui is None:
         gui = not bool(options)
     if gui:
-        gui_options = _run_gui(EEG[0] if isinstance(EEG, list) else EEG, renderer=renderer)
+        gui_options = _run_gui(EEG if isinstance(EEG, list) else [EEG], renderer=renderer)
         if gui_options is None:
             return (EEG, "") if return_com else EEG
         options.update(gui_options)
@@ -211,12 +215,6 @@ def _pop_select_apply(EEG, **kwargs):
     srate = float(_get('srate'))
     data = _get('data')  # expected shape (nbchan, pnts, trials) if epoched; (nbchan, pnts) if continuous
 
-    # if g['channel'] is a string, convert to list
-    if isinstance(g['channel'], str):
-        g['channel'] = [g['channel']]
-    if isinstance(g['nochannel'], str):
-        g['nochannel'] = [g['nochannel']]
-
     if data is None:
         raise ValueError('EEG["data"] is required')
 
@@ -285,6 +283,12 @@ def _pop_select_apply(EEG, **kwargs):
             )
         return inds
 
+    def _indices_for_labels(selection):
+        if isinstance(selection, str):
+            # Pass a single label intact, even if it contains spaces or digits.
+            return eeg_decodechan(EEG, [selection])[0]
+        return eeg_decodechan(EEG, selection, ignoremissing=True)[0]
+
     chan_selected_flag = np.ones(nbchan, dtype=bool)  # default keep all
 
     # names win over types if provided
@@ -297,12 +301,9 @@ def _pop_select_apply(EEG, **kwargs):
             if ch_list and all(_is_channel_index(c) for c in ch_list):
                 inds = _numeric_channel_indices(ch_list)
             else:
-                inds, _ = eeg_decodechan(EEG, g['channel'], 'labels', True)
-            # show warning if not all channels are found and error if no channels are found
-            if len(inds) != len(ch_list):
-                logger.warning("%s channels not found", len(g['channel']) - len(inds))
-            if len(inds) == 0:
-                raise ValueError(f"Channels not found: {g['channel']}")
+                if not _has_content(EEG.get('chanlocs')):
+                    raise ValueError("No channel labels available. Please select by index, starting at 0.")
+                inds = _indices_for_labels(g['channel'])
             chan_selected_flag[:] = False
             chan_selected_flag[np.array(inds, dtype=int)] = True
 
@@ -311,11 +312,8 @@ def _pop_select_apply(EEG, **kwargs):
             if nc_list and all(_is_channel_index(c) for c in nc_list):
                 inds = _numeric_channel_indices(nc_list)
             else:
-                inds, _ = eeg_decodechan(EEG, g['nochannel'], 'labels', True)
+                inds = _indices_for_labels(g['nochannel'])
             chan_selected_flag[np.array(inds, dtype=int)] = False
-            # show warning if not all channels are found and error if no channels are found
-            if len(inds) != len(nc_list):
-                logger.warning("%s channels not found", len(g['nochannel']) - len(inds))
 
     else:
         # by type
@@ -845,7 +843,8 @@ def _scroll_dataset_enabled(EEG) -> bool:
     return data is not None and np.asarray(data).size > 0
 
 
-def _run_gui(EEG, renderer=None):
+def _run_gui(datasets, renderer=None):
+    EEG = datasets[0]
     spec = pop_select_dialog_spec(EEG)
     result = inputgui(spec, renderer=renderer)
     if result is None:
@@ -864,6 +863,10 @@ def _run_gui(EEG, renderer=None):
             f"pop_select: channel numbers {invalid} are out of range for nbchan={nbchan}. "
             f"Use GUI/EEGLAB 1-based numbers 1..{nbchan}, or pass channel labels."
         )
+    labels = [value for value in channels if isinstance(value, str)]
+    if labels:
+        chanlocs = [loc for dataset in datasets for loc in chanlocs_as_list(dataset.get("chanlocs"))]
+        eeg_decodechan(chanlocs, labels)
     return options or None
 
 

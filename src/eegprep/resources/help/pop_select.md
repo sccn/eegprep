@@ -24,7 +24,16 @@ Common options:
   'chantype'   - channel types to retain.
   'rmchantype' - channel types to remove.
 
-Calling pop_select(EEG) opens the EEGPrep GUI dialog.
+Use a list for several labels, such as channel=['F3', 'Cz']. Lists skip
+missing labels silently. If the channel table exists but none of the
+requested labels match, channel returns zero channels. Without a channel
+table, select by index, for example channel=[0] for the first channel.
+
+For channel, nochannel and rmchannel, a plain string must match one label.
+For example, 'F3 Cz' raises an error unless it matches one label.
+
+Calling pop_select(EEG) opens the dialog. It reports an error for a label
+absent from all selected datasets.
 
 Python channel, nochannel, and rmchannel arguments use zero-based indices:
 0 through EEG['nbchan'] - 1. The GUI uses one-based numbers: 1 through

@@ -1,0 +1,4 @@
+``pop_select`` silently skips missing labels in lists. With a channel table,
+a nonempty ``channel`` list with no matching labels selects zero channels.
+Without a table, select by index. An unknown single string raises an error,
+as does a label missing from all selected datasets in the dialog.

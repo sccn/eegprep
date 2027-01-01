@@ -118,7 +118,7 @@ def test_editset_sampling_rate_error_keeps_the_dialog_open(qapp, dialogs):
 @pytest.mark.parametrize(
     "action,field,value,message",
     [
-        ("pop_select", "chans", "XYZ", "Channels not found: ['XYZ']"),
+        ("pop_select", "chans", "XYZ", "Channel 'xyz' not found"),
         ("pop_select", "trial", "99", "Wrong trial range"),
     ],
 )
