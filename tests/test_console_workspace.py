@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import asyncio
 from contextlib import redirect_stderr
+from copy import deepcopy
 import gc
 import io
 import importlib
@@ -671,6 +672,22 @@ def test_console_pop_loadset_history_replays_samples_and_events(option):
 
     np.testing.assert_array_equal(first["data"], session.EEG["data"])
     np.testing.assert_equal(first["event"].tolist(), session.EEG["event"].tolist())
+
+
+def test_console_pop_subcomp_replays_history_with_empty_list_note(epochs):
+    expected, command = eegprep.pop_subcomp(epochs, [], 0, 0, return_com=True)
+    session = EEGPrepSession()
+    session.store_current(deepcopy(epochs), new=True)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_subcomp": eegprep.pop_subcomp})
+    try:
+        source = console_module._console_python_command(command)
+        assert source.endswith("# [] means removing components flagged for rejection")
+        _run_console(workspace, source)
+
+        assert session.ALLCOM == [command]
+        np.testing.assert_array_equal(session.EEG["data"], expected["data"])
+    finally:
+        workspace.close()
 
 
 @pytest.mark.parametrize("reader", ["pop_loadcnt", "pop_loadeeg"])

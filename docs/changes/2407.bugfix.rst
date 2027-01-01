@@ -1,0 +1,1 @@
+The history command for ``pop_subcomp`` on one dataset now explains the empty component list when no component is flagged for rejection.
