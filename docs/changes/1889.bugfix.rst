@@ -1,5 +1,5 @@
 ``pop_exportbids`` now sets a blank session to the position of the dataset
 among those of its subject and sets a blank run to 1, matching EEGLAB.
 Multiple datasets of one subject with blank session and run move from
-``run-01``, ``run-02`` to ``ses-01``, ``ses-02``, and recordings of one
+``run-01``, ``run-02`` to ``ses-1``, ``ses-2``, and recordings of one
 subject with the same session and task need distinct run numbers.

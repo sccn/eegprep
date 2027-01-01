@@ -31,6 +31,15 @@ named `cap.xyz`. History records the choice as `'filetype' 'sfp'` or, for
 automatic detection, `'filetype' 'autodetect'`. The list omits EEGLAB's `asc`
 and `dat` formats.
 
+In Python, pass an empty list to load locations without a dataset. Use
+`locs, chaninfo, urchans = pop_chanedit([], "load", "cap.sfp")`.
+In `eegprep-console`, the history command is included automatically, so use
+`locs, chaninfo, urchans, command = pop_chanedit([], "load", "cap.sfp")`.
+In Python, add `return_com=True` for the same four outputs.
+
+Data channels are in `locs` and fiducials are in `chaninfo["nodatchans"]`.
+Only `rplurchanloc` fills `urchans` (`urchanlocs`).
+
 **Look up locs** matches the existing channel labels to a template. If any
 channel has a label and no channel has a polar angle (theta) or all three
 coordinates (X, Y and Z), the editor offers a packaged montage for lookup.
