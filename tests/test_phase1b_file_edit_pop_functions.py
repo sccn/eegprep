@@ -584,13 +584,27 @@ def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
     assert pop_chanedit([], "load", sfp) == (locs, chaninfo, urchans)
 
 
-def test_pop_chanedit_list_nosedir_keeps_coordinates():
+@pytest.mark.parametrize("direction", ["+y", "north", "+", "-", ""])
+@pytest.mark.parametrize("dataset", [True, False], ids=["dataset", "locations"])
+def test_pop_chanedit_rejects_invalid_nosedir(direction, dataset):
+    eeg = _eeg()
+    original = deepcopy(eeg["chaninfo"])
+
+    with pytest.raises(ValueError, match=r"nose direction.*\+X, -X, \+Y or -Y"):
+        pop_chanedit(eeg if dataset else eeg["chanlocs"], "nosedir", direction)
+
+    if dataset:
+        assert eeg["chaninfo"] == original
+
+
+@pytest.mark.parametrize("direction", ["+X", "-X", "+Y", "-Y"])
+def test_pop_chanedit_list_nosedir_keeps_coordinates(direction):
     chans = [{"labels": "Fz", "type": "EEG", "X": 80, "Y": 10, "Z": 50}]
 
-    locs, chaninfo, _ = pop_chanedit(chans, "nosedir", "+Y")
+    locs, chaninfo, _ = pop_chanedit(chans, "nosedir", direction)
 
     assert (locs[0]["X"], locs[0]["Y"], locs[0]["Z"]) == (80, 10, 50)
-    assert chaninfo["nosedir"] == "+Y"
+    assert chaninfo["nosedir"] == direction
 
 
 @pytest.mark.parametrize("option, value", [("changefield", [1, "type", "FID"]), ("settype", [1, "FID"])])
