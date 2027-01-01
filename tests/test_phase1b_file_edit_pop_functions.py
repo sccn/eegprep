@@ -1186,6 +1186,40 @@ def test_chanedit_history_uses_separate_matlab_cell_arguments():
     _assert_python_echo_is_parseable(command)
 
 
+@pytest.mark.parametrize(("option", "field", "value"), [("setref", "ref", "Cz"), ("settype", "type", "MISC")])
+@pytest.mark.parametrize("dataset", [False, True], ids=["locations", "dataset"])
+@pytest.mark.parametrize("indices", ["1:3", "1 : 3", [1, 2, 3, 40]])
+def test_chanedit_sets_type_or_ref_for_channel_sequence(option, field, value, dataset, indices):
+    montage = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+    locs, _, _ = pop_chanedit([], "load", montage)
+    if dataset:
+        eeg = _eeg()
+        eeg.update(chanlocs=locs, nbchan=len(locs), data=np.zeros((len(locs), eeg["pnts"])))
+        out = pop_chanedit(eeg, option, [indices, value])["chanlocs"]
+    else:
+        out, _, _ = pop_chanedit(locs, option, [indices, value])
+
+    assert [loc.get(field, "") for loc in out] == [value] * 3 + [loc.get(field, "") for loc in locs[3:]]
+
+
+@pytest.mark.parametrize(
+    ("indices", "history_cell", "python_args"),
+    [
+        ("1:3", "{'1:3' 'Cz'}", "setref=['1:3', 'Cz']"),
+        ([1, 2, 3], "{[1 2 3] 'Cz'}", "setref=[[1, 2, 3], 'Cz']"),
+    ],
+)
+def test_chanedit_reference_history_replays(indices, history_cell, python_args):
+    eeg = _eeg()
+    out, command = pop_chanedit(eeg, "setref", [indices, "Cz"], return_com=True)
+    assert command == f"EEG = pop_chanedit(EEG, 'setref', {history_cell});"
+    python_command = _console_python_command(command)
+    assert python_args in python_command
+    namespace = {"EEG": eeg, "pop_chanedit": pop_chanedit}
+    exec(python_command, namespace)
+    assert [loc["ref"] for loc in namespace["EEG"]["chanlocs"]] == [loc["ref"] for loc in out["chanlocs"]]
+
+
 def test_chanedit_all_actions_enabled_and_wired_offscreen():
     pytest.importorskip("PySide6")
     from eegprep.functions.guifunc.qt import QtDialogRenderer
@@ -1550,8 +1584,8 @@ def test_chanedit_ok_reports_an_invalid_entry_with_the_window_open(with_data):
 @pytest.mark.parametrize(
     "tag, result, field, expected",
     [
-        ("button_set_channel_types", {"indices": "2", "text": "EOG"}, "type", "EOG"),
-        ("button_set_reference", {"indices": "2", "text": "Cz"}, "ref", "Cz"),
+        ("button_set_channel_types", {"indices": "1:2", "text": "EOG"}, "type", "EOG"),
+        ("button_set_reference", {"indices": "1:2", "text": "Cz"}, "ref", "Cz"),
         ("button_set_head_radius", {"radius": "85"}, "Y", -85.0),
         ("button_opt._head_center", {"center": "1 0 0"}, "X", -1.0),
         ("button_rotate_axis", {"value": "0", "axis": "Y", "labels": "Pz"}, "Z", 1.0),
@@ -1583,6 +1617,9 @@ def test_chanedit_action_dialog_applies_to_the_current_montage(tag, result, fiel
     actual = out["chanlocs"][1][field]
     assert actual == expected if isinstance(expected, str) else actual == pytest.approx(expected, abs=1e-12)
     assert command
+    if field in {"type", "ref"}:
+        assert out["chanlocs"][0][field] == expected
+        assert f"{{'1:2' '{expected}'}}" in command
 
 
 @pytest.mark.modal_dialogs
