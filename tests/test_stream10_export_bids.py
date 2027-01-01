@@ -47,6 +47,53 @@ from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.fixtures import SAMPLE_DATASET_PATH
 
 
+# EEG-BIDS ea4df87b, pop_eventinfo(EEG, [], 'default') on eeglab_data.set,
+# with the unit symbol of sccn/EEG-BIDS#296 in place of "second".
+EEGLAB_EVENT_METADATA = {
+    "duration": {
+        "LongName": "Event duration",
+        "Description": "Duration of the event (measured from onset) in seconds",
+        "Units": "s",
+    },
+    "sample": {
+        "LongName": "Sample",
+        "Description": "Onset of the event according to the sampling scheme of the recorded modality",
+    },
+    "trial_type": {
+        "LongName": "Event categorization",
+        "Description": (
+            'Primary categorisation of each trial to identify them as instances of the experimental conditions.'
+        ),
+    },
+    "response_time": {
+        "LongName": "Response time",
+        "Description": "Response time measued in seconds.",
+        "Units": "s",
+    },
+    "stim_file": {
+        "LongName": "Stimulus file location",
+        "Description": (
+            'Represents the location of the stimulus file (image, video, sound etc.) presented at the given '
+            'onset time. They should be stored in the /stimuli folder (under the root folder of the '
+            'dataset; with optional subfolders). The values under the stim_file column correspond to a path '
+            'relative to "/stimuli".'
+        ),
+    },
+    "onset": {
+        "LongName": "Event onset",
+        "Description": (
+            'Onset (in seconds) of the event measured from the beginning of the acquisition of the first '
+            'volume in the corresponding task imaging data file'
+        ),
+        "Units": "s",
+    },
+    "value": {
+        "LongName": "Event marker",
+        "Description": "Marker value associated with the event",
+    },
+}
+
+
 class _Renderer:
     def __init__(self, values):
         self.values = values
@@ -440,6 +487,12 @@ def test_imported_bids_dataset_can_be_saved(tmp_path):
     assert loaded["data"].shape == imported["data"].shape
 
 
+def test_pop_exportbids_default_event_metadata(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    root = Path(pop_exportbids(eeg, tmp_path / "out", subject="01", task="test"))
+    assert json.loads((root / "task-test_events.json").read_text()) == EEGLAB_EVENT_METADATA
+
+
 def test_pop_exportbids_writes_required_sidecars_and_value_column(tmp_path):
     eeg = _eeg(events=[{"type": 1.0, "latency": 6.0, "duration": 0.0, "trial_type": "oddball"}])
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="oddball"))
@@ -509,7 +562,7 @@ def test_pop_exportbids_keeps_fractional_sample_values(tmp_path):
     assert len(rows) == 154
     assert [row["sample"] for row in rows[:3]] == ["128.0087", "217.0087", "266.5481"]
     sidecar = json.loads((root / "task-test_events.json").read_text(encoding="utf-8"))
-    assert sidecar["sample"]["Description"] == "0-based sample index of the event onset"
+    assert sidecar["sample"] == EEGLAB_EVENT_METADATA["sample"]
 
 
 def test_reference_pop_exportbids_sample_column(eeglab_matlab_engine, tmp_path):

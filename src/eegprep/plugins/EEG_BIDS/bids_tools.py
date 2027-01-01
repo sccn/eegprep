@@ -1088,12 +1088,10 @@ def _event_rows(stored: dict[str, Any]) -> list[dict[str, str]]:
         defaults = EVENT_SIDECAR_DEFAULTS.get(bids_field, {})
         default_field = mappings.get(bids_field, bids_field if bids_field in known else "")
         current = stored.get(bids_field)
-        if not isinstance(current, dict):
-            current = {
-                "Description": defaults.get("Description", "") if current is None else str(current),
-                "eeglab_field": default_field,
-                "Units": defaults.get("Units", ""),
-            }
+        if current is None:
+            current = {**defaults, "eeglab_field": default_field}
+        elif not isinstance(current, dict):
+            current = {"Description": str(current), "eeglab_field": default_field}
         rows.append(
             {
                 "bids_field": bids_field,
