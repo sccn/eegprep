@@ -21,6 +21,36 @@ from eegprep.functions.popfunc.pop_mneio import pop_mneio
 
 
 @pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("options", [["conv", "on"], ["conv", "on", "headrad", 0.3]])
+def test_saveset_topoplot(tmp_path, version, options):
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data_epochs_ica.set"))
+    eeg["chaninfo"]["topoplot"] = options.copy()
+    path = tmp_path / "topoplot.set"
+    pop_saveset(eeg, str(path), version=version)
+    assert eeg["chaninfo"]["topoplot"] == options
+
+    if version == "6":
+        cells = scipy.io.loadmat(path, struct_as_record=False)["chaninfo"][0, 0].topoplot
+        assert cells.dtype == object
+        assert cells.shape == (1, len(options))
+        assert [item.item() for item in cells[0]] == options
+    else:
+        with h5py.File(path) as saved:
+            cells = saved["chaninfo/topoplot"]
+            assert cells.attrs["MATLAB_class"] == b"cell"
+            assert cells.shape == (len(options), 1)
+            for ref, expected in zip(cells[:, 0], options, strict=True):
+                item = saved[ref]
+                if isinstance(expected, str):
+                    assert item.attrs["MATLAB_class"] == b"char"
+                    assert "".join(map(chr, item[()].ravel())) == expected
+                else:
+                    assert item[()].item() == expected
+
+    assert pop_loadset(str(path))["chaninfo"]["topoplot"] == options
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
 def test_saveset_default_ica_channels(epochs_without_ica_indices, tmp_path, version):
     eeg, expected = epochs_without_ica_indices
     path = tmp_path / "default.set"

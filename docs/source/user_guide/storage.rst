@@ -36,6 +36,10 @@ array's dtype. ``pop_subcomp`` subtracts components with those stored
 activations. Event and channel indices load as integers, and integral
 ``run`` and ``session`` labels stay integers.
 
+When ``EEG["chaninfo"]["topoplot"]`` is a nonempty list, ``pop_saveset`` writes
+it as a MATLAB cell row. This keeps text options such as ``"on"`` free of
+padding and preserves numeric values such as the head radius.
+
 If ``subject01.set`` is a symbolic link, saving writes to its target and
 keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes
 ``subject01.fdt`` beside the link and follows that file's own link if present.
