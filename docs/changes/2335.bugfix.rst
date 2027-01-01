@@ -1,0 +1,3 @@
+The ``pop_chanedit`` options ``settype`` and ``setref`` accept channel
+ranges such as ``"1:3"``, skip numbers outside the channel list, and
+record selections in replayable history.

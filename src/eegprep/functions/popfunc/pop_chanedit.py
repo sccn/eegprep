@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import re
 from collections.abc import Mapping
 from dataclasses import replace
 from functools import partial
@@ -590,9 +591,10 @@ def _prompt_chanedit_action(tag, renderer):
         return [("transform", result["transform"])]
     if tag == "button_set_head_radius":
         return [("headrad", _validated_field_value("sph_radius", result["radius"]))]
-    indices = parse_numeric_sequence(result["indices"], dtype=float)
+    if not result["indices"] and not result["text"]:
+        return []
     key = "settype" if tag == "button_set_channel_types" else "setref"
-    return [(key, [indices, result["text"]])]
+    return [(key, [result["indices"], result["text"]])]
 
 
 def _plot_locations(locs, kind, info):
@@ -1029,7 +1031,12 @@ def _single_index(value: Any, length: int) -> int:
 def _index_value_args(value: Any, length: int) -> tuple[list[int], Any]:
     if not isinstance(value, (list, tuple)) or len(value) != 2:
         raise ValueError("expected [indices, value]")
-    return _indices(value[0], length), value[1]
+    indices, field_value = value
+    if isinstance(indices, str):
+        indices = re.sub(r"\s*:\s*", ":", indices)
+    numbers = parse_numeric_sequence(indices, dtype=float)
+    # EEGLAB skips indices outside the channel list for settype and setref.
+    return _indices([number for number in numbers if 0 < number <= length], length), field_value
 
 
 def _as_command_list(value: Any) -> list[Any]:
@@ -1093,7 +1100,10 @@ def _history_command(options: list[tuple[str, Any]]) -> str:
                 pieces.extend(["'changefield'", "{" + " ".join(format_history_value(part) for part in item) + "}"])
             continue
         pieces.append(format_history_value(key))
-        pieces.append(format_history_value(value, cell_for_sequence="any_strings"))
+        if key in {"settype", "setref"}:
+            pieces.append("{" + " ".join(format_history_value(part) for part in value) + "}")
+        else:
+            pieces.append(format_history_value(value, cell_for_sequence="any_strings"))
     return f"EEG = pop_chanedit(EEG, {', '.join(pieces)});"
 
 

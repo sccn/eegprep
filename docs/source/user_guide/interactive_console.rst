@@ -176,6 +176,10 @@ channel number and press Enter to navigate; Ok applies edits from every visited
 channel and records the actions in order. You can inspect the resulting
 ``EEG["chanlocs"]``, ``EEG["chaninfo"]``, and ``LASTCOM`` in the console.
 
+In Set channel types and Set reference, enter a list such as ``1 3 4`` or a
+range such as ``1:3``. History keeps the text you enter so you can replay
+the same selection in the console.
+
 Reference labels describe the recording. To change the signal reference, use
 ``Tools > Re-reference`` or the console:
 

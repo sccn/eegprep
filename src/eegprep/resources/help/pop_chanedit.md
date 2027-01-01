@@ -56,6 +56,9 @@ channels after it to the wrong channel.
 Set reference changes metadata; use Re-reference to change
 the data.
 
+For `settype` and `setref`, give channel numbers directly or as text such as
+`"1:3"` or `"1,3:4"`. Channel numbers outside the list are skipped.
+
 Insert/Append creates a non-data location, useful for a reference electrode.
 It is stored in `EEG["chaninfo"]["nodatchans"]`. Deleting a data channel requires
 `pop_select`. When the number of data-channel locations differs from the number
