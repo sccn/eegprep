@@ -2509,6 +2509,37 @@ def test_std_limodesign_builds_categorical_continuous_and_split_exports(tmp_path
     ast.parse(command)
 
 
+def test_std_limodesign_split_regressor_is_normalized_within_condition():
+    factors = [
+        {"label": "type", "value": "a", "vartype": "categorical"},
+        {"label": "type", "value": "b", "vartype": "categorical"},
+        {"label": "rt", "vartype": "continuous"},
+    ]
+    trialinfo = [
+        {"type": "a", "rt": 1},
+        {"type": "b", "rt": 2},
+        {"type": "a", "rt": 4},
+        {"type": "b", "rt": 8},
+        {"type": "a", "rt": 9},
+    ]
+
+    _, contmat, _ = std_limodesign(factors, trialinfo, splitreg="on", interaction="on")
+
+    # MATLAB limo_split_continuous applied to the unsplit design.
+    np.testing.assert_allclose(
+        contmat,
+        [
+            [-0.907264708726555, 0],
+            [0, -0.707106781186548],
+            [-0.164957219768465, 0],
+            [0, 0.707106781186548],
+            [1.07222192849502, 0],
+        ],
+        rtol=0,
+        atol=1e-12,
+    )
+
+
 def test_std_interp_adds_requested_missing_channels_without_dropping_existing():
     study, alleeg = _study_pair()
     reduced = deepcopy(alleeg[1])
