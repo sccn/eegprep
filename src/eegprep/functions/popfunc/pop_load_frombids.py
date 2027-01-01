@@ -25,6 +25,8 @@ from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
 from eegprep.extras import import_optional_dependency
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
 import numpy as np
@@ -177,8 +179,6 @@ def pop_load_frombids(
     Report : dict, optional
         optionally the import report to return, if desired.
     """
-    from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
-
     report = {
         'Warnings': [],
         'Errors': [],
@@ -204,6 +204,23 @@ def pop_load_frombids(
     if not isinstance(EEG.get("etc"), dict):
         EEG["etc"] = {}
     report.update(raw_report)
+
+    # EEGLAB checks SET labels before bids_importchanlocs reads the channel table.
+    repaired_labels = []
+    if ext == ".set":
+        empty_label = False
+        for i, channel in enumerate(EEG["chanlocs"]):
+            label = channel["labels"]
+            if is_matlab_empty(label):
+                channel["labels"] = f"E{i + 1}"
+                empty_label = True
+            elif isinstance(label, (int, float, np.integer, np.floating)):
+                channel["labels"] = "E" + _matlab_num2str(label)
+            else:
+                continue
+            repaired_labels.append(i)
+        if empty_label:
+            warning("channel labels should not be empty, creating unique labels")
 
     report['EEGFileHadLocations'] = sum(chanloc_has_coords(ch) for ch in EEG['chanlocs'])
     report['ChanlocsFrom'] = os.path.relpath(filename, root)
@@ -250,6 +267,11 @@ def pop_load_frombids(
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
             report['ChanlocsFrom'] = os.path.relpath(fo.path, root)
             chans = read_bids_table(fo.path, text_columns=('name', 'reference'))
+
+            # Only repaired labels need the table name by row before matching metadata by name.
+            for i in repaired_labels:
+                if i < len(chans):
+                    orig_labels[i] = EEG["chanlocs"][i]["labels"] = chans.iloc[i]["name"]
 
             # this is used to override the type (e.g. 'EEG', 'EOG', 'ECG', etc.) and the ref (if present)
             notfound = []

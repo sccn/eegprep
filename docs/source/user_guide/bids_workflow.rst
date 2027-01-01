@@ -254,6 +254,12 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
+When importing a ``.set`` file, ``pop_load_frombids`` names an empty label
+by channel number (for example, ``E3`` for the third channel). A numeric label
+uses its stored value, so the number 12 becomes ``E12``. If channel import is
+enabled and ``channels.tsv`` has a row for that channel, its name replaces
+the generated label. Text names such as ``01`` keep their leading zeros.
+
 A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
