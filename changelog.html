@@ -751,6 +751,11 @@ to whole samples, and describes <code class="docutils literal notranslate"><span
 leaves an existing <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> unchanged and writes none when
 <code class="docutils literal notranslate"><span class="pre">OutputDir</span></code> contains the recording but not the dataset root. Saved results
 can still be loaded from a read only folder without a description. (#1600)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now treats <code class="docutils literal notranslate"><span class="pre">OnlyModalities</span></code> given as a plain string, such as
+<code class="docutils literal notranslate"><span class="pre">&quot;EEG&quot;</span></code>, the same as a list of one name. Before, a plain string was ignored
+and every channel was kept. Outputs already produced with a plain string must be
+recomputed with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>, because existing files are otherwise
+reused. (#1594)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">batch</span> <span class="pre">run</span></code> now rejects an <code class="docutils literal notranslate"><span class="pre">input</span></code> or <code class="docutils literal notranslate"><span class="pre">output</span></code> section in the
 pipeline file that is empty or not a YAML mapping with
 <code class="docutils literal notranslate"><span class="pre">CONFIG_SCHEMA_ERROR</span></code> instead of failing with <code class="docutils literal notranslate"><span class="pre">UNEXPECTED_ERROR</span></code>. (#1592)</p></li>
