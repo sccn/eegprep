@@ -9,6 +9,6 @@ console calls see the same data that the plot displays.
 
 For channel targets (`channels` or `channels1`), the phase option is
 `channels2`. For cluster targets (`clusters` or `clusters1`), it is
-`clusters2`. A mismatched option raises an error.
+`clusters2`. A mismatched option raises an error. Empty phase options are ignored.
 
 See also: STD_PAC, STD_READPAC

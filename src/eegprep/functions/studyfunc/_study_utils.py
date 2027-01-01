@@ -120,9 +120,9 @@ def channel_groups_holding(study: dict[str, Any], field: str) -> list[dict[str, 
 def validate_pac_phase_selector(channels: Any, channels2: Any, clusters2: Any) -> None:
     """Reject a phase selector for the wrong PAC target."""
     if channels is not None:
-        if clusters2 is not None:
+        if not is_matlab_empty(clusters2):
             raise ValueError("clusters2 cannot select phase channels. Please use channels2.")
-    elif channels2 is not None:
+    elif not is_matlab_empty(channels2):
         raise ValueError("channels2 cannot select phase clusters. Please use clusters2.")
 
 

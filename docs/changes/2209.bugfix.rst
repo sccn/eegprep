@@ -1,2 +1,2 @@
-``std_readpac`` and ``std_pacplot`` now reject ``clusters2`` for channel targets
-and ``channels2`` for cluster targets. The error names the correct phase option.
+``std_readpac`` and ``std_pacplot`` now reject nonempty ``clusters2`` for channel targets
+and nonempty ``channels2`` for cluster targets. The error names the correct phase option.
