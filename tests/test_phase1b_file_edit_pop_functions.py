@@ -1113,6 +1113,42 @@ def test_chanedit_bem_lookup_aliases_turn_the_nose_to_plus_x(alias):
     assert out["chaninfo"]["originalnosedir"] == "+Y"
 
 
+@pytest.mark.parametrize(
+    ("labels", "match_messages"),
+    [
+        (["Fz", "Oz"], ["2 channel with the same label found and imported"]),
+        (
+            ["Fz", "Qq", "Oz", "Xx"],
+            ["2 channel with the same label found and imported", "Channel lookup: no location for Qq,Xx"],
+        ),
+        (["Qq"], []),
+    ],
+    ids=["all-match", "partial-match", "no-match"],
+)
+def test_chanedit_bem_lookup_notices_match_eeglab(labels, match_messages, caplog):
+    eeg = {
+        "srate": 100.0,
+        "data": np.zeros((len(labels), 10)),
+        "nbchan": len(labels),
+        "pnts": 10,
+        "trials": 1,
+        "xmin": 0.0,
+        "xmax": 0.09,
+        "chanlocs": [{"labels": label} for label in labels],
+    }
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        pop_chanedit(eeg, lookup="standard_1005.elc")
+
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if record.name in {"eegprep.functions.popfunc.pop_chanedit", "eegprep.functions.adminfunc.eeg_checkchanlocs"}
+    ] == [
+        "Note for expert users: Nose direction is now set from '+Y' to default +X in EEG.chanlocs",
+        *match_messages,
+    ]
+
+
 def test_chanedit_bem_lookup_puts_o9_left_and_o10_right():
     def lookup_xyz(labels):
         eeg = _eeg()

@@ -1,0 +1,1 @@
+``pop_chanedit`` lookup reports template rotation, the number of matched channel labels, and any unmatched labels at INFO level.

@@ -180,6 +180,11 @@ For an EGI Cartesian file named ``cap.xyz``, choose the BESA or EGI ``.sfp``
 entry. The editor records the format in history so you can repeat the import
 with ``pop_chanedit(EEG, "load", ["cap.xyz", "filetype", "sfp"])``.
 
+Choose **Look up locs** to find coordinates by matching channel labels in a
+template. Lookup reports template rotation, the number of matched labels, and
+any labels without a location at INFO level. In a script, enable the notices
+with ``logging.basicConfig(level=logging.INFO, force=True)`` after ``import eegprep``.
+
 In Python, pass an empty list to load locations without a dataset. Use
 ``locs, chaninfo, urchans = pop_chanedit([], "load", "cap.sfp")``.
 In ``eegprep-console``, the history command is included automatically, so use
