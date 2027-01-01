@@ -3,6 +3,7 @@ import logging
 import shutil
 import sys
 
+import eeglabio
 import h5py
 import numpy as np
 import pytest
@@ -342,6 +343,20 @@ def test_unchecked_load_adds_the_empty_fields_that_eeglab_adds(tmp_path, loadmod
 
     loaded = pop_loadset(path, loadmode=loadmode, check="off")
     assert {name: len(loaded[name]) for name in absent if name in loaded} == dict.fromkeys(absent, 0)
+
+
+@pytest.mark.parametrize("loadmode", ["info", [3, 5]])
+def test_unchecked_eeglabio_export_keeps_channel_labels(tmp_path, loadmode):
+    source = pop_loadset(SAMPLE_DATASET_PATH)
+    labels = [channel["labels"] for channel in source["chanlocs"][:5]]
+    path = tmp_path / "raw.set"
+    eeglabio.raw.export_set(str(path), source["data"][:5, :32] * 1e-6, source["srate"], labels)
+
+    loaded = pop_loadset(path, loadmode=loadmode, check="off")
+    expected = labels if loadmode == "info" else [labels[2], labels[4]]
+    assert [channel["labels"] for channel in loaded["chanlocs"]] == expected
+    assert loaded["history"] == ""
+    assert np.asarray(loaded["icaact"]).size == 0
 
 
 def _singleton_eeg(data: np.ndarray) -> dict:
