@@ -1704,7 +1704,7 @@ def test_pop_load_frombids_matches_names_by_case(tmp_path: Path, channels: str) 
         assert [loc["type"] for loc in locs] == ["EOG", "EEG"]
 
 
-@pytest.mark.parametrize(("channels", "updated"), [("C1\tEEG\nEOG1\tEOG\n", 1), ("C1\tEEG\n", 2)])
+@pytest.mark.parametrize(("channels", "updated"), [("C1\tEEG\nEOG1\tEOG\n", 1), ("EOG1\tEOG\n", 1), ("C1\tEEG\n", 2)])
 def test_pop_load_frombids_skips_case_match_of_renamed_channel(tmp_path: Path, channels: str, updated: int) -> None:
     edf_path = _write_edf_bids_dataset(tmp_path)
     (edf_path.parent / "sub-01_task-x_channels.tsv").write_text("name\ttype\n" + channels)

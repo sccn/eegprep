@@ -248,10 +248,11 @@ def pop_load_frombids(
             notype = False
             has_ref = 'reference' in chans.columns
             matches = _match_channel_names(chans['name'], orig_labels)
-            if len(chans) == len(orig_labels):
-                # bids_importchanlocs.m matches electrodes to the names in channels.tsv,
-                # so a channel missing from a complete table has another name there.
-                renamed = set(range(len(orig_labels))).difference(matches)
+            # bids_importchanlocs.m matches electrodes to the names in channels.tsv, where a channel
+            # missing from a complete table, or from its own row, has another name.
+            renamed = set(range(len(orig_labels))).difference(matches)
+            if len(chans) != len(orig_labels):
+                renamed.intersection_update(row for row, idx in enumerate(matches) if idx is None)
             for ch, idx in zip(chans.iloc, matches):
                 if idx is None:
                     notfound.append(ch['name'])
