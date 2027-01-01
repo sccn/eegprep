@@ -227,7 +227,9 @@ count a component once across datasets from the same subject that share an
 ICA decomposition. Two conditions with 17 and 20 trials contribute one case
 with 37 trials when the design combines them. Separate conditions keep their
 own trials. After ``std_substudy``, cluster plots use only the retained
-datasets. The raw measure readers still return one row per dataset.
+datasets. When you merge clusters, ``std_mergeclust`` preserves ``NaN`` entries
+in ``sets`` so the plots skip missing datasets for each component.
+The raw measure readers still return one row per dataset.
 
 Spectrum pooling follows ``logtrials``. For default ERSPs, EEGPrep
 uses ``erspbase`` to recover power, then divides the pooled power by the

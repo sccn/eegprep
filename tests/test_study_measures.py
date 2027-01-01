@@ -50,6 +50,7 @@ from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
+from eegprep.functions.studyfunc.std_mergeclust import std_mergeclust
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_specplot import std_specplot
@@ -3629,6 +3630,22 @@ def test_pooled_component_clusters(double_precision):
         reverse["datasetinfo"].reverse()
         reverse, rev = std_checkset(reverse, alleeg[::-1])
         np.testing.assert_allclose(plot(reverse, rev, clusters=1, noplot="on")[1][0], expected, rtol=0, atol=1e-9)
+
+
+def test_pooled_component_merge_preserves_missing_datasets(double_precision):
+    study, alleeg = _comp_split()
+    study["cluster"].extend(
+        [
+            {"name": "Both", "sets": [[1], [2]], "comps": [1]},
+            {"name": "First", "sets": [[1], [np.nan]], "comps": [2]},
+        ]
+    )
+    merged = std_mergeclust(study, alleeg, [2, 3])
+    np.testing.assert_array_equal(merged["cluster"][-1]["sets"], [[1, 1], [2, np.nan]])
+    for plot in _COMP_PLOTS:
+        first, second = (plot(study, alleeg, clusters=k, noplot="on")[1][0] for k in (2, 3))
+        actual = plot(merged, alleeg, clusters=4, noplot="on")[1][0]
+        np.testing.assert_array_equal(actual, np.concatenate([first, second], axis=-1))
 
 
 @pytest.mark.parametrize("keep", [1, 2])
