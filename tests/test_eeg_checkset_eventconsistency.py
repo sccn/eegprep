@@ -14,6 +14,7 @@ from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_resample import pop_resample
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.popfunc.pop_selectevent import pop_selectevent
 
 
 @pytest.mark.parametrize('options', [(), ('eventconsistency',)])
@@ -536,3 +537,19 @@ def test_empty_epoch_resample():
     assert event['latency'] == 10.5
     assert np.size(event['epoch']) == 0
     assert [ep['event'] for ep in result['epoch']] == [[1], [2], [3]]
+
+
+def test_empty_epoch_selectevent_by_type():
+    eeg = eeg_checkset(_empty_epoch_dataset(np.array([])), 'eventconsistency')
+    result, indices = pop_selectevent(eeg, type=['s1', 's2'])
+    assert indices == [1, 2]
+    assert result['trials'] == 1
+    assert [event['type'] for event in result['event']] == ['s1']
+
+
+def test_empty_epoch_selectevent_by_epoch_range():
+    eeg = eeg_checkset(_empty_epoch_dataset(np.array([])), 'eventconsistency')
+    result, indices = pop_selectevent(eeg, epoch='2<=3', deleteepochs='off')
+    assert [eeg['event'][i - 1]['type'] for i in indices] == ['s3', 's4']
+    assert result['trials'] == 3
+    assert [event['type'] for event in result['event']] == ['s2', 's1', 's3', 's4']
