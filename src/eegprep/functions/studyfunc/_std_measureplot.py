@@ -144,6 +144,20 @@ def std_measureplot(
     )
     channel_names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype]) if channels is not None else None
     grouped = [_apply_group_ranges(item, datatype, x_axis, y_axis, timerange, freqrange) for item in grouped]
+    topography = _topography_requested(parameters, datatype)
+    rms = False
+    if channel_names is not None and datatype in LINE_MEASURES:
+        raw_averagechan = parameters.get("averagechan")
+        if isinstance(raw_averagechan, bool):
+            averagechan = "on" if raw_averagechan else "off"
+        else:
+            averagechan = str(raw_averagechan or "off").lower()
+        if averagechan not in {"off", "on", "rms"}:
+            raise ValueError("averagechan must be 'off', 'on', or 'rms'")
+        if not topography and averagechan != "off" and len(channel_names) > 1:
+            grouped = [_average_channels(item, averagechan) for item in grouped]
+            rms = averagechan == "rms"
+
     x_axis = _axis_subset(x_axis, timerange if datatype != "spec" else freqrange)
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
@@ -153,7 +167,6 @@ def std_measureplot(
     effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
     if effect not in {"main", "marginal"}:
         raise ValueError("effect must be 'main' or 'marginal'")
-    topography = _topography_requested(parameters, datatype)
     averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
     statistics = []
     warned = False
@@ -185,6 +198,7 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
+            rms=rms,
             maskdata=maskdata,
             effect=effect,
             channel_names=channel_names,
@@ -358,6 +372,20 @@ def _apply_group_ranges(
     return GroupedMeasure(cells, grouped.conditions, grouped.groups, grouped.cases)
 
 
+def _average_channels(grouped: GroupedMeasure, averagechan: str) -> GroupedMeasure:
+    cells = []
+    for row in grouped.cells:
+        reduced = []
+        for values in row:
+            array = np.asarray(values, dtype=float)
+            if averagechan == "rms":
+                reduced.append(np.sqrt(np.mean(array**2, axis=1)))
+            else:
+                reduced.append(np.mean(array, axis=1))
+        cells.append(reduced)
+    return replace(grouped, cells=cells)
+
+
 def _plot_grouped_measures(
     targets: list[GroupedMeasure],
     datatype: str,
@@ -378,6 +406,14 @@ def _plot_grouped_measures(
     return _plot_grouped_images(grouped, datatype, x_axis, y_axis, statistics[0], title=target_titles[0], **options)
 
 
+def _line_ylabel(datatype: str, unit: str = "uV", *, rms: bool = False) -> str:
+    if datatype == "erp":
+        plain = unit[1:-1] if unit.startswith("(") and unit.endswith(")") else unit
+        return f"RMS {plain}" if rms else plain
+    power = f"10*log10({unit}^2/Hz)"
+    return f"RMS({power})" if rms else f"Power {power}"
+
+
 def _plot_grouped_lines(
     grouped: GroupedMeasure,
     datatype: str,
@@ -390,6 +426,7 @@ def _plot_grouped_lines(
     plotsubjects: bool,
     plotstderr: bool,
     caxis: Any,
+    rms: bool = False,
     **_options: Any,
 ) -> Any:
     rows = 1 if plotconditions == "together" else len(grouped.conditions)
@@ -411,7 +448,7 @@ def _plot_grouped_lines(
     for row in axes:
         for axis in row:
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
-            axis.set_ylabel("uV" if datatype == "erp" else "Power 10*log10(uV^2/Hz)")
+            axis.set_ylabel(_line_ylabel(datatype, rms=rms))
             axis.grid(True, alpha=0.25)
             if caxis is not None and np.asarray(caxis).size == 2:
                 axis.set_ylim(np.asarray(caxis, dtype=float).ravel())

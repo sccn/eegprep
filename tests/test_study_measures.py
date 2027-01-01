@@ -34,11 +34,13 @@ from eegprep.functions.studyfunc._std_measureplot import (
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
 from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot, pop_chanplot_dialog_spec
 from eegprep.functions.studyfunc.pop_clust import pop_clust
+from eegprep.functions.studyfunc.pop_erpparams import pop_erpparams
 from eegprep.functions.studyfunc.pop_erspparams import pop_erspparams
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
+from eegprep.functions.studyfunc.pop_specparams import pop_specparams
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
@@ -53,7 +55,7 @@ from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_specplot import std_specplot
-from eegprep.functions.studyfunc.std_stat import StudyStatistics
+from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes, std_preclust
 from eegprep.functions.studyfunc.std_readdata import (
     std_readdata,
@@ -3421,13 +3423,148 @@ def test_channel_dialog_ok_without_plot_and_cancel_after_plot():
             plt.close(num)
 
 
-def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset():
+def _averagechan_study(starts, *, conditions=False):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index, start in enumerate(starts):
+        subset = pop_select(eeg, trial=list(range(start, start + 3)))
+        subset.update(subject=f"S{index % 2 + 1:02d}", setname=f"set{index + 1}")
+        if conditions:
+            subset["condition"] = "AB"[index // 2]
+        datasets.append(subset)
+    study, alleeg = pop_study(None, datasets)
+    study = std_makedesign(study, alleeg, 1, variable1="condition" if conditions else "", variable2="")
+    return std_precomp(
+        study, alleeg, ["Fz", "Pz"], erp="on", spec="on", specparams={"specmode": "psd", "logtrials": "off"}
+    )
+
+
+@pytest.fixture(scope="module")
+def averagechan_pair():
+    return _averagechan_study([1, 4])
+
+
+@pytest.mark.parametrize(
+    ("plot", "params", "field", "label", "rms_label"),
+    [
+        (std_erpplot, pop_erpparams, "erpdata", "uV", "RMS uV"),
+        (std_specplot, pop_specparams, "specdata", "Power 10*log10(uV^2/Hz)", "RMS(10*log10(uV^2/Hz))"),
+    ],
+)
+def test_averagechan_curves(averagechan_pair, plot, params, field, label, rms_label):
+    original, alleeg = averagechan_pair
+    study = deepcopy(original)
+    for group, values in zip(study["changrp"], ([[3, 4], [-3, 0]], [[-3, 0], [3, -4]]), strict=True):
+        data = np.asarray(group[field]).copy()
+        data[:, :2] = values
+        group[field] = data
+    stored = params(study, averagechan="rms")
+    rms = np.array([[3, 3], [np.sqrt(8), np.sqrt(8)]])
+    mean = np.array([[0, 0], [2, -2]])
+    for source, options, expected, ylabel in [
+        (study, {"averagechan": "RMS"}, rms, rms_label),
+        (stored, {}, rms, rms_label),
+        (stored, {"averagechan": "on"}, mean, label),
+        (study, {"averagechan": True}, mean, label),
+        (stored, {"averagechan": False}, None, label),
+    ]:
+        _, cells, _, figure = plot(source, alleeg, channels=["Fz", "Pz"], plotsubjects="on", **options)
+        try:
+            axis = figure.axes[0]
+            assert axis.get_ylabel() == ylabel
+            if expected is None:
+                assert cells[0].shape[1:] == (2, 2)
+                np.testing.assert_allclose(axis.lines[-1].get_ydata()[:2], 0)
+            else:
+                np.testing.assert_allclose(cells[0][:2], expected)
+                np.testing.assert_allclose(axis.lines[-1].get_ydata()[:2], expected.mean(axis=1))
+                for line, subject in zip(axis.lines[:-1], expected.T, strict=True):
+                    np.testing.assert_allclose(line.get_ydata()[:2], subject)
+        finally:
+            plt.close(figure)
+    _, cells, _, figure = plot(stored, alleeg, channels=["Fz"])
+    try:
+        np.testing.assert_array_equal(cells[0][:2], [[3, -3], [4, 0]])
+        assert figure.axes[0].get_ylabel() == label
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.parametrize("plot", [std_erpplot, std_specplot])
+def test_averagechan_subject_selection(averagechan_pair, plot):
+    study, alleeg = averagechan_pair
+    options = dict(channels=["Fz", "Pz"], noplot="on")
+    raw = plot(study, alleeg, **options)[1][0]
+    for subject, count in [("S01", 1), ("absent", 0)]:
+        cell = plot(study, alleeg, **options, subject=subject, averagechan="rms")[1][0]
+        np.testing.assert_allclose(cell, np.sqrt(np.mean(raw[:, :, :count] ** 2, axis=1)))
+    with pytest.raises(ValueError, match="averagechan"):
+        plot(study, alleeg, **options, averagechan="median")
+
+
+def test_averagechan_condition_statistics():
+    study, alleeg = _averagechan_study([1, 4, 7, 10], conditions=True)
+    levels = np.array([[3, 3.02], [1, 0.98]])
+    for group, sign in zip(study["changrp"], [1, -1], strict=True):
+        data = np.asarray(group["erpdata"])
+        group["erpdata"] = np.broadcast_to(sign * levels.reshape(-1, 1), data.shape)
+    options = dict(condstats="on", threshold=0.05)
+    _, _, times, _, pcond, _, _ = std_erpplot(
+        study, alleeg, channels=["Fz", "Pz"], averagechan="rms", return_stats=True, noplot="on", **options
+    )
+    reduced = [[np.tile(row, (len(times), 1))] for row in levels]
+    expected, _, _ = std_stat(reduced, paired=["on", "off"], **options)
+    assert pcond[0].shape == (len(times),)
+    np.testing.assert_array_equal(pcond[0], expected[0])
+
+
+def test_averagechan_ignores_clusters(averagechan_pair):
+    study, alleeg = std_precomp(*averagechan_pair, "components", erp="on", allcomps="on")
+    expected = std_erpplot(study, alleeg, clusters=1, noplot="on")[1]
+    actual = std_erpplot(study, alleeg, clusters=1, averagechan="rms", noplot="on")[1]
+    np.testing.assert_array_equal(actual, expected)
+
+
+@pytest.mark.parametrize("mode, bounds", [("on", [-22.4356, 57.2892]), ("rms", [1.1996, 57.3138])])
+def test_averagechan_sample_erp(mode, bounds):
+    study, alleeg = _averagechan_study([1, 1])
+    _, cells, _, _ = std_erpplot(study, alleeg, channels=["Fz", "Pz"], averagechan=mode, noplot="on")
+    curve = cells[0].mean(axis=1)
+    assert curve.ndim == 1
+    np.testing.assert_array_equal(np.round([curve.min(), curve.max()], 4), bounds)
+
+
+@pytest.mark.matlab
+@pytest.mark.parametrize("datatype, plot", [("erp", std_erpplot), ("spec", std_specplot)])
+@pytest.mark.parametrize("mode", ["on", "rms"])
+def test_matlab_averagechan(eeglab_matlab_engine, datatype, plot, mode):
+    reference, p = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_averagechan", str(_SAMPLE_EPOCHS), datatype, mode, nargout=2
+    )
+    study, alleeg = _averagechan_study([1, 4, 7, 10], conditions=True)
+    _, cells, _, _, pcond, _, figure = plot(
+        study, alleeg, channels=["Fz", "Pz"], averagechan=mode, condstats="on", threshold=np.nan, return_stats=True
+    )
+    try:
+        np.testing.assert_allclose(np.stack(cells, axis=-1), reference, atol=1e-5, rtol=0)
+        np.testing.assert_allclose(pcond[0], p.ravel(), atol=1e-5, rtol=0)
+        for index, axis in enumerate(figure.axes):
+            np.testing.assert_allclose(
+                axis.lines[0].get_ydata(), reference[:, :, index].mean(axis=1), atol=1e-5, rtol=0
+            )
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.parametrize("averagechan", ["off", "rms"])
+def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset(averagechan):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     eeg.update({"subject": "S1", "condition": "A"})
     study, alleeg = pop_study(None, [eeg], name="Sample study")
     study = eegprep.std_makedesign(study, alleeg, 1, variable1="condition", values1=["A"])
     study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
     labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
+    study = pop_erpparams(study, averagechan=averagechan)
     *_, figure = eegprep.std_erpplot(study, alleeg, channels=labels, topotime=[100, 200])
     try:
         scalp, bar = figure.axes

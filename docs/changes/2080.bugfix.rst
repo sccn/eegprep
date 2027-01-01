@@ -1,0 +1,4 @@
+STUDY ERP and spectrum curves now apply ``averagechan="rms"`` or
+``averagechan="on"`` across channels for each subject before computing
+statistics. The returned data use the same reduction, and RMS curves
+show ``RMS`` on the vertical axis.
