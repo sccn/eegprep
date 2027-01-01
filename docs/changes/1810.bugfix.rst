@@ -1,0 +1,4 @@
+``std_precomp`` now computes component measures from the current data and ICA
+weights even when the dataset contains older activations. If you edited data
+in memory, rerun ``std_precomp`` with ``recompute='on'`` to refresh the
+component measures in your STUDY.
