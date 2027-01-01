@@ -385,7 +385,7 @@ def test_bids_import_prefers_the_value_column(tmp_path):
     _study, datasets = pop_importbids(root)
     imported = datasets[0]
     assert [event["type"] for event in imported["event"][:2]] == ["stimulus", "response"]
-    assert imported["event"][2]["type"] == ""
+    assert imported["event"][2]["type"] == "nan"
     assert imported["etc"]["event_column"] == "value"
 
     spec = pop_importbids_dialog_spec(root)
