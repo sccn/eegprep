@@ -757,6 +757,31 @@ def test_design_variable_helpers_build_factors_and_matrices():
     np.testing.assert_array_equal(catflag, np.asarray([True, True, False, False]))
 
 
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [
+        (["S01", "S02"], ["S01"]),
+        (["S03", "S01"], ["S01", "S03"]),
+        (["S02"], ["S01", "S03", "S09"]),
+        ([], ["S01", "S03", "S09"]),
+        (["", "S01", "S03"], ["S01", "S03", "S09"]),
+        (["S01", "", "S03"], ["S01", "S03"]),
+        (np.array([["", "S01", "S03"]], dtype=object), ["S01", "S03", "S09"]),
+        ("S03", ["S03"]),
+    ],
+)
+def test_rebuild_updates_selected_subjects_after_rename(selected, expected):
+    study, alleeg = pop_study(
+        None, [_eeg(condition, subject=f"S0{i}", condition=condition) for i, condition in enumerate("abc", 1)]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition")
+    study["design"][0]["cases"]["value"] = selected
+    study["datasetinfo"][1]["subject"] = "S09"
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["design"][0]["cases"]["value"] == expected
+
+
 def test_rebuild_keeps_selected_condition_until_it_is_constant():
     study, alleeg = pop_study(
         None, [_eeg("pre", subject="S01", condition="pre"), _eeg("post", subject="S01", condition="post")]
