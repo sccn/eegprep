@@ -3895,6 +3895,35 @@ def test_component_itc_preserves_missing_bins_across_datasets(savetrials):
     np.testing.assert_allclose(cells[1], cells[0], rtol=0, atol=1e-10)
 
 
+@pytest.mark.parametrize("refreshed", ["erp", "itc", "ersp"])
+def test_component_pooling_after_removal_and_partial_refresh(refreshed):
+    def prepare(subjects):
+        whole = pop_loadset(str(_SAMPLE_EPOCHS))
+        parts = {"S0": range(1, 14), "S1": range(1, 6), "S1b": range(6, 14)}
+        datasets = []
+        for name in subjects:
+            part = pop_select(whole, trial=list(parts[name]))
+            part.update(subject=name[:2], session=1, run=len(name), condition=f"c{len(name)}", filename=f"{name}.set")
+            datasets.append(part)
+        datasets[0]["icaweights"] = datasets[0]["icaweights"] * (2 if subjects[0] == "S0" else 1)
+        _prepare_double_ica(datasets)
+        study, alleeg = pop_study(None, datasets, name="Refresh")
+        return std_precomp(study, alleeg, "components", erp="on", ersp="on", itc="on", erspparams=_SINGLETON_GRID)
+
+    def cells(study, alleeg):
+        study = std_makedesign(study, alleeg, 1, variable1="condition", values1=[["c2", "c3"]], subjselect=["S1"])
+        plots = (std_erspplot, std_itcplot)
+        return [plot(study, alleeg, clusters=1, noplot="on")[1][0] for plot in plots]
+
+    expected = cells(*prepare(["S1", "S1b"]))
+    study, alleeg, _ = std_rmdat(*prepare(["S0", "S1", "S1b"]), datinds=1)
+    options = {"erspparams": _SINGLETON_GRID} if refreshed != "erp" else {}
+    study, alleeg = std_precomp(study, alleeg, "components", **{refreshed: "on"}, **options)
+    for actual, whole in zip(cells(study, alleeg), expected, strict=True):
+        assert whole.shape[-1] == 32
+        np.testing.assert_allclose(actual, whole, rtol=0, atol=1e-10)
+
+
 def test_component_itc_missing_sample_only_affects_selected_trials():
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     eeg["data"][:, 245, 0] = np.nan

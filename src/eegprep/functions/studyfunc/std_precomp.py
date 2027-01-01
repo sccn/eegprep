@@ -83,9 +83,12 @@ _TRIAL_ROW_FIELDS = {field for fields in _TRIAL_FIELDS.values() for field in fie
 _COMPONENT_FIELDS = {
     *_DATA_FIELDS.values(),
     "erspbase",
+    "itcangle",
     *(field for field in _TRIAL_ROW_FIELDS if not field.endswith("trialinfo")),
 }
 _ROW_FIELDS = {*_COMPONENT_FIELDS, "erpimevents", *_TRIAL_ROW_FIELDS}
+# Entries of measureinfo with one value per dataset.
+_ROW_INFO = ("ntrials", "ica_groups")
 _CACHE_FIELDS = (
     _ROW_FIELDS | _SETTING_FIELDS | set(MEASURE_X_AXIS_FIELDS.values()) | set(MEASURE_Y_AXIS_FIELDS.values())
 )
@@ -421,6 +424,9 @@ def _merge_measures(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     entry = {key: value for key, value in old.items() if key not in stale}
     entry.update(new)
     info = {**prior, **current}
+    counts = {**prior.get("ntrials", {}), **current.get("ntrials", {})}
+    if counts:
+        info["ntrials"] = counts
     names = _unique_preserving_order([*prior.get("computed", []), *current["computed"]])
     info["computed"] = [name for name in names if name not in _DATA_FIELDS or _DATA_FIELDS[name] in entry]
     trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
@@ -1408,7 +1414,8 @@ def _without_measures(entry: dict[str, Any]) -> dict[str, Any]:
     if isinstance(info, dict):
         computed = [name for name in info.get("computed", []) if name not in _DATA_FIELDS]
         kept["measureinfo"] = {**info, "computed": computed}
-        kept["measureinfo"].pop("trial_cache", None)
+        for key in ("trial_cache", *_ROW_INFO):
+            kept["measureinfo"].pop(key, None)
     return kept
 
 
@@ -1478,6 +1485,11 @@ def _align_measures(
         if any(len(values) != len(stored) for values in counts.values()):
             return None
         result["measureinfo"]["ntrials"] = {key: [values[row] for row in rows] for key, values in counts.items()}
+    if "ica_groups" in info:
+        groups = np.atleast_1d(info["ica_groups"]).tolist()
+        if len(groups) != len(stored):
+            return None
+        result["measureinfo"]["ica_groups"] = [groups[row] for row in rows]
     result["sets"] = numbers
     if aligned is not None:
         result["sets"] = [aligned.pair_sets]
