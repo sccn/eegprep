@@ -240,6 +240,7 @@ def epochs() -> dict:
         pytest.param((128, 13, False, 0), id="thirteen-samples"),
         pytest.param((128, None, False, 0), id="deleted"),
         pytest.param((128, 2, True, 20), id="first-in-event-order"),
+        pytest.param((250, 0, False, 2), id="response-rt"),
         pytest.param((250, 4, False, 2), id="16-ms"),
         pytest.param((250, 5, False, 0), id="20-ms"),
     ]
@@ -253,9 +254,12 @@ def trialinfo_case(epochs, request):
     else:
         second = create_test_eeg(n_channels=2, n_samples=101, n_trials=2, srate=250)
         second.update(xmin=-0.2, xmax=0.2, times=(np.arange(101) - 50) * 4)
+        second["epoch"] = [{"event": [1, 2], "rt": 100}, {"event": [3, 4], "rt": 152}]
         second["event"] = [
-            {"type": "square", "position": 1, "latency": 51, "epoch": 1},
-            {"type": "square", "position": 2, "latency": 152, "epoch": 2},
+            {"type": "square", "position": 1, "latency": 51, "epoch": 1, "rt": []},
+            {"type": "response", "position": 2, "latency": 76, "epoch": 1, "rt": 100},
+            {"type": "square", "position": 2, "latency": 152, "epoch": 2, "rt": []},
+            {"type": "response", "position": 1, "latency": 190, "epoch": 2, "rt": 152},
         ]
     events = list(second["event"])
     if shift is None:

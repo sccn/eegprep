@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 import json
+import logging
 from pathlib import Path
 from typing import Any
 import warnings
@@ -20,9 +21,12 @@ from eegprep.functions.popfunc.plot_utils import python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence, parse_text_tokens
 
 
+logger = logging.getLogger(__name__)
+
 TIME_LOCK_TOLERANCE_S = 0.02
 _BOUND_RTOL = 1e-12
 EVENT_TRIALINFO_EXCLUDE = {"latency", "urevent", "epoch"}
+EPOCH_FILL_EXCLUDE = EVENT_TRIALINFO_EXCLUDE | {"type", "mffkeys", "mffkeysbackup", "begintime"}
 DATASETINFO_FIELDS = ("index", "setname", "filename", "filepath", "subject", "condition", "group", "session", "run")
 SUMMARY_FIELDS = ("subject", "condition", "group", "session", "run")
 RESERVED_VARIABLE_FIELDS = {
@@ -583,6 +587,30 @@ def trialinfo_from_eeg(eeg: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+def _fill_epoch_fields(events: list[dict[str, Any]], epochs: list[int], trials: int) -> None:
+    # eeg_uniformepochinfo uses the last nonempty value in event order within each epoch.
+    fields = dict.fromkeys(key for event in events for key in event if key not in EPOCH_FILL_EXCLUDE)
+    for key in fields:
+        values = {}
+        empty = []
+        for epoch, event in zip(epochs, events, strict=True):
+            value = event.get(key)
+            if _empty_value(value):
+                empty.append((epoch, event))
+            else:
+                values[epoch] = value
+        filled = False
+        for epoch, event in empty:
+            if epoch in values:
+                event[key] = values[epoch]
+                filled = True
+        if filled:
+            logger.info("eeg_uniformepochinfo: found empty values for field '%s' for %d epochs", key, len(empty))
+            logger.info("                      filling with values of other events in the same epochs")
+            if len(empty) % trials:
+                logger.info("                      note: epochs not uniform (should be multiple of %d epochs)", trials)
+
+
 def _trialinfo_from_events(eeg: dict[str, Any], events: list[dict[str, Any]], trials: int) -> list[dict[str, Any]]:
     epochs = []
     valid_events = []
@@ -590,7 +618,8 @@ def _trialinfo_from_events(eeg: dict[str, Any], events: list[dict[str, Any]], tr
         epoch = _event_epoch(event)
         if epoch is not None and epoch <= trials:
             epochs.append(epoch)
-            valid_events.append(event)
+            valid_events.append(event.copy())
+    _fill_epoch_fields(valid_events, epochs, trials)
 
     latency = [np.ravel(event.get("latency", np.inf))[0] for event in valid_events]
     times = np.abs(eeg_point2lat(latency, epochs, eeg["srate"], [eeg["xmin"], eeg["xmax"]]))

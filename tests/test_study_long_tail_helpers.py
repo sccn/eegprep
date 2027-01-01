@@ -56,13 +56,27 @@ def test_time_locking_events_must_cover_every_epoch(trialinfo_case):
     study, alleeg = pop_study(None, datasets)
     initial = [info.get("trialinfo", []) for info in study["datasetinfo"]]
     assert [len(rows) for rows in initial] == [17, expected_count]
-    if expected_count:
+    if expected_count == 2:
+        assert initial[1] == [
+            {"type": "square", "position": 1, "rt": 100},
+            {"type": "square", "position": 2, "rt": 152},
+        ]
+        assert alleeg[1]["event"][0]["rt"] == []
+    elif expected_count:
         assert initial[1][0] == {"type": "square", "position": 1}
         assert initial[1][1]["type"] == ("early" if early else "square")
 
     updated, rows = std_maketrialinfo(study, alleeg)
     assert rows == initial
     assert [info.get("trialinfo", []) for info in updated["datasetinfo"]] == initial
+
+
+def test_trialinfo_keeps_stimulus_value_and_fills_from_last_response(epochs):
+    eeg = pop_select(epochs, trial=[1, 2])
+    for event, rt in zip(eeg["event"], [0, [], 100, 90, [], 152], strict=True):
+        event["rt"] = rt
+    study, _ = pop_study(None, [eeg])
+    assert [row["rt"] for row in study["datasetinfo"][0]["trialinfo"]] == [0, 152]
 
 
 def test_rejected_events_clear_saved_labels_with_custom_epoch_fields(epochs):

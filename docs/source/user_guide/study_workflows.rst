@@ -608,8 +608,12 @@ metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 before matching factor levels and numerical ranges.
 
 ``pop_study`` and ``std_maketrialinfo`` take trial labels, including custom
-fields such as reaction time, from events at time zero. If there are fewer
-such events than trials, each epoch uses its first event less than 20 ms
+fields such as reaction time, from events at time zero. When a custom field
+is empty, EEGPrep uses the last nonempty value of that field from the same
+epoch. For example, a response can supply the reaction time while the
+stimulus keeps its event type. The original events stay unchanged.
+
+If there are fewer events at time zero than trials, each epoch uses its first event less than 20 ms
 from zero, before or after it. If any epoch still lacks a match,
 ``std_maketrialinfo`` clears that dataset's saved trial labels from both
 STUDY and EEG, including labels entered by hand. In the same case,
