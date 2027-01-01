@@ -1,0 +1,2 @@
+``eeg_getdatact`` now accepts lists of ``.set`` paths, alone or mixed with
+loaded datasets, and joins the data in list order.

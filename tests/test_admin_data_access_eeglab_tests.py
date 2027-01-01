@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -341,6 +343,26 @@ def test_eeg_getdatact_concatenates_datasets_and_reports_continuous_boundaries()
     combined, boundaries = eeg_getdatact([first, second], return_boundaries=True)
     np.testing.assert_array_equal(combined, np.concatenate([first["data"], second["data"]], axis=1)[:, :, None])
     np.testing.assert_array_equal(boundaries, [3.0, 5.0, 8.0])
+
+
+@pytest.mark.parametrize("filename", ["eeglab_data_epochs_ica.set", "eeglab_data.set"])
+def test_eeg_getdatact_concatenates_set_paths_and_loaded_datasets(filename, caplog):
+    path = str(Path(__file__).resolve().parents[1] / "sample_data" / filename)
+    dataset = pop_loadset(path)
+    expected, boundaries = eeg_getdatact([dataset, dataset], return_boundaries=True)
+
+    paths = [path, path]
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        data, offsets = eeg_getdatact(paths, return_boundaries=True, verbose="off")
+    assert paths == [path, path]
+    assert caplog.text.count("pop_loadset(): loading file") == 2
+    np.testing.assert_array_equal(data, expected, strict=True)
+    np.testing.assert_array_equal(offsets, boundaries)
+
+    mixed, offsets = eeg_getdatact([Path(path), dataset], return_boundaries=True)
+    np.testing.assert_array_equal(mixed, expected, strict=True)
+    np.testing.assert_array_equal(offsets, boundaries)
 
 
 def test_eeg_checkchanlocs_separates_fiducials_and_rotates_nose_direction():

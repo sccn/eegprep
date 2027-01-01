@@ -67,6 +67,9 @@ column-major order for EEGLAB-compatible numerical workflows. A missing
 ``icaact``, an empty ``icaact``, and ``icaact`` set to ``None`` all compute
 component activity from ``icaweights``, ``icasphere``, and the channel data.
 
+Given a list of datasets, ``.set`` paths, or both, ``eeg_getdatact`` joins
+the data in list order.
+
 In ``eeg_getdatact``, omit ``channel`` or pass an empty list to select all
 channels. Otherwise, use positive channel numbers. The function returns
 each available channel once in ascending order and ignores numbers beyond
