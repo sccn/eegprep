@@ -1,0 +1,4 @@
+When ``eeg_checkset(EEG, "eventconsistency")`` removes the last event, it now
+clears ``EEG["eventdescription"]`` and removes fields whose names start with
+``event`` from ``EEG["epoch"]``. It keeps other fields, such as condition labels,
+when there is one epoch record per trial.

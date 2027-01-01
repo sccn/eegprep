@@ -34,6 +34,15 @@ def anova1_cell(data: Any, *, axis: int = -1) -> tuple[np.ndarray, tuple[int, in
         for array, mean in zip(arrays, np.moveaxis(means, -1, 0), strict=True):
             ss_within = ss_within + sum_square_residuals(array, mean, axis=-1)
 
+    if np.any(counts != counts[0]):
+        # Identical observations can round to different means for unequal group sizes.
+        reference = arrays[0][..., :1]
+        identical = np.ones(feature_shape, dtype=bool)
+        for array in arrays:
+            identical &= np.all(array == reference, axis=-1)
+        ss_between = np.where(identical, 0.0, ss_between)
+        ss_within = np.where(identical, 0.0, ss_within)
+
     df_between = len(arrays) - 1
     df_within = total_n - len(arrays)
     with np.errstate(divide="ignore", invalid="ignore"):
