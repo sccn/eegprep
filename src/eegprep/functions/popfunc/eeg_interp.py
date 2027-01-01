@@ -63,6 +63,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     -------
     EEG : dict
         Updated EEG structure with interpolated channels
+
+    Raises
+    ------
+    ValueError
+        If channels need interpolation and no other channel with a location remains.
     """
     bad_chans = _zero_based_channels(bad_chans, int(EEG["nbchan"]))
     EEG = deepcopy(EEG)
@@ -142,6 +147,13 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     if not bad_idx:
         # eeg_interp.m also stops here (isempty(badchans)), but after it has removed the requested channels
         return EEG
+
+    if not good_idx:
+        raise ValueError(
+            "eeg_interp: no channel with a location is left to interpolate from. "
+            "Leave at least one located channel out of the request. To reorder the "
+            "channels, pass the complete list of channel locations instead."
+        )
 
     # drop bad channels
     # data = EEG['data'].copy()
@@ -466,6 +478,15 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         # Bad indices are all positions that don't have existing data
         existing_new_indices = set(old_to_new_idx.values())
         bad_idx = [i for i in range(len(new_chanlocs)) if i not in existing_new_indices]
+
+        # EEGLAB remaps one-based DIPFIT indices only for a complete reorder.
+        dipfit = EEG.get('dipfit')
+        if not bad_idx and len(current_labels) == len(new_labels) and isinstance(dipfit, dict):
+            selection = dipfit.get('chansel')
+            chansel = np.asarray(selection)
+            if chansel.size and np.issubdtype(chansel.dtype, np.number):
+                remapped = np.array([old_to_new_idx[c - 1] + 1 for c in chansel.flat]).reshape(chansel.shape)
+                dipfit['chansel'] = remapped if isinstance(selection, np.ndarray) else remapped.tolist()
 
         return EEG, bad_idx
 

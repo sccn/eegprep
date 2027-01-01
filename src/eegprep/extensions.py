@@ -18,6 +18,7 @@ from packaging.version import InvalidVersion, Version
 from eegprep.extension_manifest import (
     PLUGIN_ENTRY_POINT_GROUP,
     ManifestError,
+    ManifestFunction,
     active_requirements,
     read_plugin_manifest,
 )
@@ -164,9 +165,12 @@ class ExtensionAction:
     display_name: str = ""
     description: str = ""
     capabilities: tuple[str, ...] = field(default_factory=tuple)
+    file_title: str = ""
+    file_patterns: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "capabilities", _as_tuple(self.capabilities))
+        object.__setattr__(self, "file_patterns", _as_tuple(self.file_patterns))
 
     def load(self) -> Any:
         """Load the callable target for this action."""
@@ -1000,6 +1004,32 @@ def _coerce_source_type(source_type: ExtensionSourceType | str) -> ExtensionSour
 
 
 _MANIFEST_KIND_CAPABILITIES = {"process": (), "import": ("file-import",), "export": ("file-export",)}
+# Neuroscan 1.9 predates manifest dialog settings. Other plugins can reuse these action names.
+_IMPORT_DIALOG_DEFAULTS = {
+    LazyImport("eeglab_neuroscanio.pop_loadcnt", "pop_loadcnt"): (
+        "Choose a CNT file -- pop_loadcnt()",
+        ("*.CNT", "*.cnt"),
+    ),
+    LazyImport("eeglab_neuroscanio.pop_loadeeg", "pop_loadeeg"): (
+        "Choose an EEG file -- pop_loadeeg()",
+        ("*.eeg", "*.EEG"),
+    ),
+}
+
+
+def _manifest_action(function: ManifestFunction, target: LazyImport) -> ExtensionAction:
+    title, patterns = function.file_title, function.file_patterns
+    if function.kind == "import" and target in _IMPORT_DIALOG_DEFAULTS:
+        default_title, default_patterns = _IMPORT_DIALOG_DEFAULTS[target]
+        title = title or default_title
+        patterns = patterns or default_patterns
+    return ExtensionAction(
+        function.name,
+        target,
+        capabilities=_MANIFEST_KIND_CAPABILITIES[function.kind],
+        file_title=title,
+        file_patterns=patterns,
+    )
 
 
 def _spec_from_manifest_entry_point(entry_point: Any, package_name: str) -> ExtensionSpec:
@@ -1026,12 +1056,7 @@ def _spec_from_manifest_entry_point(entry_point: Any, package_name: str) -> Exte
             for function in manifest.functions
             if function.menu
         ),
-        actions=tuple(
-            ExtensionAction(
-                function.name, targets[function.name], capabilities=_MANIFEST_KIND_CAPABILITIES[function.kind]
-            )
-            for function in manifest.functions
-        ),
+        actions=tuple(_manifest_action(function, targets[function.name]) for function in manifest.functions),
         pop_functions=tuple(
             ExtensionPopFunction(function.name, targets[function.name])
             for function in manifest.functions
