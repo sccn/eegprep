@@ -170,7 +170,12 @@ Precompute and plot STUDY measures:
 
 Plot functions arrange these caches into the selected design before returning
 them. A one-factor design returns a list with one array per factor level. A
-two-factor design returns ``data[condition][group]``. Samples are the leading
+two-factor design returns ``data[condition][group]``. A third or fourth categorical
+variable limited to one level filters trials without adding a dimension.
+Selecting several levels raises an error. If the variable changes across
+trials, use ``savetrials="on"`` in ``std_precomp``.
+
+Samples are the leading
 axes and subjects or cluster members are on the last axis; for example, ERP
 cells are ``times x cases`` and ERSP cells are ``frequencies x times x cases``.
 This matches the cell organization used by EEGLAB while keeping the arrays

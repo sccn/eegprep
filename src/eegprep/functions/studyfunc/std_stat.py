@@ -96,7 +96,7 @@ def std_stat(
     pinter: list[np.ndarray] = []
     if (pcond or pgroup) and len(grid) > 1 and len(grid[0]) > 1:
         # EEGLAB uses the unpaired factor when a mixed design contains one.
-        interaction_pairing = "on" if all(_enabled(value) for value in pairing[:2]) else "off"
+        interaction_pairing = "on" if all(_enabled(value) for value in pairing) else "off"
         result = _run_statcond(grid, paired=interaction_pairing, method=method, naccu=naccu, rng=rng)
         if not isinstance(result.pvalue, TwoWayEffects):
             raise RuntimeError("two-factor STUDY statistics did not return three effects")

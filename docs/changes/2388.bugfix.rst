@@ -1,0 +1,1 @@
+STUDY measure plots now filter trials by a third or fourth categorical variable limited to one level. Two-way statistics use an unpaired test if any design variable is unpaired.

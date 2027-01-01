@@ -15,8 +15,10 @@ from eegprep import (
     std_erpplot,
     std_erspplot,
     std_itcplot,
+    std_maketrialinfo,
     std_precomp,
     std_specplot,
+    std_stat,
 )
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
@@ -327,3 +329,79 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
     del study["changrp"][0]["speclogtrials"]
     with pytest.raises(ValueError, match="rerun std_precomp.*savetrials='on'.*recompute='on'"):
         std_specplot(study, alleeg, channels=[1], noplot="on")
+
+
+def test_extra_variable_filters_cz_epochs():
+    eeg = pop_loadset(str(Path(__file__).parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+    datasets = []
+    for index, condition in enumerate(("a", "b", "a", "b")):
+        start = 20 * index + 1
+        part = pop_select(eeg, trial=list(range(start, start + 20)))
+        part.update(subject=f"S{index // 2 + 1}", group=f"g{index // 2 + 1}", session=1, condition=condition)
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Position filter")
+    study, _ = std_maketrialinfo(study, alleeg)
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on", savetrials="on")
+
+    def cells(**extra):
+        design = std_makedesign(
+            study,
+            alleeg,
+            1,
+            variable1="condition",
+            values1=["a", "b"],
+            variable2="group",
+            values2=["g1", "g2"],
+            **extra,
+        )
+        return std_erpplot(design, alleeg, channels=["Cz"], noplot="on")[1]
+
+    filtered = cells(variable3="position", values3=[1])
+    fourth = cells(variable3="session", values3=[1], variable4="position", values4=[1])
+    np.testing.assert_array_equal(fourth, filtered)
+    sums = [[cell.sum() for cell in row] for row in filtered]
+    np.testing.assert_allclose(sums, [[203.043, 2652.441], [699.882, 1261.570]], rtol=0, atol=1e-3)
+    np.testing.assert_allclose(cells(variable3="position", values3=[[1, 2]]), cells(), rtol=0, atol=1e-3)
+
+
+@pytest.mark.parametrize(("values", "vartype"), [([1, 2], "categorical"), ([1], "continuous")])
+def test_extra_variable_requires_one_categorical_level(values, vartype):
+    study, alleeg = _trial_factor_study()
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on", savetrials="on")
+    design = std_makedesign(
+        study,
+        alleeg,
+        1,
+        variable1="condition",
+        variable2="group",
+        variable3="session",
+        values3=values,
+        vartype3=vartype,
+    )
+    with pytest.raises(NotImplementedError, match="at most two design variables"):
+        std_erpplot(design, alleeg, channels=[1], noplot="on")
+
+
+def test_extra_variable_pairing_affects_only_two_way_statistics():
+    study, alleeg = _trial_factor_study()
+    for info in [*study["datasetinfo"], *alleeg]:
+        for index, trial in enumerate(info["trialinfo"]):
+            trial["position"] = index // 3 + 1
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on", savetrials="on")
+    design = std_makedesign(
+        study,
+        alleeg,
+        1,
+        variable1="condition",
+        variable2="position",
+        values2=[1, 2],
+        variable3="group",
+        values3=["control"],
+    )
+    options = {"condstats": "on", "groupstats": "on", "method": "param"}
+    _, cells, _, pg, pc, pi, _ = std_erpplot(design, alleeg, channels=[1], noplot="on", return_stats=True, **options)
+    paired_cond, paired_group, _ = std_stat(cells, paired=["on", "on"], **options)
+    _, _, unpaired_inter = std_stat(cells, paired=["off", "off"], **options)
+    np.testing.assert_allclose(pc, paired_cond)
+    np.testing.assert_allclose(pg, paired_group)
+    np.testing.assert_allclose(pi, unpaired_inter)

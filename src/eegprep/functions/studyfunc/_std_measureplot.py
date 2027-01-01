@@ -263,7 +263,7 @@ def _statistics_config(study: dict[str, Any], overrides: dict[str, Any], *, desi
         else:
             eeglab[normalized] = value
     variables = _design_variables(study, design)
-    config["paired"] = [str(variable.get("pairing") or "off") for variable in variables[:2]]
+    config["paired"] = [str(variable.get("pairing") or "off") for variable in variables]
     while len(config["paired"]) < 2:
         config["paired"].append("off")
     return config

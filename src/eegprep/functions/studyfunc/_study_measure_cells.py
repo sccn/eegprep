@@ -168,8 +168,12 @@ def _group_cases(
 ) -> GroupedMeasure:
     design_info = _design(study, design)
     variables = [item for item in design_info.get("variable") or [] if isinstance(item, dict)]
-    if len(variables) > 2:
-        raise NotImplementedError("STUDY measure plots support at most two design variables")
+    extras = variables[2:]
+    if any(variable.get("vartype") == "continuous" or len(variable.get("value") or []) != 1 for variable in extras):
+        raise NotImplementedError(
+            "STUDY measure plots support at most two design variables, plus categorical variables limited to one value"
+        )
+    extra_levels = [variable["value"][0] for variable in extras]
     conditions = _levels(variables[0]) if variables else [("All conditions", None)]
     groups = _levels(variables[1]) if len(variables) > 1 else [("All groups", None)]
     datasetinfo = study.get("datasetinfo") or []
@@ -192,7 +196,7 @@ def _group_cases(
                     continue
                 if allowed_cases and subject_name not in allowed_cases:
                     continue
-                levels = [condition_value, group_value]
+                levels = [condition_value, group_value, *extra_levels]
                 trial_value = trial_values[position] if trial_values else None
                 trial_rows = trialinfo[position] if trialinfo else []
                 if not trial_rows:
