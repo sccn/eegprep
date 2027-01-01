@@ -6,6 +6,14 @@ Data Loading and Saving
 Readers and writers for EEG datasets, channel locations, and MNE interchange.
 ``getchanlist`` returns 1-based channel numbers.
 
+If an EDF or BDF header gives a length that disagrees with the number of
+signals, ``pop_biosig`` warns that the file may be corrupted. It reads data
+from the offset in the file. Check the signals and event times before analysis.
+
+Without a BioSemi Status channel, ``pop_biosig`` converts the last channel
+to events if its label and values indicate triggers. Set ``importevent="off"``
+to keep that channel as data.
+
 .. _binary_recording_validation:
 
 Real recording checks

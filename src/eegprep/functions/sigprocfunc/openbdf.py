@@ -13,7 +13,6 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 _FIXED_HEADER_SIZE = 256
-_SIGNAL_HEADER_SIZE = 256
 _BDF_BYTES_PER_SAMPLE = 3
 
 
@@ -46,11 +45,6 @@ def openbdf(filename: str | Path, *, return_header: bool = False) -> dict[str, A
         signal_count = _parse_integer(fixed[252:256], "signal count")
         if signal_count <= 0:
             raise ValueError("BDF signal count must be positive")
-        expected_head_length = _FIXED_HEADER_SIZE + _SIGNAL_HEADER_SIZE * signal_count
-        if head_length != expected_head_length:
-            raise ValueError(
-                f"BDF header length is {head_length}, expected {expected_head_length} for {signal_count} signals"
-            )
         if duration <= 0:
             raise ValueError("BDF record duration must be positive")
 

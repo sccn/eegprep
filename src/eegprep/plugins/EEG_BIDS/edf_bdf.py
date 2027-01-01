@@ -16,7 +16,7 @@ import logging
 import math
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -63,7 +63,7 @@ def _is_last_event_channel(label: str, values: np.ndarray) -> bool:
     return True
 
 
-def _last_channel_events(values: np.ndarray) -> list[dict[str, Any]]:
+def _last_channel_events(path: Path, values: np.ndarray) -> list[dict[str, Any]]:
     """Return the events ``biosig2eeglab.m`` builds from a trigger channel.
 
     The code of a sample is its value modulo 65536. A sample starts an event
@@ -76,7 +76,30 @@ def _last_channel_events(values: np.ndarray) -> list[dict[str, Any]]:
     for index in np.flatnonzero((codes != 0) & (codes != previous)):
         code = float(codes[index])
         events.append({"type": int(code) if code.is_integer() else code, "latency": int(index) + 1})
+    if len(events) > _MAX_CHANNEL_EVENTS:
+        logger.warning("%s: more than %d events in the last channel. They are dropped.", path, _MAX_CHANNEL_EVENTS)
+        return []
     return events
+
+
+def _header_lengths(fixed: bytes) -> tuple[int, int, int] | None:
+    if len(fixed) != 256 or not (fixed[:8] == b"\xffBIOSEMI" or fixed[:8].strip() == b"0"):
+        return None
+    count = int(fixed[252:256])
+    needed = 256 * (count + 1)
+    return int(fixed[184:192].strip(b"\x00 ") or needed), needed, count
+
+
+def _warn_header_length(path: Path, lengths: tuple[int, int, int]) -> None:
+    announced, needed, count = lengths
+    if announced != needed:
+        logger.warning(
+            "%s may be corrupted. Its header gives a length of %d bytes, but its %d channels need %d bytes.",
+            path,
+            announced,
+            count,
+            needed,
+        )
 
 
 def _open_edf_bdf(
@@ -84,24 +107,12 @@ def _open_edf_bdf(
 ) -> tuple[bytes, list[list[str]], np.ndarray, int, np.ndarray, np.ndarray]:
     with path.open("rb") as stream:
         fixed = stream.read(256)
-        bdf = fixed[:8] == b"\xffBIOSEMI"
-        if len(fixed) != 256 or not (bdf or fixed[:8].strip() == b"0"):
+        lengths = _header_lengths(fixed)
+        if lengths is None:
             raise ValueError(f"{path} is not an EDF or BDF file")
-        count = int(fixed[252:256])
+        header_bytes, _, count = lengths
+        bdf = fixed[:8] == b"\xffBIOSEMI"
         raw = stream.read(256 * count)
-        # BIOSIG sopen.m: the data start at the header length the file gives (bytes 185 to 192), and at
-        # 256 * (signals + 1) only when that field is empty.
-        header_field = fixed[184:192].strip(b"\x00 ")
-        header_bytes = int(header_field) if header_field else 256 * (count + 1)
-        if warn and header_bytes != 256 * (count + 1):
-            logger.warning(
-                "%s gives a header of %d bytes and its %d signals need %d. The data are read from byte %d, as in EEGLAB.",
-                path,
-                header_bytes,
-                count,
-                256 * (count + 1),
-                header_bytes,
-            )
         stream.seek(header_bytes)
         records = np.frombuffer(stream.read(), dtype=np.uint8)
     columns, offset = [], 0
@@ -206,6 +217,104 @@ def add_edfplusd_boundaries(
     _add_gap_boundaries(events, gaps)
 
 
+class _DecodedRecording(NamedTuple):
+    header: dict[str, Any]
+    data: np.ndarray
+    annotations: list[dict[str, Any]]
+    gaps: list[tuple[float, float]]
+    last_values: np.ndarray
+    status_words: np.ndarray | None
+
+
+def _decode_edf_bdf(path: Path, dtype: type[np.float32] | type[np.float64]) -> _DecodedRecording:
+    fixed, columns, per_record, sample_bytes, records, starts = _open_edf_bdf(path)
+    labels = columns[0]
+    phys_min, phys_max, dig_min, dig_max = (np.array(column, dtype=float) for column in columns[3:7])
+    kind = "BDF" if sample_bytes == 3 else "EDF"
+    record_count = records.shape[0]
+
+    annotation_label = f"{kind} Annotations"
+    status = labels.index(_STATUS_LABEL) if sample_bytes == 3 and _STATUS_LABEL in labels else None
+    signals = [i for i, label in enumerate(labels) if label != annotation_label and i != status]
+    if not signals:
+        raise ValueError(f"{path} has no signal channel")
+    # BIOSIG: channels at different rates are repeated up to their least common multiple. It counts
+    # the Status channel among them (sopen leaves out the annotation channel only).
+    rated = signals if status is None else [*signals, status]
+    record_seconds = float(fixed[244:252])
+    if record_seconds <= 0 or per_record[rated].min() <= 0:
+        raise ValueError(
+            f"read_edf_bdf cannot read {path}: its header gives data records of {record_seconds:g} s and "
+            f"a channel with {per_record[rated].min()} samples per record. Both must be positive."
+        )
+    stride = math.lcm(*(int(per_record[i]) for i in rated))
+    if (
+        stride > per_record[rated].max()
+        and len(signals) * record_count * stride * np.dtype(dtype).itemsize > _MIXED_RATE_BYTES
+    ):
+        raise ValueError(
+            f"read_edf_bdf cannot read {path}: its channels are stored at sampling rates whose common rate is "
+            f"{stride} samples per record, too many to hold in memory."
+        )
+    rate = stride / record_seconds
+    points = record_count * stride
+    onsets, gap_rows = _record_gaps(
+        fixed, labels, per_record, sample_bytes, records, starts, record_seconds, stride, rate, points=points
+    )
+    # Time stamps in increasing order, with the record of each one, for files whose records are not in order.
+    order = np.argsort(onsets, kind="stable")
+    ordered = onsets[order]
+    gaps = len(gap_rows)
+    if gaps:
+        logger.warning(
+            "%s has %d gaps between its data records. The records are joined as in EEGLAB, "
+            "with a boundary event at each gap.",
+            path,
+            gaps,
+        )
+
+    data = np.empty((len(signals), points), dtype=dtype)
+    for row, i in enumerate(signals):
+        digital = _digital(records[:, starts[i] : starts[i] + per_record[i] * sample_bytes], sample_bytes)
+        # BIOSIG sopen: Cal = (PhysMax-PhysMin)/(DigMax-DigMin), Off = PhysMin - Cal*DigMin.
+        cal = (phys_max[i] - phys_min[i]) / (dig_max[i] - dig_min[i])
+        last_values = digital.reshape(-1) * cal + (phys_min[i] - cal * dig_min[i])
+        values = last_values.astype(dtype, copy=False)
+        repeat = stride // int(per_record[i])
+        data[row] = values if repeat == 1 else np.repeat(values, repeat)
+
+    events = []
+    for i, label in enumerate(labels):
+        if label != annotation_label:
+            continue
+        # One record at a time, so that bytes left after the end of a record's lists are not read as a time.
+        for text in records[:, starts[i] : starts[i] + per_record[i] * sample_bytes]:
+            for onset, duration, description in _annotations(text.tobytes()):
+                if gaps:
+                    # The end goes through the same joining as the onset, so a duration counts recorded samples only.
+                    latency = _latency(onset, ordered, order, stride, rate, record_seconds)
+                    span = _latency(onset + duration, ordered, order, stride, rate, record_seconds) - latency
+                else:
+                    latency = (onset - onsets[0]) * rate + 1
+                    span = duration * rate
+                if 1 <= latency < points + 1:
+                    events.append(
+                        {"type": description, "latency": latency, "duration": min(span, points + 1 - latency)}
+                    )
+    header = {
+        "TYPE": kind,
+        "Samplingrate": rate,
+        "NumberOfSamples": points,
+        "SamplesPerRecords": stride,
+        "CHANNEL": [{"ChannelNumber": i + 1, "Label": label} for i, label in enumerate(labels)],
+        "discontinuous": fixed[192:197] in {b"EDF+D", b"BDF+D"},
+    }
+    words = None
+    if status is not None:
+        words = _digital(records[:, starts[status] : starts[status] + per_record[status] * sample_bytes], sample_bytes)
+    return _DecodedRecording(header, data, events, gap_rows, last_values, words)
+
+
 def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[str, Any], str]:
     """Return an EEG dictionary and the name of the reader that produced it.
 
@@ -245,97 +354,24 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
     if importevent not in {"on", "off"}:
         raise ValueError(f"importevent must be 'on' or 'off', not {importevent!r}")
     path = Path(filename)
-    fixed, columns, per_record, sample_bytes, records, starts = _open_edf_bdf(path)
-    labels = columns[0]
-    phys_min, phys_max, dig_min, dig_max = (np.array(column, dtype=float) for column in columns[3:7])
-    kind = "BDF" if sample_bytes == 3 else "EDF"
-    record_count = records.shape[0]
-
-    annotation_label = f"{kind} Annotations"
-    status = labels.index(_STATUS_LABEL) if sample_bytes == 3 and _STATUS_LABEL in labels else None
-    signals = [i for i, label in enumerate(labels) if label != annotation_label and i != status]
-    if not signals:
-        raise ValueError(f"{path} has no signal channel")
-    # BIOSIG: channels at different rates are repeated up to their least common multiple. It counts
-    # the Status channel among them (sopen leaves out the annotation channel only).
-    rated = signals if status is None else [*signals, status]
-    record_seconds = float(fixed[244:252])
-    if record_seconds <= 0 or per_record[rated].min() <= 0:
-        raise ValueError(
-            f"read_edf_bdf cannot read {path}: its header gives data records of {record_seconds:g} s and "
-            f"a channel with {per_record[rated].min()} samples per record. Both must be positive."
-        )
-    stride = math.lcm(*(int(per_record[i]) for i in rated))
-    if stride > per_record[rated].max() and len(signals) * record_count * stride * 4 > _MIXED_RATE_BYTES:
-        raise ValueError(
-            f"read_edf_bdf cannot read {path}: its channels are stored at sampling rates whose common rate is "
-            f"{stride} samples per record, too many to hold in memory."
-        )
-    rate = stride / record_seconds
-    points = record_count * stride
-    onsets, gap_rows = _record_gaps(
-        fixed, labels, per_record, sample_bytes, records, starts, record_seconds, stride, rate, points=points
-    )
-    # Time stamps in increasing order, with the record of each one, for files whose records are not in order.
-    order = np.argsort(onsets, kind="stable")
-    ordered = onsets[order]
-    gaps = len(gap_rows)
-    if gaps:
-        logger.warning(
-            "%s has %d gaps between its data records. The records are joined as in EEGLAB, "
-            "with a boundary event at each gap.",
-            path,
-            gaps,
-        )
-
-    data = np.empty((len(signals), points), dtype=np.float32)
-    for row, i in enumerate(signals):
-        digital = _digital(records[:, starts[i] : starts[i] + per_record[i] * sample_bytes], sample_bytes)
-        # BIOSIG sopen: Cal = (PhysMax-PhysMin)/(DigMax-DigMin), Off = PhysMin - Cal*DigMin.
-        cal = (phys_max[i] - phys_min[i]) / (dig_max[i] - dig_min[i])
-        last_values = digital.reshape(-1) * cal + (phys_min[i] - cal * dig_min[i])
-        values = last_values.astype(np.float32)
-        repeat = stride // int(per_record[i])
-        data[row] = values if repeat == 1 else np.repeat(values, repeat)
-
-    events = []
-    for i, label in enumerate(labels):
-        if label != annotation_label:
-            continue
-        # One record at a time, so that bytes left after the end of a record's lists are not read as a time.
-        for text in records[:, starts[i] : starts[i] + per_record[i] * sample_bytes]:
-            for onset, duration, description in _annotations(text.tobytes()):
-                if gaps:
-                    # The end goes through the same joining as the onset, so a duration counts recorded samples only.
-                    latency = _latency(onset, ordered, order, stride, rate, record_seconds)
-                    span = _latency(onset + duration, ordered, order, stride, rate, record_seconds) - latency
-                else:
-                    latency = (onset - onsets[0]) * rate + 1
-                    span = duration * rate
-                if 1 <= latency < points + 1:
-                    events.append(
-                        {"type": description, "latency": latency, "duration": min(span, points + 1 - latency)}
-                    )
-    if status is not None:
-        # Rising edges of the Status words, as pop_biosig's default (BIOSIG mode 4), from the records read above.
-        words = _digital(records[:, starts[status] : starts[status] + per_record[status] * sample_bytes], sample_bytes)
-        step = stride // int(per_record[status])
+    with path.open("rb") as stream:
+        lengths = _header_lengths(stream.read(256))
+    if lengths is not None:
+        _warn_header_length(path, lengths)
+    header, data, events, gap_rows, last_values, words = _decode_edf_bdf(path, np.float32)
+    kind = header["TYPE"]
+    rate = header["Samplingrate"]
+    labels = [ch["Label"] for ch in header["CHANNEL"] if ch["Label"] != f"{kind} Annotations"]
+    if words is not None:
+        labels.remove(_STATUS_LABEL)
+        step = data.shape[1] // words.size
         triggers = _decode_bdf_status(words.reshape(-1).astype(np.int64) & 0xFFFFFF, _BDF_EVENT_MODE, anchor=0)
         events = [*({"type": trigger, "latency": index * step + 1} for trigger, index in triggers), *events]
     elif importevent == "on":
-        # biosig2eeglab.m: with no Status channel, a last channel that holds triggers becomes events and is removed.
-        # EEGLAB does it in files with annotations too (BIOSIG 3.8.4 leaves its event table empty for EDF and BDF
-        # files: test_reduced.edf gives 14 events from its Status channel beside its annotations).
-        last_values = np.repeat(last_values, stride // int(per_record[signals[-1]]))
-        if _is_last_event_channel(labels[signals[-1]], last_values):
-            triggers = _last_channel_events(last_values)
-            if len(triggers) > _MAX_CHANNEL_EVENTS:
-                logger.warning(
-                    "%s: more than %d events in the last channel. They are dropped.", path, _MAX_CHANNEL_EVENTS
-                )
-                triggers = []
-            events = [*triggers, *events]
-            signals = signals[:-1]
+        last_values = np.repeat(last_values, data.shape[1] // last_values.size)
+        if _is_last_event_channel(labels[-1], last_values):
+            events = [*_last_channel_events(path, last_values), *events]
+            labels.pop()
             data = data[:-1]
     if importevent == "off":
         events = []
@@ -344,12 +380,12 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
     events.sort(key=lambda event: event["latency"])
     _add_gap_boundaries(events, gap_rows)
 
-    chanlocs, _, _ = eeg_checkchanlocs([{"labels": labels[i], "type": "EEG"} for i in signals])
+    chanlocs, _, _ = eeg_checkchanlocs([{"labels": label, "type": "EEG"} for label in labels])
     eeg = eeg_from_data(
         data,
         srate=rate,
         setname=f"{kind} file",
-        nbchan=len(signals),
+        nbchan=len(labels),
         chanlocs=chanlocs,
         filename=path.name,
         filepath=str(path.parent),
