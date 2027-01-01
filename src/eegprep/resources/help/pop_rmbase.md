@@ -16,6 +16,9 @@ EEG, com = pop_rmbase(EEG, timerange=[-200, 0], return_com=True)
 EEG, com = pop_rmbase(EEG, pointrange=range(1, 51), chanlist=[1, 2], return_com=True)
 ```
 
+With INFO logging enabled, leaving both ranges empty in the dialog reports
+that the whole epoch is used as the baseline.
+
 Numeric channel and sample indices are EEGLAB-style 1-based values. Use
 `timerange` in the units stored in `EEG["times"]`, which is normally
 milliseconds for EEGLAB datasets.

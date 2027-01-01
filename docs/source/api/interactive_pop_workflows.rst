@@ -232,6 +232,11 @@ and interpolate only the missing channels.
    eegprep.pop_xfirws
    eegprep.pop_zapline_plus
 
+In the baseline dialog for epoched data, clearing both ranges logs an INFO
+message and records the full epoch limits in history. Accepting the default
+``[ ]`` for epochs starting at or after zero uses the same samples silently
+and records ``[],[]``.
+
 The trend dialog shows the slope window in samples and gives an example of the R-squared limit.
 
 The joint probability dialog keeps the individual and group thresholds on separate rows.

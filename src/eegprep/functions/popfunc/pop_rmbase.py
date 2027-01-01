@@ -22,6 +22,7 @@ from eegprep.functions.sigprocfunc.rmbase import rmbase
 
 
 _UNSET = object()
+_EMPTY_RANGE_TEXT = {"", "[]"}
 _RANGE_TOKEN = re.compile(r"^(-?\d+(?:\.\d+)?)(?::(-?\d+(?:\.\d+)?))?(?::(-?\d+(?:\.\d+)?))?$")
 logger = logging.getLogger(__name__)
 _EMPTY_DATASET_MESSAGE = (
@@ -165,9 +166,11 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None, multiple: bool
     timerange: Any = []
     pointrange: Any = []
     if trials > 1:
-        timerange_text = str(result.get("timerange", "")).strip()
-        pointrange_text = str(result.get("pointrange", "")).strip()
-        if _is_blank_text(timerange_text) and _is_blank_text(pointrange_text):
+        timerange_text = str(result.get("timerange", ""))
+        pointrange_text = str(result.get("pointrange", ""))
+        # pop_rmbase.m evaluates "[ ]" as an empty vector without announcing the whole epoch.
+        if timerange_text in _EMPTY_RANGE_TEXT and pointrange_text in _EMPTY_RANGE_TEXT:
+            logger.info("pop_rmbase(): using whole epoch as baseline.")
             times = np.asarray(EEG["times"], dtype=float).ravel()
             timerange = [float(times[0]), float(times[-1])]
         else:
