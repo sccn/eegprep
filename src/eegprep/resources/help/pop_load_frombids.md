@@ -25,7 +25,9 @@ the dataset uses the first channel's reference or `common` if that channel
 has none. The sidecar `EEGReference` value is stored in
 `EEG["etc"]["BIDS"]`. An `_eeg.json` sidecar applies to `EEG["etc"]["BIDS"]`
 only when it has the recording's full `desc-` label, hash included, or no
-`desc-` label. `bidsevent` can be `"replace"`,
+`desc-` label. The task label from the BIDS file name is stored in
+`EEG["task"]`, and for a folder import with `pop_importbids` also in
+`STUDY["datasetinfo"]`. `bidsevent` can be `"replace"`,
 `"merge"`, `"append"`, or disabled.
 If the table has no usable rows, `"replace"` warns when it clears stored
 events, while `"merge"` and `"append"` add nothing.

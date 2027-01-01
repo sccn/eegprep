@@ -1,6 +1,7 @@
 """Module for loading EEG data from BIDS datasets."""
 
 import os
+import re
 import copy
 from typing import Dict, Any, Tuple, Union, Optional
 import logging
@@ -207,6 +208,10 @@ def pop_load_frombids(
         # pop_importbids.m:735 stores the participants.tsv text, which has the sub- prefix.
         subject = metadata.get('subject')
         EEG['subject'] = f'sub-{subject}' if subject else ''
+        # PyBIDS cuts a label at a hyphen. pop_importbids.m reads up to the next underscore.
+        task = re.search(r'_task-([^_]+)_', basename)
+        if task:
+            EEG['task'] = task[1]
         if EEG['ref'] == 'unknown':
             EEG['ref'] = metadata.get('EEGReference', 'unknown')
         EEG['etc']['BIDS'] = metadata
