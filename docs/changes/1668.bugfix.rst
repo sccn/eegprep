@@ -1,0 +1,5 @@
+``pop_mffimport`` now keeps electrode positions for segmented MFF recordings
+and reads the reference from ``coordinates.xml`` for both recording types.
+Continuous imports now use file units, so values in centimeters are 100 times
+larger than the previous values in meters. Sensor 257 named ``VREF`` is now
+labeled ``E257``.
