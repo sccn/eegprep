@@ -29,9 +29,9 @@ def std_checkset(
 ) -> Any:
     """Normalize a STUDY dict and refresh dataset/design consistency metadata.
 
-    Logs a warning when datasets were removed after clustering, when trial
-    labels are removed, or for each pair of unrelated clusters that share an
-    ICA component.
+    Logs a warning for each design that loses subjects, when datasets are
+    removed after clustering, when trial labels are removed, or for each pair
+    of unrelated clusters that share an ICA component.
     """
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
     _remove_unmatched_trialinfo(study, datasets)
@@ -113,6 +113,7 @@ def _prune_removed_design_subjects(study: dict[str, Any]) -> None:
         else:
             continue
         if any(str(item) not in allowed for item in values):
+            logger.warning("Fixing STUDY design to account for removed subjects")
             cases["value"] = [item for item in values if str(item) in allowed]
 
 
