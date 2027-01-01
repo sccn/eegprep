@@ -568,6 +568,8 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     assert [loc["labels"] for loc in loaded["chanlocs"]] == ["Cz", "Pz"]
     assert len(loaded["chaninfo"]["nodatchans"]) == 3
     assert [loc["labels"] for loc in loaded["chaninfo"]["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
+    assert len(loaded["urchanlocs"]) == 0
+    assert all("urchan" not in loc for loc in loaded["chaninfo"]["nodatchans"])
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
 
 
@@ -591,6 +593,7 @@ def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
     assert locs[0]["labels"] == "E1"
     assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
     assert len(urchans) == 36
+    assert all("urchan" not in loc for loc in urchans)
     assert [loc["labels"] for loc in urchans[:4]] == ["FidNz", "FidT9", "FidT10", "E1"]
     assert locs[0]["urchan"] == 3
     assert [loc["urchan"] for loc in chaninfo["nodatchans"]] == [0, 1, 2]

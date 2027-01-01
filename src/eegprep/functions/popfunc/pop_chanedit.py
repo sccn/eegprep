@@ -777,6 +777,9 @@ def _apply_chanedit(
     eeg["chanlocs"] = chanlocs
     if urchans and any(key == "rplurchanloc" and value in (1, "on") for key, value in options):
         eeg["urchanlocs"] = urchans
+    if not chanlocs_as_list(eeg.get("urchanlocs")):
+        for loc in chaninfo["nodatchans"]:
+            loc.pop("urchan", None)
     eeg["chaninfo"] = chaninfo
     eeg["nbchan"] = len(chanlocs)
     eeg["saved"] = "no"
@@ -811,8 +814,10 @@ def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False
             chanlocs = _read_chanloc_file(value)
             if location_list:
                 _mark_data_channels(chanlocs)
-            # pop_chanedit.m 775 to 778 saves all rows before assigning their indices.
+            # EEGLAB saves the rows before numbering. Normalization adds an empty urchan here.
             urchans = eeg_checkchanlocs(chanlocs)[2]
+            for original in urchans:
+                del original["urchan"]
             for index, chan in enumerate(chanlocs):
                 chan["urchan"] = index
         elif key == "lookup":
