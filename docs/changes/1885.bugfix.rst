@@ -1,0 +1,4 @@
+Paired ANOVA now returns NaN for F and parametric p when both effect and
+error are zero. A zero effect with positive error gives F = 0 and p = 1.
+A positive effect with zero error gives F = +Inf and p = 0. Paired one-way
+cluster tests preserve NaN p values at undefined points.
