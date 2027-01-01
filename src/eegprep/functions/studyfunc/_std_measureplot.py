@@ -722,10 +722,12 @@ def _plot_channel_topographies(
     chanlocs = [available[name.lower()] for name in channel_names]
     if len(chanlocs) != channel_count or channel_count < 2:
         raise ValueError("channel topographies require matching channel locations")
+    limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
+    if limits.size and not (limits.size == 2 and np.isfinite(limits).all() and limits[0] < limits[1]):
+        raise ValueError(f"scalp map color limits must be two finite increasing values, got {limits.tolist()}")
     rows = len(grouped.conditions)
     columns = len(grouped.groups)
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
-    limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     topo_kwargs = _topoplot_options(topoplotopt)
     show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
     images = []
@@ -738,7 +740,7 @@ def _plot_channel_topographies(
             axis = axes[condition_index, group_index]
             finite = values[np.isfinite(values)]
             if finite.size:
-                if limits.size != 2:
+                if not limits.size:
                     lower = min(lower, finite.min())
                     upper = max(upper, finite.max())
                 topoplot(values, chanlocs, axes=axis, colorbar=False, **topo_kwargs)
@@ -748,7 +750,7 @@ def _plot_channel_topographies(
             axis.set_title(f"{condition} / {group}")
     if images:
         # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
-        images[0].set_clim(limits if limits.size == 2 else (lower, upper))
+        images[0].set_clim(limits if limits.size else (lower, upper))
         for image in images[1:]:
             image.set_norm(images[0].norm)
         if show_colorbar:

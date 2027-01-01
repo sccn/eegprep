@@ -132,7 +132,7 @@ def _eventconsistency(EEG):
     if len(events) == 0:
         return EEG
 
-    events = [event for event in events if not _nan_latency(event)]
+    events = [event for event in events if not _is_float_nan(event.get('latency'))]
     if not events:
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
@@ -343,10 +343,8 @@ def _real_number(value):
     return None
 
 
-def _nan_latency(event):
-    """Return whether the event has a floating-point NaN latency."""
-    latency = event.get('latency')
-    return 'latency' in event and isinstance(latency, (float, np.floating)) and np.isnan(latency)
+def _is_float_nan(value):
+    return isinstance(value, (float, np.floating)) and np.isnan(value)
 
 
 def _latency_in_bounds(event, upper_bound):
@@ -356,7 +354,7 @@ def _latency_in_bounds(event, upper_bound):
     """
     if 'latency' not in event:
         return True
-    if _nan_latency(event):
+    if _is_float_nan(event['latency']):
         return False
     latency = event['latency']
     return latency >= 0.5 and latency <= upper_bound
@@ -395,9 +393,10 @@ def _duration_value(event):
 def _event_sort_key(event):
     """Return ``(epoch, latency)`` so events sort by epoch, then latency.
 
-    A missing or non-numeric field sorts as 0.
+    NaN epochs sort last, as in MATLAB ``sort``. Missing or non-numeric fields sort as 0.
     """
-    epoch = _real_number(event.get('epoch', 0))
+    epoch = event.get('epoch')
+    epoch = math.inf if _is_float_nan(epoch) else _real_number(epoch)
     latency = _real_number(event.get('latency', 0))
     return (0 if epoch is None else epoch, 0 if latency is None else latency)
 
