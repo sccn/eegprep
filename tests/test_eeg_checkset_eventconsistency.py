@@ -424,3 +424,33 @@ class TestEventconsistencyOperations:
         selected = durations_of(pop_select(eeg, rmtime=[1, 2]))
         assert selected[0] == 129
         assert set(selected[1:]) == {0}
+
+    @pytest.mark.parametrize('nan_epoch', [np.nan, np.float32('nan')])
+    @pytest.mark.parametrize(
+        ('input_pairs', 'expected_latencies'),
+        [
+            ([(1, 1), (151, None)], [1, 151]),
+            ([(1, 1), (51, None), (151, 1)], [1, 151, 51]),
+        ],
+    )
+    def test_continuous_nan_epoch_sorts_last(self, nan_epoch, input_pairs, expected_latencies):
+        eeg = eeg_emptyset()
+        eeg.update(
+            nbchan=1,
+            srate=100,
+            pnts=1000,
+            trials=1,
+            xmin=0,
+            xmax=9.99,
+            data=np.zeros((1, 1000), np.float32),
+        )
+        eeg['event'] = np.array(
+            [
+                {'type': 'X', 'latency': latency, 'duration': 0, 'epoch': nan_epoch if epoch is None else epoch}
+                for latency, epoch in input_pairs
+            ],
+            dtype=object,
+        )
+        result = eeg_checkset(eeg, 'eventconsistency')
+        assert [ev['latency'] for ev in result['event']] == expected_latencies
+        assert all('epoch' not in ev for ev in result['event'])
