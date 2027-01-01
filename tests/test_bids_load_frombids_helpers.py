@@ -2315,6 +2315,12 @@ def test_pop_load_frombids_fractional_samples_match_matlab_bids_importeventfile(
             ["S1", "S2"],
             ["X", "Y"],
         ),
+        (
+            "onset\tduration\ttype\n0\t0\tgo\n0.5\t0\tn/a\n1\t0\tstop\n",
+            "trial_type",
+            ["go", "n/a", "stop"],
+            None,
+        ),
     ],
 )
 def test_pop_load_frombids_renames_lone_type_column_before_eventtype_lookup(
@@ -2334,9 +2340,11 @@ def test_pop_load_frombids_renames_lone_type_column_before_eventtype_lookup(
         return_report=True,
         verbose=False,
     )
+    latencies = [float(row.split("\t")[0]) * 100 + 1 for row in tsv.splitlines()[1:]]
 
     for key in ("event", "urevent"):
         records = eeg[key]
+        assert [ev["latency"] for ev in records] == latencies
         assert [ev["type"] for ev in records] == expected_type
         if expected_trial_type is None:
             assert all("trial_type" not in ev for ev in records)

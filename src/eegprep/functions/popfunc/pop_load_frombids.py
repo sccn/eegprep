@@ -512,9 +512,10 @@ def pop_load_frombids(
                             import pandas as pd
 
                             # A string converter alone still loses literal n/a in pandas 3.
-                            raw = pd.read_csv(
-                                StringIO(read_bids_text(fo.path)), sep="\t", usecols=[candidate_column], na_filter=False
-                            )[candidate_column].loc[types.index]
+                            # Read by position: a type column renamed above has another name in the file.
+                            column = events.columns.get_loc(candidate_column)
+                            text = StringIO(read_bids_text(fo.path))
+                            raw = pd.read_csv(text, sep="\t", usecols=[column], na_filter=False).iloc[types.index, 0]
                             ev_types = np.where(raw == 'n/a', 'n/a', ev_types)
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
