@@ -261,6 +261,14 @@ and an ``EEGCoordinateSystemDescription`` of ``EEGLAB`` is read as ALS whatever 
 ``Other``, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
 with ``infer_locations=None``, locations are then inferred from the channel labels when no channel has one.
 
+When no channel has a position and location lookup runs, the loader removes
+the first hyphen and everything after it from each channel label, even if
+the channel has no montage match. Select ``Cz-REF`` as ``Cz`` after lookup.
+The suffix stays when lookup is disabled or positions already exist, even
+if you request a new montage. It also stays when the loaded BIDS metadata
+contains ``EGI`` in ``Manufacturer`` or ``GES`` in ``ManufacturersModelName``,
+regardless of case.
+
 ``pop_load_frombids`` converts each event ``onset`` in seconds to a latency
 of ``onset × sampling rate + 1``. An onset between samples keeps its fractional
 latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
@@ -364,8 +372,16 @@ Important processing options:
      - Channel cleaning criteria.
    * - ``BurstCriterion`` and ``WindowCriterion``
      - ASR repair/rejection and final window rejection criteria.
+   * - ``OnlyModalities``
+     - Filter each row by its own channel type even when labels repeat.
    * - ``WithInterp``
-     - Reinterpolate removed channels after cleaning.
+     - Restore removed channels after cleaning. EEGPrep skips interpolation
+       if labels repeat before cleaning (for example, ``Fp1-F7`` and
+       ``Fp1-F3`` both become ``Fp1``) or if a cleaned channel label is
+       missing from the original recording. It keeps the remaining channels,
+       warns and records the reason in the report. If a saved file still
+       uses older labels such as ``Cz-REF``, rerun with ``SkipIfPresent=False``
+       to rebuild it.
    * - ``WithICA`` / ``ICAAlgorithm`` / ``WithPicard``
      - Run ICA after cleaning. Use this only when the data length and runtime
        budget are appropriate.

@@ -715,6 +715,10 @@ locations if any.</p></li>
 files in <code class="docutils literal notranslate"><span class="pre">resources/montages</span></code>; this can disambiguate alternative
 montages that use the same naming system.</p></li>
 </ul>
+<p>If lookup runs with no existing positions, labels lose the first
+hyphen and everything after it (e.g., <code class="docutils literal notranslate"><span class="pre">Cz-REF</span></code> becomes <code class="docutils literal notranslate"><span class="pre">Cz</span></code>).
+The suffix stays for EGI recordings identified by the loaded
+metadata and when overriding existing positions.</p>
 </dd>
 <dt>dtype<span class="classifier">np.dtype</span></dt><dd><p>The data type to use for the EEG data. With <code class="docutils literal notranslate"><span class="pre">option_single</span></code> set (the
 default), the returned data are single precision whatever this
