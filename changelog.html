@@ -542,6 +542,9 @@ if it removes any. Merge and append modes leave stored events unchanged. (#1844)
 <li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now keeps optional MATLAB v7.3 stage files that another
 program has open for writing. It logs the file path and continues processing
 the recording. (#1837)</p></li>
+<li><p>For unpaired one way ANOVA with unequal group sizes, <code class="docutils literal notranslate"><span class="pre">anova1_cell</span></code> and
+<code class="docutils literal notranslate"><span class="pre">statcond</span></code> now give consistent F statistics across group orders for nearly
+constant real data. The p value from <code class="docutils literal notranslate"><span class="pre">statcond</span></code> is also consistent. (#1836)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> now centers the color scale of each cluster and component
 scalp map on zero. (#1823)</p></li>
 <li><p>Saving preferences now updates the linked options file and keeps the symbolic
