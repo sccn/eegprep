@@ -16,7 +16,7 @@ from eegprep.functions.popfunc._file_io import write_json
 from eegprep.functions.popfunc._mat73 import _mat73_header
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.popfunc.pop_saveset import _existing_mode, _private_temporary, pop_saveset
+from eegprep.functions.popfunc.pop_saveset import _existing_mode, _link_target, _private_temporary, pop_saveset
 from eegprep.functions.studyfunc._study_utils import build_matlab_call, ensure_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
@@ -106,6 +106,13 @@ def _write_study(path: Path, study: dict[str, Any], fileformat: str | None, *, s
     if chosen == "json":
         write_json(path, study)
         return
+    try:
+        path = _link_target(path)
+    except OSError as exc:
+        raise ValueError(
+            f"pop_savestudy: could not write {path}: {exc}. "
+            "Choose a writable .study path with File > Save current study as."
+        ) from exc
     disk = _study_for_mat(study)
     temporary = path.with_name(f".{path.name}.{id(study)}.tmp")
     try:
