@@ -670,12 +670,23 @@ def test_pop_load_frombids_merge_matches_set_events_with_missing_sample(tmp_path
     assert report["NumEventsFromBids"] == 1
 
 
+@pytest.mark.parametrize("stored_history", [False, True])
 @pytest.mark.parametrize("sample", ["128.0087", "128"])
-def test_pop_load_frombids_merge_matches_rounded_sample_values(tmp_path: Path, sample: str) -> None:
+def test_pop_load_frombids_merge_matches_rounded_sample_values(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, sample: str, stored_history: bool
+) -> None:
+    from eegprep import pop_loadset, pop_saveset
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
     recording, events_path = _write_set_sample_bids_dataset(tmp_path, 128, [("square", 129.00875)])
     events_path.write_text(f"onset\tduration\ttrial_type\tsample\n1.000068359\t0\tsquare\t{sample}\n")
+    history = [("square", 129.00875)]
+    if stored_history:
+        history.insert(0, ("rejected", 50.0))
+        eeg = pop_loadset(str(recording))
+        eeg["urevent"] = np.array([{"type": kind, "latency": lat} for kind, lat in history], dtype=object)
+        eeg["event"][0]["urevent"] = 1
+        pop_saveset(eeg, str(recording))
 
     merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
     assert [(str(e["type"]), float(e["latency"])) for e in merged["event"]] == [("square", 129.00875)]
@@ -684,11 +695,21 @@ def test_pop_load_frombids_merge_matches_rounded_sample_values(tmp_path: Path, s
     events_path.write_text(
         f"onset\tduration\ttrial_type\tsample\nn/a\t0\tsquare\tn/a\n1.000068359\t0\tsquare\t{sample}\n"
     )
+    caplog.clear()
     merged_after_drop, report_after_drop = pop_load_frombids(
         str(recording), bidsevent="merge", verbose=False, return_report=True
     )
     assert [(str(e["type"]), float(e["latency"])) for e in merged_after_drop["event"]] == [("square", 129.00875)]
     assert report_after_drop["NumEventsFromBids"] == 0
+    assert "removed 1 event(s) without a latency" in caplog.text
+    pop_saveset(merged_after_drop, str(tmp_path / "merged.set"))
+    for eeg in (merged_after_drop, pop_loadset(str(tmp_path / "merged.set"))):
+        assert [str(original["type"]) for original in eeg["urevent"]] == [*(kind for kind, _ in history), "square"]
+        np.testing.assert_array_equal(
+            [float(original["latency"]) for original in eeg["urevent"]], [*(lat for _, lat in history), np.nan]
+        )
+        assert [int(event["urevent"]) for event in eeg["event"]] == [len(history) - 1]
+        assert len({frozenset(original) for original in eeg["urevent"]}) == 1
 
 
 @pytest.mark.parametrize(

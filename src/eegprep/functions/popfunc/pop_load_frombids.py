@@ -62,6 +62,22 @@ def _blank_numeric(numeric_null: Any) -> Any:
     return numeric_null
 
 
+def _add_to_urevent(EEG: dict[str, Any], rows: list[dict[str, Any]], numeric_null: Any) -> None:
+    """Append table rows to EEG['urevent'], started from EEG['event'] when it is empty."""
+    originals = np.asarray(EEG['urevent'], dtype=object).reshape(-1).tolist()
+    if not originals:
+        originals = copy.deepcopy(np.asarray(EEG['event'], dtype=object).tolist())
+        for i, event in enumerate(EEG['event']):
+            event['urevent'] = i
+    originals += rows
+    fields = dict.fromkeys(field for original in originals for field in original)
+    for original in originals:
+        for field in fields:
+            original.setdefault(field, _blank_numeric(numeric_null))
+        original.pop('urevent', None)
+    EEG['urevent'] = np.array(originals, dtype=object)
+
+
 def _fill_missing_coordinates(chanlocs: Any, numeric_null: Any) -> None:
     if chanlocs is None:
         return
@@ -579,19 +595,19 @@ def pop_load_frombids(
                     count = int(np.sum(keep & usable))
                     report["NumEventsFromBids"] = count
 
+                    events_soa = {
+                        'latency': ev_lats,
+                        'duration': ev_durs,
+                        'type': ev_types,
+                        'urevent': np.zeros_like(ev_lats),
+                    }
+                    events_soa.update(ev_extra)
+
+                    new_events = [
+                        {key: values[i] for key, values in events_soa.items()} for i, kp in enumerate(keep) if kp
+                    ]
+
                     if count:
-                        events_soa = {
-                            'latency': ev_lats,
-                            'duration': ev_durs,
-                            'type': ev_types,
-                            'urevent': np.zeros_like(ev_lats),
-                        }
-                        events_soa.update(ev_extra)
-
-                        new_events = [
-                            {key: values[i] for key, values in events_soa.items()} for i, kp in enumerate(keep) if kp
-                        ]
-
                         EEG_events = np.asarray(EEG['event'], dtype=object).tolist()
 
                         for col in ev_extra:
@@ -620,6 +636,10 @@ def pop_load_frombids(
                             f"Merged {count} events from the BIDS events file {fo.filename} "
                             f"into the EEG file {basename}."
                         )
+
+                    elif new_events and usable.any():
+                        # Every timed row matched a stored event, so only rows without a latency are new.
+                        _add_to_urevent(EEG, new_events, numeric_null)
 
                     report["NumEventsFromEEGFile"] = len(EEG['event']) - count
 
