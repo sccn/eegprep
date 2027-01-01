@@ -409,7 +409,7 @@ def _struct_fields_to_double(array):
     names = array.dtype.names
     out = array.astype([(n, np.float64 if array.dtype[n].kind in 'iu' else array.dtype[n]) for n in names])
     for name in names:
-        if out.dtype[name] == object:
+        if out.dtype[name].kind == 'O':
             out[name] = _matlab_double(out[name])
     return out
 
