@@ -248,7 +248,8 @@ def _load_options(file_path, args, kwargs):
         if name in options:
             options[name] = _on_off_option(name, options[name])
     filepath = options.pop("filepath", None)
-    loadmode = options.pop("loadmode", None)
+    raw_loadmode = options.pop("loadmode", None)
+    loadmode = raw_loadmode
     if isinstance(loadmode, str):
         loadmode = loadmode.lower() or None
         if loadmode not in {None, "all", "info"}:
@@ -257,6 +258,18 @@ def _load_options(file_path, args, kwargs):
         loadmode = parse_numeric_sequence(loadmode, dtype=int)
         if not loadmode or any(index < 1 for index in loadmode):
             raise ValueError("loadmode channel indices must be positive and 1-based")
+    for index, (name, value) in enumerate(pairs):
+        if name != "loadmode" or value is None or np.isscalar(value):
+            continue
+        # Reuse the channels actually loaded, including from one-shot iterators.
+        if value is raw_loadmode:
+            pairs[index] = (name, loadmode)
+        else:
+            # An overridden option is recorded but must not invalidate the load.
+            try:
+                pairs[index] = (name, parse_numeric_sequence(value, dtype=int))
+            except (TypeError, ValueError, OverflowError):
+                continue
     memmap = options.pop("memmap", None)
     options.pop("check", None)
     verbose = options.pop("verbose", None)
