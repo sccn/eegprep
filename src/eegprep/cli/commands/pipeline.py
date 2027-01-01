@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import logging
+import os
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -593,7 +594,7 @@ def _output_path(value: Any, default: Path, base_dir: Path) -> Path:
 
 
 def _resolve_path(value: str | Path, base_dir: Path) -> Path:
-    path = Path(value).expanduser()
+    path = Path(os.path.expanduser(value))
     if not path.is_absolute():
         path = base_dir / path
     return path.resolve()

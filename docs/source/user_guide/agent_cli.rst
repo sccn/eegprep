@@ -140,6 +140,7 @@ planned, reviewed, and rerun.
 or the command stops with ``CONFIG_SCHEMA_ERROR``.
 
 A path in the pipeline file that starts with ``~/`` is in your home folder.
+Use ``./~backup`` to write to a folder named ``~backup`` beside the pipeline file.
 
 Pipeline transform steps use the same defaults as the matching direct CLI
 commands. In particular, ``clean`` defaults to ASR burst correction with

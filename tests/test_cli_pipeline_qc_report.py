@@ -75,13 +75,16 @@ def test_pipeline_check_refuses_other_burst_rejection_values(tmp_path, value):
 
 
 @pytest.mark.parametrize("command", ["batch", "pipeline"])
-def test_pipeline_outputs_expand_home(command, tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("directory", "expected"), [("~/tout", "home/tout"), ("./~backup", "~backup"), ("./~/tout", "~/tout")]
+)
+def test_pipeline_output_paths_with_tilde(command, directory, expected, tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     config = _write_pipeline_config(
-        tmp_path, steps=[{"name": "qc"}], output={"directory": "~/tout", "qc": "~/custom/qc.json"}
+        tmp_path, steps=[{"name": "qc"}], output={"directory": directory, "qc": "~/custom/qc.json"}
     )
 
     if command == "batch":
@@ -92,10 +95,11 @@ def test_pipeline_outputs_expand_home(command, tmp_path, monkeypatch, capsys):
     payload = json.loads(capsys.readouterr().out.splitlines()[-1])
     result = payload["results"][0] if command == "batch" else payload
     manifest = Path(result["manifest"])
-    assert manifest == (home / "tout" / "eegprep_manifest.json").resolve()
+    assert manifest == (tmp_path / expected / "eegprep_manifest.json").resolve()
     assert manifest.is_file()
     assert (home / "custom" / "qc.json").is_file()
-    assert not (tmp_path / "~").exists()
+    if directory == "~/tout":
+        assert not (tmp_path / "~").exists()
 
 
 def test_pipeline_run_writes_qc_report_and_manifest(tmp_path):

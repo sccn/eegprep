@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -150,5 +151,5 @@ def _strip_prefix(value: str, prefix: str) -> str:
 def _resolve_relative_output_paths(output: dict[str, Any], base_dir: Path) -> None:
     for key in ("directory", "dataset", "manifest", "qc", "report"):
         value = output.get(key)
-        if isinstance(value, str) and value.strip() and not Path(value).expanduser().is_absolute():
+        if isinstance(value, str) and value.strip() and not Path(os.path.expanduser(value)).is_absolute():
             output[key] = str((base_dir / value).resolve())
