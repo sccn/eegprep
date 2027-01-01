@@ -1231,6 +1231,47 @@ def test_matlab_std_erspplot_options(eeglab_matlab_engine, double_precision):
             )
 
 
+@pytest.mark.parametrize("split", [False, True])
+@pytest.mark.parametrize(
+    ("trialbase", "scale", "baseline"),
+    [("off", "log", 0.0), ("on", "log", 0.0), ("on", "abs", 0.0), ("off", "log", np.nan)],
+)
+def test_matlab_std_erspplot_position(eeglab_matlab_engine, split, trialbase, scale, baseline):
+    reference, times, freqs, labels = call_matlab(
+        eeglab_matlab_engine,
+        "eegprep_test_std_erspplot_position",
+        str(_SAMPLE_EPOCHS),
+        split,
+        trialbase,
+        scale,
+        baseline,
+        nargout=4,
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = [pop_select(eeg, trial=list(r)) for r in (range(1, 18), range(18, 38))] if split else [eeg]
+    for index, dataset in enumerate(datasets, start=1):
+        dataset.update(subject="S01", session=1, condition=f"c{index}")
+    study, alleeg = pop_study(None, datasets, name="Position")
+    study, info = eegprep.std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    levels = study["design"][0]["variable"][0]["value"]
+    np.testing.assert_array_equal(levels, np.ravel(labels))
+    counts = [[sum(row["position"] == level for row in rows) for level in levels] for rows in info]
+    assert counts == ([[7, 10], [10, 10]] if split else [[40, 40]])
+    params = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10}
+    params.update(trialbase=trialbase, scale=scale, baseline=baseline)
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], ersp="on", savetrials="on", erspparams=params)
+    _, cells, actual_times, actual_freqs, _ = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+    np.testing.assert_array_equal(actual_times, np.ravel(times))
+    np.testing.assert_array_equal(actual_freqs, np.ravel(freqs))
+    assert len(cells) == reference.size == 2
+    for actual, expected in zip(cells, reference.flat, strict=True):
+        assert actual.shape == (8, 10, 1)
+        assert expected.squeeze().shape == (8, 10)
+        assert np.isfinite(actual).all() and np.isfinite(expected).all()
+        np.testing.assert_allclose(actual[..., 0], expected.squeeze(), rtol=0, atol=1e-5)
+
+
 def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
     params = _SMALL_GRID
     erp, spectra, specfreqs, ersp, itc, times, freqs = call_matlab(

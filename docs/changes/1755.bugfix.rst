@@ -1,0 +1,11 @@
+Fixed ``std_erspplot`` for designs that select trials within a recording.
+With the default ``trialbase="off"``, each subject's channel ERSP now uses
+the baseline of the selected trials pooled across recordings. With
+``trialbase="on"``, it averages the individually normalized trials.
+Each component keeps its own baseline.
+
+With ``subbaseline="off"``, ``std_erspplot`` raises an error if the baseline
+of a cell is needed and the saved trials use ``trialbase="full"``,
+``scale="abs"`` or ``basenorm="on"``.
+Recompute older caches with ``ersp="on", savetrials="on", recompute="on"``
+if the baseline settings are missing.

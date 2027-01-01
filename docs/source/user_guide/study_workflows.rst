@@ -291,7 +291,8 @@ is required when pooling whole datasets. Designs that select trials
 also support ``trialbase="on"`` with ``savetrials="on"``. Each selected
 trial then uses its own baseline before averaging.
 These plots raise an error for ``trialbase="full"``, ``scale="abs"`` or
-``basenorm="on"`` when pooling ERSP or selecting trials.
+``basenorm="on"`` when pooling whole datasets, or when selected trials need
+the baseline of their cell.
 
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
@@ -562,6 +563,26 @@ stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
+
+With the defaults ``subbaseline="off"`` and ``trialbase="off"``, ``std_erspplot``
+gives each design cell its own baseline. If a subject has 7 trials at position 1
+in one recording and 10 in another, the channel ERSP uses the mean linear
+power of all 17 trials. At each frequency it divides that mean by its own
+average over the baseline window, then converts the ratio to decibels.
+Each component in a cluster keeps a separate baseline. Setting
+``erspparams={"baseline": np.nan}`` skips the division.
+
+With ``trialbase="on"``, ``std_precomp`` normalizes each trial by its own
+baseline. ``std_erspplot`` averages the selected trials across recordings
+and converts the mean to the requested scale without applying another
+baseline.
+
+If saved trials lack baseline settings, rerun ``std_precomp`` with
+``ersp="on", savetrials="on", recompute="on"`` and your original time and
+frequency settings. The baseline of a design cell needs ``scale="log"``,
+``basenorm="off"`` and ``trialbase="off"`` in ``erspparams``. The other
+values work with ``trialbase="on"`` or with ``"baseline": np.nan``, since no
+cell baseline is applied then.
 
 With ``scalp="on"``, ``std_precomp`` stores the original component maps in
 ``STUDY["cluster"][0]["topodata"]``. You can plot the parent cluster again
