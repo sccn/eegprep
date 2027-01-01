@@ -76,9 +76,15 @@ def _field_hits(values: list[Any], expected: Any, label: str) -> tuple[np.ndarra
 
     hits = []
     for value in values:
-        if not text_field and is_matlab_empty(value):
-            hits.append(False)
-            continue
+        if not text_field:
+            if is_matlab_empty(value):
+                hits.append(False)
+                continue
+            if isinstance(value, str):
+                # EEGLAB concatenates numeric trials into one row with one element per trial.
+                if len(value) != 1:
+                    raise ValueError("Arrays have incompatible sizes for this operation.")
+                value = ord(value)
         hits.append(any(_equal(value, item) for item in expected_values))
     return np.asarray(hits, dtype=bool), []
 

@@ -733,6 +733,8 @@ To determine the field type, ``std_gettrialsind`` skips trials where the
 field is absent or ``None``. The first remaining value sets the type, even
 if it is an empty string (``""``, text) or an empty array (``[]``, numeric).
 In a numeric field, ``[]`` and later blank strings count as missing.
+For numeric categorical fields, a single character counts as its character
+code. A longer trial label raises ``ValueError``.
 
 With ``desconly="on"``, only descriptions are built. ``pop_limo`` fits
 blank text levels directly.

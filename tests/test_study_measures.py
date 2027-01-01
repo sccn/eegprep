@@ -2305,6 +2305,12 @@ def test_std_limodesign_keeps_text_labels_after_missing_first_label():
     np.testing.assert_array_equal(cat.ravel(), [np.nan, 1, 2, 1])
 
 
+def test_std_limodesign_rejects_words_after_numeric_empty():
+    factors = [{"label": "shape", "value": shape} for shape in ("square", "circle")]
+    with pytest.raises(ValueError, match="incompatible sizes"):
+        std_limodesign(factors, [{"shape": shape} for shape in ([], "square", "circle", "square")])
+
+
 def test_std_limodesign_skips_later_blank_in_continuous_field():
     factors = [{"label": "rt", "vartype": "continuous"}]
     _, cont, _ = std_limodesign(factors, [{"rt": rt} for rt in (320, "", 340)])
@@ -2318,6 +2324,7 @@ def test_std_limodesign_skips_later_blank_in_continuous_field():
         ((1, 2), ([], "", 2), [np.nan, np.nan, 2]),
         (("1", "2"), (1, 2, 1), [np.nan, np.nan, np.nan]),
         (("1", "2"), (49, 2, 50), [1, np.nan, 2]),
+        (("a", "b"), ([], "a", "b", "a"), [np.nan, 1, 2, 1]),
     ],
 )
 def test_std_limodesign_numeric_categorical_field(levels, loads, expected):
