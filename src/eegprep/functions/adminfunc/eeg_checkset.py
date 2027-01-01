@@ -664,9 +664,6 @@ def eeg_checkset(EEG, *checks):
     if isinstance(EEG['chanlocs'], list):
         EEG['chanlocs'] = np.asarray(EEG['chanlocs'], dtype=object)
 
-    if 'chaninfo' not in EEG:
-        EEG['chaninfo'] = {}
-
     _normalise_empty_dipfit_transform(EEG)
 
     load_data = any(isinstance(check, str) and check.lower() == 'loaddata' for check in checks)
@@ -692,14 +689,20 @@ def eeg_checkset(EEG, *checks):
             EEG['chanlocs'] = np.asarray(channels, dtype=object)
     _normalize_optional_fields(EEG)
     _set_ref_from_first_channel(EEG)
-    # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
+    # eeg_checkset.m:965-977 keeps icachansind once the weights are empty, and
     # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
     nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']
     try:
         EEG['icachansind'] = normalize_icachansind(EEG.get('icachansind'), nbchan=nbchan)
+        if nbchan is not None and not EEG['icachansind'].size:
+            EEG['icachansind'] = np.arange(nbchan, dtype=int)
     except exception_type as e:
         logger.error("Error checking ICA channel indices: " + str(e))
         EEG['icachansind'] = np.array([], dtype=int)
+
+    # eeg_checkset.m:1168. A shallow dataset copy may share chaninfo.
+    (chaninfo,) = struct_records(EEG.get('chaninfo')) or [{}]
+    EEG['chaninfo'] = {**chaninfo, 'icachansind': EEG['icachansind'].copy()}
 
     # eeg_checkset.m:996, 1013
     if not data_on_disk:
