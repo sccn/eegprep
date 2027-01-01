@@ -374,6 +374,7 @@ For ITC scalp maps and time frequency plots, ``std_itcplot`` uses the last
 value of ``itclim`` to set both ends of the color scale. For example,
 ``itclim=[0, 0.5]`` and ``itclim=0.5`` both give a scale from −0.5 to 0.5,
 with zero in the middle. To start the scale at zero, use ``caxis=[0, 0.5]``.
+Passing an empty ``caxis`` has the same effect as leaving it out.
 
 ERP images
 ----------

@@ -196,7 +196,7 @@ def std_measureplot(
             components=channels is None,
             plotsubjects=is_on(plotsubjects),
             plotstderr=is_on(plotstderr),
-            caxis=caxis if caxis is not None else _measure_limits(parameters, datatype),
+            caxis=caxis if caxis is not None and np.size(caxis) else _measure_limits(parameters, datatype),
             topoplotopt=topoplotopt,
         )
     output_data = grouped[-1].output()

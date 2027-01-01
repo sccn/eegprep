@@ -3455,6 +3455,7 @@ def _sample_topography_study(*, constant=False):
         {"topoplotopt": {"maplimits": [-1, 1], "colorbar": "on", "colormap": "viridis"}},
         {"caxis": [-7, 14]},
         {"ylim": [-7, 14]},
+        {"caxis": [], "ylim": [-7, 14]},
         {"caxis": [-7, 14], "ylim": [-1, 1]},
     ],
 )
@@ -3504,6 +3505,7 @@ def test_std_erpplot_topography_constant_maps_match_colorbar():
         ({"caxis": [-0.5, 0.5]}, (-0.5, 0.5)),
         ({"itclim": [0, 0.5]}, (-0.5, 0.5)),
         ({"itclim": 0.5}, (-0.5, 0.5)),
+        ({"itclim": [0, 0.5], "caxis": []}, (-0.5, 0.5)),
         ({"itclim": [0, 0.5], "caxis": [-0.2, 0.3]}, (-0.2, 0.3)),
     ],
 )
