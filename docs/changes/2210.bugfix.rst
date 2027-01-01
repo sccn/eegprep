@@ -1,0 +1,2 @@
+``eeg_interp`` now keeps DIPFIT on the same electrodes when restoring missing channels from a full location list.
+If you restored channels after selecting DIPFIT electrodes in an earlier version, select them again and refit the dipoles.

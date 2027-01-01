@@ -4,6 +4,8 @@ This module provides functions for interpolating bad channels in EEG data using 
 methods including spherical spline interpolation.
 """
 
+import logging
+
 import numpy as np
 from scipy.linalg import pinv
 from scipy.interpolate import griddata
@@ -16,6 +18,8 @@ from eegprep.functions.sigprocfunc.electrode_geometry import (
     validate_electrode_positions,
     validate_interpolation_sources,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dtype='float64'):
@@ -428,6 +432,7 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
         # The bad indices are the newly added channels
         bad_idx = list(range(EEG['nbchan'], EEG['nbchan'] + len(new_chanlocs)))
+        _remap_dipfit_chansel(EEG, {i: i for i in range(EEG['nbchan'])}, True)
         EEG['nbchan'] = len(EEG['chanlocs'])
 
         return EEG, bad_idx
@@ -480,14 +485,7 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         existing_new_indices = set(old_to_new_idx.values())
         bad_idx = [i for i in range(len(new_chanlocs)) if i not in existing_new_indices]
 
-        # EEGLAB remaps one-based DIPFIT indices only for a complete reorder.
-        dipfit = EEG.get('dipfit')
-        if not bad_idx and len(current_labels) == len(new_labels) and isinstance(dipfit, dict):
-            selection = dipfit.get('chansel')
-            chansel = np.asarray(selection)
-            if chansel.size and np.issubdtype(chansel.dtype, np.number):
-                remapped = np.array([old_to_new_idx[c - 1] + 1 for c in chansel.flat]).reshape(chansel.shape)
-                dipfit['chansel'] = remapped if isinstance(selection, np.ndarray) else remapped.tolist()
+        _remap_dipfit_chansel(EEG, old_to_new_idx, bool(bad_idx))
 
         return EEG, bad_idx
 
@@ -500,6 +498,23 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
                 bad_idx.append(current_labels.index(new_ch['labels']))
 
         return EEG, bad_idx
+
+
+def _remap_dipfit_chansel(EEG, old_to_new_idx, restoring):
+    """Keep one-based DIPFIT indices on the same recorded electrodes."""
+    dipfit = EEG.get('dipfit')
+    if not isinstance(dipfit, dict):
+        return
+    selection = dipfit.get('chansel')
+    chansel = np.asarray(selection)
+    if not chansel.size or not np.issubdtype(chansel.dtype, np.number):
+        return
+    # eeg_interp.m checks the range only when adding channels. A pure reorder raises on invalid indices.
+    if restoring and not np.all(chansel <= len(old_to_new_idx)):
+        logger.warning('eeg_interp: EEG.dipfit.chansel exceeds the number of channels and was left unchanged')
+        return
+    remapped = np.array([old_to_new_idx[c - 1] + 1 for c in chansel.flat]).reshape(chansel.shape)
+    dipfit['chansel'] = remapped if isinstance(selection, np.ndarray) else remapped.tolist()
 
 
 def spheric_spline(xelec, yelec, zelec, xbad, ybad, zbad, values, params, dtype='float32'):

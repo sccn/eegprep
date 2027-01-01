@@ -37,10 +37,11 @@ example when re-referencing drops a channel of a partial decomposition, the
 old indices may remain and are ignored, as in EEGLAB.
 
 DIPFIT counts channels from one in ``EEG["dipfit"]["chansel"]``, while
-``icachansind`` counts from zero. When ``eeg_interp`` reorders a complete
-list of uniquely labeled channels, it updates the numeric DIPFIT indices
-to keep the same electrodes in the same selection order. When it restores
-missing channels, it leaves the DIPFIT indices unchanged.
+``icachansind`` counts from zero. When ``eeg_interp`` reorders or restores
+channels from a complete list of uniquely labeled locations, it updates
+numeric DIPFIT indices to keep the same electrodes in the same selection
+order. If an index exceeds the original channel count when adding channels,
+``eeg_interp`` leaves the whole selection unchanged and logs a warning.
 
 Each channel's ``urchan`` index points to a record in ``urchanlocs``. Indices
 start at zero in Python and one in SET files. When ``urchanlocs`` is empty,
