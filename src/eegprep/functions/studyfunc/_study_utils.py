@@ -53,6 +53,7 @@ STUDY_DATA_FIELDS = (
     "erspbase",
     "ersptrialinfo",
     "itcdata",
+    "itcangle",
     "itcfreqs",
     "itctimes",
     "itcdatatrials",
@@ -62,6 +63,7 @@ STUDY_DATA_FIELDS = (
     "erpimevents",
     "erpimtrials",
     "erpimtimes",
+    "topodata",
     "topo",
     "topox",
     "topoy",
@@ -120,6 +122,31 @@ def valid_ersp_units(entry: dict[str, Any]) -> bool:
 def all_channels_requested(channels: Any) -> bool:
     """Recognize empty selections and the all channels keyword."""
     return is_matlab_empty(channels) or (isinstance(channels, str) and channels == "channels")
+
+
+def channel_row_lookups(dataset_labels: list[list[str]]) -> list[dict[str, int]]:
+    """Return per-dataset lowercase-label-to-row maps, rejecting duplicate labels."""
+    lookups: list[dict[str, int]] = []
+    duplicates: dict[str, tuple[str, list[str]]] = {}
+    for dataset_num, ds_labels in enumerate(dataset_labels, start=1):
+        lookup: dict[str, int] = {}
+        seen_duplicates: set[str] = set()
+        for row, label in enumerate(ds_labels):
+            key = label.lower()
+            if key not in lookup:
+                lookup[key] = row
+            elif key not in seen_duplicates:
+                seen_duplicates.add(key)
+                _, sets = duplicates.setdefault(key, (ds_labels[lookup[key]], []))
+                sets.append(str(dataset_num))
+        lookups.append(lookup)
+    if duplicates:
+        duplicate_items = [
+            f"{label} ({'dataset' if len(sets) == 1 else 'datasets'} {', '.join(sets)})"
+            for label, sets in duplicates.values()
+        ]
+        raise ValueError(f"Duplicate channel label(s) in STUDY datasets: {', '.join(duplicate_items)}.")
+    return lookups
 
 
 def channel_groups_holding(study: dict[str, Any], field: str) -> list[dict[str, Any]]:
@@ -307,7 +334,7 @@ def ensure_study(STUDY: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:
-    """Synchronize STUDY.datasetinfo with loaded datasets while preserving metadata edits."""
+    """Keep existing STUDY condition, group, session and run values even when empty during dataset sync."""
     study = ensure_study(study)
     existing = _datasetinfo_list(study.get("datasetinfo"))
     infos: list[dict[str, Any]] = []
@@ -317,6 +344,8 @@ def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> d
         for field in ("subject", "condition", "group", "session", "run", "comps", "trialinfo"):
             if not _empty_value(previous.get(field)):
                 info[field] = previous[field]
+            elif field in previous and field in ("condition", "group", "session", "run"):
+                info[field] = [] if field in ("session", "run") else ""
         for key, value in previous.items():
             if key not in info:
                 info[key] = deepcopy(value)

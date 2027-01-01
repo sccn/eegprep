@@ -22,12 +22,13 @@ from eegprep.functions.popfunc.plot_utils import (
 )
 from eegprep.functions.sigprocfunc.icadefs import icadefs
 from eegprep.functions.studyfunc._std_measureplot import ersp_preview, plot_measure_data
-from eegprep.functions.studyfunc._study_utils import as_alleeg_list, build_python_call, ensure_study
+from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study, sync_study_datasets
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_precomp import (
     _channel_time_frequency,
     _single_trial_spectra,
     _trial_average_db,
+    _validate_ersp_trials,
     std_precomp,
 )
 
@@ -114,8 +115,7 @@ def pop_precomp_dialog_spec(
 
     ``renderer`` shows the parameter dialogs that the "..." buttons open.
     """
-    study = ensure_study(STUDY)
-    datasets = as_alleeg_list(ALLEEG)
+    study, datasets = sync_study_datasets(STUDY, ALLEEG)
     is_components = isinstance(chanorcomp, str) and chanorcomp.lower() == "components"
     measure_kind = "component" if is_components else "channel"
     heading = f"Pre-compute {measure_kind} measures for STUDY '{study.get('name') or ''}'"
@@ -304,7 +304,7 @@ def pop_precomp_dialog_spec(
         help_text="pophelp('pop_precomp')",
         layout="supergui",
         geomvert=(1, 0.5, *intro_geomvert, 0.5, 1, 1, 1, 1, 1, 1, 1, *((1,) if is_components else ()), 1),
-        validate=partial(_validate_precomp, datasets, is_components),
+        validate=partial(_validate_precomp, study, datasets, is_components),
         known_differences=(
             "EEGPrep stores STUDY measures in the STUDY dictionary instead of EEGLAB .dat/.ica sidecar files.",
             "The selected design is recorded in measure metadata; Phase 5b cached arrays are dataset-level averages and "
@@ -436,7 +436,9 @@ def _test_ersp(datasets: list[dict[str, Any]], values: dict[str, Any], _update: 
     return figure
 
 
-def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, values: dict[str, Any]) -> None:
+def _validate_precomp(
+    study: dict[str, Any], datasets: list[dict[str, Any]], is_components: bool, values: dict[str, Any]
+) -> None:
     """Refuse on Ok what EEGPrep cannot precompute, so that no checked box is ignored without a word."""
     erp, spec, ersp, itc = (is_on(values.get(tag)) for tag in ("erp_on", "spectra_on", "ersp_on", "itc_on"))
     if not (erp or spec or ersp or itc or is_on(values.get("scalp_on"))):
@@ -455,7 +457,15 @@ def _validate_precomp(datasets: list[dict[str, Any]], is_components: bool, value
         if erp:
             raise ValueError("Some datasets have only one trial, cannot compute ERPs")
         if ersp or itc:
-            raise ValueError("Some datasets have only one trial, cannot compute ERSP/ITC")
+            try:
+                _validate_ersp_trials(
+                    study,
+                    datasets,
+                    is_components=is_components,
+                    allcomps=not is_on(values.get("component_rv_on", True)),
+                )
+            except ValueError as error:
+                raise ValueError(f"Some datasets have only one trial, cannot compute ERSP/ITC. {error}") from error
 
 
 def _options_from_gui(result: dict[str, Any]) -> dict[str, Any]:

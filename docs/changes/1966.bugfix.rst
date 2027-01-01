@@ -1,0 +1,3 @@
+Component ERSP and ITC plots now pool trials within each design cell
+for datasets that share a subject, session and ICA decomposition.
+The first dataset can contain a single epoch.
