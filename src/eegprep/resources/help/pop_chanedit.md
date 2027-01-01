@@ -40,10 +40,12 @@ In Python, add `return_com=True` for the same four outputs.
 Data channels are in `locs` and fiducials are in `chaninfo["nodatchans"]`.
 Only `rplurchanloc` fills `urchans` (`urchanlocs`).
 
-**Look up locs** matches the existing channel labels to a template. If any
-channel has a label and no channel has a polar angle (theta) or all three
-coordinates (X, Y and Z), the editor offers a packaged montage for lookup.
-X alone does not prevent the prompt. No EEGLAB installation is needed.
+**Look up locs** matches the existing channel labels to a template. The editor
+first offers a packaged montage for lookup if the channels have labels but no
+usable position. A polar angle (theta), all three coordinates (X, Y and Z) or
+both spherical angles are usable. The whole list is checked at once, so one
+channel with X but without Y and Z also opens the prompt. Cancel keeps the
+stored positions. No EEGLAB installation is needed.
 
 The action buttons also provide 2-D/3-D plots, head-center optimization,
 rotation, coordinate conversions, head-radius scaling, channel type/reference

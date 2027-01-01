@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
-from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
+from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, _normalize_location, eeg_checkchanlocs
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
@@ -28,7 +28,7 @@ from eegprep.functions.popfunc.pop_chancenter import pop_chancenter
 from eegprep.functions.popfunc.plot_utils import show_figures
 from eegprep.functions.sigprocfunc.forcelocs import forcelocs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, _has_coordinate, convertlocs
+from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, convertlocs
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.sigprocfunc.readlocs import READ_FORMAT_TYPESTRINGS, readlocs
 from eegprep.functions.sigprocfunc.writelocs import writelocs
@@ -264,11 +264,7 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[
     spec = pop_chanedit_dialog_spec(EEG, renderer=renderer)
     state = next(control.callback.params["state"] for control in spec.controls if control.callback is not None)
     locs = state["chanlocs"]
-    if (
-        locs
-        and any(loc.get("labels") for loc in locs)
-        and not any(_has_coordinate(loc, "theta") or _has_coordinate(loc, "X", "Y", "Z") for loc in locs)
-    ):
+    if locs and any(loc.get("labels") for loc in locs) and not _check_gives_polar_angle(locs):
         commands = _prompt_chanedit_action("lookup", renderer)
         if commands:
             _apply_editor_commands(state, commands)
@@ -284,6 +280,23 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[
     if state["commands"] and result.get("rplurchan"):
         state["commands"].append(("rplurchanloc", 1))
     return state["commands"]
+
+
+def _check_gives_polar_angle(locs: list[dict[str, Any]]) -> bool:
+    """Return whether any channel has a polar angle after EEGLAB's check of the whole channel list."""
+    checked = [_normalize_location(loc, index) for index, loc in enumerate(locs)]
+    if any(loc["theta"] is not None for loc in checked):
+        return True
+    # eeg_checkchanlocs.m lines 286-295 converts all channels together or, after an error, none of them
+    cartesian = [loc for loc in checked if loc["X"] is not None]
+    spherical = [loc for loc in checked if loc["X"] is None and loc["sph_theta"] is not None]
+    if any(loc["sph_phi"] is None for loc in spherical):
+        return False
+    if not cartesian:
+        # convertlocs.m line 89 looks at the spherical angle of the first channel only
+        return checked[0]["sph_theta"] is not None
+    # cart2sph takes one Y and one Z per X, or a single value for all
+    return all(sum(loc[axis] is not None for loc in cartesian) in (1, len(cartesian)) for axis in ("Y", "Z"))
 
 
 def _store_form_edits(state: dict, values: Mapping[str, Any]) -> int:

@@ -1689,6 +1689,8 @@ def test_chanedit_offers_lookup_for_labels_without_coordinates():
         ({"X": 85, "Y": 0}, True),
         ({"X": 85, "Y": 0, "Z": -20}, False),
         ({"sph_theta": 0, "sph_phi": -10}, True),
+        ({"X": 85, "theta": "n/a"}, True),
+        ({"X": "[]"}, True),
     ],
 )
 def test_chanedit_lookup_with_nz(tmp_path, coordinates, expect_lookup):
@@ -1720,3 +1722,25 @@ def test_chanedit_lookup_with_nz(tmp_path, coordinates, expect_lookup):
     replay = pop_chanedit(eeg, "lookup", str(path))
     np.testing.assert_equal(out["chanlocs"], replay["chanlocs"])
     np.testing.assert_equal(out["chaninfo"]["nodatchans"], replay["chaninfo"]["nodatchans"])
+
+
+@pytest.mark.parametrize("missing", [{}, {"X": np.nan}, {"theta": np.nan}, {"X": np.nan, "theta": np.nan}])
+def test_chanedit_keeps_measured_spherical_positions(missing):
+    eeg = _eeg()
+    eeg["chanlocs"] = [
+        {"labels": "C3", "sph_theta": 60, "sph_phi": 20},
+        {"labels": "C4", "sph_theta": -60, "sph_phi": 20},
+    ]
+    eeg["chaninfo"] = {"nodatchans": [{"labels": "Nz", "datachan": 0, **missing}]}
+    seen = []
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.append(spec.function_name)
+            return {control.tag: control.value for control in spec.controls if control.tag}
+
+    out, command = pop_chanedit(eeg, renderer=Renderer(), return_com=True)
+
+    assert seen == ["pop_chanedit"]
+    assert command == ""
+    assert [(loc["sph_theta"], loc["sph_phi"]) for loc in out["chanlocs"]] == [(60, 20), (-60, 20)]
