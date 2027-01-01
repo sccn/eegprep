@@ -103,7 +103,7 @@ Pipeline Configs
 ================
 
 Use YAML pipelines for multi-step preprocessing because they can be validated,
-planned, reviewed, and rerun.
+planned, reviewed, and rerun. Save pipeline files as UTF-8.
 
 .. code-block:: yaml
 
@@ -153,6 +153,8 @@ For ``minphase``, ``usefftfilt``, ``keep_ref`` (or ``keepref``), ``refica``,
 ``'on'``, ``'off'`` (any case), or ``null`` to use the default. The default is
 on for ``refica``, ``deterministic``, and ``reorder`` and off for the others.
 ``refica`` also accepts ``'backwardcomp'`` and ``'remove'``.
+``eegprep batch run`` reads ``output.overwrite`` in the same way, and
+``--overwrite`` switches it on for every input.
 
 Manifest Portability And Migration
 ==================================
