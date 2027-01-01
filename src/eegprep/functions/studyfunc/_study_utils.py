@@ -53,6 +53,7 @@ STUDY_DATA_FIELDS = (
     "erspmean",
     "ersptrialinfo",
     "itcdata",
+    "itcangle",
     "itcfreqs",
     "itctimes",
     "itcdatatrials",

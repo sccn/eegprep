@@ -110,6 +110,9 @@ Practical rules:
   If ``urchanlocs`` exists but is empty, ``pop_saveset`` omits ``urchan``
   from the saved channels. A dataset without an ``urchanlocs`` field keeps
   ``urchan`` in the file. Saving leaves the channels in memory unchanged.
+* With one trial, ``eeg_checkset(EEG, "eventconsistency")`` removes events
+  whose ``epoch`` is nonempty text, including ``"1"``. It keeps events with
+  numeric 1, NaN, or an empty or missing epoch.
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
   An empty event list leaves the original records unchanged.

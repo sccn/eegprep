@@ -216,11 +216,12 @@ The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
 ``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
 row by subject, condition, group, session and run. Removing, renaming or
 reordering datasets returns the stored rows of the current datasets in
-``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` logs
-a warning, removes child clusters while keeping stored parent component
-measures, and removes subjects that are no longer in the STUDY from design
-cases. Replacing a file under the same subject and metadata returns the old
-stored rows until ``std_precomp`` runs again. Adding an uncached dataset,
+``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` removes
+subjects who are no longer in the STUDY from design cases. It logs one warning
+per affected design. If it removes child clusters, it logs a separate warning
+and keeps stored parent component measures. Replacing a file under the same
+subject and metadata returns the old stored rows until ``std_precomp`` runs
+again. Adding an uncached dataset,
 changing ``subject`` or other metadata to an uncached combination, or reading
 measures without dataset identities raises an error that asks you to run
 ``std_precomp`` again.
@@ -268,10 +269,29 @@ before applying the cell baseline and output scale. This also works with
 ``savetrials="off"``. After changing options or loading older measures,
 rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
 
-ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
-stops if any dataset has only one trial or is continuous. Disregard an ITC
-of 1 stored by an earlier version for such a dataset because a single trial
-cannot show consistency across trials.
+Channel ERSP and ITC require at least two epochs per dataset.
+For component ERSP and ITC, a dataset with one epoch can come first
+if the next dataset for that subject and session has multiple epochs.
+Both must use the same sample rate, epoch limits, ICA decomposition and
+selected components. A lone or trailing single epoch raises an error.
+
+Cluster plots pool trials for each component within each design cell,
+subject, session and ICA decomposition. For example, combine conditions
+with ``values1=[["c1", "c2"]]`` in ``std_makedesign`` to pool their trials.
+Separate cells stay separate. An ITC of 1 from a cell with one epoch
+cannot show consistency across trials. Raw ``std_readdata`` rows stay
+separate by dataset. Recompute older caches with ``recompute="on"``
+to store trial counts and ITC phase.
+
+When a cluster plot pools datasets or selects trials within a dataset,
+a missing ITC value in any contributing trial leaves that frequency and
+time bin missing. For ERSP, use ``scale="log"`` and ``basenorm="off"``.
+The default ``trialbase="off"`` uses a shared baseline for the cell and
+is required when pooling whole datasets. Designs that select trials
+also support ``trialbase="on"`` with ``savetrials="on"``. Each selected
+trial then uses its own baseline before averaging.
+These plots raise an error for ``trialbase="full"``, ``scale="abs"`` or
+``basenorm="on"`` when pooling ERSP or selecting trials.
 
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
