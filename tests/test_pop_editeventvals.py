@@ -145,6 +145,31 @@ def _continuous_events(count=5):
     }
 
 
+@pytest.mark.parametrize(
+    ("values", "options", "expected"),
+    [
+        (["square", 2, "rt", 10], ["condition", 0], [4, 2, 3, 1]),
+        (["square", "", "rt", "square"], ["condition", 0], [2, 3, 1, 4]),
+        (["b", 2.5, "a", -1, np.nan, True, "Z"], ["condition", 0], [4, 6, 2, 5, 7, 3, 1]),
+        (["B", "a", 3.14159, " ", "3.1415", "3.14161"], ["condition", 0], [4, 5, 3, 6, 1, 2]),
+        (["b", "[]", "a", 1], ["condition", 0], [4, 2, 3, 1]),
+        (["a", 2, "a", 2], ["condition", 0, "id", 1], [4, 2, 3, 1]),
+    ],
+)
+def test_sort_mixed_event_values(values, options, expected):
+    eeg = _continuous_events(len(values))
+    for index, event in enumerate(eeg["event"], 1):
+        event.update(type="stim", latency=10, condition=values[index - 1], id=index)
+
+    events = pop_editeventvals(eeg, "sort", options)["event"]
+
+    assert [event["id"] for event in events] == expected
+    for event in events:
+        original = values[event["id"] - 1]
+        assert type(event["condition"]) is type(original)
+        np.testing.assert_equal(event["condition"], original)
+
+
 def _qt_event_dialog(eeg):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")

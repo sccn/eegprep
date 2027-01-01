@@ -1,0 +1,1 @@
+Sorting events with :func:`pop_editeventvals` now compares mixed text, numbers and empty values as text while preserving the original event values.

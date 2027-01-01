@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -420,16 +420,34 @@ def _sort_events(events: list[dict[str, Any]], value: Any) -> list[dict[str, Any
     dir1 = int(value[1]) if len(value) > 1 and value[1] not in {None, ""} else 0
     field2 = str(value[2]) if len(value) > 2 and value[2] not in {None, ""} else ""
     dir2 = int(value[3]) if len(value) > 3 and value[3] not in {None, ""} else 0
-    sorted_events = events
     if field2:
-        sorted_events = sorted(sorted_events, key=lambda event: _sort_value(event.get(field2)), reverse=bool(dir2))
-    return sorted(sorted_events, key=lambda event: _sort_value(event.get(field1)), reverse=bool(dir1))
+        events = _sort_by_field(events, field2, dir2)
+    return _sort_by_field(events, field1, dir1)
 
 
-def _sort_value(value: Any) -> Any:
-    if _is_empty(value):
-        return np.inf
-    return value
+def _sort_by_field(events: list[dict[str, Any]], field: str, direction: int) -> list[dict[str, Any]]:
+    keys = _sort_keys([event.get(field) for event in events])
+    order = sorted(range(len(events)), key=keys.__getitem__, reverse=bool(direction))
+    return [events[index] for index in order]
+
+
+def _sort_keys(values: list[Any]) -> list[Any]:
+    # MATLAB isempty treats spaces and literal brackets as nonempty text.
+    empty = [value == "" if isinstance(value, str) else _is_empty(value) for value in values]
+    if not any(isinstance(value, str) and value for value in values):
+        return [np.inf if missing else value for value, missing in zip(values, empty, strict=True)]
+
+    keys = []
+    for value, missing in zip(values, empty, strict=True):
+        if missing:
+            keys.append("")
+        elif isinstance(value, (bool, np.bool_)):
+            keys.append(str(int(value)))
+        elif isinstance(value, (float, np.floating)) and np.isnan(value):
+            keys.append("NaN")
+        else:
+            keys.append(_matlab_num2str(value))
+    return keys
 
 
 def _allocate_inserted_urevent(output: dict[str, Any], events: list[dict[str, Any]], insert_position: int) -> None:
