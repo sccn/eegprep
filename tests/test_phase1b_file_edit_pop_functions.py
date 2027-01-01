@@ -1161,6 +1161,21 @@ def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
     np.testing.assert_allclose(python_values, matlab_values, rtol=0, atol=1e-12)
 
 
+def test_chanedit_lookup_rejects_incomplete_elc_without_changing_channels(tmp_path):
+    path = tmp_path / "other_partial.elc"
+    path.write_text(
+        "# ASA electrode file\nReferenceLabel avg\nUnitPosition mm\nNumberPositions= 3\n"
+        "Positions\n10 80 50\n5 -80 40\nNaN NaN NaN\nLabels\nFz\nOz\nEOG\n"
+    )
+    eeg = _eeg()
+    eeg["chanlocs"] = [{"labels": "Fz"}, {"labels": "Oz"}]
+    original = deepcopy(eeg["chanlocs"])
+
+    with pytest.raises(ValueError, match=r"other_partial\.elc: row 3 .*EOG"):
+        pop_chanedit(eeg, lookup=path)
+    assert eeg["chanlocs"] == original
+
+
 def test_chanedit_lookup_without_matches_preserves_locations(tmp_path):
     path = tmp_path / "unmatched.locs"
     path.write_text("1 0 0.5 Other\n")

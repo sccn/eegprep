@@ -781,6 +781,26 @@ def test_readlocs_custom_format_reorders_and_applies_one_based_readchans(tmp_pat
     assert [loc["labels"] for loc in selected_array] == ["Fp2"]
 
 
+@pytest.mark.parametrize("row", ["NaN NaN NaN", "NaN 2 3", "1 2 NaN", "n/a n/a n/a", "1 2", "EOG: 1 2 3"])
+def test_readlocs_rejects_invalid_elc_position(tmp_path, row):
+    path = tmp_path / "partial.elc"
+    path.write_text(f"NumberPositions= 3\nPositions\n10 80 50\n5 -80 40\n{row}\nLabels\nFz\nOz\nEOG\n")
+
+    with pytest.raises(ValueError, match=r"partial\.elc: row 3 of 'Positions' .*EOG") as error:
+        readlocs(path)
+    assert row in str(error.value)
+
+
+@pytest.mark.parametrize("prefix, separator", [("Fz", "\t"), ("1", " ")])
+def test_readlocs_reads_elc_coordinates_after_colon(tmp_path, prefix, separator):
+    path = tmp_path / "positions.elc"
+    row = separator.join([f"{prefix} :", "10", "80", "50"])
+    path.write_text(f"NumberPositions= 1\nPositions\n{row}\nLabels\nFz\n")
+
+    loc = readlocs(path)[0]
+    assert [loc[axis] for axis in "XYZ"] == [10, 80, 50]
+
+
 def test_readeetraklocs_accepts_upstream_exchanged_section_order(tmp_path: Path) -> None:
     """Strengthen the upstream script, whose intended call is currently empty."""
     path = tmp_path / "exchanged.elc"

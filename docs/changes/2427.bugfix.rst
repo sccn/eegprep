@@ -1,0 +1,3 @@
+``readlocs`` now reports the file, position row and channel when an ASA
+``.elc`` file has missing, nonnumeric or NaN coordinates. It also reads
+the coordinates after a separate colon when rows start with a channel number.
