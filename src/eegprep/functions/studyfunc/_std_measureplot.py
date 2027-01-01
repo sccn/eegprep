@@ -735,8 +735,9 @@ def _plot_channel_topographies(
     cond_stats, group_stats, _ = statistics.output()
     add_cond = nc > 1 and bool(cond_stats)
     add_group = ng > 1 and bool(group_stats)
-    # std_chantopo.m lines 108 to 112: conditions run across columns when nc >= ng.
-    conditions_across = nc >= ng
+    # std_chantopo.m lines 104 to 112: conditions run across columns when nc >= ng, counting levels with data.
+    present = np.array([[cell.shape[-1] > 0 for cell in row] for row in grouped.cells])
+    conditions_across = present.any(axis=1).sum() >= present.any(axis=0).sum()
     rows, columns = nc + add_cond, ng + add_group
     if conditions_across:
         rows, columns = columns, rows
