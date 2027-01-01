@@ -801,6 +801,8 @@ def test_std_topo_channels():
         eeg.update(subject=f"S{i}", filename=f"S{i}.set")
         if i > 1:
             maps = source["icawinv"][indices, :24]
+            # pop_saveset scales each restricted ICA map to unit RMS via eeg_checkset.
+            maps /= np.sqrt(np.mean(maps**2, axis=0))
             eeg.update(
                 icachansind=indices, icawinv=maps, icaweights=np.linalg.pinv(maps), icasphere=np.eye(24), icaact=[]
             )
@@ -809,10 +811,22 @@ def test_std_topo_channels():
     grids = study["cluster"][0]["topogrid"]
     assert grids.shape == (3, 32, 67, 67)
     assert np.isnan(grids[1:, 24:]).all()
+    # EEGLAB 0fe37a1c, eegprep_test_std_topo_channels, IC 1 at two off-center points.
+    np.testing.assert_allclose(
+        grids[:, 0, [23, 40], [43, 20]],
+        [
+            [1.1522005432848847, 1.4813171927832884],
+            [1.0398687736571100, 1.3384680441448380],
+            [1.2562407308547330, 1.5231070238081057],
+        ],
+        rtol=0,
+        atol=1e-9,
+    )
     for index, mode in ((2, "together"), (3, "apart")):
         study, figure = std_topoplot(study, alleeg, clusters=index, mode=mode)
         plt.close(figure)
         assert sum(len(axis.images) for axis in figure.axes) == (1 if index == 2 else 5)
+        assert study["cluster"][index - 1]["topopol"] == [1] * (12 if index == 2 else 4)
 
 
 def test_std_precomp_scalp_requires_locations():
