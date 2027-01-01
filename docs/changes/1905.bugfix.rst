@@ -1,2 +1,2 @@
-Building or rebuilding a STUDY design is faster when trials have distinct reaction times, even if some responses are missing.
-Empty trial values mixed with NumPy integers no longer cause an ambiguous truth value error.
+STUDY designs build and rebuild faster for distinct reaction times, and empty responses mixed with NumPy integers are now ignored without error.
+Variables that mix floats with integers above 2⁵³ in absolute value still use direct comparisons.
