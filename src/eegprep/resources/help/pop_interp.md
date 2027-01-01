@@ -24,6 +24,8 @@ Interpolation methods:
 
 Identical or collinear electrode positions raise `ValueError`. A planar layout, including a ring around the head, warns and spherical interpolation still runs. With three or more channels left to interpolate from, a collinear strip raises even when the filled-in channels sit off that strip. Two distinct source channels are not rejected for collinearity alone; the whole montage is still checked and can raise or warn. Two identical source channels raise. For `invdist` (`v4`), two source channels at the same 2-D position also raise `ValueError`, whereas EEGLAB averages them. `invdist` and `spacetime` do not warn on a planar layout. EEGLAB does not check these cases.
 
+Leave at least one channel with a location out of the interpolation request or `pop_interp` raises `ValueError`.
+
 Graphic interface:
 
 - "Select from removed channels" uses channels stored as removed/non-data channels.
