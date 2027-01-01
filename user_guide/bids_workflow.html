@@ -747,7 +747,9 @@ combination:</p>
 label, hash included, or no <code class="docutils literal notranslate"><span class="pre">desc-</span></code> label.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bidschanloc=True</span></code></p></td>
-<td><p>Apply BIDS channel metadata and coordinates when available.</p></td>
+<td><p>Apply BIDS channel metadata and coordinates when available. Coordinates
+from <code class="docutils literal notranslate"><span class="pre">*_electrodes.tsv</span></code> also fill in a <code class="docutils literal notranslate"><span class="pre">.set</span></code> file that has channel
+labels but empty positions.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bidsevent=&quot;replace&quot;</span></code></p></td>
 <td><p>Replace file events with events from the BIDS sidecar. Use <code class="docutils literal notranslate"><span class="pre">&quot;merge&quot;</span></code>,

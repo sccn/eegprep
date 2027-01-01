@@ -230,7 +230,9 @@ Common loading options:
        ``_eeg.json`` file applies when it has the recording's full ``desc-``
        label, hash included, or no ``desc-`` label.
    * - ``bidschanloc=True``
-     - Apply BIDS channel metadata and coordinates when available.
+     - Apply BIDS channel metadata and coordinates when available. Coordinates
+       from ``*_electrodes.tsv`` also fill in a ``.set`` file that has channel
+       labels but empty positions.
    * - ``bidsevent="replace"``
      - Replace file events with events from the BIDS sidecar. Use ``"merge"``,
        ``"append"``, or ``False`` when your dataset needs a different policy.
