@@ -32,7 +32,7 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     weights and sphere.
 
     Args:
-        EEG: One EEG dictionary, a ``.set`` path, or a sequence of datasets.
+        EEG: One EEG dictionary, a ``.set`` path, or a sequence containing either or both.
         *args: Optional EEGLAB-style key/value pairs.
         return_boundaries: Also return continuous boundary offsets.
         **kwargs: ``channel``, ``component``, ``rmcomps``, ``projchan``,
@@ -70,7 +70,7 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
             raise ValueError("component and rmcomps cannot be used together")
 
     if _is_dataset_sequence(EEG):
-        data, boundaries = _concatenate_datasets(list(EEG), options)
+        data, boundaries = _concatenate_datasets(EEG, options)
     else:
         dataset = pop_loadset(EEG) if isinstance(EEG, (str, Path)) else EEG
         if not isinstance(dataset, dict):
@@ -338,9 +338,12 @@ def _continuous_boundaries(EEG: dict[str, Any], samples: Any) -> np.ndarray:
     return np.asarray(boundaries, dtype=float)
 
 
-def _concatenate_datasets(datasets: list[dict[str, Any]], options: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:
-    if not datasets:
+def _concatenate_datasets(
+    entries: Sequence[dict[str, Any] | str | Path], options: dict[str, Any]
+) -> tuple[np.ndarray, np.ndarray]:
+    if not entries:
         raise ValueError("At least one EEG dataset is required")
+    datasets = [pop_loadset(entry, loadmode="info") if isinstance(entry, (str, Path)) else entry for entry in entries]
     continuous_flags = [int(dataset.get("trials", 1)) == 1 for dataset in datasets]
     if any(continuous_flags) and not all(continuous_flags):
         raise ValueError("Continuous and epoched datasets cannot be concatenated")
