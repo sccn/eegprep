@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
@@ -52,6 +53,9 @@ def pop_subcomp(
     if isinstance(EEG, list):
         results = [pop_subcomp(item, components, plotag, keepcomp, gui=False, return_com=True) for item in EEG]
         outputs = [result[0] for result in results]
+        if len(EEG) > 1:
+            # eeg_eval.m checks each result to rebuild icaact and gcompreject.
+            outputs = [eeg_checkset(output) for output in outputs]
         command = _history_command(components, plotag, keepcomp) if any(result[1] for result in results) else ""
         return (outputs, command) if return_com else outputs
 

@@ -27,6 +27,8 @@ Behavior:
   from all components.
 - After reconstruction, EEGPrep appends " pruned with ICA" to the set name
   and clears ICA activations and all rejection marks.
+  For multiple datasets, EEGPrep then recomputes the activations and sets
+  one rejection flag to false for each remaining component.
 - With `plotag=1`, EEGPrep opens a before/after scrolling browser: black traces
   show the original channel data and red `data2` traces show the data after
   removing the selected components.

@@ -186,6 +186,9 @@ rejection marks. With full rank ICA, only rounding changes the data
 (about 0.000061 µV at most on the cleaned sample ``eeglab_data.set``).
 With fewer components than channels, reconstruction removes any signal the
 components cannot represent, just as it does when a component is flagged.
+When reconstructing multiple datasets, EEGPrep recomputes ICA activations
+and sets the rejection flag of each remaining component to false.
+
 If you list every component with ``keepcomp=1``, ``pop_subcomp`` warns that all
 components were retained, leaves the data unchanged, and returns an empty
 history command when ``return_com=True``. The development version of EEGLAB
