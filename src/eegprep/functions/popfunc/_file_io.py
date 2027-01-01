@@ -32,10 +32,11 @@ FLOAT32_FORMATS = {"float32", "float32le", "float32be"}
 
 
 def ur_indices_to_zero_based(EEG: dict[str, Any]) -> None:
-    """Convert MATLAB 1-based ``chanlocs.urchan`` and ``event.urevent`` pointers to 0-based in place.
+    """Convert MATLAB pointers to zero-based indices before ``eeg_checkset``.
 
-    Called before ``eeg_checkset`` (which derives ``epoch.eventurevent`` from
-    ``event.urevent``), so the fields may still be missing or empty.
+    Shift ``chanlocs.urchan``, ``event.urevent``, ``epoch.event`` and
+    ``epoch.eventurevent`` in place. Without events, the epoch links are
+    not rebuilt from the event table.
     """
     chanlocs = EEG.get('chanlocs')
     if chanlocs is not None and len(chanlocs) > 0 and 'urchan' in chanlocs[0]:
@@ -46,6 +47,20 @@ def ur_indices_to_zero_based(EEG: dict[str, Any]) -> None:
         for event in events:
             if 'urevent' in event and event['urevent'] is not None:
                 event['urevent'] = _zero_based_index(event['urevent'])
+    epochs = EEG.get('epoch')
+    if isinstance(epochs, (list, np.ndarray)):
+        for epoch in epochs:
+            for key in ('event', 'eventurevent'):
+                if isinstance(epoch, dict) and key in epoch:
+                    epoch[key] = _zero_based_links(epoch[key])
+
+
+def _zero_based_links(value):
+    if isinstance(value, list):
+        return [_zero_based_links(item) for item in value]
+    if np.asarray(value).dtype.kind not in 'iuf':
+        return value
+    return _zero_based_index(value)
 
 
 def _zero_based_index(value):

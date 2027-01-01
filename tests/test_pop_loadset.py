@@ -17,7 +17,7 @@ from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_chanevent import pop_chanevent
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.popfunc.pop_loadset_h5 import pop_loadset_h5
+from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5, pop_loadset_h5
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
@@ -308,6 +308,38 @@ def test_pop_loadset_epoch_eventurevent_is_zero_based_like_event_urevent(path):
     assert list(eeg["epoch"][0]["eventurevent"]) == [0, 1, 2]
     for ep in eeg["epoch"]:
         assert list(ep["eventurevent"]) == [eeg["event"][i]["urevent"] for i in ep["event"]]
+
+
+@pytest.mark.parametrize("version", ["7", "7.3"])
+@pytest.mark.parametrize(
+    ("events", "urevents"),
+    [
+        ((1, []), (3, [])),
+        (([1, 2], 3), (np.array([3, 4], dtype=object), np.array([5], dtype=object))),
+    ],
+)
+def test_pop_loadset_preserves_epoch_links_without_events(tmp_path, version, events, urevents):
+    path = tmp_path / "links.set"
+    epochs = np.empty(2, dtype=[("event", object), ("eventurevent", object), ("cond", object)])
+    epochs["event"] = events
+    epochs["eventurevent"] = urevents
+    epochs["cond"] = ["A", "B"]
+    eeg = _singleton_eeg(np.arange(16).reshape(2, 4, 2))
+    eeg["epoch"] = epochs
+    scipy.io.savemat(path, {"EEG": eeg})
+
+    def check_links(records, offset):
+        assert [ep["cond"] for ep in records] == ["A", "B"]
+        for ep, original in zip(records, epochs, strict=True):
+            for key in ("event", "eventurevent"):
+                np.testing.assert_array_equal(np.ravel(ep[key]), np.ravel(original[key]) + offset)
+
+    for _ in range(3):
+        loaded = pop_loadset(path)
+        check_links(loaded["epoch"], -1)
+        pop_saveset(loaded, path, version=version, savemode="onefile")
+        saved = _read_set_h5(str(path)) if version == "7.3" else scipy.io.loadmat(path, simplify_cells=True)
+        check_links(saved["epoch"], 0)
 
 
 def _singleton_eeg(data: np.ndarray) -> dict:
