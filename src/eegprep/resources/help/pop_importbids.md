@@ -15,7 +15,8 @@ STUDY, ALLEEG, com = pop_importbids("bids_root", return_com=True)
 ```
 
 When you import a study folder, EEGPrep reads recordings only from `sub-*`
-folders directly inside it and uses shared sidecars at the study root.
+folders directly inside it, and from the folders that `participants.tsv` names.
+It uses shared sidecars at the study root.
 It ignores copies in other folders, such as `old/sub-01`, along with their sidecars.
 
 A single file returns that dataset. A directory returns `(STUDY, ALLEEG)`:

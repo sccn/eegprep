@@ -116,7 +116,8 @@ With BIDS metadata enabled, ``EEG["subject"]`` holds the BIDS folder name,
 such as ``sub-02``, and ``EEG["etc"]["BIDS"]["subject"]`` holds the label ``02``.
 
 When you import a study folder, ``pop_importbids`` reads recordings only from
-``sub-*`` folders directly inside it and uses shared sidecars at the study root.
+``sub-*`` folders directly inside it, and from the folders that
+``participants.tsv`` names. It uses shared sidecars at the study root.
 It ignores copies in other folders, such as ``old/sub-01``, along with their
 sidecars.
 

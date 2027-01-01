@@ -399,6 +399,27 @@ def test_import_study_ignores_nested_subject_and_its_events(tmp_path, copy_folde
         assert [event["type"] for event in dataset["event"]] == ["direct"]
 
 
+def test_import_study_opens_listed_folders_without_the_sub_prefix(tmp_path):
+    root = tmp_path / "study"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Study", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\n001\n002\n", encoding="utf-8")
+    for folder, sample in [("001", 11), ("002", 22), ("old/001", 99)]:
+        eeg_dir = root / folder / "eeg"
+        eeg_dir.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"][0, 0] = sample
+        name = Path(folder).name
+        pop_saveset(eeg, eeg_dir / f"{name}_task-rest_eeg.set")
+        (eeg_dir / f"{name}_task-rest_events.tsv").write_text(
+            f"onset\tduration\tvalue\n0\t0\tevent{sample}\n", encoding="utf-8"
+        )
+
+    _, datasets = pop_importbids(root, outputdir=tmp_path / "out")
+    found = [(eeg["data"][0, 0], [event["type"] for event in eeg["event"]]) for eeg in datasets]
+    assert found == [(11, ["event11"]), (22, ["event22"])]
+
+
 def test_bids_import_prefers_the_value_column(tmp_path):
     eeg = _eeg(events=[{"type": "stimulus", "latency": 1.0, "duration": 0.0}, {"type": "response", "latency": 50.0}])
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="oddball"))

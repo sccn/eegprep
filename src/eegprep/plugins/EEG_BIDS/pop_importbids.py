@@ -79,6 +79,7 @@ def pop_importbids(
             return None
         dialog_options = selected
     loader_options = _loader_options(kwargs, dialog_options)
+    layout = None
     list_filters = _list_filters(kwargs, dialog_options)
     study_name = dialog_options.get("studyName") or _folded(kwargs, "studyName")
     output_dir = dialog_options.get("outputdir") or _folded(kwargs, "outputdir")
@@ -101,7 +102,6 @@ def pop_importbids(
         if root_for_fpath(folder) == folder:
             layout = layout_for_root(folder, feature="pop_importbids", direct_subjects_only=True)
             files = _list_eeg_files_in_layout(layout, **list_filters, ignore_missing_entities=False)
-            loader_options["_layout"] = layout
         else:
             files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
     else:
@@ -123,7 +123,11 @@ def pop_importbids(
     if "sessions" in list_filters:
         # EEGLAB intersects session folder names (pop_importbids.m line 311).
         history_options["sessions"] = [f"ses-{label}" for label in list_filters["sessions"]]
-    eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
+    eegs = []
+    for filename in files:
+        # Without sub- in its folder, a file has no subject label, and the study layout would mix events of participants.
+        in_subject = layout is not None and os.path.relpath(filename, layout.root).startswith("sub-")
+        eegs.append(pop_load_frombids(filename, **loader_options, _layout=layout if in_subject else None))
     for filename, eeg in zip(files, eegs, strict=True):
         _set_session_and_run(eeg, Path(filename).absolute())
     if source.is_dir():
