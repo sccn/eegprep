@@ -1390,6 +1390,7 @@ OTHER = {
 }
 ALIGNED = OTHER | {"FiducialsCoordinates": {"NAS": [1, 2, 3]}, "IntendedFor": ["bids::sub-01/anat/sub-01_T2w.nii.gz"]}
 NO_LANDMARKS = {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}
+CAPTRAK_FRAME = {"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}
 CAPTRAK_LANDMARK_FRAME = {
     "AnatomicalLandmarkCoordinateSystem": "CapTrak",
     "AnatomicalLandmarkCoordinateUnits": "m",
@@ -1626,6 +1627,40 @@ def test_subject_landmarks_override_those_of_the_dataset(bids_recording, subject
     parts = ("System", "Units", "SystemDescription")
     assert tuple(fields.get(f"AnatomicalLandmarkCoordinate{part}") for part in parts) == expected_frame
     assert fields["IntendedFor"] == CAPTRAK["IntendedFor"]
+
+
+@pytest.mark.parametrize("units", [{}, {"EEGCoordinateUnits": "m"}], ids=["inherited-units", "repeated-units"])
+@pytest.mark.parametrize(
+    "shared",
+    [
+        pytest.param({"space-CapTrak_": CAPTRAK_FRAME, "space-Aligned_": OTHER}, id="two-spaces"),
+        pytest.param({"": CAPTRAK_FRAME}, id="no-space-label"),
+    ],
+)
+def test_subject_landmarks_of_a_space_inherit_its_frame(bids_recording, shared, units):
+    ds, _ = bids_recording
+    for label, fields in shared.items():
+        (ds / f"{label}coordsystem.json").write_text(json.dumps(fields), encoding="utf-8")
+    subject = {"AnatomicalLandmarkCoordinates": LANDMARKS, **units}
+    (ds / "sub-01/sub-01_space-CapTrak_coordsystem.json").write_text(json.dumps(subject), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    fields = json.loads(written.read_text(encoding="utf-8"))
+    assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
+    assert fields["AnatomicalLandmarkCoordinateSystem"] == "CapTrak"
+    assert fields["AnatomicalLandmarkCoordinateUnits"] == "m"
 
 
 @pytest.mark.parametrize("dataset_type", ["raw", "derivative"])

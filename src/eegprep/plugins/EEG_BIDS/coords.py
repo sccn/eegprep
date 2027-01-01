@@ -219,6 +219,14 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any], apply_chanlocs
                 merged |= {field: value for field, value in framed.items() if field.startswith(frame)}
         return merged
 
+    def describes_eeg(file: Any, fields: Dict[str, Any]) -> bool:
+        """Return whether a file gives an EEG frame, or inherits that of its space and gives no other frame."""
+        if file.entities.get('datatype') == 'eeg' or gives_frame(fields, 'EEG'):
+            return True
+        if any(gives_frame(fields, modality) for modality in _MODALITIES):
+            return False
+        return gives_frame(merge(_space([file])), 'EEG')
+
     # the same lookups as pop_load_frombids, which uses the first match
     lenient: Dict[str, Any] = {'return_type': 'object', 'expect_one': True}
     tolerated = ('desc', 'task', 'run')
@@ -236,7 +244,7 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any], apply_chanlocs
     labelled = [
         (-file.path.count(os.sep), _space([file]))
         for file, fields in inherited
-        if _space([file]) and (file.entities.get('datatype') == 'eeg' or gives_frame(fields, 'EEG'))
+        if _space([file]) and describes_eeg(file, fields)
     ]
     other = space or (min(labelled)[1] if labelled else _space(applied))
 
