@@ -85,8 +85,9 @@ def statcondfieldtrip(
 
     Args:
         data: Sequence of condition arrays.
-        paired: Pairing mode. ``"auto"`` pairs conditions only when every case
-            count is equal.
+        paired: ``"auto"`` pairs conditions only when case counts match.
+            If counts differ, ``"on"`` or ``True`` logs a warning and runs the
+            unpaired test. ``"off"`` or ``False`` always uses the unpaired test.
         method: ``"analytic"`` or ``"montecarlo"``. EEGLAB aliases
             ``"param"``, ``"parametric"``, ``"perm"``, ``"permutation"``,
             and ``"bootstrap"`` are accepted; bootstrap follows EEGLAB's
@@ -625,7 +626,7 @@ def _max_statistic_pvalues(
         maximum = np.fmax.reduce(features, axis=0)
         minimum = np.fmin.reduce(features, axis=0)
     else:
-        maximum = minimum = np.max(features, axis=0)
+        maximum = minimum = np.fmax.reduce(features, axis=0)
     return _tail_pvalues(observed, maximum, minimum, two_sided=two_sided, plus_one=plus_one)
 
 
