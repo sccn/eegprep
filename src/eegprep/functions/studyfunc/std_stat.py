@@ -55,7 +55,7 @@ def std_stat(
     stores observations on its last axis. Parametric, permutation, and
     bootstrap methods are delegated to :func:`eegprep.statcond`. Each map is
     corrected separately with ``mcorrect="fdr"``, ``"bonferoni"`` or ``"holms"``.
-    Bonferroni and Holm count undefined tests and warn when too few
+    All three count undefined tests. Bonferroni and Holm warn when too few
     permutations or bootstrap samples are requested for the smallest threshold.
     """
     config = _statistics_options(options, kwargs)
@@ -218,7 +218,7 @@ def _fdr_adjust(values: np.ndarray) -> np.ndarray:
     finite = flat[finite_positions]
     order = np.argsort(finite)
     ranked = finite[order]
-    adjusted = ranked * ranked.size / np.arange(1, ranked.size + 1, dtype=float)
+    adjusted = ranked * flat.size / np.arange(1, ranked.size + 1, dtype=float)
     adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
     finite_output = np.empty_like(adjusted)
     finite_output[order] = np.minimum(adjusted, 1.0)

@@ -134,8 +134,10 @@ The corrected p-values are compared directly with ``alpha`` to form ``mask``.
 
 With ``mcorrect="fdr"``, ``statcondfieldtrip`` uses FieldTrip's Benjamini-Yekutieli
 correction. It is stricter than the default Benjamini-Hochberg correction in
-``eegprep.fdr``. Undefined tests count toward the number of comparisons but
-are never marked significant.
+``eegprep.fdr``.
+
+Bonferroni, Holm, FDR and the standalone ``fdr`` function count undefined tests
+(NaN) in the number of comparisons but never mark them as significant.
 
 For one-way ANOVA with ``mcorrect="max"``, each permutation's maximum
 ignores undefined F values. A feature with an undefined observed F value

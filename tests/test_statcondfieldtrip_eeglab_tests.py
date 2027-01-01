@@ -323,6 +323,23 @@ def test_statcondfieldtrip_fdr_matches_fieldtrip(target_pvalues, expected):
     np.testing.assert_array_equal(result.mask, expected)
 
 
+@pytest.mark.parametrize(("correction", "first_p"), [("holms", 0.03), ("bonferoni", 0.02)])
+def test_statcondfieldtrip_counts_undefined_tests(correction, first_p):
+    residual = np.arange(12, dtype=float)
+    residual = (residual - np.mean(residual)) / np.std(residual, ddof=1)
+    offsets = scipy_stats.t.isf(np.array([first_p, 0.01]) / 2, df=11) / np.sqrt(12)
+    first = np.zeros((3, 12))
+    second = np.zeros_like(first)
+    second[[0, 2]] = residual + offsets[:, np.newaxis]
+
+    raw = statcondfieldtrip([first, second], paired="on")
+    result = statcondfieldtrip([first, second], paired="on", mcorrect=correction)
+
+    assert np.isnan(raw.pvalue[1])
+    np.testing.assert_array_equal(result.pvalue, raw.pvalue)
+    np.testing.assert_array_equal(result.mask, [False, False, True])
+
+
 def test_statcondfieldtrip_montecarlo_max_correction_is_seeded_and_familywise():
     rng = np.random.default_rng(944)
     first = rng.normal(size=(5, 10))

@@ -72,9 +72,10 @@ def fdr(pvals: Any, q: float | None = None, fdr_type: str = "parametric") -> FDR
         return FDRResult(0.0, np.zeros(values.shape, dtype=bool))
 
     flat = np.sort(finite_values.reshape(-1))
-    count = flat.size
-    indices = np.arange(1, count + 1, dtype=float)
-    correction = 1.0 if fdr_type_name == "parametric" else float(np.sum(1.0 / indices))
+    # fdr.m includes undefined tests in both V and the harmonic sum.
+    count = values.size
+    indices = np.arange(1, flat.size + 1, dtype=float)
+    correction = 1.0 if fdr_type_name == "parametric" else np.sum(1.0 / np.arange(1, count + 1))
     accepted = flat <= indices / count * q_value / correction
     threshold_value = float(flat[np.flatnonzero(accepted).max()]) if np.any(accepted) else 0.0
     return FDRResult(threshold_value, finite_mask & (values <= threshold_value))

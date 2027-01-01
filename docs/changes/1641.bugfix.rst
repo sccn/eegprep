@@ -1,0 +1,4 @@
+Bonferroni, Holm and FDR now count undefined tests without marking them as
+significant. On the EEGLAB sample recording with one flat channel, the counts
+at 0.05 fell from 583 to 581 for Bonferroni, 588 to 584 for Holm and 1,109
+to 1,101 for STUDY FDR. All three masks matched EEGLAB.

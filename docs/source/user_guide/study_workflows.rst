@@ -510,9 +510,10 @@ is NaN and numeric significance masks when a finite ``threshold`` is set,
 matching EEGLAB's output contract. A sequence of thresholds produces EEGLAB's
 graded masks. ``mcorrect="fdr"`` applies
 Benjamini-Hochberg correction. Use ``mcorrect="bonferoni"`` for Bonferroni
-or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
-of tests (N) in each map. Without a threshold, Bonferroni can return
-adjusted p-values above 1.
+or ``mcorrect="holms"`` for Holm. All three count undefined tests (NaN) in
+the number of tests (N) in each map. Their adjusted p-values remain NaN, and
+the mask never marks them as significant. Without a threshold, Bonferroni can
+return adjusted p-values above 1.
 
 For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
 count is below ``floor(2 * N / alpha)``, using the smallest threshold.

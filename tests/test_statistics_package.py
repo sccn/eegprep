@@ -68,13 +68,20 @@ def test_reference_fdr_original_correlated_random_data(eeglab_backend, request):
         eeglab_backend("fdr", probabilities, *options, nargout=2)
 
 
-def test_fdr_uses_finite_pvalues_for_threshold_denominator():
+def test_fdr_counts_undefined_pvalues():
     pvals = np.array([0.01, 0.03, np.nan, np.inf])
 
     result = fdr(pvals, 0.05)
 
-    assert result.threshold == pytest.approx(0.03)
-    npt.assert_array_equal(result.mask, [True, True, False, False])
+    assert result.threshold == pytest.approx(0.01)
+    npt.assert_array_equal(result.mask, [True, False, False, False])
+
+
+def test_nonparametric_fdr_counts_undefined_pvalues_in_harmonic_sum():
+    result = fdr([0.007, 0.03, np.nan, np.nan], 0.05, fdr_type="nonparametric")
+
+    assert result.threshold == 0.0
+    assert not result.mask.any()
 
 
 def test_surrogate_pvals_and_ci_use_last_axis():
@@ -666,6 +673,7 @@ def _run_matlab_statistics(
 )
 def test_matlab_parity_for_fdr_and_surrogate_helpers(matlab_statistics_engine, tmp_path, distribution, observed):
     pvals = np.array([0.001, 0.01, 0.03, 0.2], dtype=float)
+    pvals_nan = np.array([0.01, 0.03, np.nan, np.nan])
 
     reference = Path(__file__).resolve().parent / "matlab" / "eeglab_b40e93c9"
     matlab_statistics_engine.addpath(str(reference), nargout=0)
@@ -674,15 +682,16 @@ def test_matlab_parity_for_fdr_and_surrogate_helpers(matlab_statistics_engine, t
         matlab = _run_matlab_statistics(
             matlab_statistics_engine,
             tmp_path,
-            {"pvals": pvals, "distribution": distribution, "observed": observed},
+            {"pvals": pvals, "pvalsNan": pvals_nan, "distribution": distribution, "observed": observed},
             (
                 "[pID, pMask] = fdr(pvals, 0.05); "
+                "[pIDNan, pMaskNan] = fdr(pvalsNan, 0.05); "
                 "pRight = stat_surrogate_pvals(distribution, observed, 'right'); "
                 "pLeft = stat_surrogate_pvals(distribution, observed, 'left'); "
                 "pBoth = stat_surrogate_pvals(distribution, observed, 'both'); "
                 "ciBoth = stat_surrogate_ci(distribution, 0.2, 'both');"
             ),
-            ["pID", "pMask", "pRight", "pLeft", "pBoth", "ciBoth"],
+            ["pID", "pMask", "pIDNan", "pMaskNan", "pRight", "pLeft", "pBoth", "ciBoth"],
         )
     finally:
         matlab_statistics_engine.rmpath(str(reference), nargout=0)
@@ -690,6 +699,9 @@ def test_matlab_parity_for_fdr_and_surrogate_helpers(matlab_statistics_engine, t
     python_fdr = fdr(pvals, 0.05)
     npt.assert_allclose(python_fdr.threshold, matlab["pID"])
     npt.assert_array_equal(python_fdr.mask, matlab["pMask"].astype(bool).reshape(pvals.shape))
+    python_fdr_nan = fdr(pvals_nan, 0.05)
+    npt.assert_allclose(python_fdr_nan.threshold, matlab["pIDNan"])
+    npt.assert_array_equal(python_fdr_nan.mask, matlab["pMaskNan"].astype(bool).reshape(pvals_nan.shape))
     npt.assert_allclose(stat_surrogate_pvals(distribution, observed[:, 0], "right"), matlab["pRight"])
     npt.assert_allclose(stat_surrogate_pvals(distribution, observed[:, 0], "left"), matlab["pLeft"])
     npt.assert_allclose(stat_surrogate_pvals(distribution, observed[:, 0], "both"), matlab["pBoth"])
