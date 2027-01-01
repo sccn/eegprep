@@ -24,7 +24,7 @@ from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 def std_makedesign(
     STUDY: dict[str, Any],
     ALLEEG: list[dict[str, Any]] | None,
-    designind: int = 1,
+    designind: int | None = None,
     *args: Any,
     name: str | None = None,
     variable1: str | None = None,
@@ -43,7 +43,7 @@ def std_makedesign(
     filepath: str = "",
     datselect: Any = None,
     delfiles: str = "off",
-    defaultdesign: str = "on",
+    defaultdesign: str | None = None,
     return_com: bool = False,
     **kwargs: Any,
 ) -> Any:
@@ -52,6 +52,7 @@ def std_makedesign(
     When only ``variable1`` is named, a varying ``group`` becomes the second
     factor unless it is already first or ``defaultdesign="forceoff"``.
     Set ``variable2="none"`` or ``variable2=""`` to keep one factor.
+    History records ``subjselect`` only when you supply a nonempty selection.
 
     Design metadata and factor selections are stored. ``delfiles`` controls
     cached measure arrays: ``'on'`` or ``'limited'`` clear them on the design
@@ -77,13 +78,13 @@ def std_makedesign(
     filepath = str(options.pop("filepath", filepath) or "")
     datselect = options.pop("datselect", options.pop("dataselect", datselect))
     delfiles = str(options.pop("delfiles", delfiles) or "off")
-    defaultdesign = str(options.pop("defaultdesign", defaultdesign) or "on")
+    defaultdesign = str(options.pop("defaultdesign", defaultdesign) or ("on" if designind is None else "off"))
     if options:
         raise ValueError(f"Unknown std_makedesign option(s): {', '.join(sorted(options))}")
     if delfiles not in {"on", "off", "limited"}:
         raise ValueError("delfiles must be 'on', 'off', or 'limited'")
 
-    design_index = int(designind)
+    design_index = 1 if designind is None else int(designind)
     if design_index < 1:
         raise ValueError("designind must be a 1-based positive integer")
 
@@ -128,6 +129,7 @@ def std_makedesign(
         delfiles=delfiles,
         defaultdesign=defaultdesign,
         filepath=filepath,
+        subjselect=subjselect,
         datselect=datselect,
     )
     return (study, command) if return_com else study
@@ -205,6 +207,7 @@ def _history_command(
     delfiles: str,
     defaultdesign: str,
     filepath: str,
+    subjselect: Any,
     datselect: Any,
 ) -> str:
     kwargs: dict[str, Any] = {"name": design["name"], "delfiles": delfiles, "defaultdesign": defaultdesign}
@@ -218,9 +221,8 @@ def _history_command(
         kwargs[f"variable{index}"] = variable["label"]
         kwargs[f"values{index}"] = variable.get("value", [])
         kwargs[f"vartype{index}"] = variable.get("vartype", "categorical")
-    cases = design.get("cases", {}).get("value", [])
-    if cases:
-        kwargs["subjselect"] = cases
+    if not _empty_value(subjselect):
+        kwargs["subjselect"] = parse_design_values(subjselect)
     if filepath:
         kwargs["filepath"] = filepath
     if datselect:

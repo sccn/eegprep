@@ -606,6 +606,10 @@ To pool groups within each condition, pass ``variable2="none"`` or
 ``variable2=""``. If you remove group in the editor, replaying the recorded
 command keeps it removed.
 
+If you omit ``subjselect`` or leave it empty, replaying the command uses all
+subjects currently in the STUDY. If you specify a list of subjects, replay
+keeps that list even if it named everyone in the original STUDY.
+
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous
 trial factor such as ``rt`` is stored on ``STUDY.design`` with pairing ``off``.
