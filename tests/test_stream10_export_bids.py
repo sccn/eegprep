@@ -25,6 +25,7 @@ from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_expica import pop_expica
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg, pop_writeeeg_dialog_spec
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_tools import (
@@ -509,6 +510,25 @@ def test_pop_exportbids_keeps_fractional_sample_values(tmp_path):
     assert [row["sample"] for row in rows[:3]] == ["128.0087", "217.0087", "266.5481"]
     sidecar = json.loads((root / "task-test_events.json").read_text(encoding="utf-8"))
     assert sidecar["sample"]["Description"] == "0-based sample index of the event onset"
+
+
+def test_pop_exportbids_omits_events_tsv_for_eventless_run(tmp_path):
+    eeg = pop_select(pop_loadset(SAMPLE_DATASET_PATH), channel=[3, 4], point=[1, 512])
+    eeg.update(subject="01", session=1, run=1)
+    eventless = dict(eeg, run=2, event=[], urevent=[])
+
+    root = Path(pop_exportbids([eeg, eventless], tmp_path / "bids", task="rest"))
+    eeg_dir = root / "sub-01" / "eeg"
+    with (eeg_dir / "sub-01_task-rest_run-1_events.tsv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    assert len(rows) == len(eeg["event"]) == 4
+    assert not (eeg_dir / "sub-01_task-rest_run-2_events.tsv").exists()
+    assert (eeg_dir / "sub-01_task-rest_run-2_eeg.set").is_file()
+    assert (root / "task-rest_events.json").is_file()
+
+    _, datasets = pop_importbids(root, outputdir=tmp_path / "imported")
+    assert [len(dataset["event"]) for dataset in datasets] == [4, 0]
+    np.testing.assert_array_equal(datasets[1]["data"], eventless["data"])
 
 
 def test_reference_pop_exportbids_sample_column(eeglab_matlab_engine, tmp_path):
