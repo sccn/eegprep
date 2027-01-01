@@ -294,6 +294,12 @@ Select a file to open the import options. Help opens
 the plugin's reader documentation. Cancel leaves the session unchanged.
 After import, the dataset history contains one copy of the reader command.
 
+A plugin can name its file dialog and show only matching files at first.
+For example, the Neuroscan CNT picker lists ``.cnt`` and ``.CNT`` files.
+The EEG picker lists ``.eeg`` and ``.EEG`` files. Choose **All files** to
+see every file in the folder. Cancel leaves the current dataset and history
+unchanged.
+
 Using the MNE-IO interface (``pop_mneio``) opens a continuous MNE recording
 from a file or folder. The recording becomes the current dataset in the GUI
 and console. Its history includes the path and any reader options.
