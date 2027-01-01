@@ -8,6 +8,11 @@ amplitude-frequency values, and the parameter contract. For a STUDY, it stores
 `pacdata`, `pactimes`, `pacfreqs`, and `pacchannels2` under `STUDY.changrp` so
 `std_readpac` and `std_pacplot` can read the cache.
 
+On one dataset, pass `getparams='on'` to `std_pac` to get the resolved
+parameters without computing PAC or writing `outputfile`. The first three
+outputs are empty. The fourth includes the requested frequency bounds,
+which default to 12 Hz through half the sampling rate.
+
 On a STUDY, amplitude and phase channels are matched across datasets by label.
 Numeric channel selections start at 1 in the merged montage from
 `eeg_mergelocs`. If a selected channel is missing from any dataset, or if a

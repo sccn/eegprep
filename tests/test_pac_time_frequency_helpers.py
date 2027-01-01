@@ -71,10 +71,60 @@ def test_pac_computes_frequency_pair_grid_for_epoched_data():
     assert eegprep.pac is pac
 
 
+def test_std_pac_getparams_skips_computation_and_output(epochs, tmp_path):
+    eeg = pop_select(epochs, trial=list(range(1, 21)))
+    output = tmp_path / "out.mat"
+    timesout = list(range(-200, 1001, 50))
+    data, times, freqs, params = std_pac(
+        eeg,
+        channels1=[1],
+        channels2=[2],
+        freqs=[20, 40],
+        freqphase=10,
+        nfreqs=4,
+        timesout=timesout,
+        getparams="on",
+        recompute="on",
+        plot="on",
+        outputfile=str(output),
+    )
+    assert data.shape == (0, 0)
+    assert times.shape == freqs.shape == (0,)
+    assert not output.exists()
+    assert params == {
+        "wavelet": [8.0],
+        "padratio": 1,
+        "freqs2": [10.0],
+        "wavelet2": [3.0],
+        "freqscale": "log",
+        "nfreqs": 4,
+        "timesout": timesout,
+        "freqs": [20.0, 40.0],
+    }
+
+
+def test_std_pac_getparams_defaults_and_selectors(epochs):
+    eeg = pop_select(epochs, trial=list(range(1, 21)))
+    del eeg["data"]
+    _, _, _, params, command = std_pac(eeg, channels1=[1], channels2=[2], getparams="on", return_com=True)
+    assert params["freqs"] == [12.0, float(eeg["srate"]) / 2.0]
+    assert command == ""
+    with pytest.raises(ValueError, match="cannot mix"):
+        std_pac(eeg, channels1=[1], components1=[1], getparams="on")
+    with pytest.raises(ValueError, match="Unknown channel"):
+        std_pac(eeg, channels2=["missing"], getparams="on")
+    with pytest.raises(ValueError, match="components must"):
+        std_pac(eeg, components2=[0], getparams="on")
+
+
 def test_std_pac_rejects_two_shared_times(epochs):
     eeg = pop_select(epochs, trial=list(range(1, 21)), point=[101, 165])
+    options = dict(channels1=[1], channels2=[2], freqs=[20, 40], freqphase=[10], nfreqs=4, ntimesout=8)
     with pytest.raises(ValueError, match="^Less than 10 common data points$"):
-        std_pac(eeg, channels1=[1], channels2=[2], freqs=[20, 40], freqphase=[10], nfreqs=4, ntimesout=8)
+        std_pac(eeg, **options)
+    data, _, _, params = std_pac(eeg, getparams="on", **options)
+    assert data.size == 0
+    assert params["ntimesout"] == 8
 
 
 def _wavelet_pac(epochs, n, **options):

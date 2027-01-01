@@ -770,6 +770,11 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+On one dataset, pass ``getparams='on'`` to ``std_pac`` to get the resolved
+parameters without computing PAC or writing ``outputfile``. The first three
+outputs are empty. The fourth includes the requested frequency bounds,
+which default to 12 Hz through half the sampling rate.
+
 On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
 by label. Numeric channel selections start at 1 in the merged montage from
 ``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a
