@@ -165,12 +165,6 @@ def _eventconsistency(EEG):
             removed,
             total,
         )
-    # EEGLAB checks event.epoch before single-trial cleanup removes the field.
-    if trials == 1:
-        total = len(events)
-        events = [event for event in events if not _epoch_is_text(event.get('epoch'))]
-        if len(events) < total:
-            logger.info(f"eeg_checkset: {total - len(events)} events with invalid epoch removed")
     if not events:
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
@@ -180,6 +174,8 @@ def _eventconsistency(EEG):
         keep = []
         for event in events:
             epoch = event.get('epoch')
+            if trials == 1 and _epoch_is_text(epoch):
+                continue
             if epoch is None:
                 keep.append(event)
             elif _real_number(epoch) is None:
@@ -187,8 +183,12 @@ def _eventconsistency(EEG):
                     keep.append(event)
             elif 1 <= epoch <= trials:
                 keep.append(event)
-        if len(keep) < len(events):
-            logger.info(f"eeg_checkset: {len(events) - len(keep)} events with invalid epoch removed")
+        removed = len(events) - len(keep)
+        if removed:
+            logger.warning(
+                "eeg_checkset warning: %d event had invalid epoch numbers and were removed",
+                removed,
+            )
         events = keep
         if not events:
             EEG['event'] = np.asarray(events, dtype=object)
