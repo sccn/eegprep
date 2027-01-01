@@ -297,6 +297,8 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
     assert "std_makedesign" in command
     with pytest.raises(ValueError, match="Unknown STUDY design variable"):
         std_makedesign(study, alleeg, 1, variable1="missing")
+    with pytest.raises(ValueError, match="Unknown STUDY design variable"):
+        std_makedesign(study, alleeg, 1, variable1="filename")
     with pytest.raises(ValueError, match="Cannot select"):
         std_selectdesign(study, alleeg, 3)
 
@@ -383,6 +385,29 @@ def test_std_makedesign_delfiles_off_preserves_cached_measures():
     )
     assert "erpdata" not in cleared["changrp"][0]
     assert "erptimes" not in cleared["changrp"][0]
+
+
+@pytest.mark.parametrize("label", ["condition", "group", "session", "load"])
+def test_std_makedesign_omits_empty_fields(label):
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01"), _eeg("two", subject="S02")])
+    study["datasetinfo"][0]["trialinfo"] = [{"load": ""}, {"load": []}]
+
+    result, command = std_makedesign(study, alleeg, 1, variable1=label, return_com=True)
+
+    assert result["design"][0]["variable"] == []
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == []
+
+
+def test_std_makedesign_keeps_condition_after_empty_group():
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", condition="pre"), _eeg("two", subject="S02", condition="post")]
+    )
+
+    result = std_makedesign(study, alleeg, 1, variable1="group", variable2="condition")
+
+    assert [variable["label"] for variable in result["design"][0]["variable"]] == ["condition"]
 
 
 def test_std_makedesign_accepts_numpy_subject_selection():
@@ -757,6 +782,31 @@ def test_design_variable_helpers_build_factors_and_matrices():
     np.testing.assert_array_equal(catflag, np.asarray([True, True, False, False]))
 
 
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [
+        (["S01", "S02"], ["S01"]),
+        (["S03", "S01"], ["S01", "S03"]),
+        (["S02"], ["S01", "S03", "S09"]),
+        ([], ["S01", "S03", "S09"]),
+        (["", "S01", "S03"], ["S01", "S03", "S09"]),
+        (["S01", "", "S03"], ["S01", "S03"]),
+        (np.array([["", "S01", "S03"]], dtype=object), ["S01", "S03", "S09"]),
+        ("S03", ["S03"]),
+    ],
+)
+def test_rebuild_updates_selected_subjects_after_rename(selected, expected):
+    study, alleeg = pop_study(
+        None, [_eeg(condition, subject=f"S0{i}", condition=condition) for i, condition in enumerate("abc", 1)]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition")
+    study["design"][0]["cases"]["value"] = selected
+    study["datasetinfo"][1]["subject"] = "S09"
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["design"][0]["cases"]["value"] == expected
+
+
 def test_rebuild_keeps_selected_condition_until_it_is_constant():
     study, alleeg = pop_study(
         None, [_eeg("pre", subject="S01", condition="pre"), _eeg("post", subject="S01", condition="post")]
@@ -808,6 +858,39 @@ def test_rebuild_drops_missing_group_selection_only_in_requested_design():
     assert updated["design"][0]["variable"] == []
     assert updated["design"][1] == study["design"][1]
     assert updated["currentdesign"] == 2
+
+
+@pytest.mark.parametrize("field", ["group", "condition"])
+def test_rebuild_keeps_cleared_study_label(field):
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", **{field: "a"}), _eeg("two", subject="S02", **{field: "b"})]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1=field, values1=["a"])
+    assert study["design"][0]["variable"][0]["value"] == ["a"]
+    study["datasetinfo"][0][field] = ""
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["datasetinfo"][0][field] == ""
+    assert rebuilt[field] == ["b"]
+    assert rebuilt["design"][0]["variable"] == []
+    assert alleeg[0][field] == "a"
+
+
+@pytest.mark.parametrize("field", ["session", "run"])
+def test_checkset_keeps_cleared_study_number(field):
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", **{field: 1}), _eeg("two", subject="S02", **{field: 2})]
+    )
+    study["datasetinfo"][0][field] = []
+
+    checked, _ = std_checkset(study, alleeg)
+    assert checked["datasetinfo"][0][field] == []
+    assert alleeg[0][field] == 1
+
+
+def test_pop_study_assigns_missing_subjects():
+    study, _ = pop_study(None, [_eeg("one"), _eeg("two")])
+    assert study["subject"] == ["S1", "S2"]
 
 
 def test_rebuild_keeps_condition_after_reload_with_variable_length_trial_events(epochs, tmp_path):
