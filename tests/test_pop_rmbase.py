@@ -10,6 +10,8 @@ import pytest
 
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_rmbase import pop_rmbase, pop_rmbase_dialog_spec
@@ -17,9 +19,9 @@ from eegprep.functions.sigprocfunc.rmbase import rmbase
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 
 try:
-    from .fixtures import SAMPLE_DATASET_PATH, create_test_eeg
+    from .fixtures import SAMPLE_DATASET_PATH, create_test_eeg, opened_dialog_values
 except (ImportError, ValueError):
-    from fixtures import SAMPLE_DATASET_PATH, create_test_eeg
+    from fixtures import SAMPLE_DATASET_PATH, create_test_eeg, opened_dialog_values
 
 
 @eeglab_test("unittesting_sigprocfunc/rmbase/sigprocfunc_rmbase_wrapperTest.m", "test_test_rmbase")
@@ -227,16 +229,34 @@ def test_pop_rmbase_names_a_non_dataset():
         pop_rmbase(np.zeros((2, 10)))
 
 
-def test_pop_rmbase_continuous_boundary_partial_pointrange_only_changes_selected_samples():
+@pytest.mark.parametrize("latencies", [(50.5,), (0.5,), (100.5,), (0.5, 100.5), ()])
+def test_pop_rmbase_continuous_partial_pointrange(latencies):
     eeg = create_test_eeg(n_channels=2, n_samples=100, srate=100.0, n_trials=1)
     eeg["data"] = np.vstack([np.arange(100, dtype=float), np.arange(100, dtype=float) + 100.0])
-    eeg["event"] = [{"type": "boundary", "latency": 50.5}]
+    eeg["event"] = [{"type": "boundary", "latency": t} for t in latencies] or [{"type": "stim", "latency": 10}]
+    before = eeg["data"].copy()
+    expected = before.copy()
+    target = slice(20, 40) if latencies else slice(None)
+    expected[:, target] -= before[:, 20:40].mean(axis=1, keepdims=True)
+
+    out = pop_rmbase(eeg, pointrange=range(21, 41))
+
+    np.testing.assert_array_equal(out["data"], expected)
+    np.testing.assert_array_equal(eeg["data"], before)
+
+
+@pytest.mark.parametrize("latencies", [(0.5,), (100.5,), (0.5, 100.5)])
+def test_pop_rmbase_numeric_edge_boundaries_shift_whole_recording(monkeypatch, latencies):
+    monkeypatch.setitem(EEG_OPTIONS, "option_boundary99", 1)
+    eeg = create_test_eeg(n_channels=1, n_samples=100, srate=100.0, n_trials=1)
+    eeg["data"] = np.arange(100, dtype=float)[np.newaxis, :]
+    eeg["event"] = [{"type": -99, "latency": t} for t in latencies]
     before = eeg["data"].copy()
 
-    out = pop_rmbase(eeg, pointrange=range(1, 31))
+    out = pop_rmbase(eeg, pointrange=range(21, 41))
 
-    np.testing.assert_allclose(np.mean(out["data"][:, :30], axis=1), 0, atol=1e-10)
-    np.testing.assert_allclose(out["data"][:, 30:], before[:, 30:])
+    np.testing.assert_array_equal(out["data"], before - before[:, 20:40].mean(axis=1, keepdims=True))
+    np.testing.assert_array_equal(eeg["data"], before)
 
 
 def test_pop_rmbase_continuous_boundary_pointrange_can_span_boundary():
@@ -340,6 +360,28 @@ def test_pop_rmbase_dialog_accepts_numpy_chanlocs():
 
     assert controls["chantypes_button"].callback.params["channels"] == ["EEG", "EOG"]
     assert controls["channels_button"].callback.params["channels"] == ["Cz", "EOG"]
+
+
+class _AcceptDefaults:
+    def run(self, spec, initial_values=None):
+        return opened_dialog_values(spec, initial_values)
+
+
+def test_pop_rmbase_dialog_default_range_is_accepted_at_1024_hz():
+    raw = pop_loadset(str(SAMPLE_DATASET_PATH))
+    raw["srate"] = 1024.0
+    raw["xmax"] = (raw["pnts"] - 1) / 1024
+    raw = eeg_checkset(raw)
+    index = [i + 1 for i, e in enumerate(raw["event"]) if e["type"] == "square" and 2000 < e["latency"] < 28000][:2]
+    eeg, _ = pop_epoch(raw, ["square"], [-1.2, 0.5], eventindices=index)
+
+    spec = pop_rmbase_dialog_spec(eeg)
+    controls = {control.tag: control for control in spec.controls if control.tag}
+    assert controls["timerange"].value == "-1200.1953 0"  # num2str(EEG.times(1)), pop_rmbase.m line 84
+
+    out = pop_rmbase(eeg, gui=True, renderer=_AcceptDefaults())
+    # times >= -1200.1953 leaves out the first sample (pop_rmbase.m line 163)
+    np.testing.assert_array_equal(out["data"], pop_rmbase(eeg, pointrange=list(range(2, 1231)))["data"])
 
 
 @eeglab_test("unittesting_popfunc/pop_rmbase/popfunc_pop_rmbase_wrapperTest.m", "test_test_pop_rmbase")
@@ -456,14 +498,16 @@ class TestPopRmbaseParity(unittest.TestCase):
     def test_parity_continuous_boundary_partial_pointrange(self):
         eeg = create_test_eeg(n_channels=2, n_samples=100, srate=100.0, n_trials=1)
         eeg["data"] = np.vstack([np.arange(100, dtype=float), np.arange(100, dtype=float) + 100.0])
-        eeg["event"] = [{"type": "boundary", "latency": 50.5}]
         pointrange = list(range(1, 31))
 
-        py_eeg = pop_rmbase(copy.deepcopy(eeg), pointrange=pointrange)
-        ml_eeg = self.eeglab.pop_rmbase(copy.deepcopy(eeg), [], pointrange, [])
+        for latencies in ((50.5,), (0.5,), (100.5,), (0.5, 100.5)):
+            with self.subTest(latencies=latencies):
+                eeg["event"] = [{"type": "boundary", "latency": t} for t in latencies]
+                py_eeg = pop_rmbase(copy.deepcopy(eeg), pointrange=pointrange)
+                ml_eeg = self.eeglab.pop_rmbase(copy.deepcopy(eeg), [], pointrange, [])
 
-        self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
-        np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
+                self.assertEqual(py_eeg["data"].shape, ml_eeg["data"].shape)
+                np.testing.assert_allclose(py_eeg["data"], ml_eeg["data"], atol=1e-6, rtol=1e-6)
 
     def test_parity_one_sample_baseline_across_epochs(self):
         two = _two_cue_epochs(self.eeg)
