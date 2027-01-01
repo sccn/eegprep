@@ -62,6 +62,10 @@ def pop_importbids(
     OpenNeuro mount cannot store those files; copy the dataset to a writable
     folder and import that copy. The raw BIDS folder is not modified. History is
     ``[STUDY, ALLEEG] = pop_importbids(...)`` without a ``return_study`` option.
+
+    ``sessions="ses-pre"`` and ``sessions="pre"`` select the same folder, and
+    lists accept either form. History records the folder names, for example
+    ``'sessions', {'ses-pre'}``.
     """
     return_study = _on_off(return_study, "return_study")
     source = Path(path)
@@ -117,6 +121,9 @@ def pop_importbids(
             # pop_importbids.m accepts only names here, so record those of the selected files.
             labels = sorted({_entity_value(Path(file).name, token) for file in files} - {""})
             list_filters[key] = history_options["bidstask" if key == "tasks" else key] = labels
+    if "sessions" in list_filters:
+        # EEGLAB intersects session folder names (pop_importbids.m line 311).
+        history_options["sessions"] = [f"ses-{label}" for label in list_filters["sessions"]]
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
         _set_session_and_run(eeg, Path(filename).absolute())
@@ -259,7 +266,7 @@ def _import_dialog(source: Path, renderer: Any) -> dict[str, Any] | None:
         if chosen:
             options["bidstask"] = chosen[0]
     if result.get("bidssessions"):
-        chosen = [_entity_id(name) for name in _menu_selection(result.get("bidsessionstr"), sessions)]
+        chosen = _menu_selection(result.get("bidsessionstr"), sessions)
         if chosen:
             options["sessions"] = chosen
     if result.get("bidsruns"):
@@ -441,7 +448,8 @@ def _list_filters(kwargs: dict[str, Any], dialog: dict[str, Any]) -> dict[str, A
     if subjects:
         filters["subjects"] = subjects
     if sessions:
-        filters["sessions"] = sessions
+        sessions = [sessions] if isinstance(sessions, str) else sessions
+        filters["sessions"] = [item.removeprefix("ses-") if isinstance(item, str) else item for item in sessions]
     if runs:
         filters["runs"] = runs
     if recordings:
