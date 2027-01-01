@@ -7,8 +7,6 @@ See tests/eeglab_tests/__init__.py for the EEGLAB and suite pins.
 
 from __future__ import annotations
 
-import logging
-import struct
 import warnings
 from pathlib import Path
 
@@ -17,7 +15,7 @@ import pytest
 import matplotlib.pyplot as plt
 from scipy.signal import freqz
 
-from eegprep import blockave, eegfilt, env, loadeeg, loadtxt, movav, pop_loadset, readneurodat
+from eegprep import blockave, eegfilt, env, loadtxt, movav, pop_loadset, readneurodat
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
 
 
@@ -401,93 +399,6 @@ def test_readneurodat_labels_and_coordinates_match_current_suite(tmp_path: Path)
     np.testing.assert_allclose(np.abs([loc["sph_theta_besa"] for loc in locs]), theta)
     np.testing.assert_allclose([loc["sph_phi_besa"] for loc in locs], (phi + 90) % 180 - 90)
     assert all({"X", "Y", "Z", "theta", "radius"} <= set(loc) for loc in locs)
-
-
-def _write_neuroscan_eeg(
-    path: Path, *, truncate_second: bool = False, dtype: str = "short"
-) -> tuple[np.ndarray, np.ndarray]:
-    header = bytearray(900)
-    header[:8] = b"VERSION3"
-    struct.pack_into("<H", header, 362, 2)
-    struct.pack_into("<H", header, 368, 3)
-    struct.pack_into("<H", header, 370, 2)
-    struct.pack_into("<H", header, 376, 250)
-    struct.pack_into("<f", header, 505, -0.1)
-    struct.pack_into("<f", header, 509, 0.1)
-    electrode_headers = bytearray()
-    if dtype == "int32":
-        struct.pack_into("<i", header, 12, 100)
-        header[152] = 1
-    for label, baseline, sensitivity, calibration in [("Fz", 100, 2.0, 1.0), ("Cz", 200, 4.0, 2.0)]:
-        record = bytearray(75)
-        record[: len(label)] = label.encode("ascii")
-        struct.pack_into("<H", record, 47, baseline)
-        struct.pack_into("<f", record, 59, sensitivity)
-        struct.pack_into("<f", record, 71, calibration)
-        electrode_headers.extend(record)
-    first = np.asarray([[110, 120, 130], [220, 230, 240]])
-    second = np.asarray([[140, 150, 160], [250, 260, 270]])
-    raw_dtype = np.dtype("<i2" if dtype == "short" else "<i4")
-    output = bytearray(header + electrode_headers)
-    output.extend(struct.pack("<BHHfHH", 1, 11, 1, 350.0, 21, 0))
-    output.extend(first.astype(raw_dtype).reshape(-1, order="F").tobytes())
-    output.extend(struct.pack("<BHHfHH", 0, 12, 0, 450.0, 22, 0))
-    second_bytes = second.astype(raw_dtype).reshape(-1, order="F").tobytes()
-    output.extend(second_bytes[: len(second_bytes) // 2] if truncate_second else second_bytes)
-    path.write_bytes(output)
-    return first, second
-
-
-def test_loadeeg_discards_incomplete_truncated_sweep(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    source = tmp_path / "bugzilla_456.eeg"
-    first, _second = _write_neuroscan_eeg(source, truncate_second=True)
-    with caplog.at_level(logging.WARNING, logger="eegprep.functions.sigprocfunc.loadeeg"):
-        result = loadeeg(source, format="short")
-    signal, accept, types, reaction_times, responses, names, points, sweeps, srate, xmin, xmax = result
-    factors = np.asarray([2.0 / 204.8, 8.0 / 204.8])
-    expected = (first - np.asarray([100, 200])[:, None]) * factors[:, None]
-    np.testing.assert_allclose(signal, expected)
-    np.testing.assert_array_equal(accept, [1])
-    np.testing.assert_array_equal(types, [11])
-    np.testing.assert_allclose(reaction_times, [350])
-    np.testing.assert_array_equal(responses, [21])
-    assert names == ["Fz", "Cz"]
-    assert (points, sweeps, srate) == (3, 1, 250)
-    assert xmin == pytest.approx(-0.1)
-    assert xmax == pytest.approx(0.1)
-    assert "incomplete data were discarded" in caplog.text
-
-
-def test_loadeeg_selects_one_based_channels_and_sweep_metadata(tmp_path: Path) -> None:
-    source = tmp_path / "complete.eeg"
-    _first, second = _write_neuroscan_eeg(source)
-    signal, accept, types, reaction_times, responses, names, _points, sweeps, *_ = loadeeg(
-        source,
-        chanlist=[2],
-        triallist=[2],
-        typerange=[12],
-        accepttype=[0],
-        rtrange=[400, 500],
-        responsetype=[22],
-        format="short",
-    )
-    np.testing.assert_allclose(signal, (second[[1]] - 200) * (8.0 / 204.8))
-    np.testing.assert_array_equal(accept, [0])
-    np.testing.assert_array_equal(types, [12])
-    np.testing.assert_allclose(reaction_times, [450])
-    np.testing.assert_array_equal(responses, [22])
-    assert names == ["Cz"]
-    assert sweeps == 1
-
-
-def test_loadeeg_auto_detects_32_bit_neuroscan_samples(tmp_path: Path) -> None:
-    source = tmp_path / "int32.eeg"
-    first, second = _write_neuroscan_eeg(source, dtype="int32")
-    signal, _accept, _types, _reaction_times, _responses, _names, _points, sweeps, *_ = loadeeg(source)
-    raw = np.concatenate([first, second], axis=1)
-    expected = (raw - np.asarray([100, 200])[:, None]) * np.asarray([2.0 / 204.8, 8.0 / 204.8])[:, None]
-    np.testing.assert_allclose(signal, expected)
-    assert sweeps == 2
 
 
 def test_loadtxt_preserves_tab_and_comma_blank_cells(tmp_path: Path) -> None:

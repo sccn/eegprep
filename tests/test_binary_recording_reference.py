@@ -8,7 +8,7 @@ Run them on MATLAB with the pinned checkouts::
         --eeglab-root=src/eegprep/eeglab \\
         --eeglab-suite-root=eeglab_tests -q
 
-Plugin readers skip when ``pop_loadbv``, ``loadcnt``, ``pop_read_erpss``, or
+Plugin readers skip when ``pop_loadbv``, ``pop_read_erpss``, or
 Biosig ``sopen`` is not on the MATLAB path. A Git LFS pointer fails the test
 instead of comparing the pointer text.
 """
@@ -25,13 +25,11 @@ from pyedflib import highlevel
 from eegprep.functions.popfunc.pop_biosig import pop_biosig
 from eegprep.functions.popfunc.pop_importegimat import pop_importegimat
 from eegprep.functions.popfunc.pop_loadbv import pop_loadbv
-from eegprep.functions.popfunc.pop_loadcnt import pop_loadcnt
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_read_erpss import pop_read_erpss
 from eegprep.functions.popfunc.pop_readegi import pop_readegi
 from eegprep.functions.popfunc.pop_readsegegi import pop_readsegegi
 from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg
-from eegprep.functions.sigprocfunc.loadcnt import loadcnt
 from eegprep.functions.sigprocfunc.openbdf import openbdf
 from eegprep.functions.sigprocfunc.read_erpss import read_erpss
 from eegprep.functions.sigprocfunc.readbdf import readbdf
@@ -40,13 +38,11 @@ from eegprep.functions.sigprocfunc.writegdf import writegdf
 from tests.eeglab_tests import eeglab_test
 from tests.eeglab_tests.backend import skip_without_matlab_plugin
 from tests.eeglab_tests.recordings import (
-    _cnt_events,
     _events,
     _labels,
     _number,
     _records,
     assert_same_bdf_header,
-    assert_same_cnt,
     assert_same_eeg,
     assert_same_samples,
     require_matlab_reference,
@@ -76,13 +72,6 @@ def _recording(suite_root: Path, relative: str) -> Path:
 def _skip_plugin(request, function_name: str, plugin: str) -> None:
     require_matlab_reference(request)
     skip_without_matlab_plugin(request.getfixturevalue("eeglab_matlab_engine"), function_name, plugin)
-
-
-def _number_options(options: dict) -> list:
-    arguments = []
-    for key, value in options.items():
-        arguments.extend((key, value))
-    return arguments
 
 
 def test_recording_comparison_accepts_matlab_struct_transport() -> None:
@@ -158,43 +147,6 @@ def test_reference_pop_loadbv_original_recordings(eeglab_backend, eeglab_suite_r
             matlab = eeglab_backend("pop_loadbv", directory, filename, float(srange), selected)
             python = pop_loadbv(directory, filename, srange, channels)
         assert_same_eeg(python, matlab, label=filename)
-
-
-@eeglab_test("unittesting_binary/pop_loadcnt/binary_pop_loadcnt_wrapperTest.m", "test_test_pop_loadcnt")
-@eeglab_test("unittesting_binary/loadcnt/binary_loadcnt_wrapperTest.m", "test_test_loadcnt")
-def test_reference_cnt_original_recordings(eeglab_backend, eeglab_suite_root, request):
-    _skip_plugin(request, "loadcnt", "neuroscanio")
-    _skip_plugin(request, "pop_loadcnt", "neuroscanio")
-    int32 = str(_recording(eeglab_suite_root, "neuroscan/TEST32BIT_WITHEVENT.CNT"))
-    int16 = str(_recording(eeglab_suite_root, "neuroscan/TEST.CNT"))
-    cases = (
-        ("int32", int32, {"dataformat": "int32"}, [(0, 184045)]),
-        ("int32-crop", int32, {"dataformat": "int32", "t1": 0.0, "lddur": 301.0}, [(2, 160625), (0, 184045)]),
-        ("int16", int16, {"dataformat": "int16"}, [(0, 227240)]),
-    )
-    for label, filename, options, outside in cases:
-        arguments = _number_options(options)
-        matlab = eeglab_backend("loadcnt", filename, *arguments)
-        python = loadcnt(filename, **options)
-        # loadcnt.m returns the entire event table, including the boundary just past EOF.
-        events = _records(matlab["event"])
-        count = len(python["event"])
-        assert _cnt_events(events[count:]) == outside
-        assert all(offset >= python["ldnsamples"] for _, offset in outside)
-        assert_same_cnt(python, {**matlab, "event": events[:count]}, label=f"loadcnt {label}")
-        matlab_eeg = eeglab_backend("pop_loadcnt", filename, *arguments)
-        python_eeg = pop_loadcnt(filename, **options)
-        _assert_cnt_eeg(python_eeg, matlab_eeg, label=f"pop_loadcnt {label}")
-
-    matlab_keys = eeglab_backend("pop_loadcnt", int32, "keystroke", "on", "dataformat", "int32")
-    python_keys = pop_loadcnt(int32, keystroke="on", dataformat="int32")
-    _assert_cnt_eeg(python_keys, matlab_keys, label="pop_loadcnt keystroke")
-
-
-def _assert_cnt_eeg(python, matlab, *, label):
-    # MATLAB converts numeric codes to text before dropping out-of-range boundaries.
-    events = [dict(event, type=str(event["type"])) for event in python["event"]]
-    assert_same_eeg({**python, "event": events}, matlab, label=label)
 
 
 @eeglab_test("unittesting_binary/readegi/binary_readegi_wrapperTest.m", "test_test_readegi")

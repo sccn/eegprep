@@ -279,13 +279,20 @@ orientation. Samples are float32; absent channel locations and names remain
 empty. A sampling rate of zero uses 1 Hz, which is also recorded in history.
 
 File > Import data > Using EEGPrep functions and plugins has direct entries
-for BrainVision headers and Analyzer MATLAB exports, Neuroscan CNT and EEG,
+for BrainVision headers and Analyzer MATLAB exports,
 EGI Simple Binary RAW and MFF, and numeric arrays. Each import records its own
 reader in session history, so the command can be replayed in the console.
 Running ``pop_loadcnt`` or ``pop_loadeeg`` in the console records the import
 once in ``EEG.history``, with or without assignment to ``EEG``. Replaying
 the command creates a new dataset with its own single import entry.
 For EEGLAB ``.set`` files, use File > Load existing dataset.
+
+For Neuroscan, run ``pip install eeglab_neuroscanio`` or use File > Manage
+EEGPrep extensions. The plugin adds CNT and EEG entries under
+File > Import data > Using EEGPrep functions and plugins.
+Select a file to open the import options. Help opens
+the plugin's reader documentation. Cancel leaves the session unchanged.
+After import, the dataset history contains one copy of the reader command.
 
 A plugin can name its file dialog and show only matching files at first.
 For example, the Neuroscan CNT picker lists ``.cnt`` and ``.CNT`` files.

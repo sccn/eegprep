@@ -9,6 +9,7 @@ from typing import Any
 
 from eegprep.extension_runtime import ExtensionRuntime
 from eegprep.extensions import ExtensionResource
+from eegprep.extras import PLUGIN_FUNCTIONS
 
 
 HELP_PACKAGE = "eegprep.resources.help"
@@ -59,6 +60,8 @@ def pophelp_text(
 ) -> tuple[str, str]:
     """Return EEGLAB-style help text and source path for ``function_name``."""
     function_name = _normalise_function_name(function_name)
+    if extension_runtime is None and function_name in PLUGIN_FUNCTIONS:
+        extension_runtime = ExtensionRuntime.discover()
     source_path = _find_source(function_name, extension_runtime=extension_runtime)
     doc = _read_help_source(source_path, nonmatlab=nonmatlab)
     if function_name.startswith("pop_"):

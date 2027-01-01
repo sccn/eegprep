@@ -127,7 +127,7 @@ EEGPrep supports:
 - **MNE-Python**: Raw and Epochs objects
 - **EDF**: European Data Format
 - **BrainVision**: ``.vhdr`` headers with companion ``.vmrk`` and ``.eeg``/``.dat`` files
-- **Neuroscan**: .cnt files
+- **Neuroscan**: ``.cnt`` and ``.eeg`` files require ``pip install eeglab_neuroscanio``
 
 How do I apply preprocessing?
 -----------------------------
@@ -442,7 +442,7 @@ Yes, EEGPrep supports:
 
 - EDF (European Data Format)
 - BrainVision (``.vhdr`` with companion ``.vmrk`` and ``.eeg``/``.dat`` files)
-- Neuroscan (.cnt)
+- Neuroscan (``.cnt`` and ``.eeg``) with ``pip install eeglab_neuroscanio``
 - MNE-Python formats
 
 Convert between formats:

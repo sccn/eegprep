@@ -272,7 +272,6 @@ jobs:
             fi
           }
           install_plugin bva-io d5fe22f69aadc40139e916067ca63cb52f79978a
-          install_plugin neuroscanio 5915f10abac2db12f07876b9cf994371973f6c49
           install_plugin erpssimport 0d92fbf7fe8d28975bdb681514b82b1d729d00a3
           # Fileio 20260210 calls ft_deleteopt, which FieldTrip-lite 20250523 does not ship yet.
           ft_util=$(echo plugins/fieldtrip-*/utilities)

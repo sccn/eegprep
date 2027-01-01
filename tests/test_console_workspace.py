@@ -68,8 +68,7 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from tests.fixtures import SAMPLE_DATASET_PATH, create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
-from tests.test_cnt_eeglab_tests import _write_cnt
-from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
+from tests.test_stream9_readers import _write_neuroscan_eeg
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -673,20 +672,24 @@ def test_console_pop_loadset_history_replays_samples_and_events(option):
     np.testing.assert_equal(first["event"].tolist(), session.EEG["event"].tolist())
 
 
-@pytest.mark.parametrize("reader", ["pop_loadcnt", "pop_loadeeg"])
+@pytest.mark.parametrize("reader", ["pop_importdata", "pop_loadeeg"])
 @pytest.mark.parametrize("prefix", ["", "EEG = ", "EEG = eegprep."])
-def test_console_neuroscan_import(tmp_path, reader, prefix):
-    if reader == "pop_loadcnt":
-        path = _write_cnt(tmp_path / "recording.cnt", np.arange(40).reshape(2, 20), dataformat="int16", rate=100)
+def test_console_import_records_its_command_once(tmp_path, reader, prefix):
+    if reader == "pop_importdata":
+        path = tmp_path / "recording.npy"
+        np.save(path, np.arange(40.0).reshape(2, 20))
+        arguments = ("data", str(path), "srate", 100)
     else:
+        pytest.importorskip("eeglab_neuroscanio")
         path = tmp_path / "recording.eeg"
         _write_neuroscan_eeg(path)
-    expected, command = getattr(eegprep, reader)(str(path), return_com=True)
+        arguments = (str(path),)
+    expected, command = getattr(eegprep, reader)(*arguments, return_com=True)
     assert expected["history"] == command
 
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session)
-    _run_console(workspace, f"{prefix}{reader}({str(path)!r})")
+    _run_console(workspace, f"{prefix}{reader}{arguments!r}")
 
     assert session.CURRENTSET == [1]
     assert session.EEG["history"] == session.ALLEEG[0]["history"] == expected["history"]
@@ -2221,6 +2224,14 @@ def test_console_restores_aliased_eegprep_import_proxy():
     workspace.after_execute("import eegprep as ep")
 
     assert isinstance(workspace.namespace["ep"], console_module.ConsoleEEGPrepModule)
+
+
+def test_bare_neuroscan_import_names_the_missing_plugin(monkeypatch):
+    monkeypatch.setattr(eegprep, "_plugin_functions", lambda: {})
+    monkeypatch.delitem(vars(eegprep), "pop_loadcnt", raising=False)
+    workspace = EEGPrepConsoleWorkspace(EEGPrepSession())
+    with pytest.raises(ImportError, match="pip install -U eeglab_neuroscanio"):
+        exec("pop_loadcnt('x.cnt')", workspace.namespace)
 
 
 def test_extension_pop_namespace_updates_session_and_remains_console_local(

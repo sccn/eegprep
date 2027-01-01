@@ -61,25 +61,6 @@ def assert_same_eeg(actual: dict, expected: dict, *, label: str) -> None:
         raise AssertionError(f"{label} events {actual_events} != {expected_events}")
 
 
-def assert_same_cnt(actual: dict, expected: dict, *, label: str) -> None:
-    """Compare low-level CNT samples, labels, and stimulus offsets."""
-    assert_same_samples(actual["data"], expected["data"], label=f"{label} data")
-    actual_header = _mapping(actual["header"])
-    expected_header = _mapping(expected["header"])
-    if _number(actual_header["rate"]) != _number(expected_header["rate"]):
-        raise AssertionError(f"{label} rate differs")
-    if _number(actual["ldnsamples"]) != _number(expected["ldnsamples"]):
-        raise AssertionError(f"{label} ldnsamples differs")
-    actual_labels = _string_list(actual["labels"])
-    expected_labels = [_token(electrode["lab"]) for electrode in _records(expected["electloc"])]
-    if actual_labels != expected_labels:
-        raise AssertionError(f"{label} channels {actual_labels} != {expected_labels}")
-    actual_events = _cnt_events(actual.get("event"))
-    expected_events = _cnt_events(expected.get("event"))
-    if actual_events != expected_events:
-        raise AssertionError(f"{label} events {actual_events} != {expected_events}")
-
-
 def assert_same_bdf_header(actual: dict, expected: dict, *, label: str) -> None:
     """Compare BDF header fields that describe the recording."""
     for field in ("NRec", "NS", "Dur"):
@@ -173,7 +154,3 @@ def _labels(value) -> list[str]:
 
 def _events(value) -> list[tuple]:
     return [(_token(record["type"]), float(_number(record["latency"]))) for record in _records(value)]
-
-
-def _cnt_events(value) -> list[tuple[int, float]]:
-    return [(int(_number(record["stimtype"])), float(_number(record["offset"]))) for record in _records(value)]

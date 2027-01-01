@@ -238,8 +238,6 @@ _LAZY_EXPORTS = {
     "LazyImport": ("eegprep.extensions", "LazyImport"),
     "line_noise_excess_db": ("eegprep.functions.sigprocfunc.spectra", "line_noise_excess_db"),
     "listdlg2": ("eegprep.functions.guifunc.listdlg2", "listdlg2"),
-    "loadcnt": ("eegprep.functions.sigprocfunc.loadcnt", "loadcnt"),
-    "loadeeg": ("eegprep.functions.sigprocfunc.loadeeg", "loadeeg"),
     "loadset": ("eegprep.functions.popfunc.pop_loadset", "loadset"),
     "loadtxt": ("eegprep.functions.sigprocfunc.loadtxt", "loadtxt"),
     "loc_subsets": ("eegprep.functions.miscfunc.loc_subsets", "loc_subsets"),
@@ -367,8 +365,6 @@ _LAZY_EXPORTS = {
     "pop_loadbci": ("eegprep.functions.popfunc.pop_loadbci", "pop_loadbci"),
     "pop_loadbv": ("eegprep.functions.popfunc.pop_loadbv", "pop_loadbv"),
     "pop_loadbva": ("eegprep.functions.popfunc.pop_fileio_brainvision_mat", "pop_loadbva"),
-    "pop_loadcnt": ("eegprep.functions.popfunc.pop_loadcnt", "pop_loadcnt"),
-    "pop_loadeeg": ("eegprep.functions.popfunc.pop_loadeeg", "pop_loadeeg"),
     "pop_loadset": ("eegprep.functions.popfunc.pop_loadset", "pop_loadset"),
     "pop_loadset_h5": ("eegprep.functions.popfunc.pop_loadset_h5", "pop_loadset_h5"),
     "pop_loadstudy": ("eegprep.functions.studyfunc.pop_loadstudy", "pop_loadstudy"),
@@ -631,6 +627,10 @@ def __getattr__(name: str) -> Any:
         value = getattr(importlib.import_module(module_name), attr_name)
         _plugin_exports.add(name)
     else:
+        from eegprep.extras import PLUGIN_FUNCTIONS, missing_plugin_message
+
+        if name in PLUGIN_FUNCTIONS:
+            raise ImportError(missing_plugin_message(name))
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     # Cache the resolved export so normal attribute lookup skips __getattr__.
     globals()[name] = value

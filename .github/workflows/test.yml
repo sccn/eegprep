@@ -247,6 +247,12 @@ jobs:
         run: |
           uv run --no-sync pytest tests --deselect tests/test_pop_runica_pamica.py::test_report_pamica_against_amica_on_the_sample_recording
 
+      - name: Run Neuroscan tests with the plugin
+        if: matrix.os == 'ubuntu-22.04' && matrix.python-version == '3.12'
+        run: |
+          uv pip install --no-deps eeglab_neuroscanio==1.9
+          uv run --no-sync pytest tests/test_stream9_readers.py tests/test_console_workspace.py tests/test_extension_manifest.py -k "f119_neuroscan or pop_loadeeg or neuroscan_import_dialog"
+
       - name: Stop MATLAB
         if: always() && steps.matlab-batch.outcome == 'success'
         shell: bash

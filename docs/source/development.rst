@@ -265,8 +265,10 @@ still runs when the optional branch is unavailable. These properties do not
 change the source guards, assertions, or pytest outcomes. A passing case with a
 false guard property is not evidence that the guarded behavior was validated.
 
+The Neuroscan reader tests live in ``sccn/neuroscanio``. To test Neuroscan
+import in EEGPrep, run ``pip install eeglab_neuroscanio``.
+
 For the binary recording comparisons, check out
-``sccn/neuroscanio`` at ``5915f10abac2db12f07876b9cf994371973f6c49`` and
 ``sccn/erpssimport`` at ``0d92fbf7fe8d28975bdb681514b82b1d729d00a3``
 under the reference EEGLAB's ``plugins`` directory. Install Fileio or
 FieldTrip-lite for the BDF helpers and Biosig for GDF. The reference setup
