@@ -1,0 +1,4 @@
+For unequal group sizes, ``anova1_cell`` and unpaired ``statcond`` now return
+``NaN`` for F when every observation across all groups is identical.
+The parametric p-value is also ``NaN``. Previously, rounding could make
+identical groups appear significantly different.

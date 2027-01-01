@@ -1,6 +1,7 @@
 """EEG data saving and loading utilities."""
 
 import copy
+import errno
 import json
 import os
 import stat
@@ -23,6 +24,7 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
+from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
@@ -48,6 +50,23 @@ def _existing_mode(*paths: str | Path) -> int | None:
         except FileNotFoundError:
             continue
     return None
+
+
+def _link_target(path: str | Path) -> Path:
+    """Return the file a save through this path writes, as MATLAB save does."""
+    path = Path(path)
+    if not path.is_symlink():
+        return path
+    try:
+        target = Path(os.path.realpath(path, strict=True))
+    except FileNotFoundError:
+        # Only the final file may be missing. Non-strict resolution drops a missing "old/..".
+        while path.is_symlink():
+            path = Path(os.path.realpath(path.parent, strict=True)) / path.readlink()
+        return Path(os.path.realpath(path.parent, strict=True)) / path.name
+    if not os.access(target, os.W_OK):
+        raise PermissionError(errno.EACCES, "the linked file is read-only", str(target))
+    return target
 
 
 def _private_temporary(destination: str | Path) -> str:
@@ -476,11 +495,7 @@ def _serialize_chaninfo(chaninfo):
     savemat would serialize as a cell array of structs.  MATLAB's pop_interp
     expects a struct array, so we convert it here.
     """
-    if chaninfo is None or (isinstance(chaninfo, np.ndarray) and chaninfo.size == 0):
-        return np.array([])
-    if not isinstance(chaninfo, dict):
-        return chaninfo
-
+    (chaninfo,) = struct_records(chaninfo) or [{}]
     out = {}
     for k, v in chaninfo.items():
         if k in ('removedchans', 'nodatchans'):
@@ -525,6 +540,10 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     if isinstance(data_value, OffloadedData):
         raise RuntimeError("Cannot save offloaded EEG data; retrieve the dataset before saving it.")
     mat_data = datfile_name if save_two_files else np.asarray(data_value)
+    # pop_saveset.m calls eeg_checkset before saving (eeg_checkset.m:965-977).
+    indices = np.asarray(_matlab_empty_if_missing(EEG, 'icachansind'))
+    if not indices.size and np.size(_matlab_empty_if_missing(EEG, 'icaweights')):
+        indices = np.arange(EEG['nbchan'], dtype=int)
     eeglab_dict = {
         'setname': _string_field(EEG.get('setname', '')),
         'filename': save_name,
@@ -547,7 +566,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'icawinv': _matlab_empty_if_missing(EEG, 'icawinv'),
         'icasphere': _matlab_empty_if_missing(EEG, 'icasphere'),
         'icaweights': _matlab_empty_if_missing(EEG, 'icaweights'),
-        'icachansind': _matlab_empty_if_missing(EEG, 'icachansind').copy(),
+        'icachansind': indices + 1,
         'chanlocs': _matlab_empty_or_copy(EEG, 'chanlocs'),
         'urchanlocs': _matlab_empty_if_missing(EEG, 'urchanlocs'),
         'chaninfo': _serialize_chaninfo(EEG.get('chaninfo', {})),
@@ -571,11 +590,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'roi': _matlab_empty_struct_if_missing(EEG, 'roi'),
     }
 
-    # add 1 to EEG['icachansind'] to make it 1-based
-    if isinstance(eeglab_dict['icachansind'], list):
-        eeglab_dict['icachansind'] = np.array(eeglab_dict['icachansind'])
-    if 'icachansind' in eeglab_dict and eeglab_dict['icachansind'].size > 0:
-        eeglab_dict['icachansind'] = eeglab_dict['icachansind'] + 1
+    eeglab_dict['chaninfo']['icachansind'] = eeglab_dict['icachansind']
 
     # urchan is 0-based in memory. A structured chanlocs record compares
     # ``'urchan' in record`` against field values, which raises when a field is itself a struct.
@@ -635,6 +650,10 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
             empty_indices.fill(default_empty)
             columns = [channels[name] for name in fields]
             channels = np.rec.fromarrays([*columns, empty_indices], names=[*fields, 'urchan'])
+        # Mixed empty and populated indices use an object field inside a struct,
+        # which the final _matlab_double pass leaves untouched.
+        elif 'urchan' in fields and channels['urchan'].dtype == object:
+            channels['urchan'] = _matlab_double(channels['urchan'])
         eeglab_dict['chanlocs'] = channels
 
     # Normalize event latencies to float before saving so MATLAB loads them
@@ -660,18 +679,23 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     for key in eeglab_dict:
         eeglab_dict[key] = _matlab_double(eeglab_dict[key])
 
-    set_tmp = f"{file_name}.{os.getpid()}.tmp"
     fdt_final = Path(save_dir) / datfile_name
-    fdt_tmp = Path(save_dir) / f"{datfile_name}.{os.getpid()}.tmp"
+    if savemode == "resave" and save_two_files and fdt_final.is_symlink():
+        _refuse_raw_bids_resave(fdt_final)
+    set_tmp = fdt_tmp = ""
     try:
         if not os.path.isdir(save_dir):
             os.makedirs(save_dir)
-        set_mode = _existing_mode(file_name)
-        fdt_mode = _existing_mode(fdt_final, file_name) if save_two_files else None
+        set_target = _link_target(file_name)
+        fdt_target = _link_target(fdt_final) if save_two_files else fdt_final
+        set_tmp = f"{set_target}.{os.getpid()}.tmp"
+        fdt_tmp = f"{fdt_target}.{os.getpid()}.tmp"
+        set_mode = _existing_mode(set_target)
+        fdt_mode = _existing_mode(fdt_target, set_target) if save_two_files else None
         if set_mode is not None:
-            set_tmp = _private_temporary(file_name)
+            set_tmp = _private_temporary(set_target)
         if fdt_mode is not None:
-            fdt_tmp = _private_temporary(fdt_final)
+            fdt_tmp = _private_temporary(fdt_target)
         if save_two_files:
             write_fdt(data_value, fdt_tmp, EEG)
         if version == '7.3':
@@ -691,9 +715,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         if fdt_mode is not None:
             os.chmod(fdt_tmp, fdt_mode)
         if save_two_files:
-            with _unlocked_sidecar(data_value, fdt_final):
-                os.replace(fdt_tmp, fdt_final)
-        os.replace(set_tmp, file_name)
+            with _unlocked_sidecar(data_value, fdt_target):
+                os.replace(fdt_tmp, fdt_target)
+        os.replace(set_tmp, set_target)
     except _MappedFileInUse:
         for temporary in (set_tmp, fdt_tmp):
             if os.path.exists(temporary):
@@ -801,6 +825,8 @@ def _dataset_type(folder: Path) -> str:
 
 def _refuse_raw_bids_resave(path: Path) -> None:
     root = raw_bids_root(path)
+    if root is None and path.is_symlink() and os.access(path, os.W_OK):
+        root = raw_bids_root(Path(os.path.realpath(path)))
     if root is None:
         return
     raise ValueError(

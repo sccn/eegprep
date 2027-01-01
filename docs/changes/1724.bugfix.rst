@@ -1,0 +1,3 @@
+When a pipeline file contains invalid UTF-8, ``pipeline validate`` and
+``batch run`` now report ``CONFIG_SCHEMA_ERROR``, name the file, and suggest
+saving it as UTF-8.

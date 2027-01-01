@@ -1,0 +1,3 @@
+``eeg_checkset(EEG, "eventconsistency")`` now sorts events with a NaN ``epoch``
+after events with numbered epochs in single-trial recordings before removing the
+``epoch`` field.
