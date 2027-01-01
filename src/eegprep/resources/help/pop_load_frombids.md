@@ -37,14 +37,14 @@ the importer first renames `type` to `trial_type`. This lets
 is still missing, labels come from `type` when the table contains both
 `type` and `trial_type`. Otherwise the labels are empty.
 
-EEGPrep matches channel and electrode names exactly first, then ignores letter case
-for unmatched labels and keeps the recording's spelling. If `_channels.tsv` renames
-a channel, its electrode must match the recording's label exactly.
-
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
+
+EEGPrep matches channel and electrode names exactly first, then ignores letter case
+for unmatched labels and keeps the recording's spelling. If `_channels.tsv` renames
+a channel, its electrode must match the recording's label exactly.
 
 On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
 derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers
