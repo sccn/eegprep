@@ -31,6 +31,8 @@ def std_rebuilddesign(
 ) -> Any:
     """Keep selected levels still present in the STUDY after metadata changes.
 
+    Keep selected subjects still in the STUDY. Select all if none remain
+    or the first subject entry is blank.
     A single selected level is valid if the factor still varies across the
     STUDY. A blank text label counts as variation alongside a named level.
     Remove constant factors and those with no selected levels left.
@@ -45,6 +47,14 @@ def std_rebuilddesign(
         if index < 1 or index > len(designs):
             raise ValueError(f"designind must be 1-based and within 1..{len(designs)}")
         design = designs[index - 1]
+        cases = design.get("cases")
+        selected = cases.get("value") if isinstance(cases, dict) else None
+        if isinstance(selected, np.ndarray):
+            selected = selected.ravel(order="F").tolist()
+        if isinstance(selected, (list, tuple)) and selected and _empty_value(selected[0]):
+            selected = []
+        subjects = [subject for subject in study["subject"] if value_matches(subject, selected)]
+        design["cases"] = {"label": "subject", "value": subjects or list(study["subject"])}
         variables = []
         for variable in design.get("variable", []):
             if not isinstance(variable, dict) or not variable.get("label"):
