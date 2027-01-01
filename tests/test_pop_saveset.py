@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import scipy.io
 
-from eegprep import pop_loadset, pop_saveset  # Explicitly import pop_resample
+from eegprep import pop_loadset, pop_reref, pop_saveset
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.eeg_compare import eeg_compare
@@ -405,6 +405,26 @@ class TestPopSaveset(unittest.TestCase):
             pop_saveset(EEG, out)
             loaded = scipy.io.loadmat(out, struct_as_record=True)
         self.assertIn('unit', loaded['chanlocs'].dtype.names)
+
+    def test_saveset_preserves_long_channel_text(self):
+        EEG = pop_loadset(os.path.join(local_url, 'eeglab_data.set'))
+        EEG = pop_reref(EEG, list(range(1, 31)))
+        chanlocs = EEG['chanlocs']
+        self.assertGreater(len(chanlocs[0]['ref']), 100)
+        chanlocs[0]['type'] = 'EEG-reference-long'
+        chanlocs[1]['type'] = 'EEG'
+        EEG['chaninfo']['removedchans'] = [dict(chanlocs[0], labels='Removed')]
+        expected = [(channel['ref'], channel['type']) for channel in chanlocs]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for version in ('6', '7.3'):
+                with self.subTest(version=version):
+                    out = os.path.join(tmp, f'long_text_{version}.set')
+                    pop_saveset(EEG, out, version=version)
+                    loaded = pop_loadset(out)
+                    actual = [(channel['ref'], channel['type']) for channel in loaded['chanlocs']]
+                    self.assertEqual(actual, expected)
+                    self.assertEqual(loaded['chaninfo']['removedchans']['ref'], expected[0][0])
 
     def test_no_location_channel_coordinates_saved_as_empty(self):
         # No-location channels (e.g. EOG) must keep empty coordinates on save, as

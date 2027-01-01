@@ -426,7 +426,7 @@ def _chanlocs_to_struct_array(chanlocs_list):
 
     # Chanloc fields with their target dtypes
     field_spec = [
-        ('labels', 'U100'),
+        ('labels', str),
         ('theta', np.float64),
         ('radius', np.float64),
         ('X', np.float64),
@@ -435,10 +435,10 @@ def _chanlocs_to_struct_array(chanlocs_list):
         ('sph_theta', np.float64),
         ('sph_phi', np.float64),
         ('sph_radius', np.float64),
-        ('type', 'U10'),
+        ('type', str),
         ('urchan', np.float64),
-        ('ref', 'U100'),
-        ('unit', 'U20'),
+        ('ref', str),
+        ('unit', str),
     ]
 
     d_list = []
@@ -462,11 +462,16 @@ def _chanlocs_to_struct_array(chanlocs_list):
     # as an object column holding MATLAB empty [] for those channels. EEGLAB
     # records a missing location as [], not 0; writing 0 would place the channel
     # at the head center when the .set is reloaded (here or in EEGLAB).
-    resolved = [
-        (f, object if np.issubdtype(t, np.number) and any(d[f] is None for d in d_list) else t)
-        for f, t in field_spec
-        if f in retain
-    ]
+    resolved = []
+    for f, t in field_spec:
+        if f not in retain:
+            continue
+        if t is str:
+            # NumPy silently cuts text longer than the column, so size it from the data.
+            t = f"U{max([1] + [len(str(d[f])) for d in d_list if d[f] is not None])}"
+        elif any(d[f] is None for d in d_list):
+            t = object
+        resolved.append((f, t))
     dtype = np.dtype(resolved)
     arr = np.array(
         [
