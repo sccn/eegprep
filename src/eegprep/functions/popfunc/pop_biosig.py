@@ -64,7 +64,7 @@ def pop_biosig(
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
     # pop_biosig.m opens the file before its dialog, to show the time span of the recording
     lengths = None
-    if path.suffix.lower() in {".edf", ".bdf"}:
+    if path.suffix.lower() in {".edf", ".bdf"} and path.is_file():
         with path.open("rb") as stream:
             lengths = edf_bdf._header_lengths(stream.read(256))
     native = edf_bdf._decode_edf_bdf(path, np.float64) if lengths and lengths[0] < lengths[1] else None
