@@ -36,12 +36,23 @@ def test_mat73_string_metadata():
     assert [event['type'] for event in eeg['event']] == ['start', 'stop']
     etc = eeg['etc']
     assert etc['after'] == 'after'
-    assert etc['blank'] == etc['absent'] == ''
+    assert etc['blank'] == ''
+    assert etc['absent'] is None
     assert etc['unicode'] == 'hello 💖'
-    np.testing.assert_array_equal(etc['matrix'], [['r1c1', 'r1c2', 'r1c3'], ['r2c1', '', '']])
+    np.testing.assert_array_equal(etc['matrix'], [['r1c1', 'r1c2', 'r1c3'], ['r2c1', '', None]])
     assert etc['empty'].shape == (0, 2)
     assert etc['empty'].dtype == object
     np.testing.assert_array_equal(eeg['data'], np.arange(1, 17).reshape((2, 8), order='F'))
+
+
+def test_mat73_study_keeps_missing_strings(tmp_path):
+    path = tmp_path / 'strings.study'
+    shutil.copyfile(STRING_SET, path)
+    with h5py.File(path, 'r+') as file:
+        file.move('etc', 'STUDY/etc')
+    study, _ = pop_loadstudy(path, load_datasets=False)
+    assert study['etc']['blank'] == ''
+    assert study['etc']['absent'] is None
 
 
 @pytest.mark.parametrize('index', [0, 2, 4], ids=['magic', 'shape', 'object_id'])

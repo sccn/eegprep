@@ -55,12 +55,15 @@ def _decode_string_payload(words):
     if not count:
         return np.empty(dims, dtype=object)
 
-    # Lengths count UTF-16 code units. Missing strings consume no units.
+    # Lengths count UTF-16 code units. A missing string has the largest length and no units.
     data = words[start + count :].astype('<u8', copy=False).tobytes()
     items = []
     pos = 0
     for length in words[start : start + count]:
-        size = 0 if int(length) == (1 << 64) - 1 else 2 * int(length)
+        if int(length) == (1 << 64) - 1:
+            items.append(None)
+            continue
+        size = 2 * int(length)
         if pos + size > len(data):
             raise ValueError('Truncated MCOS string payload')
         items.append(data[pos : pos + size].decode('utf-16-le'))
