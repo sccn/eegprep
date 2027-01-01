@@ -433,6 +433,12 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
     overlap = current_set.intersection(new_set)
 
+    # Empty ICA indices mean all original channels, before any additions or reordering.
+    if not is_empty_value(EEG.get('icaweights')) and is_empty_value(EEG.get('icachansind')):
+        EEG['icachansind'] = np.arange(EEG['nbchan'])
+        if isinstance(EEG.get('chaninfo'), dict):
+            EEG['chaninfo']['icachansind'] = EEG['icachansind']
+
     # No overlap - append new channels
     if len(overlap) == 0:
         # Add new channels to data array (initialize with zeros)

@@ -7,6 +7,7 @@ import pytest
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc.eeg_interp import eeg_interp, spheric_spline, computeg
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -847,20 +848,25 @@ def test_interpolated_ica_round_trip(ica_recording, tmp_path):
 
 
 @pytest.mark.parametrize("label", ["FPz", "PO4"])
-def test_restore_outside_ica(label, caplog):
+@pytest.mark.parametrize("implicit_inputs", [False, True])
+def test_restore_outside_ica(label, implicit_inputs, caplog):
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
     reduced = pop_select(eeg, nochannel=[label])
+    if implicit_inputs:
+        reduced["icachansind"] = np.array([], dtype=int)
+        reduced["chaninfo"]["icachansind"] = reduced["icachansind"]
     caplog.clear()
     restored = eeg_interp(reduced, eeg["chanlocs"])
     assert not caplog.messages
     for key in _ICA_FIELDS:
         np.testing.assert_equal(restored[key], reduced[key])
     indices = restored["icachansind"]
+    np.testing.assert_array_equal(restored["chaninfo"]["icachansind"], indices)
     assert [restored["chanlocs"][i]["labels"] for i in indices] == [c["labels"] for c in reduced["chanlocs"]]
-    weights = reduced["icaweights"] @ reduced["icasphere"]
-    np.testing.assert_array_equal(
-        weights @ restored["data"][indices].reshape(31, -1), weights @ reduced["data"].reshape(31, -1)
-    )
+    weights = finite_matmul(reduced["icaweights"], reduced["icasphere"])
+    original = finite_matmul(weights, reduced["data"].reshape(31, -1))
+    assert np.isfinite(original).all()
+    np.testing.assert_array_equal(finite_matmul(weights, restored["data"][indices].reshape(31, -1)), original)
 
 
 @pytest.mark.parametrize("case", ["outside", "empty", "unlocated", "reverse", "no_samples"])
