@@ -85,6 +85,37 @@ ICA fields are cleared or recomputed consistently when the data, channel order,
 or channel count changes, so a stale decomposition is never left attached to
 data it no longer describes.
 
+Empty Values
+------------
+
+Store a MATLAB ``[]`` as an empty NumPy array. Values read from a SET file
+keep their type, and matrix fields keep their MATLAB size, such as 0-by-0
+or 32-by-0. Use ``np.empty((0, 0))`` for a new ``[]``. Empty text may be
+stored as ``''``. Use NaN only where EEGLAB writes NaN, such as the duration
+of a boundary added by ``pop_mergeset`` or the unknown fields filled by
+``eeg_addnewevents``.
+
+Do not store ``None`` in a dataset. ``eeg_checkset`` does not replace every
+``None`` for you. ``None`` remains the usual default of a function argument
+that was not given.
+
+An event field must not mix text and numbers. When a field holds text,
+EEGLAB's ``eeg_checkset(EEG, 'eventconsistency')`` converts its other values
+to text, and ``[]`` becomes ``''``. A field without text may hold both
+numbers and ``[]``.
+
+Some code does not follow these rules yet. ``eeg_mne2eeg`` stores ``None``
+in ``X``, ``Y``, and ``Z`` for channels without a position, and
+``eeg_checkchanlocs`` stores it in ``plotrad`` and ``shrink`` when they are
+not set. The ``'eventconsistency'`` check converts only the event ``type``
+field.
+
+Test for an empty value with ``is_matlab_empty`` from
+``eegprep.functions.miscfunc.matlab_inputs``. It follows MATLAB ``isempty``,
+so the number ``0`` is not empty, and it also accepts ``None``. Do not write
+``if value:``, which raises an error for an empty array in NumPy 2.2 and
+later, or ``value == ''``, which is not ``True`` for an empty array.
+
 Session Selection
 =================
 
