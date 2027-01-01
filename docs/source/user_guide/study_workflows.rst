@@ -127,6 +127,20 @@ Latin-1, and rebases dataset paths when the STUDY directory has moved.
    STUDY, ALLEEG, com = pop_savestudy(STUDY, ALLEEG, "analysis.study")
    STUDY, ALLEEG, com = pop_loadstudy("analysis.study", return_com=True)
 
+Reloading a STUDY preserves the order of numeric levels and keeps pooled
+levels together. For example, ``[[1, 2], 3]`` combines positions 1 and 2 in
+the first cell and keeps position 3 separate. If a dataset lacks
+``trialinfo``, ``pop_loadstudy`` uses the trial information saved in the STUDY
+when it has one row per epoch. For factors that vary by trial, recompute
+the measures with ``savetrials="on"`` before plotting. For example, to
+recompute the ERP at Cz with the full datasets loaded, run
+
+.. code-block:: python
+
+   from eegprep import std_precomp
+
+   STUDY, ALLEEG = std_precomp(STUDY, ALLEEG, ["Cz"], erp="on", savetrials="on")
+
 To save edited datasets with the STUDY, pass ``resavedatasets="on"`` or choose
 **Yes** when **File > Save current study** asks to resave modified datasets.
 EEGPrep writes only datasets marked ``saved="no"`` and marks each one
@@ -242,6 +256,20 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+Set the ERSP units in ``erspparams``. The default, ``scale="log"``, reports
+decibels. Use ``scale="abs"`` for a linear power ratio to baseline, or
+``basenorm="on"`` for signed z scores. With ``trialbase="on"``, each trial
+uses its own baseline and the average needs no second correction. With
+``trialbase="full"``, each trial first uses its entire time range and the
+average then uses the requested baseline. Setting ``baseline=np.nan`` with
+``trialbase="off"`` gives raw power on the requested scale.
+
+When several whole recordings from one subject share a design cell,
+``std_erspplot`` weights each channel's mean power by the number of trials
+before applying the cell baseline and output scale. This also works with
+``savetrials="off"``. After changing options or loading older measures,
+rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
+
 ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
 stops if any dataset has only one trial or is continuous. Disregard an ITC
 of 1 stored by an earlier version for such a dataset because a single trial
@@ -344,7 +372,8 @@ For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set
 ``caxis=[-7, 14]`` in each call. This overrides the measure limits
 (``ylim`` for ERPs and spectra, ``ersplim`` for ERSP, or ``itclim`` for ITC).
-To hide the bar while keeping the shared scale, pass
+The limits must be two finite increasing values, or the function stops with an
+error. To hide the bar while keeping the shared scale, pass
 ``topoplotopt={"colorbar": "off"}``.
 
 For ITC scalp maps and time frequency plots, ``std_itcplot`` uses the last
@@ -475,6 +504,18 @@ at least 2,840 permutations.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+For ``std_erspplot`` and ``std_itcplot``, set ``maskdata="on"`` to show
+nonsignificant pixels as zero. Set a finite ``threshold`` and turn on either
+``condstats`` or ``groupstats``. With both on, EEGPrep warns and draws the
+full images without outlines. Masking leaves the returned data unchanged.
+By default, masked panels share symmetric color limits.
+
+In designs with multiple conditions and groups, ``effect="main"`` (the
+default) uses one mask for the selected factor across all panels.
+``effect="marginal"`` compares conditions within each group or groups
+within each condition. The same choice controls the white outlines when
+``maskdata="off"``.
+
 When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
 still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
 If you request a condition or group comparison, they warn once with
@@ -495,19 +536,31 @@ each trial's power to decibels before averaging. With ``logtrials="off"``
 decibels. In both cases, ``specdatatrials`` stores linear power (spectral
 density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 
-``erpdatatrials`` stores baseline-corrected amplitudes. EEGPrep averages the
-linear, baseline-corrected power in ``erspdatatrials`` before converting it
-to decibels. ITC uses circular averaging of the phases in ``itcdatatrials``,
+``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials``
+stores power ratios, signed z scores or raw power, depending on the baseline
+settings. EEGPrep averages these values before any conversion to decibels.
+ITC uses circular averaging of the phases in ``itcdatatrials``,
 stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
+
+With ``scalp="on"``, ``std_precomp`` stores the original component maps in
+``STUDY["cluster"][0]["topodata"]``. You can plot the parent cluster again
+or use ``std_readtopo`` to read the original maps for the parent or a child
+cluster from the returned ``STUDY`` without repeating ``std_precomp``.
 
 For component clusters, ``std_topoplot`` draws the mean scalp map or the
 individual member maps. It aligns their signs in three passes. Each pass
 compares the interpolated maps with their current mean and reverses maps
 with a negative Pearson correlation. Changing the display radius does not
 affect this calculation.
+
+For a single cluster, ``components`` selects members by position, starting
+at 1. For example, ``clusters=2, components=[14, 1]`` draws the 14th member
+followed by the first, each on its own axis in one figure. Both modes omit
+the mean panel for a numeric selection. Sign alignment and all stored maps
+still use the full cluster.
 
 Each plotted cluster stores the final signs in ``topopol`` in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of
@@ -551,6 +604,12 @@ metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
 and later STUDY synchronization preserves those derived rows.
+
+When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
+creates a separate cell for each combination of condition and group.
+To pool groups within each condition, pass ``variable2="none"`` or
+``variable2=""``. If you remove group in the editor, replaying the recorded
+command keeps it removed.
 
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous
@@ -689,6 +748,14 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
+by label. Numeric channel selections start at 1 in the merged montage from
+``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a
+dataset repeats a channel label, ``std_pac`` raises an error naming the
+channel and datasets. Run ``std_interp`` first or choose channels shared by
+all datasets. EEGLAB ``std_pac`` warns when a channel label is missing, while
+EEGPrep stops before writing to the STUDY.
+
 For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
 at least 10 points if they differ after applying ``subwin``. Identical grids
 can be shorter. To request a common grid, pass times in milliseconds that
@@ -708,8 +775,10 @@ time and frequency ranges. A change of any of them computes the PAC of the
 requested channels again, and the other channels keep their own PAC.
 ``std_readpac`` and ``std_pacplot`` refuse to read together channels computed
 with different options, while each channel can still be read on its own. A PAC
-stored before this check is computed once more. EEGLAB reuses its PAC file
-whatever the options and prints a message.
+stored before this check is computed once more. Run ``std_pac`` again on a
+STUDY saved earlier with PAC from differing montages, because ``std_readpac``
+returns the old rows until ``std_pac`` updates them. EEGLAB reuses its PAC
+file whatever the options and prints a message.
 
 For surrogate tests, ``pac_cont`` and ``stat_surrogate_pvals`` count the observed
 statistic as one draw. Each tail has probability ``(count + 1) / (n + 1)``,
