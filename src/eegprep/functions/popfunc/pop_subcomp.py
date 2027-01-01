@@ -52,6 +52,9 @@ def pop_subcomp(
     if isinstance(EEG, list):
         results = [pop_subcomp(item, components, plotag, keepcomp, gui=False, return_com=True) for item in EEG]
         outputs = [result[0] for result in results]
+        if len(EEG) > 1:
+            # eeg_eval.m marks every group result unsaved, even when no components are removed.
+            outputs = [{**output, "saved": "no"} for output in outputs]
         command = _history_command(components, plotag, keepcomp) if any(result[1] for result in results) else ""
         return (outputs, command) if return_com else outputs
 

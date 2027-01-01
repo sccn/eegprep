@@ -1,0 +1,2 @@
+Direct calls to ``pop_subcomp`` on two or more datasets now mark
+every returned dataset as unsaved.
