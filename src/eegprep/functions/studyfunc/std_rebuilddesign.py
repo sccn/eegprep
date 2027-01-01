@@ -10,6 +10,7 @@ import numpy as np
 from eegprep.functions.studyfunc._study_utils import (
     _empty_value,
     build_python_call,
+    clear_study_data_fields,
     ensure_study,
     sync_study_datasets,
     trialinfo_rows,
@@ -33,6 +34,7 @@ def std_rebuilddesign(
     A single selected level is valid if the factor still varies across the
     STUDY. A blank text label counts as variation alongside a named level.
     Remove constant factors and those with no selected levels left.
+    The last rebuilt design becomes active and cached measures are cleared.
     """
     study, _ = sync_study_datasets(deepcopy(ensure_study(STUDY)), ALLEEG)
     labels, values, _, _ = std_getindvar(study)
@@ -73,6 +75,11 @@ def std_rebuilddesign(
         design["variable"] = variables
     study["design"] = designs
     study = std_addvarlevel(study, designind)
+    if indices:
+        # As in std_rebuilddesign.m, the last rebuilt design becomes the active one.
+        study["currentdesign"] = indices[-1]
+        study = clear_study_data_fields(study)
+        study["cache"] = []
     study["saved"] = "no"
     kwargs = {"designind": designind} if designind is not None else {}
     command = build_python_call(("STUDY",), "std_rebuilddesign", "STUDY", "ALLEEG", **kwargs)

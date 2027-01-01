@@ -29,6 +29,8 @@ from eegprep.functions.studyfunc.pop_studydesign import (
 )
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
+from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
+from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 from tests.fixtures import create_test_eeg
 from tests.matlab_batch_engine import read_matlab_value
 
@@ -308,9 +310,20 @@ def test_pop_studydesign_history_matches_eeglab_designs(tmp_path):
             engine.eval(statement, nargout=0)
         matlab_designs = _canonical_designs(read_matlab_value(engine, "STUDY.design", tmp_path))
         matlab_current = int(read_matlab_value(engine, "STUDY.currentdesign", tmp_path))
+        engine.eval("STUDY = std_selectdesign(STUDY, ALLEEG, 2);", nargout=0)
+        engine.eval("STUDY = std_rebuilddesign(STUDY, ALLEEG, 1);", nargout=0)
+        matlab_single = int(read_matlab_value(engine, "STUDY.currentdesign", tmp_path))
+        engine.eval("STUDY = std_rebuilddesign(STUDY, ALLEEG);", nargout=0)
+        matlab_all = int(read_matlab_value(engine, "STUDY.currentdesign", tmp_path))
     finally:
         engine.eval("clear STUDY ALLEEG alltrialinfo com index;", nargout=0)
 
     python_designs = _canonical_designs(edited["design"])
     assert matlab_designs == python_designs
     assert matlab_current == int(edited["currentdesign"])
+
+    selected = std_selectdesign(edited, alleeg, 2)
+    single = std_rebuilddesign(selected, alleeg, 1)
+    rebuilt = std_rebuilddesign(single, alleeg)
+    assert single["currentdesign"] == matlab_single == 1
+    assert rebuilt["currentdesign"] == matlab_all == 3

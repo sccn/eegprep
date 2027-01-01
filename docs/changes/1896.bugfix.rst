@@ -1,0 +1,1 @@
+``std_rebuilddesign`` now clears cached measures and selects the last rebuilt design for subsequent plots and statistics, as EEGLAB does.

@@ -844,6 +844,25 @@ def test_rebuild_distinguishes_blank_trial_text_from_empty_numbers():
     assert [(var["label"], var["value"]) for var in rebuilt["design"][0]["variable"]] == [("cue", ["square"])]
 
 
+@pytest.mark.parametrize(("active", "designind", "expected"), [(2, 1, 1), (1, None, 2)])
+def test_rebuild_selects_last_rebuilt_design_and_clears_measures(active, designind, expected):
+    study, alleeg = pop_study(None, [_eeg(c, subject="S01", condition=c) for c in ("a", "b", "c")])
+    for index in (1, 2):
+        study = std_makedesign(study, alleeg, index, variable1="condition")
+    study["currentdesign"] = active
+    study["changrp"] = [{"name": "Cz", "erpdata": [1]}]
+    study["cache"] = [1]
+
+    rebuilt = std_rebuilddesign(study, alleeg, designind)
+
+    assert rebuilt["currentdesign"] == expected
+    assert "erpdata" not in rebuilt["changrp"][0]
+    assert rebuilt["cache"] == []
+    assert study["currentdesign"] == active
+    assert study["changrp"][0]["erpdata"] == [1]
+    assert study["cache"] == [1]
+
+
 def test_rebuild_drops_missing_group_selection_only_in_requested_design():
     study, alleeg = pop_study(
         None, [_eeg("one", subject="S01", group="control"), _eeg("two", subject="S02", group="patient")]
@@ -857,7 +876,7 @@ def test_rebuild_drops_missing_group_selection_only_in_requested_design():
     updated = std_rebuilddesign(rebuilt, alleeg, designind=1)
     assert updated["design"][0]["variable"] == []
     assert updated["design"][1] == study["design"][1]
-    assert updated["currentdesign"] == 2
+    assert updated["currentdesign"] == 1
 
 
 @pytest.mark.parametrize("field", ["group", "condition"])

@@ -102,7 +102,10 @@ Build and inspect design variables:
    )
 
 After editing metadata, call ``STUDY = std_rebuilddesign(STUDY, ALLEEG)`` to
-keep only the selected levels that still exist. For example, a design restricted
+keep only the selected levels that still exist. Rebuilding clears cached
+measures and makes the last rebuilt design active, so use
+``STUDY = std_selectdesign(STUDY, ALLEEG, 1)`` to return to design 1
+before plotting or computing statistics. For example, a design restricted
 to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.
 If every dataset is now ``pre``, the rebuild removes the constant condition
 variable. If one dataset has condition ``pre`` and another has a blank condition,
