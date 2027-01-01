@@ -204,10 +204,11 @@ def _clean_labels(locations: list[dict[str, Any]]) -> None:
             location["labels"] = label
     for location in locations:
         label = str(location["labels"])
-        label = label.replace("BrainVision RDA_", "").replace("RDA_", "")
-        if len(label) >= 2 and label[0] == label[-1] and label[0] in {"'", '"'}:
-            label = label[1:-1]
-        location["labels"] = label
+        location["labels"] = label.replace("BrainVision RDA_", "").replace("RDA_", "")
+    for quote in ("'", '"'):
+        if locations and locations[0]["labels"].count(quote) == 2:
+            for location in locations:
+                location["labels"] = location["labels"].replace(quote, "")
     lowered = [str(location["labels"]).casefold() for location in locations]
     if len(lowered) != len(set(lowered)):
         logger.warning("Some channels have the same label")

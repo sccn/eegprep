@@ -191,7 +191,7 @@ def _eeg(*, epoched: bool = False) -> dict:
 
 def test_current_eeg_checkchanlocs_normalizes_continuous_epoched_and_extended_locations(caplog):
     continuous = eeg_checkchanlocs(_eeg())
-    assert [location["labels"] for location in continuous["chanlocs"]] == ["Fz", "Cz", "Pz"]
+    assert [location["labels"] for location in continuous["chanlocs"]] == ["Fz", "Cz", "'Pz'"]
     assert all(all(location[field] is not None for field in ("X", "Y", "Z")) for location in continuous["chanlocs"])
     np.testing.assert_allclose(
         [[location[axis] for axis in ("X", "Y", "Z")] for location in continuous["chanlocs"]],
@@ -210,7 +210,7 @@ def test_current_eeg_checkchanlocs_normalizes_continuous_epoched_and_extended_lo
 
     epoched = eeg_checkchanlocs(_eeg(epoched=True))
     assert epoched["data"].shape == (3, 5, 4)
-    assert [location["labels"] for location in epoched["chanlocs"]] == ["Fz", "Cz", "Pz"]
+    assert [location["labels"] for location in epoched["chanlocs"]] == ["Fz", "Cz", "'Pz'"]
 
 
 def test_current_eeg_getdatact_channel_component_trial_and_removal_cases():

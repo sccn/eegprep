@@ -601,6 +601,27 @@ def test_pop_chanedit_cleans_labels_after_edits(label, expected, as_dataset):
     np.testing.assert_equal(original, before)
 
 
+@pytest.mark.parametrize(
+    ("labels", "expected"),
+    [
+        (["Fz", "'Cz'", "Pz"], ["Fz", "'Cz'", "Pz"]),
+        (["Fz", '"Cz"', "Pz"], ["Fz", '"Cz"', "Pz"]),
+        (["'Fz'", "C'z", "Pz"], ["Fz", "Cz", "Pz"]),
+        (['"Fz"', 'C"z', "'Pz'"], ["Fz", "Cz", "'Pz'"]),
+    ],
+)
+@pytest.mark.parametrize("as_dataset", [False, True])
+def test_pop_chanedit_first_label_controls_quote_removal(labels, expected, as_dataset):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for loc, label in zip(eeg["chanlocs"], labels):
+        loc["labels"] = label
+
+    edited = pop_chanedit(eeg if as_dataset else eeg["chanlocs"], "changefield", [1, "type", "EEG"])
+
+    locations = edited["chanlocs"] if as_dataset else edited[0]
+    assert [loc["labels"] for loc in locations[:3]] == expected
+
+
 def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
     sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
 

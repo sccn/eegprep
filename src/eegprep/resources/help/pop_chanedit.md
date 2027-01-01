@@ -11,6 +11,8 @@ topographic shrink factor on the first channel-location record.
 
 After all edits, EEGPrep cleans every channel label, so `EEG Cz` becomes `Cz`.
 An empty label gets the channel number prefixed with `E`, such as `E1` for the first channel.
+If the first label contains exactly two single quotes, the editor removes
+single quotes from every label. The same rule applies to double quotes.
 
 Use `pop_chanedit(EEG, "lookup", filename)` to preserve the dataset's channel
 order while filling coordinates from matching, case-insensitive labels in a
