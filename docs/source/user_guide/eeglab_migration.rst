@@ -147,7 +147,10 @@ the limits. Cancelling the menu discards its changes.
      - Python ``channel``, ``nochannel``, and ``rmchannel`` use zero-based
        indices from ``0`` through ``EEG['nbchan'] - 1``. Subtract 1 from
        EEGLAB channel numbers before passing them to Python, or use labels
-       such as ``channel=['Cz', 'Pz']``. The GUI uses one-based numbers
+       such as ``channel=['Cz', 'Pz']``. Digit strings are labels too.
+       For example, ``rmchannel=["5"]`` removes the channel labeled ``"5"``,
+       while ``rmchannel=[5]`` removes the sixth channel.
+       The GUI uses one-based numbers
        from ``1`` through ``EEG['nbchan']``. After cropping channels, use
        the current dataset's channel count. Python range errors report
        the invalid indices, current count, and both valid ranges. GUI
@@ -453,20 +456,30 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        ``test_sorttrial_off_keeps_the_first_copy_of_a_duplicate`` locks the
        EEGPrep order.
    * - Baseline across a boundary
-     - On continuous data with a boundary event, ``pop_rmbase`` subtracts
-       each segment's mean of the requested samples. When ``pointrange``
-       starts after sample 1, EEGLAB shifts the segment indices by that
-       offset and removes the mean of the shifted span (``pop_rmbase.m``
-       lines 183-196). EEGPrep writes only the listed baseline samples
-       inside each original segment (``pop_rmbase.py`` lines 230-231).
-       ``test_pop_rmbase_continuous_boundary_pointrange_can_span_boundary``
-       locks the EEGPrep result. EEGLAB uses ``nan_mean`` and boundary
+     - Without a boundary event, ``pop_rmbase`` subtracts the baseline mean
+       from the whole continuous recording. With a boundary event and a
+       text first event type, it corrects only the requested samples, even
+       if all boundaries are at the start or end. If the range crosses a
+       boundary, each segment uses the mean of its own selected samples.
+       EEGLAB revision ``7620314bc`` can apply a range starting after sample
+       1 to the wrong points. For example, after a start cut it corrects
+       points 1 to 20 for a request of 21 to 40. EEGPrep and EEGLAB revision
+       ``311d2fede`` use points 21 to 40.
+
+       With a numeric first event type and ``option_boundary99`` enabled,
+       a cut can leave a ``-99`` boundary. If all boundaries are at the
+       edges, both programs subtract the baseline mean from the whole
+       recording. With an interior numeric boundary, EEGPrep still
+       corrects only the selected samples, while EEGLAB shifts the whole
+       recording.
+
+       EEGLAB uses ``nan_mean`` and boundary
        segments only on continuous data whose first event type is text
        (``pop_rmbase.m`` lines 176-198, ``rmbase.m`` lines 108-110).
        Otherwise (a numeric first type, no events, or epoched data) it uses
        plain ``mean()`` at ``pop_rmbase.m`` line 202, so one baseline NaN
-       turns the channel NaN and boundaries are ignored. EEGPrep always
-       ignores NaN and always respects boundaries.
+       turns the channel NaN and boundaries are ignored. EEGPrep ignores
+       NaNs when computing the baseline mean.
    * - BDF ``bdfeventmode``
      - ``pop_biosig`` decodes modes 1-8 and 99. EEGLAB passes the mode to
        ``sopen`` as ``BDF:[n]``. The ``sopen`` regexp matches ``BDF:n`` only,
@@ -761,6 +774,11 @@ With no selector, choose the reader for the file extension. EGI Simple Binary
 Both ranges include sample 5. For Neuroscan EEG, ``pop_loadeeg`` creates
 time-locking and reaction-time events. The former reader stored each sweep
 field as a separate event.
+
+When all trials in a segmented MFF recording have the same length,
+``pop_mffimport`` uses ``epochs.xml`` to locate each trial and adjust event
+times. Pauses between trials add no zeros and remove no recorded samples.
+``categories.xml`` supplies the trial labels and time locking events.
 
 A continuous MFF recording that was paused is imported as EEGLAB imports it.
 The gap between two ``epochs.xml`` epochs is removed, and a ``boundary`` event

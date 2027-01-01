@@ -101,6 +101,16 @@ Build and inspect design variables:
        expanding=True,
    )
 
+After editing metadata, call ``STUDY = std_rebuilddesign(STUDY, ALLEEG)`` to
+keep only the selected levels that still exist. For example, a design restricted
+to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.
+If every dataset is now ``pre``, the rebuild removes the constant condition
+variable. If one dataset has condition ``pre`` and another has a blank condition,
+the rebuild keeps ``pre``. Empty numeric entries do not count as distinct levels.
+The rebuild also removes a variable if none of its selected levels remain.
+You can also rebuild a reloaded ``.study`` file when epochs contain different
+numbers of events.
+
 EEGPrep saves a ``.study`` file in MATLAB v6 format and falls back to v7.3
 if the study exceeds the v6 size limit. To write JSON, pass
 ``fileformat='json'`` or use a ``.json`` filename. Resaving at the existing
@@ -116,6 +126,20 @@ Latin-1, and rebases dataset paths when the STUDY directory has moved.
 
    STUDY, ALLEEG, com = pop_savestudy(STUDY, ALLEEG, "analysis.study")
    STUDY, ALLEEG, com = pop_loadstudy("analysis.study", return_com=True)
+
+Reloading a STUDY preserves the order of numeric levels and keeps pooled
+levels together. For example, ``[[1, 2], 3]`` combines positions 1 and 2 in
+the first cell and keeps position 3 separate. If a dataset lacks
+``trialinfo``, ``pop_loadstudy`` uses the trial information saved in the STUDY
+when it has one row per epoch. For factors that vary by trial, recompute
+the measures with ``savetrials="on"`` before plotting. For example, to
+recompute the ERP at Cz with the full datasets loaded, run
+
+.. code-block:: python
+
+   from eegprep import std_precomp
+
+   STUDY, ALLEEG = std_precomp(STUDY, ALLEEG, ["Cz"], erp="on", savetrials="on")
 
 To save edited datasets with the STUDY, pass ``resavedatasets="on"`` or choose
 **Yes** when **File > Save current study** asks to resave modified datasets.
@@ -227,6 +251,25 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+Set the ERSP units in ``erspparams``. The default, ``scale="log"``, reports
+decibels. Use ``scale="abs"`` for a linear power ratio to baseline, or
+``basenorm="on"`` for signed z scores. With ``trialbase="on"``, each trial
+uses its own baseline and the average needs no second correction. With
+``trialbase="full"``, each trial first uses its entire time range and the
+average then uses the requested baseline. Setting ``baseline=np.nan`` with
+``trialbase="off"`` gives raw power on the requested scale.
+
+When several whole recordings from one subject share a design cell,
+``std_erspplot`` weights each channel's mean power by the number of trials
+before applying the cell baseline and output scale. This also works with
+``savetrials="off"``. After changing options or loading older measures,
+rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
+
+ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
+stops if any dataset has only one trial or is continuous. Disregard an ITC
+of 1 stored by an earlier version for such a dataset because a single trial
+cannot show consistency across trials.
+
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.
@@ -234,7 +277,8 @@ Recomputing a measure removes the single trials stored for it. Add
 ``savetrials='on'`` when a design variable changes within a dataset: the
 plots of such a design need the trials and ask for them when they are missing.
 
-A channel call updates only the requested measures on the selected channels.
+A channel call keeps unrequested measures. On omitted channels, only ERP
+images are removed, and only when you force their recomputation.
 For example, recomputing ERSP on Ch1 keeps its ERP and spectrum, all measures
 on Ch2 and the single trials of each measure you kept. Existing channel groups
 keep their positions in ``STUDY.changrp``. New channels appear at the end.
@@ -263,6 +307,14 @@ requested times are one sample apart or less. The plot draws one column
 for them and the stored measure keeps both. On epochs too short
 for the 3 Hz window, every row but the last holds the lowest FFT frequency,
 as in EEGLAB.
+
+By default, channel ERSP and ITC images show the root mean square across
+subjects with the sign of the arithmetic mean (zero when the mean is zero).
+For the arithmetic mean, pass ``averagemode="ave"`` to the plot function or
+save it with ``study = pop_erspparams(study, averagemode="ave")``. When an
+image combines channels, it applies the same rule to channels within each
+subject first. Component clusters always use the arithmetic mean. The
+setting leaves returned data and statistics unchanged.
 
 The default 3 Hz wavelet spans about 1.11 s, more than the 1 s that selects
 it. On epochs between these two lengths ``std_precomp`` and the **Test**
@@ -302,6 +354,28 @@ measures one after another. **Ok** closes the window and records one
 ``pop_chanplot`` history line for each plot you opened, while **Cancel** records
 no history and leaves open figures on screen.
 
+Channel scalp maps
+------------------
+
+All channel scalp maps in a STUDY figure share one color bar with five
+evenly spaced ticks. On a symmetric scale, the middle tick marks zero.
+The same color represents the same value across conditions and groups.
+By default, the scale runs from the lowest to the highest channel value
+across all maps, before interpolation.
+
+For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
+you want to compare. To use the same scale across figures, set
+``caxis=[-7, 14]`` in each call. This overrides the measure limits
+(``ylim`` for ERPs and spectra, ``ersplim`` for ERSP, or ``itclim`` for ITC).
+The limits must be two finite increasing values, or the function stops with an
+error. To hide the bar while keeping the shared scale, pass
+``topoplotopt={"colorbar": "off"}``.
+
+For ITC scalp maps and time frequency plots, ``std_itcplot`` uses the last
+value of ``itclim`` to set both ends of the color scale. For example,
+``itclim=[0, 0.5]`` and ``itclim=0.5`` both give a scale from −0.5 to 0.5,
+with zero in the middle. To start the scale at zero, use ``caxis=[0, 0.5]``.
+
 ERP images
 ----------
 
@@ -328,9 +402,14 @@ Use ``sortwin`` to restrict events to a time interval in milliseconds and
 ``sortfield`` to choose a numeric field (default ``"latency"``).
 Only ``concatenate="on"`` is supported. Set ``recompute="on"`` on
 ``std_precomp`` to replace a cached image after changing parameters.
-Component images are recomputed without it when the selected components
-change. ``timerange`` cuts an image in time. ``freqrange`` has no effect on
-it, so every line is returned.
+When you set both ``erpim="on"`` and ``recompute="on"``, include every channel
+whose image you want to keep. For example, if you first compute images for
+Cz and Pz and then recompute only Cz, Pz loses its image but keeps its ERP
+and any saved ERP trials.
+
+Component images are recomputed when the selection changes, even with
+``recompute="off"``. ``timerange`` cuts an image in time. ``freqrange`` has no
+effect on it, so every line is returned.
 
 Each ``changrp`` entry stores ``erpimdata`` by dataset, line and time.
 For components, pass ``"components"`` and ``allcomps="on"`` to ``std_precomp``
@@ -389,33 +468,103 @@ Store reusable plot and statistics choices on the STUDY before plotting:
    STUDY = pop_erpparams(STUDY, timerange=[-200, 800], plotconditions="together")
    STUDY = pop_statparams(STUDY, condstats="on", method="perm", naccu=2000)
 
+For channel scalp maps, use ``topotime`` in milliseconds for ERP, ``topofreq``
+in Hz for spectra, and both for ERSP and ITC. Each limit selects the nearest
+sample on its axis. An exact tie selects the first sample. The map averages
+both selected samples and all samples between them. For example, on a 128 Hz
+grid with a sample at zero, ``topotime=[100, 200]`` includes 14 samples from
+101.5625 through 203.125 ms.
+
+A single limit or two limits nearest the same sample select just that sample.
+If the first selected index exceeds the second, the range is empty and the
+map values are NaN. This rule applies only to scalp maps. The ``timerange``
+and ``freqrange`` filters still restrict the data to the requested interval.
+
 Pass ``return_stats=True`` to ``std_erpplot``, ``std_specplot``,
 ``std_erspplot``, or ``std_itcplot`` to receive ``pgroup``, ``pcond``, and
 ``pinter`` before the returned figure. These are p-values when ``threshold``
 is NaN and numeric significance masks when a finite ``threshold`` is set,
 matching EEGLAB's output contract. A sequence of thresholds produces EEGLAB's
 graded masks. ``mcorrect="fdr"`` applies
-Benjamini-Hochberg correction.
+Benjamini-Hochberg correction. Use ``mcorrect="bonferoni"`` for Bonferroni
+or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
+of tests (N) in each map. Without a threshold, Bonferroni can return
+adjusted p-values above 1.
+
+For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
+count is below ``floor(2 * N / alpha)``, using the smallest threshold.
+For example, 71 channels at one time point and a threshold of 0.05 need
+at least 2,840 permutations.
+
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
+
+For ``std_erspplot`` and ``std_itcplot``, set ``maskdata="on"`` to show
+nonsignificant pixels as zero. Set a finite ``threshold`` and turn on either
+``condstats`` or ``groupstats``. With both on, EEGPrep warns and draws the
+full images without outlines. Masking leaves the returned data unchanged.
+By default, masked panels share symmetric color limits.
+
+In designs with multiple conditions and groups, ``effect="main"`` (the
+default) uses one mask for the selected factor across all panels.
+``effect="marginal"`` compares conditions within each group or groups
+within each condition. The same choice controls the white outlines when
+``maskdata="off"``.
+
+When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
+still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
+If you request a condition or group comparison, they warn once with
+``No statistics possible for single subject STUDY``. If you select one subject
+explicitly, for example with ``subject="C01"``, the warning is
+``No statistics for single subject/component``.
+
+The images have no significance masks. With ``return_stats=True``, ``pgroup``,
+``pcond`` and ``pinter`` are empty lists. The saved statistics settings stay
+in effect for later plots.
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
-cells. ``erpdatatrials`` stores baseline-corrected amplitudes;
-``specdatatrials`` stores linear power (spectral density for ``'psd'``, squared
-FFT magnitude for ``'fft'``); ``erspdatatrials`` stores
-linear, baseline-corrected power; and ``itcdatatrials`` stores phase in radians.
-For the cells of a trial-level design, spectrum and ERSP power are averaged
-before conversion to decibels, also when ``logtrials`` is ``'on'``, while ITC
-uses circular phase averaging. These EEGPrep-owned cache fields remain
+cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
+each trial's power to decibels before averaging. With ``logtrials="off"``
+(the default for ``'psd'``), EEGPrep averages power before converting it to
+decibels. In both cases, ``specdatatrials`` stores linear power (spectral
+density for ``'psd'``, squared FFT magnitude for ``'fft'``).
+
+``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials``
+stores power ratios, signed z scores or raw power, depending on the baseline
+settings. EEGPrep averages these values before any conversion to decibels.
+ITC uses circular averaging of the phases in ``itcdatatrials``,
+stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
-For component clusters, ``std_topoplot`` draws polarity-aligned centroid or
-member scalp maps and caches ``topo``, ``topoall``, and ``topopol`` on each
-plotted cluster.
+With ``scalp="on"``, ``std_precomp`` stores the original component maps in
+``STUDY["cluster"][0]["topodata"]``. You can plot the parent cluster again
+or use ``std_readtopo`` to read the original maps for the parent or a child
+cluster from the returned ``STUDY`` without repeating ``std_precomp``.
+
+For component clusters, ``std_topoplot`` draws the mean scalp map or the
+individual member maps. It aligns their signs in three passes. Each pass
+compares the interpolated maps with their current mean and reverses maps
+with a negative Pearson correlation. Changing the display radius does not
+affect this calculation.
+
+For a single cluster, ``components`` selects members by position, starting
+at 1. For example, ``clusters=2, components=[14, 1]`` draws the 14th member
+followed by the first, each on its own axis in one figure. Both modes omit
+the mean panel for a numeric selection. Sign alignment and all stored maps
+still use the full cluster.
+
+Each plotted cluster stores the final signs in ``topopol`` in member order.
+A value of +1 keeps the original map and −1 reverses it. Each row of
+``topoall`` holds the signed channel values for one member. The cluster
+centroid ``topo`` is the mean of these rows at each channel.
+
+Each map has its own color scale, symmetric around zero. The middle color
+always means zero. The same color can represent different magnitudes on
+different maps, so compare magnitudes only within a map.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
@@ -451,6 +600,12 @@ before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
 and later STUDY synchronization preserves those derived rows.
 
+When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
+creates a separate cell for each combination of condition and group.
+To pool groups within each condition, pass ``variable2="none"`` or
+``variable2=""``. If you remove group in the editor, replaying the recorded
+command keeps it removed.
+
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous
 trial factor such as ``rt`` is stored on ``STUDY.design`` with pairing ``off``.
@@ -464,6 +619,12 @@ STUDY unchanged.
 Use ``std_substudy`` or
 ``std_rmdat`` when a workflow needs to remove datasets; EEGPrep remaps STUDY
 references and invalidates cached measure arrays after membership changes.
+When datasets are deleted from memory through the menu, ``pop_delset``, or
+direct ``ALLEEG`` edits, each ``STUDY['datasetinfo']`` row stays with its own
+dataset on the next STUDY check or edit. Removing datasets directly from
+``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
+to its row, for example unsaved datasets with the same ``setname``, or a
+dataset saved under another path since the STUDY was last checked.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
@@ -582,6 +743,20 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
+by label. Numeric channel selections start at 1 in the merged montage from
+``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a
+dataset repeats a channel label, ``std_pac`` raises an error naming the
+channel and datasets. Run ``std_interp`` first or choose channels shared by
+all datasets. EEGLAB ``std_pac`` warns when a channel label is missing, while
+EEGPrep stops before writing to the STUDY.
+
+For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
+at least 10 points if they differ after applying ``subwin``. Identical grids
+can be shorter. To request a common grid, pass times in milliseconds that
+both wavelets can use, for example ``timesout=[8, 16, 24, 32, 40]``.
+A later ``timerange`` selection can contain fewer than 10 points.
+
 A second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,
 or reorder datasets, it computes the PAC again and drops the old PAC of the
@@ -595,16 +770,18 @@ time and frequency ranges. A change of any of them computes the PAC of the
 requested channels again, and the other channels keep their own PAC.
 ``std_readpac`` and ``std_pacplot`` refuse to read together channels computed
 with different options, while each channel can still be read on its own. A PAC
-stored before this check is computed once more. EEGLAB reuses its PAC file
-whatever the options and prints a message.
+stored before this check is computed once more. Run ``std_pac`` again on a
+STUDY saved earlier with PAC from differing montages, because ``std_readpac``
+returns the old rows until ``std_pac`` updates them. EEGLAB reuses its PAC
+file whatever the options and prints a message.
 
-Empirical p-value conventions are explicit. ``pac`` applies the common
-``(exceedances + 1) / (permutations + 1)`` finite-sample convention,
-``bootstat`` exposes exact permutation proportions for bootstrap helper tests,
-and statistics helpers such as ``stat_surrogate_pvals`` follow EEGLAB's
-surrogate-tail convention with FDR correction available through the statistics
-module. These definitions are intentionally not collapsed when they answer
-different inferential questions.
+For surrogate tests, ``pac_cont`` and ``stat_surrogate_pvals`` count the observed
+statistic as one draw. Each tail has probability ``(count + 1) / (n + 1)``,
+where ``n`` is the number of surrogates and ``count`` includes near ties.
+This rule also applies to pointwise permutation and bootstrap tests in
+``statcond`` and ``std_stat``. The smallest two sided p value is
+``2 / (n + 1)``, so use enough draws to reach the corrected threshold when
+testing many hypotheses. ``bootstat`` keeps exact proportions.
 
 EEGPrep provides a standalone LIMO-compatible path from design preparation to
 core hierarchical statistics. ``std_limodesign`` builds categorical and
