@@ -13,7 +13,7 @@ import unittest
 import sys
 import numpy as np
 import pytest
-from scipy.io import whosmat
+from scipy.io import loadmat, whosmat
 
 # Add src to path for imports
 sys.path.insert(0, 'src')
@@ -846,6 +846,56 @@ def test_checkset_matches_eventdescription_before_dropping_single_trial_epoch(ch
 
     second = eeg_checkset(first, *checks)
     assert second['eventdescription'].tolist() == ['stimulus', 'time']
+
+
+@pytest.mark.parametrize('checks', [(), ('eventconsistency',)])
+@pytest.mark.parametrize(
+    'types,expected',
+    [(('a', 2), ['stimulus', 'time']), (('a', 'b'), ['stimulus', 'time', ''])],
+)
+def test_mixed_event_types_match_eventdescription_after_dropping_epoch(checks, types, expected):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=1,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100), np.float32),
+        event=[{'type': kind, 'latency': 10 * (index + 1), 'epoch': 1} for index, kind in enumerate(types)],
+        eventdescription=['stimulus', 'time'],
+    )
+
+    assert eeg_checkset(eeg, *checks)['eventdescription'].tolist() == expected
+
+
+@pytest.mark.parametrize(
+    'descriptions,kind',
+    [(None, 'f'), (np.array([]), 'f'), ([], 'U'), (np.array([], dtype=object), 'U')],
+    ids=['absent', 'numeric', 'list', 'cell'],
+)
+def test_missing_eventdescription_saves_the_empty_cells_of_eeglab(tmp_path, descriptions, kind):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=1,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100), np.float32),
+        event=[{'type': 'a', 'latency': 10}],
+    )
+    del eeg['eventdescription']
+    if descriptions is not None:
+        eeg['eventdescription'] = descriptions
+
+    path = tmp_path / 'descriptions.set'
+    pop_saveset(eeg_checkset(eeg), str(path))
+    cells = loadmat(path)['eventdescription'].ravel()
+
+    assert [(cell.dtype.kind, cell.size) for cell in cells] == [(kind, 0), (kind, 0)]
 
 
 if __name__ == '__main__':
