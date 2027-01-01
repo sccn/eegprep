@@ -116,7 +116,15 @@ Do not write comments that restate the code. Comments are only allowed to explai
   - Full suite: `uv run pytest tests`
   - No MATLAB locally: `EEGPREP_SKIP_MATLAB=1 uv run pytest tests`
 - The EEGLAB reference suite is the tests that use the `eeglab_backend` or `eeglab_matlab_engine` fixtures. Do not run it on every change or iteration. Those tests stay deselected unless `--eeglab-backend` is passed (`tests/conftest.py`).
-- On the final commit of an agent PR that changes `functions/guifunc/`, `plugins/ICLabel/`, `tools/iclabel/`, `tools/pyodide/`, `src/eegprep/bin/`, `pyproject.toml`, `uv.lock`, or `.github/workflows/test.yml`, run the long checks with `gh workflow run test.yml --ref <branch>` and report the result in the PR. The EEGLAB reference requirements below still apply.
+- On the final commit of an agent PR that changes any path below, run the long checks with `gh workflow run test.yml --ref <branch>` and report the result in the PR. These include the pAMICA and AMICA comparison and the Pyodide ICA benchmark. The EEGLAB reference requirements below still apply.
+  - GUI, ICLabel and browser tools: `src/eegprep/functions/guifunc/`, `src/eegprep/plugins/ICLabel/`, `tools/iclabel/`, `tools/pyodide/`.
+  - In `src/eegprep/functions/popfunc/`: `pop_runica.py`, `eeg_runica.py`, `eeg_pamica.py`, `eeg_amica.py`, `eeg_picard.py`, `_ica_utils.py`, `_pop_utils.py`, `eeg_decodechan.py`.
+  - In `src/eegprep/functions/sigprocfunc/`: `run*ica*.py`, `_runica_variants.py`, `ica_helpers.py`, `jader.py`, `sobi.py`, `__init__.py`.
+  - In `src/eegprep/functions/miscfunc/`: `runicalowmem.py`, `misc.py`, `pinv.py`, `matlab_inputs.py`, `value_parsing.py`.
+  - In `src/eegprep/functions/adminfunc/`: `eeg_checkset.py`, `eeg_options.py`.
+  - Other ICA dependencies: `src/eegprep/plugins/clean_rawdata/private/ransac.py`, `src/eegprep/extras.py`, `src/eegprep/bin/`.
+  - Test inputs and checks: `sample_data/eeglab_data.*`, `tests/test_pop_runica_pamica.py`, `tests/test_ds003061_stage_parity.py`, `tests/fixtures.py`, `tests/conftest.py`.
+  - Dependencies and workflow: `pyproject.toml`, `uv.lock`, `.github/workflows/test.yml`.
 - Before merging a PR that changes core function implementations (EEGLAB-ported processing code), trigger `.github/workflows/eeglab-reference.yml` (EEGLAB reference, `workflow_dispatch`) on the PR branch, or run the suite locally once on the final branch. PRs that change only tests, docs, CI, or tooling do not need it. A local run uses the real MATLAB backend: `uv run --no-sync pytest tests --eeglab-backend=matlab --eeglab-root=<pinned EEGLAB checkout> --eeglab-suite-root=<pinned eeglab_tests checkout>`. `--eeglab-backend=python` does not count. Point the roots at the checkouts pinned by `EEGLAB_TESTS_EEGLAB_COMMIT` and `EEGLAB_TESTS_COMMIT` in `tests/eeglab_tests/__init__.py`. `--no-sync` keeps a separately installed MATLAB Engine on the path.
 - Put that run in the PR description: the exact command or workflow run, the EEGLAB and eeglab_tests commits, pass/fail/skip counts, runtime, and an explanation for any failures or skips.
 - Core-function PRs need human approval before merging. This single MATLAB reference run is required evidence for that approval.
