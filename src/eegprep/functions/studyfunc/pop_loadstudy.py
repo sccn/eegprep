@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 import logging
 import os
@@ -16,7 +17,7 @@ from eegprep.functions.adminfunc.storage import storedisk_enabled
 from eegprep.functions.popfunc._matlab_fields import convert_matlab
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.studyfunc._study_utils import build_matlab_call, ensure_study
+from eegprep.functions.studyfunc._study_utils import _empty_value, build_matlab_call, ensure_study, trialinfo_rows
 from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 
@@ -203,10 +204,26 @@ def _normalize_loaded_study(study: dict[str, Any]) -> dict[str, Any]:
             for field in ("variable", "cell"):
                 if field in design:
                     design[field] = _as_list(design[field], wrap_dict=True)
+            for variable in design.get("variable", []):
+                if isinstance(variable, dict) and "value" in variable:
+                    variable["value"] = _loaded_design_levels(variable["value"])
             include = design.get("include")
             if isinstance(include, np.ndarray) and include.size == 0:
                 design["include"] = []
     return study
+
+
+def _loaded_design_levels(value: Any) -> list[Any]:
+    levels = _as_list(value, wrap_dict=False)
+    if not isinstance(levels, list):
+        levels = [levels]
+    # A vector inside a MATLAB cell represents one pooled level.
+    for index, level in enumerate(levels):
+        if isinstance(level, (list, tuple, np.ndarray)):
+            levels[index] = _loaded_design_levels(level)
+        elif isinstance(level, float) and level.is_integer():
+            levels[index] = int(level)
+    return levels
 
 
 def _loaded_cluster_field(array: np.ndarray, *, field: str) -> list[Any]:
@@ -280,7 +297,12 @@ def _load_datasets(study: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         info["filename"] = found.name
         info["filepath"] = str(found.parent)
-        datasets.append(pop_loadset(str(found), loadmode=loadmode))
+        eeg = pop_loadset(str(found), loadmode=loadmode)
+        if _empty_value(eeg.get("trialinfo")):
+            rows = trialinfo_rows(info.get("trialinfo"))
+            if rows and len(rows) == eeg["trials"]:
+                eeg["trialinfo"] = deepcopy(rows)
+        datasets.append(eeg)
     if missing:
         raise FileNotFoundError(
             "pop_loadstudy could not load all STUDY datasets; missing "
