@@ -1,4 +1,5 @@
 import unittest
+from copy import deepcopy
 
 import numpy as np
 
@@ -35,6 +36,49 @@ def _eeg():
             }
         },
     }
+
+
+def _checked_group():
+    data = np.arange(1, 25, dtype=np.float32).reshape(3, 8, order="F")
+    scale = np.sqrt(3)
+    return [
+        dict(
+            _eeg(),
+            data=data.copy(),
+            icaweights=np.eye(3) / scale,
+            icawinv=np.eye(3) * scale,
+            icaact=(data / scale).astype(np.float32),
+            reject={"gcompreject": np.array(flags, bool)},
+        )
+        for flags in ([0, 0, 0], [1, 0, 0])
+    ]
+
+
+def test_subcomp_group_rebuilds_ica_after_projection():
+    group = _checked_group()
+    before = deepcopy(group)
+    outputs = pop_subcomp(group, [], 0, 0)
+
+    np.testing.assert_equal(group, before)
+    for first, output in enumerate(outputs):
+        np.testing.assert_allclose(output["icaact"], before[first]["icaact"][first:], atol=1e-5, rtol=0)
+        np.testing.assert_allclose(output["icaweights"], np.eye(3)[first:] / np.sqrt(3), atol=1e-5, rtol=0)
+        np.testing.assert_allclose(output["icawinv"], np.eye(3)[:, first:] * np.sqrt(3), atol=1e-5, rtol=0)
+        np.testing.assert_array_equal(output["reject"]["gcompreject"], np.zeros(3 - first))
+
+    for single in (pop_subcomp(group[1], [], 0, 0), pop_subcomp([group[1]], [], 0, 0)[0]):
+        assert single["icaact"].size == 0
+        assert single["reject"] == {}
+
+
+def test_subcomp_group_keep_all_preserves_inputs_and_flags():
+    group = _checked_group()
+    before = deepcopy(group)
+    outputs = pop_subcomp(group, [1, 2, 3], 0, 1)
+
+    np.testing.assert_equal(group, before)
+    for output, original in zip(outputs, before, strict=True):
+        np.testing.assert_array_equal(output["reject"]["gcompreject"], original["reject"]["gcompreject"])
 
 
 class PopSubcompGuiTests(unittest.TestCase):

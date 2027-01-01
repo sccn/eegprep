@@ -600,6 +600,21 @@ def test_pop_subcomp_removes_requested_sample_component(sample_eeg_with_ica):
     assert command == "EEG = pop_subcomp(EEG, [1], 0, 0);"
 
 
+def test_subcomp_group_rebuilds_epoched_activations():
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    group = [copy.deepcopy(eeg) for _ in range(2)]
+    for member in group:
+        member["reject"]["gcompreject"] = np.zeros(32, dtype=bool)
+    group[1]["reject"]["gcompreject"][0] = True
+
+    outputs = pop_subcomp(group, [], 0, 0)
+
+    for first, output in enumerate(outputs):
+        assert output["icaact"].shape == (32 - first, 384, 80)
+        np.testing.assert_array_equal(output["reject"]["gcompreject"], np.zeros(32 - first))
+        np.testing.assert_allclose(output["icaact"], eeg["icaact"][first:], atol=1e-3, rtol=0)
+
+
 def test_pop_subcomp_empty_component_list_tolerates_an_empty_reject_array(sample_eeg_with_ica):
     eeg = copy.deepcopy(sample_eeg_with_ica)
     eeg["reject"] = np.array([])

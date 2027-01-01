@@ -1,0 +1,1 @@
+After reconstructing multiple datasets, ``pop_subcomp`` now returns ICA activations and cleared rejection flags for the remaining components.
