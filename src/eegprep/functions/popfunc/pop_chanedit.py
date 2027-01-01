@@ -56,11 +56,13 @@ def pop_chanedit(
     return_com: bool = False,
     **kwargs: Any,
 ):
-    """Edit EEG channel-location metadata.
+    """Edit EEG channel location metadata.
 
-    Programmatic channel indices are EEGLAB-facing 1-based indices. Passing an
-    EEG dictionary returns an updated EEG dictionary; passing a chanloc list
-    returns ``(chanlocs, chaninfo, urchanlocs)`` like EEGLAB's lower-level path.
+    Channel indices start at 1. Passing a dataset (or a list of datasets)
+    returns the updated dataset (or list), and ``(output, command)`` with
+    ``return_com=True``. Passing a list of locations returns
+    ``(chanlocs, chaninfo, urchanlocs)``, and
+    ``(chanlocs, chaninfo, urchanlocs, command)`` with ``return_com=True``.
     """
     if len(args) % 2:
         raise ValueError("pop_chanedit: options must be name/value pairs. Supply a value after each option name.")
@@ -74,7 +76,9 @@ def pop_chanedit(
         gui_eeg = chans[0] if is_eeg_list else chans
         result = _run_gui(gui_eeg if is_eeg or is_eeg_list else {"chanlocs": gui_eeg}, renderer=renderer)
         if result is None:
-            return (chans, "") if return_com else chans
+            if is_eeg or is_eeg_list:
+                return (chans, "") if return_com else chans
+            return (chans, {}, [], "") if return_com else (chans, {}, [])
         options.extend(result)
     if is_eeg_list:
         outputs = [_apply_chanedit(dataset, options, is_eeg=True)[0] for dataset in chans]
@@ -82,7 +86,9 @@ def pop_chanedit(
         return (outputs, command) if return_com else outputs
     output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg)
     command = _history_command(options)
-    return (output, command) if return_com else output
+    if is_eeg:
+        return (output, command) if return_com else output
+    return (output, chaninfo, urchans, command) if return_com else (output, chaninfo, urchans)
 
 
 def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None) -> DialogSpec:
@@ -754,26 +760,38 @@ def _apply_chanedit(
     urchans = chanlocs_as_list(eeg.get("urchanlocs")) if eeg is not None else []
 
     chanlocs.extend({**loc, "datachan": 0} for loc in chanlocs_as_list(chaninfo.pop("nodatchans", [])))
-    chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options)
+    chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options, location_list=eeg is None)
+    if eeg is None:
+        # EEGLAB rotates datasets only. A list keeps its requested nose direction.
+        nosedir = chaninfo.pop("nosedir", "+X")
+        data_locs, chaninfo, _ = eeg_checkchanlocs(chanlocs, chaninfo)
+        chaninfo["nosedir"] = nosedir
+        return data_locs, chaninfo, urchans
     data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
     chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
-    if eeg is not None and "data" in eeg and len(data_locs) != _data_channel_count(eeg):
+    if "data" in eeg and len(data_locs) != _data_channel_count(eeg):
         # pop_chanedit.m lines 1110-1111: the edits are ignored and the dataset is returned as it came
         logger.warning("Channel structure size not consistent with the data so changes will be ignored")
         logger.warning("Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels")
         return chans, eeg.get("chaninfo", {}), chanlocs_as_list(eeg.get("urchanlocs"))
-    if eeg is not None:
-        chanlocs = data_locs
-        eeg["chanlocs"] = chanlocs
-        eeg["urchanlocs"] = urchans
-        eeg["chaninfo"] = chaninfo
-        eeg["nbchan"] = len(chanlocs)
-        eeg["saved"] = "no"
-        return eeg_checkset(eeg), chaninfo, urchans
-    return chanlocs, chaninfo, urchans
+    chanlocs = data_locs
+    eeg["chanlocs"] = chanlocs
+    eeg["urchanlocs"] = urchans
+    eeg["chaninfo"] = chaninfo
+    eeg["nbchan"] = len(chanlocs)
+    eeg["saved"] = "no"
+    return eeg_checkset(eeg), chaninfo, urchans
 
 
-def _edit_locations(chanlocs, chaninfo, urchans, options):
+def _mark_data_channels(chanlocs):
+    # pop_chanedit.m establishes membership before type edits, including after a load.
+    for loc in chanlocs:
+        loc.setdefault("datachan", _is_data_location(loc))
+
+
+def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False):
+    if location_list:
+        _mark_data_channels(chanlocs)
     for key, value in options:
         if key == "changefield":
             for item in _as_command_list(value):
@@ -792,6 +810,8 @@ def _edit_locations(chanlocs, chaninfo, urchans, options):
         elif key == "load":
             chanlocs = _read_chanloc_file(value)
             chaninfo = _location_file_info(_location_file_args(value)[0])
+            if location_list:
+                _mark_data_channels(chanlocs)
         elif key == "lookup":
             value = _resolve_lookup_alias(value)
             chanlocs, nose = _lookup_chanlocs(chanlocs, value)
