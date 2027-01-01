@@ -357,11 +357,21 @@ def test_std_makedesign_omits_subject_and_keeps_condition(first, second):
     assert variable["levelindex"] == [1, 2]
 
 
-def test_std_makedesign_default_omits_subject_when_only_subject_varies():
-    datasets = [_eeg("one", subject="S01", condition="pre"), _eeg("two", subject="S02", condition="pre")]
+def test_std_makedesign_default_omits_subject_when_only_subject_varies(tmp_path):
+    sample = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    datasets = []
+    for index, subject in enumerate(("S01", "S02"), start=1):
+        eeg = pop_loadset(str(sample))
+        eeg.update(subject=subject, filename=f"{subject}.set", filepath=str(tmp_path), data=index * eeg["data"])
+        datasets.append(eeg)
     study, alleeg = pop_study(None, datasets)
     assert study["design"][0]["variable"] == []
     assert std_makedesign(study, alleeg, 1)["design"][0]["variable"] == []
+
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on")
+    _, erps, _, _ = std_erpplot(study, alleeg, channels=[1], noplot="on")
+    expected = np.column_stack([eeg["data"][0].mean(axis=1) for eeg in datasets])
+    np.testing.assert_allclose(erps, [expected], atol=1e-5)
 
 
 @pytest.mark.parametrize("designind", [1, 2])
