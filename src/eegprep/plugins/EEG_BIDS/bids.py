@@ -83,6 +83,19 @@ def root_for_fpath(fn: str) -> str:
     return candidate
 
 
+def checked_root_for_fpath(path: str) -> str:
+    """Return the dataset root of path, or raise ValueError if path is in an undescribed derivative folder."""
+    path = os.path.abspath(path)
+    dataset_root = root_for_fpath(path)
+    if os.path.relpath(path, dataset_root).split(os.sep)[0] == 'derivatives':
+        raise ValueError(
+            f"{path} is in the derivatives tree of the dataset {dataset_root}, and no "
+            "dataset_description.json marks it as a dataset of its own. Add a "
+            "dataset_description.json to the root folder of the derivative dataset."
+        )
+    return dataset_root
+
+
 def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
     """Generate a query dictionary (of entities) for a given file path in a BIDS dataset."""
     layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")

@@ -11,7 +11,7 @@ from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
-from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
+from eegprep.functions.studyfunc.pop_savestudy import _study_for_mat, _write_study_v73, pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
 from eegprep.functions.studyfunc.pop_importgroupvar import pop_importgroupvar
@@ -22,12 +22,14 @@ from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
+from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
-from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, zero_bytes
 
 
 def _eeg(setname="demo", *, subject="", condition="", group="", session=None, run=None, srate=250.0):
@@ -297,6 +299,65 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         std_makedesign(study, alleeg, 1, variable1="missing")
     with pytest.raises(ValueError, match="Cannot select"):
         std_selectdesign(study, alleeg, 3)
+
+
+@pytest.mark.parametrize("designind", [1, 2])
+@pytest.mark.parametrize("variable2", [None, "none", ""])
+def test_std_makedesign_group_default_and_history(designind, variable2):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg(f"{subject}_{condition}", subject=subject, condition=condition, group=group)
+            for subject, group in (("S01", "g1"), ("S02", "g2"))
+            for condition in ("pre", "post")
+        ],
+    )
+    options = {} if variable2 is None else {"variable2": variable2}
+    result, command = std_makedesign(study, alleeg, designind, variable1="condition", return_com=True, **options)
+    assert result["currentdesign"] == designind
+    variables = result["design"][designind - 1]["variable"]
+    labels = [variable["label"] for variable in variables]
+    if variable2 is None:
+        assert labels == ["condition", "group"]
+        assert variables[1]["value"] == ["g1", "g2"]
+        explicit = std_makedesign(study, alleeg, designind, variable1="condition", variable2="group")
+        assert variables == explicit["design"][designind - 1]["variable"]
+    else:
+        assert labels == ["condition"]
+
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][designind - 1]["variable"] == variables
+
+    result, alleeg = std_precomp(result, alleeg, [1], erp="on")
+    _, cells, *_ = std_erpplot(result, alleeg, channels=[1], noplot="on")
+    assert len(cells) == 2
+    if variable2 is None:
+        assert [len(row) for row in cells] == [2, 2]
+        assert all(cell.shape[-1] == 1 for row in cells for cell in row)
+    else:
+        assert all(cell.shape[-1] == 2 for cell in cells)
+
+
+@pytest.mark.parametrize(
+    ("groups", "options", "expected"),
+    [
+        (("", ""), {"variable1": "condition"}, "condition"),
+        (("g1", "g1"), {"variable1": "condition"}, "condition"),
+        (("g1", "g2"), {"variable1": "condition", "defaultdesign": "forceoff"}, "condition"),
+        (("g1", "g2"), {"variable1": "group"}, "group"),
+    ],
+)
+def test_std_makedesign_skips_group_default(groups, options, expected):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="pre", group=groups[0]),
+            _eeg("two", subject="S02", condition="post", group=groups[1]),
+        ],
+    )
+    result = std_makedesign(study, alleeg, 1, **options)
+    assert [variable["label"] for variable in result["design"][0]["variable"]] == [expected]
 
 
 def test_std_makedesign_delfiles_off_preserves_cached_measures():
@@ -573,6 +634,33 @@ def test_pop_loadstudy_unreadable_file_names_the_file(tmp_path, payload):
         pop_loadstudy(path, load_datasets=False)
 
 
+def test_pop_loadstudy_damaged_compressed_mat_names_the_file(tmp_path):
+    intact = tmp_path / "intact.study"
+    savemat(intact, {"STUDY": {"name": "demo", "notes": "abc" * 500}}, do_compression=True)
+    path = tmp_path / "damaged.study"
+    zero_bytes(intact, path, 200)
+    with pytest.raises(
+        ValueError, match=r"pop_loadstudy.*damaged\.study.*not a valid STUDY file.*intact copy"
+    ) as raised:
+        pop_loadstudy(path, load_datasets=False)
+    assert raised.value.__cause__ is not None
+
+
+@pytest.mark.parametrize("start", [800, 2200, 20000])
+def test_pop_loadstudy_damaged_mat73_names_the_file(tmp_path, start):
+    study, _alleeg = pop_study(None, [_eeg("first", subject="S01", condition="target")], name="Damaged")
+    intact = tmp_path / "intact.study"
+    _write_study_v73(intact, _study_for_mat(study))
+    assert pop_loadstudy(intact, load_datasets=False)[0]["name"] == "Damaged"
+    path = tmp_path / "damaged.study"
+    zero_bytes(intact, path, start)
+    with pytest.raises(
+        ValueError, match=r"pop_loadstudy.*damaged\.study.*not a valid STUDY file.*intact copy"
+    ) as raised:
+        pop_loadstudy(path, load_datasets=False)
+    assert raised.value.__cause__ is not None
+
+
 def test_pop_loadstudy_missing_study_file_stays_file_not_found(tmp_path):
     with pytest.raises(FileNotFoundError, match="absent.study"):
         pop_loadstudy(tmp_path / "absent.study", load_datasets=False)
@@ -669,6 +757,31 @@ def test_design_variable_helpers_build_factors_and_matrices():
     np.testing.assert_array_equal(catflag, np.asarray([True, True, False, False]))
 
 
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [
+        (["S01", "S02"], ["S01"]),
+        (["S03", "S01"], ["S01", "S03"]),
+        (["S02"], ["S01", "S03", "S09"]),
+        ([], ["S01", "S03", "S09"]),
+        (["", "S01", "S03"], ["S01", "S03", "S09"]),
+        (["S01", "", "S03"], ["S01", "S03"]),
+        (np.array([["", "S01", "S03"]], dtype=object), ["S01", "S03", "S09"]),
+        ("S03", ["S03"]),
+    ],
+)
+def test_rebuild_updates_selected_subjects_after_rename(selected, expected):
+    study, alleeg = pop_study(
+        None, [_eeg(condition, subject=f"S0{i}", condition=condition) for i, condition in enumerate("abc", 1)]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition")
+    study["design"][0]["cases"]["value"] = selected
+    study["datasetinfo"][1]["subject"] = "S09"
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["design"][0]["cases"]["value"] == expected
+
+
 def test_rebuild_keeps_selected_condition_until_it_is_constant():
     study, alleeg = pop_study(
         None, [_eeg("pre", subject="S01", condition="pre"), _eeg("post", subject="S01", condition="post")]
@@ -720,6 +833,39 @@ def test_rebuild_drops_missing_group_selection_only_in_requested_design():
     assert updated["design"][0]["variable"] == []
     assert updated["design"][1] == study["design"][1]
     assert updated["currentdesign"] == 2
+
+
+@pytest.mark.parametrize("field", ["group", "condition"])
+def test_rebuild_keeps_cleared_study_label(field):
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", **{field: "a"}), _eeg("two", subject="S02", **{field: "b"})]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1=field, values1=["a"])
+    assert study["design"][0]["variable"][0]["value"] == ["a"]
+    study["datasetinfo"][0][field] = ""
+
+    rebuilt = std_rebuilddesign(study, alleeg)
+    assert rebuilt["datasetinfo"][0][field] == ""
+    assert rebuilt[field] == ["b"]
+    assert rebuilt["design"][0]["variable"] == []
+    assert alleeg[0][field] == "a"
+
+
+@pytest.mark.parametrize("field", ["session", "run"])
+def test_checkset_keeps_cleared_study_number(field):
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", **{field: 1}), _eeg("two", subject="S02", **{field: 2})]
+    )
+    study["datasetinfo"][0][field] = []
+
+    checked, _ = std_checkset(study, alleeg)
+    assert checked["datasetinfo"][0][field] == []
+    assert alleeg[0][field] == 1
+
+
+def test_pop_study_assigns_missing_subjects():
+    study, _ = pop_study(None, [_eeg("one"), _eeg("two")])
+    assert study["subject"] == ["S1", "S2"]
 
 
 def test_rebuild_keeps_condition_after_reload_with_variable_length_trial_events(epochs, tmp_path):
