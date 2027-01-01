@@ -179,6 +179,18 @@ installs (``uv add "eegprep[iclabel]"``):
    EEG, flag_com = pop_icflag(EEG, return_com=True)
    EEG, remove_com = pop_subcomp(EEG, [], return_com=True)
 
+``pop_subcomp(EEG, [])`` leaves the dataset unchanged if ``gcompreject`` is
+missing or empty. If every flag is false, it rebuilds the data from all
+components, appends " pruned with ICA" to the set name and clears all
+rejection marks. With full rank ICA, only rounding changes the data
+(about 0.000061 µV at most on the cleaned sample ``eeglab_data.set``).
+With fewer components than channels, reconstruction removes any signal the
+components cannot represent, just as it does when a component is flagged.
+If you list every component with ``keepcomp=1``, ``pop_subcomp`` warns that all
+components were retained, leaves the data unchanged, and returns an empty
+history command when ``return_com=True``. The development version of EEGLAB
+does the same since December 27, 2026. Earlier versions raise an error.
+
 ``pop_iclabel`` stores class probabilities in
 ``EEG["etc"]["ic_classification"]["ICLabel"]["classifications"]``. The class
 order is Brain, Muscle, Eye, Heart, Line Noise, Channel Noise, and Other.

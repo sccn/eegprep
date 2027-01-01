@@ -282,7 +282,16 @@ File > Import data > Using EEGPrep functions and plugins has direct entries
 for BrainVision headers and Analyzer MATLAB exports, Neuroscan CNT and EEG,
 EGI Simple Binary RAW and MFF, and numeric arrays. Each import records its own
 reader in session history, so the command can be replayed in the console.
+Running ``pop_loadcnt`` or ``pop_loadeeg`` in the console records the import
+once in ``EEG.history``, with or without assignment to ``EEG``. Replaying
+the command creates a new dataset with its own single import entry.
 For EEGLAB ``.set`` files, use File > Load existing dataset.
+
+A plugin can name its file dialog and show only matching files at first.
+For example, the Neuroscan CNT picker lists ``.cnt`` and ``.CNT`` files.
+The EEG picker lists ``.eeg`` and ``.EEG`` files. Choose **All files** to
+see every file in the folder. Cancel leaves the current dataset and history
+unchanged.
 
 Using the MNE-IO interface (``pop_mneio``) opens a continuous MNE recording
 from a file or folder. The recording becomes the current dataset in the GUI
