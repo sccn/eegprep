@@ -251,18 +251,17 @@ def _stringify_mixed_event_types(events, *, limit: int | None):
     ``eeg_checkset.m`` line 395 inspects every event. Lines 1236-1242
     inspect the first 100. Either way, a mix converts every typed event.
     """
-    rows = _event_dict_rows(events)
-    typed = [event for event in rows if "type" in event]
-    sample = typed if limit is None else typed[:limit]
-    if not sample:
-        return
-    if all(_event_type_is_text(event["type"]) for event in sample):
-        return
-    if all(_event_type_is_number(event["type"]) for event in sample):
+    if not _has_mixed_event_types(events, limit=limit):
         return
     logger.warning("eeg_checkset: converting all event types to strings")
-    for event in typed:
-        event["type"] = _matlab_num2str(event["type"])
+    for event in _event_dict_rows(events):
+        if "type" in event:
+            event["type"] = _matlab_num2str(event["type"])
+
+
+def _has_mixed_event_types(events, *, limit: int | None) -> bool:
+    types = [event["type"] for event in _event_dict_rows(events) if "type" in event][:limit]
+    return not all(map(_event_type_is_text, types)) and not all(map(_event_type_is_number, types))
 
 
 def _event_dict_rows(events):
@@ -497,6 +496,7 @@ def _normalize_optional_fields(EEG):
                 value = np.asarray(records, dtype=object)
         EEG[field] = value
 
+    EEG.setdefault('eventdescription', np.array([]))
     for field in ('eventdescription', 'epochdescription'):
         value = EEG.get(field, [])
         if isinstance(value, np.ndarray) and value.ndim == 1 and value.dtype.kind == 'U':
@@ -510,6 +510,23 @@ def _normalize_optional_fields(EEG):
         if isinstance(value, (list, np.ndarray, int, float, np.number)):
             value = np.atleast_1d(value)
         EEG[field] = value
+
+
+def _match_event_descriptions(EEG):
+    """Keep one description per event field (eeg_checkset.m lines 896-910)."""
+    fields = event_field_names(EEG['event'], include_urevent=True)
+    descriptions = EEG['eventdescription']
+    if isinstance(descriptions, dict):
+        descriptions = [descriptions.get(field, '') for field in fields]
+    elif isinstance(descriptions, np.ndarray) and descriptions.dtype.kind in 'OU':
+        if descriptions.size == len(fields):
+            return
+        descriptions = descriptions.ravel(order='F').tolist()
+    else:
+        # MATLAB replaces a value that is not a cell with cell(1, n), which holds [] and not ''.
+        descriptions = [np.empty((0, 0)) for _ in fields]
+    descriptions = descriptions[: len(fields)] + [''] * (len(fields) - len(descriptions))
+    EEG['eventdescription'] = apply_field_rules('eventdescription', descriptions)
 
 
 def _set_ref_from_first_channel(EEG) -> None:
@@ -779,6 +796,9 @@ def eeg_checkset(EEG, *checks):
     except exception_type as e:
         logger.error("Error computing ICA inverse weights: " + str(e))
 
+    consistency = any(isinstance(check, str) and check.lower() == 'eventconsistency' for check in checks)
+    mixed_types = _has_mixed_event_types(EEG.get('event'), limit=None if consistency else 100)
+
     # Handle optional check modes (matches MATLAB's eeg_checkset(EEG, 'mode') API)
     for check in checks:
         if isinstance(check, str) and check.lower() == 'eventconsistency':
@@ -805,6 +825,8 @@ def eeg_checkset(EEG, *checks):
     ):
         logger.warning('Inconsistency between urevent (backup) and event structures, removing urevent structure')
         EEG['urevent'] = np.array([])
+
+    _match_event_descriptions(EEG)
 
     # Build epoch structure from events (for epoched data)
     # This matches MATLAB's eeg_checkset behavior (lines 611-670 in eeg_checkset.m)
@@ -895,6 +917,10 @@ def eeg_checkset(EEG, *checks):
         if isinstance(EEG['event'], list):
             EEG['event'] = np.asarray(EEG['event'], dtype=object)
         EEG['epoch'] = np.array([], dtype=object)
+        # After converting mixed types, eeg_checkset.m calls itself (lines 413 and 1255)
+        # and so matches the descriptions again without event.epoch.
+        if mixed_types:
+            _match_event_descriptions(EEG)
 
     # check if EEG['data'] is 3D
     if not data_on_disk and 'data' in EEG and EEG['data'].ndim == 3:

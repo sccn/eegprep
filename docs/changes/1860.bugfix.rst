@@ -1,0 +1,3 @@
+``eeg_checkset`` now matches ``EEG["eventdescription"]`` to the event fields on
+every call, cutting extra entries, padding missing ones with empty strings, and
+emptying ``eventdescription`` when ``EEG["event"]`` is empty.

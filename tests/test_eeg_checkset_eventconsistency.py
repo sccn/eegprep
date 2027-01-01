@@ -103,12 +103,12 @@ def test_removing_last_event_preserves_structured_epoch_labels(two_trials):
     assert result['epoch'].tolist() == [{'cond': 'A'}, {'cond': 'B'}]
 
 
-def test_initially_empty_events_keep_epochs_and_descriptions(two_trials):
+def test_initially_empty_events_keep_epochs_and_clear_descriptions(two_trials):
     two_trials['event'] = []
     epochs = deepcopy(two_trials['epoch'].tolist())
     result = eeg_checkset(two_trials, 'eventconsistency')
     assert result['epoch'].tolist() == epochs
-    assert result['eventdescription'].tolist() == ['stimulus', 'time', 'trial']
+    assert result['eventdescription'].size == 0
 
 
 def test_surviving_event_rebuilds_links_and_keeps_labels(two_trials):
