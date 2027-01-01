@@ -130,32 +130,27 @@ def import_dataset(
     if dependency_error is not None:
         return dependency_error
 
-    if subject or task:
-        files = bids_list_eeg_files(
-            str(root_path),
-            subjects=() if subject is None else [_normalize_entity(subject, "sub")],
-            tasks=() if task is None else [_normalize_entity(task, "task")],
-        )
-        if not files:
-            return _error(
-                "BIDS_EEG_FILES_MISSING",
-                "No BIDS EEG files matched the requested subject/task filters.",
-                path=root_path,
+    try:
+        if subject or task:
+            files = bids_list_eeg_files(
+                str(root_path),
+                subjects=() if subject is None else [_normalize_entity(subject, "sub")],
+                tasks=() if task is None else [_normalize_entity(task, "task")],
             )
-        EEG, history, warnings = _import_bids_file(Path(files[0]))
-    else:
-        if root_path.is_file():
+        elif root_path.is_file():
             files = [str(root_path)]
-            EEG, history, warnings = _import_bids_file(root_path)
         else:
             files = bids_list_eeg_files(str(root_path))
-            if not files:
-                return _error(
-                    "BIDS_EEG_FILES_MISSING",
-                    "No supported BIDS EEG files were found.",
-                    path=root_path,
-                )
-            EEG, history, warnings = _import_bids_file(Path(files[0])) if files else ([], "", [])
+    except ValueError as exc:
+        return _error("BIDS_VALIDATION_FAILED", str(exc), path=root_path)
+    if not files:
+        message = (
+            "No BIDS EEG files matched the requested subject/task filters."
+            if subject or task
+            else "No supported BIDS EEG files were found."
+        )
+        return _error("BIDS_EEG_FILES_MISSING", message, path=root_path)
+    EEG, history, warnings = _import_bids_file(Path(files[0]))
     if isinstance(EEG, list):
         EEG = EEG[0]
     destination = output_path(output, overwrite=overwrite)
