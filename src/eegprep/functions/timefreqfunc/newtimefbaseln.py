@@ -30,6 +30,7 @@ def newtimefbaseln(
         basenorm: ``"on"`` for z-like baseline normalization.
         commonbase: Average baseline spectra across a list of power arrays.
         singletrials: Whether trials remain present on the last axis.
+            This has no effect on a ``freqs x times`` array, which has no trial axis.
         trialbase: Trial baseline mode from ``newtimef``.
 
     Returns:
@@ -103,8 +104,8 @@ def _baseline_mean_std(
             mean = mean[:, np.newaxis]
         return _broadcast_baseline(mean, values), np.ones_like(_broadcast_baseline(mean, values))
 
-    time_axis = values.ndim - 2
-    if str(singletrials).lower() == "on" and str(trialbase).lower() == "off":
+    time_axis = 1 if values.ndim == 2 else values.ndim - 2
+    if values.ndim > 2 and str(singletrials).lower() == "on" and str(trialbase).lower() == "off":
         baseline_source = np.nanmean(values, axis=-1)
     else:
         baseline_source = values

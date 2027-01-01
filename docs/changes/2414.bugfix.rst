@@ -1,0 +1,3 @@
+``newtimefbaseln`` now computes the baseline over time for each frequency in a
+``freqs x times`` power array. Previously, it raised an error or returned
+incorrect ratios depending on the number of frequencies.

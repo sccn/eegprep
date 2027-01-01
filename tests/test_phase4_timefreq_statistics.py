@@ -249,6 +249,34 @@ def test_reference_newtimef_original_baseline_formulas(eeglab_backend):
         assert np.all(np.abs(expected - actual) < 1e-8)
 
 
+@pytest.mark.parametrize("singletrials", ["off", "on"])
+@pytest.mark.parametrize("basenorm", ["off", "on"])
+def test_newtimefbaseln_two_dimensional_power(singletrials, basenorm):
+    times = np.array([-300, -200, -100, 100, 200])
+    power = np.array([[1, 2, 3, 6, 8.0], [2, 4, 6, 10, 12.0], [1, 1, 4, 2, 3.0]])
+    original = power.copy()
+
+    corrected, indices, baseline = newtimefbaseln(
+        power, times, baseline=0, singletrials=singletrials, basenorm=basenorm
+    )
+
+    means = np.array([2, 4, 2])
+    expected = original / means[:, None]
+    if basenorm == "on":
+        expected = (original - means[:, None]) / np.array([1, 2, np.sqrt(3)])[:, None]
+    np.testing.assert_allclose(corrected, expected, rtol=1e-12, atol=1e-12)
+    np.testing.assert_array_equal(indices, [0, 1, 2])
+    np.testing.assert_array_equal(baseline, means)
+    np.testing.assert_array_equal(power, original)
+
+
+@pytest.mark.parametrize("singletrials", ["off", "on"])
+def test_newtimefbaseln_more_baseline_samples_than_frequencies(singletrials):
+    power = np.array([[1, 2, 3, 6, 8.0], [2, 4, 6, 10, 12.0]])
+    corrected, _, _ = newtimefbaseln(power, [-300, -200, -100, 100, 200], baseline=0, singletrials=singletrials)
+    np.testing.assert_array_equal(corrected, [[0.5, 1, 1.5, 3, 4], [0.5, 1, 1.5, 2.5, 3]])
+
+
 def test_newtimef_upstream_fft_wavelet_and_baseline_formulas_match_exactly():
     data = np.random.RandomState(0).rand(100, 10)
     output_times = np.arange(20, 81, 10) * 10
@@ -1409,12 +1437,14 @@ def test_timefreq_helpers_match_eeglab_deterministic_outputs(tmp_path):
                 'timestretch', {{[20 80; 24 76], [22; 78]}}, 'verbose', 'off');
             [PP,baseln,mbase] = newtimefbaseln(P, time_values, 'baseline', [-200 0], ...
                 'basenorm', 'off', 'trialbase', 'off', 'verbose', 'off');
+            [PP2,baseln2,mbase2] = newtimefbaseln(P(:,:,1), time_values, 'baseline', [-200 0], ...
+                'basenorm', 'on', 'verbose', 'off');
             tw = timewarp([1 3 5], [1 2 5]);
             aw = angtimewarp([1 3 5], [1 2 5], [0 pi/2 pi -pi/2 0]);
             [calc_cycles, widths_table] = tf_cycle_calc('freqs', [10 20], 'width', 0.2, 'width_unit', 'fwhm_t');
             save('{_matlab_string(output)}', 'wav1', 'wav2', 'cycles', 'freqresol', 'timeresol', ...
                 'dft2wav1', 'dft2wav2', 'tf', 'freqs', 'times', 'tfstretch', 'stretchfreqs', 'stretchtimes', ...
-                'PP', 'baseln', 'mbase', ...
+                'PP', 'baseln', 'mbase', 'PP2', 'baseln2', 'mbase2', ...
                 'tw', 'aw', 'calc_cycles', 'widths_table');
             """,
             nargout=0,
@@ -1476,6 +1506,10 @@ def test_timefreq_helpers_match_eeglab_deterministic_outputs(tmp_path):
     np.testing.assert_allclose(py_power, matlab["PP"], rtol=1e-12, atol=1e-12)
     np.testing.assert_array_equal(py_baseln + 1, np.asarray(matlab["baseln"], dtype=int).ravel())
     np.testing.assert_allclose(py_mbase, matlab["mbase"], rtol=1e-12, atol=1e-12)
+    power2, indices2, baseline2 = newtimefbaseln(power[:, :, 0], time_values, baseline=[-200, 0], basenorm="on")
+    np.testing.assert_allclose(power2, matlab["PP2"], rtol=1e-12, atol=1e-12)
+    np.testing.assert_array_equal(indices2 + 1, matlab["baseln2"])
+    np.testing.assert_allclose(baseline2, matlab["mbase2"], rtol=1e-12, atol=1e-12)
     np.testing.assert_allclose(timewarp([1, 3, 5], [1, 2, 5]), matlab["tw"], rtol=1e-12, atol=1e-12)
     np.testing.assert_allclose(
         angtimewarp([1, 3, 5], [1, 2, 5], [0, np.pi / 2, np.pi, -np.pi / 2, 0]),
