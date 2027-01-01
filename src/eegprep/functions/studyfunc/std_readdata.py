@@ -141,9 +141,9 @@ def std_readtopo(
     cluster_index = _component_cluster_index(study, clusters)
     cluster = clusters_list[cluster_index - 1]
     source = clusters_list[0] if cluster_index > 1 else cluster
-    if "topo" not in source:
+    if "topodata" not in source:
         raise ValueError("component scalp topographies have not been precomputed")
-    aligned = align_component_cache(study, source, np.asarray(source["topo"], dtype=float), "scalp topography")
+    aligned = align_component_cache(study, source, np.asarray(source["topodata"], dtype=float), "scalp topography")
     data = aligned.data
     if cluster_index > 1:
         dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
