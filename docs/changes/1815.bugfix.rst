@@ -1,0 +1,2 @@
+``pop_rmbase`` now names both limits, in ms, when a baseline time range
+contains no samples, with the same error text as EEGLAB.

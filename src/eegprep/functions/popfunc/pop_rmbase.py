@@ -276,7 +276,7 @@ def _baseline_indices(
             raise ValueError("pop_rmbase(): Bad time range")
         indices = np.where((times >= values[0]) & (times <= values[-1]))[0]
         if indices.size == 0:
-            raise ValueError("pop_rmbase(): time range does not contain samples")
+            raise ValueError(f"pop_rmbase(): Bad time range: {values[0]:g} to {values[-1]:g} ms contains no samples")
         return indices.astype(int), []
     if _has_values(pointrange):
         values = _parse_numeric_vector(pointrange, dtype=float)
