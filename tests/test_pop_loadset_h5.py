@@ -21,6 +21,7 @@ sys.path.insert(0, 'src')
 from eegprep.functions.popfunc.pop_loadset_h5 import _read_value, pop_loadset_h5
 from eegprep.functions.popfunc.eeg_compare import eeg_compare
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 
 
 # MATLAB R2025b, pop_saveset onefile v7.3. MATLAB appended string event types
@@ -74,6 +75,21 @@ def test_invalid_string_subsystem(tmp_path, damage):
                 file.create_dataset('#subsystem#/MCOS', shape=(0,), dtype=h5py.ref_dtype)
         with pytest.raises(ValueError, match='MCOS'):
             _read_value(file.get('EEG', file)['chaninfo/nosedir'])
+
+
+@pytest.mark.parametrize('kind', ['set', 'study'])
+def test_damaged_string_names_the_file(tmp_path, kind):
+    path = tmp_path / f'damaged.{kind}'
+    shutil.copyfile(STRING_SET, path)
+    with h5py.File(path, 'r+') as file:
+        node = file['chaninfo/nosedir']
+        node[...] = np.zeros_like(node[()])
+        if kind == 'study':
+            file.move('chaninfo', 'STUDY/chaninfo')
+
+    with pytest.raises(ValueError, match=rf'pop_load{kind}.*damaged\.{kind}.*not a valid') as raised:
+        pop_loadset(path) if kind == 'set' else pop_loadstudy(path, load_datasets=False)
+    assert 'nosedir' in str(raised.value.__cause__)
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")

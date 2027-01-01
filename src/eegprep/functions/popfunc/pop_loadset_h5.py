@@ -7,8 +7,13 @@ import numpy as np
 
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules
 
-# h5py raises these when it cannot read the HDF5 structure.
-H5_DAMAGE_ERRORS = (OSError, RuntimeError, KeyError)
+
+class MatlabStringError(ValueError):
+    """A MATLAB string that cannot be decoded."""
+
+
+# h5py raises the first three when it cannot read the HDF5 structure.
+H5_DAMAGE_ERRORS = (OSError, RuntimeError, KeyError, MatlabStringError)
 
 
 def pop_loadset_h5(file_name):
@@ -116,19 +121,19 @@ def _load_mcos_strings(file):
 def _read_mcos_string(node, field, mcos_cache):
     stub = node[()].reshape(-1)
     if len(stub) < 4 or stub[0] != 0xDD000000 or not 0 < int(stub[1]) <= len(stub) - 3:
-        raise ValueError(f'Invalid MCOS string reference for {field}')
+        raise MatlabStringError(f'Invalid MCOS string reference for {field}')
     start = 2 + int(stub[1])
     dims = tuple(int(n) for n in stub[2:start])
     ids = stub[start:-1]
     if len(ids) != math.prod(dims):
-        raise ValueError(f'Invalid MCOS string dimensions for {field}')
+        raise MatlabStringError(f'Invalid MCOS string dimensions for {field}')
     try:
         if 'strings' not in mcos_cache:
             mcos_cache['strings'] = _load_mcos_strings(node.file)
         table = mcos_cache['strings']
         items = [table[oid] if oid else '' for oid in ids]
-    except (KeyError, IndexError) as exc:
-        raise ValueError(f'Invalid MCOS string reference for {field}') from exc
+    except (KeyError, IndexError, ValueError) as exc:
+        raise MatlabStringError(f'Invalid MCOS string reference for {field}: {exc}') from exc
     if len(items) == 1:
         return items[0]
     result = np.empty(len(items), dtype=object)
