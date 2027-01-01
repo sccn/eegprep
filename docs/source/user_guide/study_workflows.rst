@@ -629,6 +629,10 @@ To pool groups within each condition, pass ``variable2="none"`` or
 ``variable2=""``. If you remove group in the editor, replaying the recorded
 command keeps it removed.
 
+If a design has at least three variables and all are categorical,
+``std_makedesign`` stores variables limited to one value last while keeping
+the original order in the recorded command.
+
 The Study design editor edits subjects, design names, and independent
 variables. **New** under the variable list opens **Add variable**. A continuous
 trial factor such as ``rt`` is stored on ``STUDY.design`` with pairing ``off``.

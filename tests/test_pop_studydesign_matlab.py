@@ -28,6 +28,7 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     pop_studydesign_dialog_spec,
 )
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from tests.fixtures import create_test_eeg
 from tests.matlab_batch_engine import read_matlab_value
@@ -267,7 +268,7 @@ def test_pop_studydesign_history_matches_eeglab_designs(tmp_path):
     state = _editor_state(created, alleeg)
     apply_studydesign_select(state, 4)
     assert apply_studydesign_delete(state) is None
-    edited, _alleeg, delete_command = _commit(created, alleeg, state)
+    edited, alleeg, delete_command = _commit(created, alleeg, state)
 
     assert "name='Factors'" in create_command
     assert "['standard', 'target']" in create_command
@@ -278,6 +279,19 @@ def test_pop_studydesign_history_matches_eeglab_designs(tmp_path):
     assert "name='Discarded'" in create_command
     assert "del STUDY['design'][3]" in delete_command
     assert [design["name"] for design in edited["design"]] == ["STUDY.design 1", "Factors", "Design 3"]
+
+    final, design_command = std_makedesign(
+        edited,
+        alleeg,
+        4,
+        variable1="condition",
+        values1=["standard"],
+        variable2="subject",
+        values2=["S01", "S02"],
+        variable3="rt",
+        values3=[300, 450],
+        return_com=True,
+    )
 
     engine = get_eeglab("MAT", auto_file_roundtrip=False)
     loads = []
@@ -304,13 +318,17 @@ def test_pop_studydesign_history_matches_eeglab_designs(tmp_path):
         )
         engine.eval("[STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);", nargout=0)
         engine.eval("[STUDY, alltrialinfo] = std_maketrialinfo(STUDY, ALLEEG);", nargout=0)
-        for statement in [*_matlab_history(create_command), *_matlab_history(delete_command)]:
+        for statement in [
+            *_matlab_history(create_command),
+            *_matlab_history(delete_command),
+            *_matlab_history(design_command),
+        ]:
             engine.eval(statement, nargout=0)
         matlab_designs = _canonical_designs(read_matlab_value(engine, "STUDY.design", tmp_path))
         matlab_current = int(read_matlab_value(engine, "STUDY.currentdesign", tmp_path))
     finally:
         engine.eval("clear STUDY ALLEEG alltrialinfo com index;", nargout=0)
 
-    python_designs = _canonical_designs(edited["design"])
+    python_designs = _canonical_designs(final["design"])
     assert matlab_designs == python_designs
-    assert matlab_current == int(edited["currentdesign"])
+    assert matlab_current == int(final["currentdesign"])

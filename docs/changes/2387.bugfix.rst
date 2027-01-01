@@ -1,0 +1,3 @@
+In designs with three or more categorical variables and no continuous variables,
+``std_makedesign`` now places variables limited to one value last, as EEGLAB does.
+The recorded command keeps the original order.
