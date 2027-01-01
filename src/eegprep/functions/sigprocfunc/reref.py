@@ -82,7 +82,11 @@ def reref(
         work[chansin_array, :] = _huber_average_reference(work[chansin_array, :], float(huber))
     elif ref_indices:
         mean_data = work[np.asarray(ref_indices), :].mean(axis=0)
-        work[chansin_array, :] = work[chansin_array, :] - mean_data
+        if original_dtype == np.float32 and len(ref_indices) > 1:
+            columns = [chansin.index(idx) for idx in ref_indices]
+            work[chansin_array] = _float32_reference(work[chansin_array], columns)
+        else:
+            work[chansin_array, :] = work[chansin_array, :] - mean_data
     else:
         block = work[chansin_array, :]
         work[chansin_array, :] = block - block.mean(axis=0)
@@ -107,6 +111,19 @@ def reref(
     if np.issubdtype(original_dtype, np.floating):
         out = out.astype(original_dtype, copy=False)
     return out, locs, removed, mean_data
+
+
+def _float32_reference(data: np.ndarray, columns: list[int]) -> np.ndarray:
+    # Accumulate reref.m:236 in channel order, as observed with Apple Accelerate.
+    weights = np.eye(len(data))
+    np.subtract.at(weights, (slice(None), columns), 1 / len(columns))
+    result = np.zeros(data.shape, dtype=np.float32)
+    for row, coefficients in enumerate(weights.astype(np.float32)):
+        # Skip zero weights so unrelated NaNs stay local. The float64 samples
+        # let the product and sum round together on each float32 assignment.
+        for col in np.flatnonzero(coefficients):
+            result[row] += coefficients[col] * data[col]
+    return result
 
 
 def _copy_locs(elocs: Any) -> list[dict[str, Any]] | None:

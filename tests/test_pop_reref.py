@@ -19,10 +19,12 @@ import scipy.io
 sys.path.insert(0, 'src')
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.sigprocfunc.reref import reref
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.utils.testing import DebuggableTestCase
 from tests.eeglab_tests import assert_matlab_near, eeglab_test
+from tests.fixtures import SAMPLE_DATASET_PATH
 from tests.fuzz.catalog import freeze_params
 from tests.fuzz.harness import EEGSpec, FuzzCase, dispatch_python, materialize_eeg
 import importlib
@@ -77,6 +79,48 @@ def test_pop_reref_current_suite_standard_method_with_multiple_references():
     expected_reference = eeg["data"][[0, 1]].mean(axis=0)
     np.testing.assert_allclose(output["data"], eeg["data"][[2]] - expected_reference)
     assert output["chanlocs"][0]["ref"] == output["ref"] == "Ch1 Ch2 "
+
+
+@pytest.mark.parametrize("nchan, refs, rows", [(6, [2, 1], 4), (6, [3, 1, 2], 3), (16, [2, 1], 14)])
+def test_pop_reref_explicit_float32(eeglab_matlab_engine, tmp_path, nchan, refs, rows):
+    mat_path = tmp_path / "reref.mat"
+    dataset = SAMPLE_DATASET_PATH.as_posix().replace("'", "''")
+    destination = mat_path.as_posix().replace("'", "''")
+    channels = " ".join(map(str, refs))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('filename', '{dataset}'); "
+        f"EEG = pop_select(EEG, 'channel', 1:{nchan}); source = EEG.data; "
+        f"result = pop_reref(EEG, [{channels}]); data = result.data; "
+        f"save('{destination}', 'source', 'data', '-v7'); "
+        "clear EEG source result data;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(mat_path)
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), channel=list(range(nchan)))
+    assert eeg["data"].dtype == saved["source"].dtype == np.float32
+    np.testing.assert_array_equal(eeg["data"], saved["source"])
+
+    actual = pop_reref(eeg, refs)["data"]
+    assert actual.dtype == saved["data"].dtype == np.float32
+    assert actual.shape == saved["data"].shape == (rows, 30504)
+    np.testing.assert_array_equal(eeg["data"], saved["source"])
+    np.testing.assert_allclose(actual, saved["data"], atol=1e-6, rtol=1e-6)
+
+
+def test_reref_float32_kept_references_and_exclusions():
+    data = pop_loadset(str(SAMPLE_DATASET_PATH))["data"][:6, :12].copy().reshape(6, 4, 3)
+    data[1, 0, 0] = np.nan
+    data[4, 1, 2] = np.nan
+    original = data.copy()
+    actual, _, removed, mean = reref(data, ref=[4, 2], exclude=[0], keepref="on")
+
+    np.testing.assert_array_equal(data, original)
+    assert not removed
+    assert actual.shape == data.shape
+    expected_mean = data[[2, 4]].astype(float).mean(axis=0)
+    np.testing.assert_array_equal(mean, expected_mean.ravel())
+    np.testing.assert_array_equal(actual[0], data[0])
+    np.testing.assert_allclose(actual[1:], data[1:] - expected_mean, atol=1e-6, rtol=1e-6)
 
 
 def test_pop_reref_keeps_a_nan_on_its_channel():
