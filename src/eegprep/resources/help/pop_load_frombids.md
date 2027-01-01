@@ -30,6 +30,13 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+`eventtype` selects the column in `events.tsv` that supplies event labels.
+If you request a column other than `type` and the table lacks `trial_type`,
+the importer first renames `type` to `trial_type`. This lets
+`eventtype="trial_type"` use those values as labels. If the requested column
+is still missing, labels come from `type` when the table contains both
+`type` and `trial_type`. Otherwise the labels are empty.
+
 EEGPrep matches channel and electrode names exactly first, then ignores letter case
 for unmatched labels and keeps the recording's spelling. If `_channels.tsv` renames
 a channel, its electrode must match the recording's label exactly.
@@ -45,5 +52,11 @@ sidecars with the same `desc` before falling back to shared sidecars.
 
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.
+
+When lookup runs because all positions are missing, channel labels lose
+the first hyphen and everything after it. Use `Cz` to select `Cz-REF` after
+lookup. The suffix stays if positions already exist, `infer_locations=False`,
+or the loaded metadata identifies EGI equipment (`Manufacturer` contains
+`EGI` or `ManufacturersModelName` contains `GES`, ignoring case).
 
 See also: POP_IMPORTBIDS, POP_EXPORTBIDS, BIDS_PREPROC
