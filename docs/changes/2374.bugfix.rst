@@ -1,0 +1,1 @@
+STUDY ERP, spectrum, ERSP and ITC plots now show the EEGLAB error for several clusters or several channels with single trial statistics enabled. Channel scalp maps remain available.

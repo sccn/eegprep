@@ -468,6 +468,9 @@ Store reusable plot and statistics choices on the STUDY before plotting:
    STUDY = pop_erpparams(STUDY, timerange=[-200, 800], plotconditions="together")
    STUDY = pop_statparams(STUDY, condstats="on", method="perm", naccu=2000)
 
+With ``singletrials="on"``, plot one cluster or one channel at a time.
+To plot several channels with this setting, request a scalp map.
+
 For channel scalp maps, use ``topotime`` in milliseconds for ERP, ``topofreq``
 in Hz for spectra, and both for ERSP and ITC. Each limit selects the nearest
 sample on its axis. An exact tie selects the first sample. The map averages

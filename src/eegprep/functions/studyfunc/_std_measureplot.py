@@ -38,6 +38,7 @@ from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 logger = logging.getLogger(__name__)
 
 LINE_MEASURES = {"erp", "spec"}
+SINGLE_TRIAL_TARGETS_ERROR = "Cannot plot several {} on the same figure when using single trial statistics"
 PARAMETER_SECTIONS = {"erp": "erpparams", "spec": "specparams", "ersp": "erspparams", "itc": "erspparams"}
 PARAMETER_OPTIONS = {
     "filter",
@@ -125,6 +126,8 @@ def std_measureplot(
         raise ValueError("plotconditions and plotgroups must be 'apart' or 'together'")
 
     channels, clusters = _default_target(STUDY, datatype, channels, clusters, components)
+    if is_on(_statistics_config(STUDY, statistic_options, design=design).get("singletrials")):
+        _check_single_trial_targets(STUDY, datatype, parameters, channels, clusters)
     # std_plottf.m averages components with a plain mean before calling tftopo.
     averagemode = "ave"
     if channels is not None and datatype not in LINE_MEASURES:
@@ -267,6 +270,22 @@ def _statistics_config(study: dict[str, Any], overrides: dict[str, Any], *, desi
     while len(config["paired"]) < 2:
         config["paired"].append("off")
     return config
+
+
+def _check_single_trial_targets(
+    study: dict[str, Any], datatype: str, parameters: dict[str, Any], channels: Any, clusters: Any
+) -> None:
+    """Refuse several targets before reading data, as in std_erpplot.m and std_erspplot.m."""
+    if channels is None:
+        if len(_cluster_indices(study, clusters)) > 1:
+            raise ValueError(SINGLE_TRIAL_TARGETS_ERROR.format("components"))
+        return
+    if all_channels_requested(channels):
+        n_channels = len(channel_groups_holding(study, MEASURE_DATA_FIELDS[datatype]))
+    else:
+        n_channels = np.size(channels)
+    if n_channels > 1 and not _topography_requested(parameters, datatype):
+        raise ValueError(SINGLE_TRIAL_TARGETS_ERROR.format("channels"))
 
 
 def _read_grouped(

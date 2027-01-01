@@ -30,6 +30,7 @@ from eegprep import (
     std_erspplot,
     std_itcplot,
     std_precomp,
+    std_specplot,
     std_stat,
 )
 from eegprep.functions.studyfunc._std_measureplot import _plot_grouped_images
@@ -1049,6 +1050,79 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
                     }
                 )
     return pop_study(None, datasets, name="Deterministic 2 x 2 study")
+
+
+@pytest.fixture(scope="module")
+def single_trial_plot_study():
+    study, alleeg = _factorial_study()
+    for target in ("channels", "components"):
+        study, alleeg = std_precomp(
+            study,
+            alleeg,
+            target,
+            erp="on",
+            spec="on",
+            ersp="on",
+            itc="on",
+            erspparams={
+                "cycles": 0,
+                "padratio": 4,
+                "freqs": [8, 28],
+                "nfreqs": 6,
+                "freqscale": "linear",
+                "timesout": 10,
+            },
+        )
+    return study, alleeg
+
+
+@pytest.mark.parametrize(
+    ("plot", "scalp_map"),
+    [
+        (std_erpplot, {"topotime": 100}),
+        (std_specplot, {"topofreq": 10}),
+        (std_erspplot, {"topotime": [100, 200], "topofreq": [10, 20]}),
+        (std_itcplot, {"topotime": [100, 200], "topofreq": [10, 20]}),
+    ],
+    ids=["erp", "spec", "ersp", "itc"],
+)
+@pytest.mark.parametrize(
+    ("target", "stored", "singletrials", "error_target", "topography"),
+    [
+        pytest.param({"clusters": [1, 1]}, False, "on", "components", False, id="clusters"),
+        pytest.param({"channels": [1, 2]}, False, "on", "channels", False, id="channels"),
+        pytest.param({"channels": "channels"}, False, "on", "channels", False, id="all-channels"),
+        pytest.param({"clusters": [1, 1]}, True, None, "components", False, id="stored-clusters"),
+        pytest.param({"channels": [1, 2]}, True, None, "channels", False, id="stored-channels"),
+        pytest.param({"channels": "channels"}, True, None, "channels", False, id="stored-all-channels"),
+        pytest.param({}, True, None, "channels", False, id="stored-default-target"),
+        pytest.param({"clusters": [1]}, False, "on", None, False, id="one-cluster"),
+        pytest.param({"channels": [1]}, False, "on", None, False, id="one-channel"),
+        pytest.param({"channels": "channels"}, False, "on", None, True, id="scalp-map"),
+        pytest.param({"clusters": [1, 1]}, False, "off", None, False, id="multiple-clusters-trials-off"),
+        pytest.param({"channels": [1, 2]}, True, "off", None, False, id="override-stored-on"),
+    ],
+)
+def test_study_plot_single_trial_targets(
+    single_trial_plot_study, plot, scalp_map, target, stored, singletrials, error_target, topography
+):
+    study, alleeg = single_trial_plot_study
+    if stored:
+        study = pop_statparams(study, singletrials="on")
+    options = dict(target, noplot="on")
+    if singletrials is not None:
+        options["singletrials"] = singletrials
+    if topography:
+        options.update(scalp_map)
+
+    if error_target is None:
+        plot(study, alleeg, **options)
+    else:
+        with pytest.raises(ValueError) as error:
+            plot(study, alleeg, **options)
+        assert str(error.value) == (
+            f"Cannot plot several {error_target} on the same figure when using single trial statistics"
+        )
 
 
 @pytest.mark.gui
