@@ -381,6 +381,55 @@ def test_eeg_checkchanlocs_lower_form_preserves_datachan_flags_and_meg_defaults(
     assert info["topoplot"] == ["conv", "on", "headrad", 0.3]
 
 
+def test_eeg_getdatact_reads_only_requested_dat_rows(tmp_path):
+    path = tmp_path / "cut.dat"
+    eeg = dict(nbchan=3, pnts=4, trials=1, data=path.name, filepath=str(tmp_path))
+    np.arange(1, 7, dtype="<f4").tofile(path)
+    np.testing.assert_array_equal(eeg_getdatact(eeg, channel=1), [[[1], [2], [3], [4]]])
+    with pytest.raises(ValueError, match="Incomplete channel 2"):
+        eeg_getdatact(eeg, channel=2)
+    with pytest.raises(ValueError, match="Cannot seek to channel 3"):
+        eeg_getdatact(eeg, channel=3)
+    for options in ({}, {"channel": [1, 2, 3]}, {"channel": [1, 1, 1]}):
+        with pytest.raises(ValueError, match="contains 6 values; expected 12"):
+            eeg_getdatact(eeg, **options)
+
+    np.arange(1, 9, dtype="<f4").tofile(path)
+    with pytest.raises(ValueError, match="Incomplete channel 3"):
+        eeg_getdatact(eeg, channel=3)
+
+
+def test_eeg_getdatact_removes_stored_component_from_cut_dat(tmp_path):
+    eeg = _eeg()
+    eeg["data"] = eeg["data"].astype("<f4")
+    eeg["data"][:-1].tofile(tmp_path / "cut.dat")
+    disk = {**eeg, "data": "cut.dat", "filepath": str(tmp_path)}
+    expected = eeg_getdatact(eeg, channel=1, rmcomps=[1])
+    np.testing.assert_array_equal(eeg_getdatact(disk, channel=1, rmcomps=[1]), expected, strict=True)
+
+
+def test_eeg_getdatact_epoched_dat_matches_memory(tmp_path, five_channels_and_montage):
+    eeg, _ = five_channels_and_montage
+    eeg = {**eeg, "data": eeg["data"].astype("<f4")}
+    eeg["data"].transpose(0, 2, 1).tofile(tmp_path / "epochs.dat")
+    disk = {**eeg, "data": "epochs.dat", "filepath": str(tmp_path)}
+    for channels in ([5, 2], [7, 5, 2, 5], [2, 7], [6], [7], []):
+        for reshape in ("3d", "2d"):
+            expected = eeg_getdatact(eeg, channel=channels, reshape=reshape)
+            actual = eeg_getdatact(disk, channel=channels, reshape=reshape)
+            np.testing.assert_array_equal(actual, expected, strict=True)
+
+
+def test_eeg_getdatact_dat_subset_computes_activity_from_all_ica_channels(tmp_path):
+    eeg = _eeg(epoched=True)
+    eeg["icaact"] = np.array([])
+    eeg["data"] = eeg["data"].astype("<f4")
+    eeg["data"].transpose(0, 2, 1).tofile(tmp_path / "epochs.dat")
+    disk = {**eeg, "data": "epochs.dat", "filepath": str(tmp_path)}
+    expected = eeg_getdatact(eeg, channel=[3, 1], rmcomps=[1])
+    np.testing.assert_array_equal(eeg_getdatact(disk, channel=[3, 1], rmcomps=[1]), expected, strict=True)
+
+
 def test_eeg_getdatact_reads_fdt_dat_and_info_only_set_storage(tmp_path):
     eeg = _eeg()
     expected = np.asarray(eeg["data"][:, :5], dtype=np.float32)

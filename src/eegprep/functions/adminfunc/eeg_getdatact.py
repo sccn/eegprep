@@ -93,20 +93,23 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
             raise ValueError("interp cannot be used with component extraction")
         selected = _component_data(EEG, None, components, pnts, trials)
     else:
-        data3d = _as_3d(dataset_data(EEG), pnts, trials)
         select_after_interpolation = interpolation_locations is not None
-        channel_indices = (
-            list(range(data3d.shape[0]))
-            if select_after_interpolation
-            else _channel_selection(channels, data3d.shape[0])
-        )
-        selected = np.asarray(data3d[channel_indices], dtype=float).copy()
+        filename = None if select_after_interpolation else _dat_subset_file(EEG, channels)
+        if filename is not None:
+            channel_indices = _channel_selection(channels, int(EEG["nbchan"]))
+            rows = _read_dat_channels(filename, channel_indices, pnts, trials)
+            data3d = None
+        else:
+            data3d = _as_3d(dataset_data(EEG), pnts, trials)
+            channel_indices = _channel_selection([] if select_after_interpolation else channels, data3d.shape[0])
+            rows = data3d[channel_indices]
+        selected = rows.astype(float, copy=False)
         if remove_components:
-            selected -= _removed_component_projection(EEG, data3d, channel_indices, remove_components)
+            selected -= _removed_component_projection(EEG, data3d, channel_indices, remove_components, pnts, trials)
         if select_after_interpolation:
             selected = _interpolate_channels(EEG, selected, interpolation_locations)
             selected = selected[_channel_selection(channels, selected.shape[0])]
-        if data3d.dtype == np.float32:
+        if rows.dtype == np.float32:
             # eeg_getdatact.m returns the class of EEG.data. The selection above is computed in double.
             selected = selected.astype(np.float32)
 
@@ -138,8 +141,8 @@ def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
 
     if not data:
         raise ValueError("EEG.data is empty")
-    filepath = Path(str(EEG.get("filepath", "")))
     if data.casefold() == "in set file":
+        filepath = Path(str(EEG.get("filepath", "")))
         set_file = filepath / str(EEG.get("filename", ""))
         if not set_file.is_file():
             raise FileNotFoundError(f"EEG dataset file not found: {set_file}")
@@ -149,11 +152,7 @@ def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
         if loaded_data.size == 0 or isinstance(loaded.get("data"), str):
             raise ValueError(f"EEG dataset does not contain readable sample data: {set_file}")
         return loaded_data
-    filename = filepath / data
-    if not filename.is_file() and str(EEG.get("filename", "")):
-        filename = filepath / Path(str(EEG["filename"])).with_suffix(".fdt")
-    if not filename.is_file():
-        raise FileNotFoundError(f"EEG data file not found: {filename}")
+    filename = _data_file(EEG)
     nbchan = int(EEG["nbchan"])
     pnts = int(EEG["pnts"])
     trials = int(EEG.get("trials", 1))
@@ -168,6 +167,43 @@ def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
         frames = raw.reshape(pnts * trials, nbchan, order="F").T
         return frames.reshape(nbchan, pnts, trials, order="F")
     return raw.reshape(nbchan, pnts, trials, order="F")
+
+
+def _data_file(EEG: dict[str, Any]) -> Path:
+    filepath = Path(str(EEG.get("filepath", "")))
+    filename = filepath / EEG["data"]
+    if not filename.is_file() and str(EEG.get("filename", "")):
+        filename = filepath / Path(str(EEG["filename"])).with_suffix(".fdt")
+    if not filename.is_file():
+        raise FileNotFoundError(f"EEG data file not found: {filename}")
+    return filename
+
+
+def _dat_subset_file(EEG: dict[str, Any], channels: list[int]) -> Path | None:
+    data = EEG.get("data")
+    if not isinstance(data, str) or not data or data.casefold() == "in set file":
+        return None
+    if not channels or len(channels) == int(EEG["nbchan"]):
+        return None
+    filename = _data_file(EEG)
+    return filename if filename.suffix.lower() == ".dat" else None
+
+
+def _read_dat_channels(filename: Path, channel_indices: list[int], pnts: int, trials: int) -> np.ndarray:
+    samples = pnts * trials
+    file_size = filename.stat().st_size
+    dtype = np.float32 if EEG_OPTIONS["option_single"] else np.float64
+    rows = np.empty((len(channel_indices), pnts, trials), dtype=dtype)
+    for index, channel in enumerate(channel_indices):
+        offset = channel * samples * 4
+        # MATLAB fseek succeeds at EOF, but fails beyond it.
+        if offset > file_size:
+            raise ValueError(f"Cannot seek to channel {channel + 1} in {filename}")
+        values = np.fromfile(filename, dtype="<f4", count=samples, offset=offset)
+        if values.size < samples:
+            raise ValueError(f"Incomplete channel {channel + 1} in {filename}")
+        rows[index] = values.reshape(pnts, trials, order="F")
+    return rows
 
 
 def _metadata_dimensions(EEG: dict[str, Any]) -> tuple[int, int]:
@@ -237,14 +273,16 @@ def _external_component_activity(EEG: dict[str, Any], component_count: int, pnts
 
 def _removed_component_projection(
     EEG: dict[str, Any],
-    data: np.ndarray,
+    data: np.ndarray | None,
     selected_channels: list[int],
     components: list[int],
+    pnts: int,
+    trials: int,
 ) -> np.ndarray:
     weights, _sphere, inverse, ica_channels = _ica_matrices(EEG)
     component_indices = _zero_based_selection(components, weights.shape[0], "rmcomps")
-    activations = _component_data(EEG, data, components, data.shape[1], data.shape[2])
-    output = np.zeros((len(selected_channels), data.shape[1], data.shape[2]), dtype=float)
+    activations = _component_data(EEG, data, components, pnts, trials)
+    output = np.zeros((len(selected_channels), pnts, trials), dtype=float)
     channel_lookup = {channel: index for index, channel in enumerate(ica_channels)}
     for output_index, channel in enumerate(selected_channels):
         if channel not in channel_lookup:
