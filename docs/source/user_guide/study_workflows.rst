@@ -308,6 +308,18 @@ for them and the stored measure keeps both. On epochs too short
 for the 3 Hz window, every row but the last holds the lowest FFT frequency,
 as in EEGLAB.
 
+When ``timerange`` removes time points, ``std_erspplot`` recalculates
+the baseline for each case and frequency using the retained times, before
+statistics. With the default baseline of zero, it uses all retained times
+if none precede zero. An explicit baseline interval must contain at least
+one retained time point or the call raises ``ValueError``.
+
+This applies to dB power ratios. A disabled baseline (NaN), a shared
+baseline, trial normalization, baseline standardization and other scales
+keep their existing values when cropped. If an older cache lacks the
+baseline settings, rerun ``std_precomp`` with ``ersp="on"`` and
+``recompute="on"`` before restricting the time range.
+
 By default, channel ERSP and ITC images show the root mean square across
 subjects with the sign of the arithmetic mean (zero when the mean is zero).
 For the arithmetic mean, pass ``averagemode="ave"`` to the plot function or

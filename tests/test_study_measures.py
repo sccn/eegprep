@@ -3551,3 +3551,34 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
             assert axis.collections[0].get_clim() == limits
     finally:
         plt.close(figure)
+
+
+@pytest.mark.parametrize("position", [False, True])
+def test_matlab_std_erspplot_timerange(eeglab_matlab_engine, position):
+    reference, times, freqs, full = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_erspplot_timerange", str(_SAMPLE_EPOCHS), position, False, nargout=4
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(subject="S01", session=1, condition="c1")
+    study, alleeg = pop_study(None, [eeg], name="Position")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["c1"])
+    if position:
+        study, info = std_maketrialinfo(study, alleeg)
+        assert [sum(row["position"] == level for row in info[0]) for level in (1, 2)] == [40, 40]
+        study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    study, alleeg = std_precomp(
+        study, alleeg, ["Cz"], ersp="on", savetrials="on" if position else "off", erspparams=_ERSP_GRID
+    )
+    before = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")[1]
+    study, cells, t, f, _ = std_erspplot(study, alleeg, channels=["Cz"], timerange=[100, 600], noplot="on")
+    after = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")[1]
+    np.testing.assert_array_equal(t, [171.875, 296.875, 429.6875, 562.5])
+    np.testing.assert_array_equal(t, np.ravel(times))
+    np.testing.assert_array_equal(f, np.ravel(freqs))
+    np.testing.assert_array_equal(before, after)
+    if not position:
+        np.testing.assert_allclose(before[0][..., 0], full, rtol=0, atol=1e-5)
+    actual = np.concatenate(cells, axis=2)
+    assert actual.shape == (8, 4, 2 if position else 1)
+    assert np.isfinite(actual).all() and np.isfinite(reference).all()
+    np.testing.assert_allclose(actual, np.atleast_3d(reference), rtol=0, atol=1e-5)

@@ -327,3 +327,60 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
     del study["changrp"][0]["speclogtrials"]
     with pytest.raises(ValueError, match="rerun std_precomp.*savetrials='on'.*recompute='on'"):
         std_specplot(study, alleeg, channels=[1], noplot="on")
+
+
+def _timerange_study(target, baseline):
+    filename = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+    eeg = pop_loadset(str(filename))
+    eeg.update(subject="S01", session=1, condition="c1")
+    study, alleeg = pop_study(None, [eeg], name="Time range")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["c1"])
+    study["datasetinfo"][0]["comps"] = [1, 2]
+    params = ["cycles", 0, "nfreqs", 8, "freqs", [5, 20], "timesout", 20, "baseline", baseline]
+    return std_precomp(study, alleeg, target, ersp="on", erspparams=params)
+
+
+@pytest.mark.parametrize(("target", "baseline"), [(["Cz"], 0), ("components", 0), (["Cz"], [])])
+def test_ersp_timerange_per_case(target, baseline):
+    study, alleeg = _timerange_study(target, baseline)
+    study, alleeg = std_precomp(study, alleeg, target, ersp="on")
+    _, cells, times, freqs, _ = std_erspplot(study, alleeg, timerange=[100, 600], freqrange=[8, 16], noplot="on")
+    assert len(times) == 4 and 0 < len(freqs) < 8
+    np.testing.assert_allclose(np.mean(10 ** (cells[0] / 10), axis=1), 1, atol=1e-12, rtol=0)
+
+
+def test_ersp_timerange_preserves_precomputed_baseline():
+    baseline = [-400, -100]
+    study, alleeg = _timerange_study(["Cz"], baseline)
+    args = dict(channels=["Cz"], timerange=[-250, 600], noplot="on")
+    before = std_erspplot(study, alleeg, **args)[1][0].copy()
+    baseline[:] = [100, 500]
+    after = std_erspplot(study, alleeg, **args)[1][0]
+    np.testing.assert_array_equal(after, before)
+
+
+def test_ersp_timerange_empty_baseline():
+    study, alleeg = _timerange_study(["Cz"], [-300, -100])
+    for start in (100, -200):
+        with pytest.raises(ValueError, match="no sample points"):
+            std_erspplot(study, alleeg, timerange=[start, 600], noplot="on")
+
+
+def test_ersp_timerange_channel_order_and_disabled_baseline():
+    study, alleeg = _timerange_study(["Cz"], [-400, -100])
+    params = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 20, "baseline": np.nan}
+    study, alleeg = std_precomp(study, alleeg, ["Pz"], ersp="on", erspparams=params)
+    _, full, times, _, _ = std_erspplot(study, alleeg, channels=["Pz", "Cz"], noplot="on")
+    _, cells, cropped, _, _ = std_erspplot(study, alleeg, channels=["Pz", "Cz"], timerange=[-250, 600], noplot="on")
+    np.testing.assert_array_equal(cropped[cropped <= -100], [-226.5625])
+    np.testing.assert_array_equal(cells[0][:, :, 0], full[0][:, np.isin(times, cropped), 0])
+    np.testing.assert_allclose(cells[0][:, 0, 1], 0, atol=1e-12)
+
+
+def test_ersp_timerange_legacy_cache_needs_settings_only_for_shorter_times():
+    study, alleeg = _timerange_study(["Cz"], 0)
+    study["changrp"][0]["measureinfo"].pop("erspparams", None)
+    std_erspplot(study, alleeg, freqrange=[8, 16], noplot="on")
+    std_erspplot(study, alleeg, timerange=[-1000, 2000], noplot="on")
+    with pytest.raises(ValueError, match="recompute"):
+        std_erspplot(study, alleeg, timerange=[100, 600], noplot="on")
