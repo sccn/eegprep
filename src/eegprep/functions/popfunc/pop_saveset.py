@@ -214,6 +214,13 @@ def _one_based(value):
     return value + 1
 
 
+def _bids_matlab_fields(value):
+    # MATLAB prefixes numeric JSON keys (e.g. Levels) with x. SciPy would discard them.
+    if isinstance(value, dict):
+        return {f"x{k}" if k[:1].isdigit() else k: _bids_matlab_fields(v) for k, v in value.items()}
+    return value
+
+
 def _matlab_double(value):
     """Recursively cast integer values to double, EEGLAB's numeric class.
 
@@ -587,6 +594,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'run': _matlab_label(EEG, 'run'),
         'roi': _matlab_empty_struct_if_missing(EEG, 'roi'),
     }
+
+    if isinstance(EEG.get('BIDS'), dict) and EEG['BIDS']:
+        eeglab_dict['BIDS'] = _bids_matlab_fields(EEG['BIDS'])
 
     # add 1 to EEG['icachansind'] to make it 1-based
     if isinstance(eeglab_dict['icachansind'], list):

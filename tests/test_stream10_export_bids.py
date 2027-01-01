@@ -371,6 +371,114 @@ def test_pop_writeeeg_warns_for_bdf_and_rejects_an_impossible_length(tmp_path, m
         pop_writeeeg(one, tmp_path / "nope.edf")
 
 
+_EVENT_CASES = [
+    ("trial_type", "", "trial_type"),
+    ("zeta trial_type alpha", "", "zeta trial_type alpha"),
+    ("trial_type value", "", "value trial_type"),
+    ("trial_type", "trial_type", "value trial_type"),
+    ("type", "", "trial_type"),
+    ("value type", "", "value trial_type"),
+]
+
+
+def _event_study(tmp_path, columns="trial_type", eventtype=""):
+    root = Path(pop_exportbids(pop_loadset(str(SAMPLE_DATASET_PATH)), tmp_path / "input", task="rest"))
+    tsv = next(root.rglob("*_events.tsv"))
+    fields = columns.split()
+    rows = [["onset", "duration", *fields]]
+    for onset, label in [("0", "one"), ("0.5", "two")]:
+        values = {"type": label, "trial_type": label, "zeta": "0.123456" if onset == "0" else "n/a"}
+        rows.append([onset, "0", *[values.get(col, col + label) for col in fields]])
+    tsv.write_text("".join("\t".join(row) + "\n" for row in rows), encoding="utf-8")
+    next(root.rglob("*_events.json")).write_text('{"trial_type":{"Description":"Condition"}}', encoding="utf-8")
+    options = {"eventtype": eventtype} if eventtype else {}
+    study, datasets = pop_importbids(
+        root,
+        return_study=True,
+        bidstask="rest",
+        bidsevent="on",
+        bidschanloc="off",
+        outputdir=tmp_path / "sets",
+        **options,
+    )[:2]
+    return study, datasets[0]
+
+
+def _event_files(root):
+    return (
+        next(root.rglob("*_events.tsv")).read_text(encoding="utf-8"),
+        json.loads(next(root.rglob("*_events.json")).read_text(encoding="utf-8")),
+    )
+
+
+def _export_events(root, study, eeg):
+    pop_exportbids([eeg], root, study=study, task="rest")
+    return _event_files(root)
+
+
+def test_imported_event_files_survive_saveset(tmp_path):
+    study, eeg = _event_study(tmp_path)
+    saved = pop_loadset(str(next((tmp_path / "sets").rglob("*.set"))))
+    for folder, dataset in [("memory", eeg), ("reload", saved)]:
+        tsv, desc = _export_events(tmp_path / folder, study, dataset)
+        assert tsv == "onset\tduration\tsample\ttrial_type\n0\t0\t0\tone\n0.5\t0\t64\ttwo\n"
+        assert desc == {"trial_type": {"Description": "Condition"}}
+        assert dataset["BIDS"]["eInfo"].tolist() == [
+            ["onset", "latency"],
+            ["duration", "duration"],
+            ["trial_type", "trial_type"],
+        ]
+        assert [event["trial_type"] for event in dataset["event"]] == ["one", "two"]
+
+
+@pytest.mark.parametrize("columns,eventtype,expected", _EVENT_CASES[1:])
+def test_imported_event_columns(tmp_path, columns, eventtype, expected):
+    study, eeg = _event_study(tmp_path, columns, eventtype)
+    tsv, _ = _export_events(tmp_path / "output", study, eeg)
+    assert tsv.splitlines()[0].split() == ["onset", "duration", "sample", *expected.split()]
+    if "zeta" in columns:
+        assert [row["zeta"] for row in csv.DictReader(tsv.splitlines(), delimiter="\t")] == ["0.12346", "n/a"]
+
+
+def test_imported_event_edits(tmp_path):
+    study, eeg = _event_study(tmp_path)
+    eeg["event"][0]["type"] = "changed"
+    eeg, _ = pop_eventinfo(eeg, event_fields=[{"bids_field": "trial_type", "LongName": "Trial condition"}])
+    tsv, desc = _export_events(tmp_path / "output", study, eeg)
+    assert tsv.splitlines()[0].endswith("\tvalue\ttrial_type")
+    assert tsv.splitlines()[1].endswith("\tchanged\tone")
+    assert desc == {"trial_type": {"LongName": "Trial condition", "Description": "Condition"}}
+
+
+def test_imported_event_level_names(tmp_path):
+    _, eeg = _event_study(tmp_path)
+    desc = eeg["BIDS"]["eInfoDesc"]["trial_type"]
+    desc["Levels"] = {"1": "first"}
+    pop_saveset(eeg, str(tmp_path / "levels.set"))
+    saved = pop_loadset(str(tmp_path / "levels.set"))
+    assert saved["BIDS"]["eInfoDesc"]["trial_type"]["Levels"] == {"x1": "first"}
+    assert desc["Levels"] == {"1": "first"}
+
+
+@pytest.mark.parametrize("columns,eventtype", [(cols, label) for cols, label, _ in _EVENT_CASES])
+def test_reference_imported_event_files(tmp_path, eeglab_matlab_engine, columns, eventtype):
+    engine = eeglab_matlab_engine
+    skip_without_matlab_plugin(engine, "bids_export", "EEG-BIDS")
+    study, eeg = _event_study(tmp_path, columns, eventtype)
+    root = format_history_value(tmp_path / "input")
+    out = format_history_value(tmp_path / "matlab")
+    option = f", 'eventtype', '{eventtype}'" if eventtype else ""
+    engine.eval(
+        f"[S,A] = pop_importbids({root}, 'bidstask','rest','outputdir',tempname,'bidsevent','on','bidschanloc','off'{option}); "
+        "A.BIDS = rmfield(A.BIDS, intersect(fieldnames(A.BIDS), {'scannedElectrodes','sourcefile'})); "
+        f"pop_exportbids(S,A,'targetdir',{out});",
+        nargout=0,
+    )
+    assert _export_events(tmp_path / "python", study, eeg) == _event_files(tmp_path / "matlab")
+    assert eeg["BIDS"]["eInfo"].tolist() == engine.eval("A.BIDS.eInfo", nargout=1)
+    assert eeg["BIDS"]["eInfoDesc"] == json.loads(engine.eval("jsonencode(A.BIDS.eInfoDesc)", nargout=1))
+
+
 def test_bids_import_prefers_the_value_column(tmp_path):
     eeg = _eeg(events=[{"type": "stimulus", "latency": 1.0, "duration": 0.0}, {"type": "response", "latency": 50.0}])
     root = Path(pop_exportbids(eeg, tmp_path / "bids", task="oddball"))

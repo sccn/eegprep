@@ -3,6 +3,11 @@
 `pop_load_frombids` loads a supported EEG recording from a BIDS dataset and
 applies BIDS metadata, channel, and event information when available.
 
+The `.set` file keeps imported event columns and descriptions in
+`EEG["BIDS"]` as `eInfo` and `eInfoDesc`. Export uses the first dataset's
+mapping and descriptions. When `trial_type` supplies the labels by default,
+export keeps that column and adds `value` if you rename the event types.
+
 Usage:
 
 ```python
