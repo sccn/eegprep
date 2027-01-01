@@ -18,7 +18,7 @@ from tests.eeglab_tests.matlab_output_transport import present_compared_output
 # test_parity_custom_params	            3.43e-04	2.08e-03 (0.21%)	Custom parameters, 3 channels, 1 trial
 # test_parity_spherical_kang	        2.81e-04	2.98e-03 (0.30%)	SphericalKang method, 3 channels, 1 trial
 # test_parity_spherical_basic	        2.50e-04	3.18e-03 (0.32%)	Basic spherical, 3 channels, 1 trial
-# test_parity_custom_time_range	        2.49e-04	2.02e-03 (0.20%)	Custom time range, 3 channels
+# test_parity_custom_time_range	        7.61e-06	1.60e-05 (0.0016%)	Custom time range, 2 channels
 
 
 def test_spherical_interpolation_computes_in_double_and_keeps_the_input_dtype():
