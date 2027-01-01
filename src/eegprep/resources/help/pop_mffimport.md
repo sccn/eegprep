@@ -1,8 +1,8 @@
 # Import an EGI MFF recording
 
-`pop_mffimport` reads an EGI `.mff` folder. For segmented recordings with equal length epochs, the importer uses `epochs.xml` to locate each trial and adjust event times. It skips pauses and keeps every recorded sample, even when `categories.xml` lists a shorter duration.
+`pop_mffimport` reads an EGI `.mff` folder. For segmented recordings with equal length epochs, the importer uses `epochs.xml` to locate each trial and adjust event times. It skips pauses and keeps every recorded sample, even when `categories.xml` lists a shorter duration. If the epochs in `epochs.xml` differ in length, the importer warns and reads the recording as continuous data without category events.
 
-Continuous recordings stay continuous. When a continuous recording was paused, the gap between two `epochs.xml` epochs is removed and a `boundary` event marks the cut, with the gap length in samples as its duration. Event codes from the MFF event tracks become events and are never added as EEG channels.
+For continuous data, the importer removes gaps between epochs. A `boundary` event marks each gap and gives its duration in samples. Adjacent epochs have no boundary. Event codes from the MFF event tracks become events and are never added as EEG channels.
 
 When `coordinates.xml` is present, electrode positions keep the units of the file. EEG channels use the sensor number as their label, for example `E257` for sensor 257. The reference sensor sets `ref` for the dataset and each EEG channel. Fiducials are stored in `chaninfo.nodatchans`.
 

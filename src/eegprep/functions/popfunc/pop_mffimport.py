@@ -61,7 +61,9 @@ def pop_mffimport(
     """Import an EGI ``.mff`` folder.
 
     Segmented and continuous recordings use positions in file units and reference labels from ``coordinates.xml``.
-    Segmented files stay epoched. MNE reads continuous samples. Synthetic stimulus channels (``stm+``, ``resp``, ``fbk+``,
+    Segmented files stay epoched unless the epochs in ``epochs.xml`` differ in length.
+    In that case, the importer warns and reads continuous data without category events.
+    MNE reads continuous samples. Synthetic stimulus channels (``stm+``, ``resp``, ``fbk+``,
     ``LRND``) are dropped. Cancel on the type-field dialog leaves the caller
     unchanged.
     """
@@ -75,7 +77,15 @@ def pop_mffimport(
     if Version(mne.__version__) >= Version("1.13"):
         import_optional_dependency("mffpy", feature="pop_mffimport")
     raw = _read_mff_signal(mne, path)
-    if _looks_segmented(path):
+    segmented = _looks_segmented(path)
+    if segmented and _epochs_differ_in_length(path):
+        logger.warning(
+            "pop_mffimport: cannot import trials of different length from %s. "
+            "Importing as continuous data (trial/category info will be lost).",
+            path.name,
+        )
+        segmented = False
+    if segmented:
         eeg = _epochs_from_categories(raw, path, "code")
     else:
         eeg = mne_raw_to_eeg(raw, setname=path.stem, filename=str(path))
@@ -211,12 +221,8 @@ def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, A
     continuous = np.asarray(raw.get_data(), dtype=np.float64) * _MICROVOLTS_PER_VOLT
     pieces = []
     for trial, (begin, _) in enumerate(trial_bounds, start=1):
-        # MNE pads pauses with zeros and truncates epoch starts to whole samples.
-        if bounds:
-            start_us = round(begin * _MICROSECONDS_PER_SECOND)
-            start = start_us * int(srate) // _MICROSECONDS_PER_SECOND
-        else:
-            start = (trial - 1) * pnts
+        # MNE pads pauses with zeros.
+        start = _mne_sample(begin, srate) if bounds else (trial - 1) * pnts
         last = start + pnts
         if pnts <= 0 or start < 0 or last > continuous.shape[1]:
             raise ValueError(
@@ -253,6 +259,11 @@ def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, A
         }
     )
     return eeg_checkset(eeg)
+
+
+def _mne_sample(seconds: float, srate: float) -> int:
+    """Round an epoch time down to a whole sample, as MNE does when it places the signal blocks."""
+    return round(seconds * _MICROSECONDS_PER_SECOND) * int(srate) // _MICROSECONDS_PER_SECOND
 
 
 def _mff_segments(path: Path, bounds: list[tuple[float, float]]) -> list[dict[str, Any]]:
@@ -318,6 +329,11 @@ def _continuous_epoch_bounds(path: Path) -> list[tuple[float, float]]:
     return _epoch_bounds(epochs) if epochs is not None else []
 
 
+def _epochs_differ_in_length(path: Path) -> bool:
+    """Compare the epochs.xml lengths in whole microseconds, as ``mff_import.m`` does."""
+    return len({round((end - begin) * 1e6) for begin, end in _continuous_epoch_bounds(path)}) > 1
+
+
 def _gap_boundaries(bounds: list[tuple[float, float]], srate: float) -> list[dict[str, Any]]:
     """One boundary per pause between epochs, at the absolute gap end as in ``mff_import.m``."""
     return [
@@ -330,7 +346,7 @@ def _gap_boundaries(bounds: list[tuple[float, float]], srate: float) -> list[dic
 def _remove_gap_samples(eeg: dict[str, Any], bounds: list[tuple[float, float]]) -> dict[str, Any]:
     """Drop the zeros MNE inserts between epochs; ``mff_import.m`` concatenates the blocks."""
     srate = float(eeg["srate"])
-    keep = np.concatenate([np.arange(round(begin * srate), round(end * srate)) for begin, end in bounds])
+    keep = np.concatenate([np.arange(_mne_sample(begin, srate), _mne_sample(end, srate)) for begin, end in bounds])
     eeg["data"] = np.asarray(eeg["data"])[:, keep]
     eeg["pnts"] = int(keep.size)
     eeg["xmax"] = (keep.size - 1) / srate

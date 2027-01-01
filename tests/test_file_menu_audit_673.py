@@ -2323,6 +2323,49 @@ def test_mff_event_codes_do_not_add_channels(tmp_path):
     assert "DIN1" in {event["type"] for event in eeg["event"]}
 
 
+@pytest.mark.parametrize(
+    ("bounds", "expected_boundaries"),
+    [
+        ([(0, 1_200_000), (1_200_000, 3_600_000), (3_600_000, 4_800_000)], []),
+        # At 250 Hz the second and third epochs begin between two samples (375.75 and 1125.75).
+        ([(0, 1_200_000), (1_503_000, 3_903_000), (4_503_000, 5_703_000)], [(300.0, 75.75), (900.0, 150.0)]),
+    ],
+)
+def test_unequal_mff_epochs_fall_back_to_continuous_with_warning(tmp_path, caplog, bounds, expected_boundaries):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    folder = shutil.copytree(source, tmp_path / "unequal_epochs.mff")
+    signal = (source / "signal1.bin").read_bytes()
+    (folder / "signal1.bin").write_bytes(signal * 2)
+    epochs = "".join(
+        f"<epoch><beginTime>{begin}</beginTime><endTime>{end}</endTime>"
+        f"<firstBlock>{first}</firstBlock><lastBlock>{last}</lastBlock></epoch>"
+        for (begin, end), (first, last) in zip(bounds, [(1, 1), (2, 3), (4, 4)])
+    )
+    (folder / "epochs.xml").write_text(
+        f'<epochs xmlns="http://www.egi.com/epochs_mff">{epochs}</epochs>', encoding="utf-8"
+    )
+
+    eeg = pop_mffimport(folder)
+    segmented = pop_mffimport(source)
+    assert eeg["trials"] == 1
+    assert eeg["pnts"] == 1200
+    assert eeg["xmin"] == 0
+    recorded = np.concatenate(np.moveaxis(segmented["data"], 2, 0), axis=1)
+    np.testing.assert_array_equal(eeg["data"], np.tile(recorded, 2))
+    assert "ULRN" not in {str(e["type"]) for e in eeg["event"]}
+    boundaries = [(float(e["latency"]), float(e["duration"])) for e in eeg["event"] if e["type"] == "boundary"]
+    assert boundaries == expected_boundaries
+    stm_latencies = [float(e["latency"]) for e in eeg["event"] if e["type"] == "stm+"]
+    assert stm_latencies == pytest.approx([50.99, 350.74], abs=1e-6)
+    assert any(
+        r.levelname == "WARNING" and "cannot import trials of different length" in r.message for r in caplog.records
+    )
+
+
 def test_bids_task_acquisition_fields_share_the_first_row(qt_dialogs):
     from PySide6.QtWidgets import QTextEdit
     from eegprep.plugins.EEG_BIDS.bids_tools import pop_taskinfo_dialog_spec
