@@ -308,10 +308,12 @@ def _event_type_is_number(value) -> bool:
 
 
 def _num2str_row(values) -> str:
-    largest = max((abs(float(value)) for value in values if math.isfinite(value)), default=0)
-    if all(float(value).is_integer() for value in values):
-        width = len(str(int(largest))) + 2
-        return "".join(f"{int(value):{width}d}" for value in values).strip()
+    finite = [abs(float(value)) for value in values if math.isfinite(value)]
+    largest = max(finite, default=0.0)
+    if all(value.is_integer() for value in finite):
+        # MATLAB reserves at least three columns for NaN and Inf.
+        width = max(len(str(int(largest))), 3 if len(finite) < len(values) else 0) + 2
+        return "".join(f"{_matlab_num2str(value):>{width}}" for value in values).strip()
     digits = _num2str_significant_digits(largest) if largest else 5
     text = "".join(f"{value:{digits + 7}.{digits}g}" for value in values)
     return text.strip().replace("nan", "NaN").replace("inf", "Inf")
