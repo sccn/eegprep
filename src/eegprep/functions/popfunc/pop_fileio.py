@@ -178,10 +178,9 @@ def _join_epochs(EEG: dict[str, Any]) -> dict[str, Any]:
     events = [
         {key: value for key, value in event.items() if key != "epoch"} for event in events_as_list(EEG.get("event"))
     ]
-    # eeg_epoch2continuous.m places joins at i * pnts - 0.5, one sample early.
-    # Place them at i * pnts + 0.5 to match the cut position used by eeg_eegrej.
+    # NaN marks an unknown gap and keeps eeg_checkset from dropping a leading join.
     for index in range(1, trials):
-        events.append({"type": "boundary", "latency": index * old_pnts + 0.5, "duration": 0.0})
+        events.append({"type": "boundary", "latency": index * old_pnts + 0.5, "duration": np.nan})
     events.sort(key=lambda event: float(event["latency"]))
     out["data"] = joined
     out["trials"] = 1
