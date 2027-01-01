@@ -795,6 +795,10 @@ exceed 0.5 sample and still be doubled.</p>
 <p>BIDS event <code class="docutils literal notranslate"><span class="pre">duration</span></code> is in seconds. <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> stores each
 event’s <code class="docutils literal notranslate"><span class="pre">duration</span></code> as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.</p>
+<p>If <code class="docutils literal notranslate"><span class="pre">events.tsv</span></code> contains at least one <code class="docutils literal notranslate"><span class="pre">sample</span></code> value, each event keeps a
+<code class="docutils literal notranslate"><span class="pre">sample</span></code> field. The loader adds one to each value so that samples count
+from 1, like <code class="docutils literal notranslate"><span class="pre">latency</span></code>. An <code class="docutils literal notranslate"><span class="pre">n/a</span></code> row has an empty <code class="docutils literal notranslate"><span class="pre">sample</span></code> field. If the
+column is absent or contains only <code class="docutils literal notranslate"><span class="pre">n/a</span></code>, events have no <code class="docutils literal notranslate"><span class="pre">sample</span></code> field.</p>
 <p>On a dataset whose <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code> sets <code class="docutils literal notranslate"><span class="pre">DatasetType</span></code> to
 <code class="docutils literal notranslate"><span class="pre">&quot;derivative&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> stores derivative entities such as
 <code class="docutils literal notranslate"><span class="pre">desc</span></code> in <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;BIDS&quot;]</span></code> and prefers sidecars with the same <code class="docutils literal notranslate"><span class="pre">desc</span></code>

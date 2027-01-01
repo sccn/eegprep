@@ -665,6 +665,9 @@ EEG file has the requested run, session, recording or task label. Previously,
 it ignored the filter and imported every remaining recording.
 <code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> still ignores missing entities by default. Set
 <code class="docutils literal notranslate"><span class="pre">ignore_missing_entities=False</span></code> to return an empty list instead. (#1665)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> now keeps each <code class="docutils literal notranslate"><span class="pre">sample</span></code> value from <code class="docutils literal notranslate"><span class="pre">events.tsv</span></code> plus one
+in events and urevents, leaving the field empty for <code class="docutils literal notranslate"><span class="pre">n/a</span></code> rows.
+It omits the field when no sample values are present. (#1663)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_stat</span></code> now supports Bonferroni (<code class="docutils literal notranslate"><span class="pre">mcorrect=&quot;bonferoni&quot;</span></code>) and Holm
 (<code class="docutils literal notranslate"><span class="pre">mcorrect=&quot;holms&quot;</span></code>) corrections and warns when the permutation or
 bootstrap count is too low for the chosen threshold. (#1661)</p></li>
