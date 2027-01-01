@@ -1,0 +1,3 @@
+Continuous spectrum windows now carry their source epoch's trial labels.
+For a continuous recording, every window carries the dataset record.
+Run ``std_precomp`` with ``recompute='on'`` to update saved labels.

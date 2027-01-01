@@ -251,6 +251,14 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
+For epoched data, both channel and component spectra use the original epochs
+by default. Set ``specparams={"continuous": "on"}`` to join the epochs within
+each dataset and use 1 s windows every 0.5 s. EEGPrep drops windows that
+contain a join. With ``savetrials='on'``, each saved window takes its labels
+from the epoch containing its samples. For a continuous recording, all
+windows carry the dataset record.
+Use ``recompute='on'`` to refresh previously saved labels or change this option.
+
 Set the ERSP units in ``erspparams``. The default, ``scale="log"``, reports
 decibels. Use ``scale="abs"`` for a linear power ratio to baseline, or
 ``basenorm="on"`` for signed z scores. With ``trialbase="on"``, each trial

@@ -23,13 +23,18 @@ _DEFAULTS = {
 }
 
 
-def eeg_regepochs(EEG: dict[str, Any] | list[dict[str, Any]], *args: Any, **kwargs: Any) -> dict[str, Any]:
+def eeg_regepochs(
+    EEG: dict[str, Any] | list[dict[str, Any]], *args: Any, return_indices: bool = False, **kwargs: Any
+) -> dict[str, Any] | tuple[dict[str, Any], list[int]]:
     """Insert regular events and optionally extract consecutive epochs.
 
     Event latencies remain EEGLAB-compatible one-based sample positions;
     ``urevent`` pointers stored in EEGPrep dictionaries are zero-based. Legacy
     positional ``recurrence, limits, rmbase`` arguments and EEGLAB-style
     key/value pairs are both supported.
+
+    With return_indices=True, also return the zero-based positions of
+    retained triggers, or an empty list when extractepochs='off'.
     """
     dataset = _dataset(EEG)
     options = _options(args, kwargs)
@@ -78,13 +83,13 @@ def eeg_regepochs(EEG: dict[str, Any] | list[dict[str, Any]], *args: Any, **kwar
 
     if extract == "off":
         dataset["saved"] = "no"
-        return dataset
+        return (dataset, []) if return_indices else dataset
     if extract != "on":
         raise ValueError("eeg_regepochs: extractepochs must be 'on' or 'off'")
 
     setname = str(dataset.get("setname", ""))
     newname = f"{setname} - {recurrence:g}-s epochs" if setname else f"{recurrence:g}-s epochs"
-    epoched, _indices = pop_epoch(
+    epoched, indices = pop_epoch(
         dataset,
         [event_type],
         limits,
@@ -96,7 +101,7 @@ def eeg_regepochs(EEG: dict[str, Any] | list[dict[str, Any]], *args: Any, **kwar
     baseline_end = float(options["rmbase"])
     if not np.isnan(baseline_end) and limits[0] < baseline_end:
         epoched = pop_rmbase(epoched, [limits[0] * 1000, baseline_end * 1000], gui=False)
-    return epoched
+    return (epoched, indices) if return_indices else epoched
 
 
 def _dataset(EEG: dict[str, Any] | list[dict[str, Any]]) -> dict[str, Any]:

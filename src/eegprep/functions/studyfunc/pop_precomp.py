@@ -390,7 +390,7 @@ def _test_spectrum(datasets: list[dict[str, Any]], values: dict[str, Any], _upda
     """Plot the spectrum of every channel of the first dataset, one line each (pop_precomp.m testspec)."""
     eeg = _first_trials(datasets[0])
     params = _spectrum_params(values.get("spec_params"))
-    power, freqs = _single_trial_spectra(eeg["data"], eeg, params)
+    power, freqs, _ = _single_trial_spectra(eeg["data"], eeg, params)
     figure, axis = plt.subplots()
     axis.plot(freqs, _trial_average_db(power, params).T)
     axis.set_xlabel("Frequencies (Hz)")

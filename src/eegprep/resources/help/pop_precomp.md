@@ -98,6 +98,13 @@ The power spectrum of a dataset with only one trial (continuous data) is
 computed on 1 s epochs, one every 0.5 s, as in EEGLAB. For such a STUDY the
 dialog proposes `'specmode', 'psd'`, the Welch spectrum.
 
+For epoched data, the power spectrum uses the original epochs by default.
+Enter `'continuous', 'on'` in the spectrum parameters to use 1 s windows
+every 0.5 s for channels or components. Windows containing an epoch join
+are dropped. Each saved window inherits the labels of the epoch containing
+its samples. For a continuous recording, every window carries the dataset
+record. Use `recompute='on'` to refresh saved labels or change this setting.
+
 ## Differences from EEGLAB
 
 EEGPrep matches interpolated channels by label even when you request a subset.

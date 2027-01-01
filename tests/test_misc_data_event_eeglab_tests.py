@@ -157,6 +157,16 @@ def test_reference_regepochs_original_default_smoke(eeglab_backend):
     eeglab_backend("eeg_regepochs", eeg)
 
 
+def test_eeg_regepochs_retained_triggers():
+    eeg = _continuous_eeg(1, 400, 100)
+    eeg["event"] = [{"type": "boundary", "latency": 150.5}]
+    epochs, indices = eeg_regepochs(eeg, return_indices=True)
+    assert indices == [0, 2, 3]
+    np.testing.assert_array_equal(epochs["data"][0, 0], eeg["data"][0, [0, 200, 300]])
+    _, indices = eeg_regepochs(eeg, extractepochs="off", return_indices=True)
+    assert indices == []
+
+
 def test_eeg_regepochs_current_suite_preserves_all_regular_trials():
     eeg = _continuous_eeg(1, 40 * 500, 500)
 
