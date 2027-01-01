@@ -1,0 +1,2 @@
+BIDS export omits the ``run-`` label for recordings whose run is NaN.
+Other recordings keep their run labels when the subject has multiple runs.

@@ -164,7 +164,8 @@ For example, if every subject has only ``ses-02`` and ``run-03``, the export
 omits both labels.
 
 A blank session becomes the position of the dataset among those of its
-subject, numbered from 1, and a blank run becomes 1.
+subject, numbered from 1, and a blank run becomes 1. A run set to NaN
+(not known) is exported without a ``run-`` label.
 
 This export is useful for learning EEGPrep's BIDS file handling. It is not a
 replacement for a curated experimental BIDS dataset with full study metadata.

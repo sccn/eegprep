@@ -19,6 +19,9 @@ from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 
+NAN_RUN = "NaN"
+
+
 EVENT_SIDECAR_DEFAULTS = {
     "onset": {"Description": "Event onset", "Units": "s"},
     "duration": {"Description": "Event duration", "Units": "s"},
@@ -501,7 +504,12 @@ def _write_recordings(
             or _entity_label(info.get("session"))
             or _entity_label(position[subject_label])
         )
-        run = _entity_label(eeg.get("run")) or _entity_label(info.get("run")) or _entity_label(1)
+        raw_run = eeg.get("run")
+        # bids_export.m:567 and 843-847 count NaN as a run but omit it from the filename.
+        if _bids_label(raw_run).lower() == "nan":
+            run = NAN_RUN
+        else:
+            run = _entity_label(raw_run) or _entity_label(info.get("run")) or _entity_label(1)
         entities.append((session, run))
         sessions_by_subject[subject_label].add(session)
         runs_by_subject[subject_label].add(run)
@@ -521,7 +529,7 @@ def _write_recordings(
         if mult_session:
             prefix += f"_ses-{session}"
         prefix += f"_task-{file_task}"
-        if mult_run:
+        if mult_run and run != NAN_RUN:
             prefix += f"_run-{run}"
         target = eeg_dir / f"{prefix}_eeg.set"
         if target.exists():
