@@ -19,6 +19,12 @@ Graphic interface:
 
 Channel index note:
 
+In `pop_reref(EEG, ref="1")`, the text `"1"` selects the channel labeled
+`1`. If that label is missing, the call raises `ValueError`. Use `ref=1`
+or type `1` in the dialog to select the first channel. For a digit label,
+history records the channel number for one dataset and keeps the label
+for a list of datasets, where its position can vary.
+
 Numeric channel numbers are 1-based in the GUI, Python API, and command history. Type `1` for the first channel. For example, `exclude=[2, 6]` (or `2 6` in the dialog) excludes the second and sixth channels. Convert NumPy row indices by adding 1 when passing them to `pop_reref`. Empty reference metadata is displayed as `unknown`.
 
 Inputs:

@@ -192,6 +192,12 @@ what a latency, a duration and a time-locking type field are.
 Preprocessing
 -------------
 
+In ``pop_reref(EEG, ref="1")``, the text ``"1"`` selects the channel labeled
+``1``. If that label is missing, the call raises ``ValueError``. Use ``ref=1``
+or type ``1`` in the dialog to select the first channel. For a digit label,
+history records the channel number for one dataset and keeps the label
+for a list of datasets, where its position can vary.
+
 ``pop_reref`` uses 1-based channel numbers for ``ref`` and ``exclude``;
 ``interpchan`` numbers index ``urchanlocs`` and ``refloc`` numbers index the
 non-fiducial reference locations. ``pop_interp`` and ``eeg_interp`` also use

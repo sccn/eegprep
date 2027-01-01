@@ -115,7 +115,7 @@ def pop_reref(
     if isinstance(EEG_out.get("data"), str):
         EEG_out = eeg_checkset(EEG_out, "loaddata")
     resolved = _resolve_options(EEG_out, ref, options)
-    com = _history_command(ref, resolved["history_options"])
+    com = _history_command(ref, resolved["history_options"], resolved["ref_indices"])
     if _no_eligible_channels(EEG_out, resolved):
         # EEGLAB leaves the samples unchanged but still relabels the legacy
         # reference and drops ICA; EEGPrep keeps the dataset as it was.
@@ -317,8 +317,8 @@ def _resolve_options(EEG: dict, ref: Any, options: dict[str, Any]) -> dict[str, 
     method = str(options.get("method", "standard")).lower()
     if method != "standard":
         raise ValueError("EEGPrep currently supports only method='standard'")
-    ref_indices = _resolve_channels(EEG, ref)
-    exclude_indices = _resolve_channels(EEG, options.get("exclude", []))
+    ref_indices = _resolve_channels(EEG, ref, numeric_text=False)
+    exclude_indices = _resolve_channels(EEG, options.get("exclude", []), numeric_text=True)
     refica = str(options.get("refica", "on")).lower()
     if refica not in {"on", "off", "backwardcomp", "remove"}:
         raise ValueError("refica must be 'on', 'off', 'backwardcomp', or 'remove'")
@@ -361,7 +361,7 @@ def _normalise_history_option_value(key: str, value: Any) -> Any:
     return value
 
 
-def _resolve_channels(EEG: dict, channels: Any) -> list[int]:
+def _resolve_channels(EEG: dict, channels: Any, *, numeric_text: bool) -> list[int]:
     if _is_empty(channels):
         return []
     chanlocs = _chanlocs_as_list(EEG.get("chanlocs", []))
@@ -371,7 +371,7 @@ def _resolve_channels(EEG: dict, channels: Any) -> list[int]:
 
     indices: list[int] = []
     for value in values:
-        if isinstance(value, str) and not _is_int_text(value):
+        if isinstance(value, str) and (not numeric_text or not _is_int_text(value)):
             matches = [idx for idx, label in enumerate(labels) if label == value.strip().lower()]
             if not matches:
                 raise ValueError(
@@ -751,8 +751,17 @@ def _current_reference(EEG: dict) -> str:
     return max(sorted(set(refs)), key=refs.count) or "unknown"
 
 
-def _history_command(ref: Any, options: dict[str, Any]) -> str:
-    parts = [_format_channel_history_value([] if ref is _UNSET or ref is None else ref)]
+def _history_command(ref: Any, options: dict[str, Any], ref_indices: list[int] | None = None) -> str:
+    values = [] if _is_empty(ref) else _normalise_channel_values(ref)
+    if any(isinstance(value, str) and _is_int_text(value) for value in values):
+        if ref_indices is None:
+            # The same label may occupy different rows across datasets.
+            parts = [_format_reref_history_value(values)]
+        else:
+            positions = [index + 1 for index in ref_indices]
+            parts = [_format_channel_history_value(positions[0] if len(positions) == 1 else positions)]
+    else:
+        parts = [_format_channel_history_value([] if ref is _UNSET or ref is None else ref)]
     for key, value in options.items():
         parts.append(_format_reref_history_value(key))
         if key in {"exclude", "interpchan"}:

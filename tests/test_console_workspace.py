@@ -2993,6 +2993,30 @@ def test_console_study_in_place_update_syncs_state_and_history_once():
     refresh.assert_called_once()
 
 
+@pytest.mark.parametrize("ref", ["1", ["1"], np.array(["1"])])
+@pytest.mark.parametrize("multiple", [False, True])
+def test_reref_digit_label_history_replay(ref, multiple):
+    def inputs():
+        datasets = []
+        for reverse in [True, False] if multiple else [True]:
+            eeg = pop_loadset("sample_data/eeglab_data.set")
+            for i, loc in enumerate(eeg["chanlocs"]):
+                loc["labels"] = str(32 - i if reverse else i + 1)
+            datasets.append(eeg)
+        return datasets if multiple else datasets[0]
+
+    out, command = pop_reref(inputs(), ref, return_com=True)
+    assert command == ("EEG = pop_reref( EEG, {'1'});" if multiple else "EEG = pop_reref( EEG, 32);")
+    namespace = {"EEG": inputs(), "pop_reref": pop_reref}
+    exec(console_module._console_python_command(command), namespace)
+    replay = namespace["EEG"]
+    for expected, actual in zip(out if multiple else [out], replay if multiple else [replay], strict=True):
+        labels = [loc["labels"] for loc in expected["chanlocs"]]
+        assert "1" not in labels
+        assert [loc["labels"] for loc in actual["chanlocs"]] == labels
+        np.testing.assert_array_equal(actual["data"], expected["data"])
+
+
 def test_reref_history_replay_preserves_one_based_reference_and_exclusion():
     eeg = _demo_eeg()
     eeg["data"] = np.arange(40, dtype=float).reshape(4, 10)
