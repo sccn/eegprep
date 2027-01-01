@@ -125,7 +125,9 @@ def _remove_components(EEG: dict, components: Any, keepcomp: int | bool) -> tupl
     n_comps = int(np.asarray(output["icaweights"]).shape[0])
     remove_components = _components_to_remove(output, components, keepcomp, n_comps)
     if remove_components is None:
-        logger.warning("No components specified, no rejection performed")
+        retained_all = _is_on(keepcomp) and _normalize_components(components) is not None
+        reason = "all components retained" if retained_all else "No components specified"
+        logger.warning("%s, no rejection performed", reason)
         return output, False
 
     zero_based = np.asarray([component - 1 for component in remove_components], dtype=int)
