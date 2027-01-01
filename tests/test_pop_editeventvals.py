@@ -406,3 +406,89 @@ def test_field_buttons_and_values_share_columns_with_a_long_field_name():
     assert len({(rect.x(), rect.width()) for rect in buttons}) == 1
     assert len({(rect.x(), rect.width()) for rect in values}) == 1
     assert widgets["desc_latency"].text() == "Latency (ms)"
+
+
+def _timed_events():
+    eeg = _continuous_events(2)
+    eeg.update(data=np.zeros((1, 1000)), pnts=1000, xmax=9.99, times=np.arange(1000) * 10)
+    eeg["event"] = [{"type": "X", "latency": n, "duration": 0} for n in (101, 501)]
+    return eeg
+
+
+@pytest.mark.parametrize("action", ["append", "insert", "add"])
+def test_inline_event_times_and_history(action, caplog):
+    eeg = _timed_events()
+    original = deepcopy(eeg["event"])
+    with caplog.at_level("INFO"):
+        out, command = pop_editeventvals(eeg, action, [1, "Z", 3, 0.5], return_com=True)
+    expected = [original[0], {"type": "Z", "latency": 301, "duration": 50}, original[1]]
+    assert list(out["event"]) == expected
+    assert eeg["event"] == original
+    assert out["saved"] == eeg["saved"] == "no"
+    np.testing.assert_array_equal(out["data"], eeg["data"])
+    note = "eeg_checkset note: events' order (re)sorted by time"
+    assert caplog.messages.count(note) == (action != "append")
+    n = 2 if action == "append" else 1
+    assert command == (
+        f"EEG = pop_editeventvals(EEG, '{action}',{{1,[],[]}},'changefield',{{{n},'type','Z'}},"
+        f"'changefield',{{{n},'latency',3}},'changefield',{{{n},'duration',0.5}});"
+    )
+    assert list(_replay_event_command(eeg, command)["event"]) == expected
+
+
+def test_inline_fractional_time_then_changefield(caplog):
+    caplog.set_level("INFO")
+    eeg = _timed_events()
+    eeg.update(xmin=-0.25, xmax=9.74)
+    out, command = pop_editeventvals(
+        eeg, "insert", [2, "Z", 3.125, 0.125], "changefield", [2, "type", "edited"], return_com=True
+    )
+    assert caplog.messages == [
+        "eeg_checkset note: xmin set to 0 for continuous data",
+        "eeg_checkset note: upper time limit (xmax) adjusted so (xmax-xmin)*srate+1 = number of frames",
+    ]
+    assert out["event"][1] == {"type": "edited", "latency": 338.5, "duration": 12.5}
+    assert list(_replay_event_command(eeg, command)["event"]) == list(out["event"])
+
+
+@pytest.mark.parametrize(
+    ("action", "values", "latency", "epoch"),
+    [
+        ("append", [1, "Z", 100, 25, 1], 71, 1),
+        ("insert", [2, "Z", 100, 25, 1], 71, 1),
+        ("add", [2, "Z", 100, 25, 1], 71, 1),
+        ("insert", [2, "Z", 100, 25], 71, 2),
+        ("insert", [2, "Z", 1, 100, 25], 21, 1),
+    ],
+)
+def test_inline_latency_uses_epoch_at_time_of_edit(action, values, latency, epoch):
+    eeg = _epoched_eeg()
+    if latency == 21:
+        eeg["event"] = [{k: e[k] for k in ("type", "epoch", "latency", "duration")} for e in eeg["event"]]
+    expected = deepcopy(eeg["event"])
+    expected.insert(epoch, {"type": "Z", "latency": latency, "duration": 2.5, "epoch": epoch})
+    out, command = pop_editeventvals(eeg, action, values, return_com=True)
+    assert list(out["event"]) == expected
+    assert list(_replay_event_command(eeg, command)["event"]) == expected
+    assert out["epoch"][epoch - 1]["eventduration"] == [0, 25]
+
+
+def test_inline_epoch_field_selects_milliseconds_even_for_one_trial():
+    eeg = _timed_events()
+    for event in eeg["event"]:
+        event["epoch"] = 1
+    out = pop_editeventvals(eeg, "append", [1, "Z", 100, 25, 1])
+    assert out["event"][0] == {"type": "Z", "latency": 11, "duration": 2.5}
+
+
+def test_inline_urevent_slot_is_ignored_and_linked_duration_is_scaled_again():
+    eeg = _timed_events()
+    eeg["urevent"] = deepcopy(eeg["event"])
+    for index, event in enumerate(eeg["event"]):
+        event["urevent"] = index
+    out, command = pop_editeventvals(eeg, "append", [1, "Z", 3, 0.5, 99], return_com=True)
+    assert "99" not in command
+    for result in (out, _replay_event_command(eeg, command)):
+        assert result["event"][1] == {"type": "Z", "latency": 301, "duration": 50, "urevent": 2}
+        assert result["urevent"][2] == {"type": "Z", "latency": 301, "duration": 5000}
+        assert list(result["urevent"][:2]) == eeg["urevent"]

@@ -224,7 +224,10 @@ def _eventconsistency(EEG):
     _fill_missing_durations(events)
 
     # 7. Sort events by epoch, then latency
+    original_order = events.copy()
     events.sort(key=_event_sort_key)
+    if any(a is not b for a, b in zip(events, original_order)):
+        logger.info("eeg_checkset note: events' order (re)sorted by time")
 
     # 8. Clamp first event latency to >= 0.5  (MATLAB lines 600-604)
     if events and 'latency' in events[0]:
@@ -911,7 +914,7 @@ def eeg_checkset(EEG, *checks):
 
     if 'xmin' in EEG and int(EEG.get('trials', 1) or 1) == 1 and EEG['xmin'] != 0:
         EEG['xmin'] = 0.0
-        logger.info('eeg_checkset: xmin set to 0 for continuous data')
+        logger.info('eeg_checkset note: xmin set to 0 for continuous data')
 
     if all(key in EEG for key in ('srate', 'xmin', 'xmax', 'pnts')):
         if EEG['srate'] == 0:
@@ -920,7 +923,7 @@ def eeg_checkset(EEG, *checks):
         expected_pnts = int(round_mat(EEG['srate'] * (EEG['xmax'] - EEG['xmin']) + 1))
         if expected_pnts != EEG['pnts']:
             EEG['xmax'] = (EEG['pnts'] - 1) / EEG['srate'] + EEG['xmin']
-            logger.info('eeg_checkset: xmax adjusted to match pnts, xmin, and srate')
+            logger.info('eeg_checkset note: upper time limit (xmax) adjusted so (xmax-xmin)*srate+1 = number of frames')
         if EEG['pnts'] > 0:
             EEG['times'] = linspace(EEG['xmin'] * 1000, EEG['xmax'] * 1000, EEG['pnts'])
 

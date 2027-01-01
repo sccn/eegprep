@@ -266,6 +266,7 @@ class TestPopSaveset(unittest.TestCase):
             reloaded = pop_loadset(out)
 
         self.assertEqual(on_disk, [value + 1 for value in in_memory])
+        self.assertEqual(next(ev["latency"] for ev in reloaded["event"] if ev["type"] == "new"), 12801)
         self.assertEqual([int(ev['urevent']) for ev in reloaded['event']], in_memory)
         for event in reloaded['event']:
             self.assertEqual(reloaded['urevent'][int(event['urevent'])]['latency'], event['latency'])

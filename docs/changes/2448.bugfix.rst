@@ -1,0 +1,3 @@
+``pop_editeventvals`` now converts latency and duration supplied to ``append``,
+``insert`` and ``add`` from seconds (milliseconds with an ``epoch`` field)
+to samples in event field order. History replays the same edits.
