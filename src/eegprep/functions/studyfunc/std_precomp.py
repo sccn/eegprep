@@ -57,6 +57,8 @@ _ERSP_CYCLES = [3, 0.5]
 _ERSP_PADRATIO = 1
 _ERSP_FREQSCALE = "log"
 _ERSP_LOWFREQ = 3.0
+# std_precomp.m lines 535 to 541.
+_CLUSTER_MAP_FIELDS = ("topo", "topox", "topoy", "topoall", "topopol")
 _TRIAL_FIELDS = {
     "erp": ("erpdatatrials", "erptrialinfo"),
     "spec": ("specdatatrials", "spectrialinfo", "speclogtrials"),
@@ -241,6 +243,10 @@ def std_precomp(
         kept = {key: value for key, value in parent.items() if key not in stale}
         clusters = list(study.get("cluster") or [parent])
         clusters[0] = {**kept, **cluster}
+        if is_on(scalp):
+            clusters = [
+                {key: value for key, value in entry.items() if key not in _CLUSTER_MAP_FIELDS} for entry in clusters
+            ]
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,

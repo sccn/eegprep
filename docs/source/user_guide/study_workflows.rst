@@ -562,6 +562,9 @@ A value of +1 keeps the original map and −1 reverses it. Each row of
 ``topoall`` holds the signed channel values for one member. The cluster
 centroid ``topo`` is the mean of these rows at each channel.
 
+Running ``std_precomp`` again with ``scalp="on"`` removes ``topo``, ``topoall``
+and ``topopol`` from every cluster. Call ``std_topoplot`` to store them again.
+
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on
 different maps, so compare magnitudes only within a map.

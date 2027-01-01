@@ -808,6 +808,28 @@ def test_std_topoplot_preserves_component_maps(distinct_ica_subjects):
     assert {"topodata", "topo", "topoall", "topopol"}.isdisjoint(cleared["cluster"][0])
 
 
+@pytest.mark.parametrize("recompute", ["on", "off"])
+def test_std_precomp_scalp_removes_plotted_cluster_maps(distinct_ica_subjects, recompute):
+    fields = {"topo", "topox", "topoy", "topoall", "topopol"}
+    study, alleeg = pop_study(None, deepcopy(distinct_ica_subjects[:2]), name="Scalp maps")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on")
+    count = len(study["cluster"][0]["comps"])
+    study = std_createclust(study, alleeg, clusterind=[1 + index % 2 for index in range(count)])
+    for index in (1, 3):
+        study, fig = std_topoplot(study, alleeg, clusters=index, figure="off")
+        plt.close(fig)
+
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on")
+    for index in (1, 3):
+        assert {"topo", "topoall", "topopol"} <= study["cluster"][index - 1].keys()
+
+    for eeg in alleeg:
+        eeg["icawinv"] = eeg["icawinv"] * 3
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", recompute=recompute)
+    assert all(fields.isdisjoint(cluster) for cluster in study["cluster"])
+    assert "topodata" in study["cluster"][0]
+
+
 def test_readers_after_reorder_datasets(precomputed_reader_pair, fresh_reordered_reader_study, distinct_ica_subjects):
     original_study, _ = precomputed_reader_pair
     study, alleeg = deepcopy(precomputed_reader_pair)
