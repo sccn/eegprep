@@ -17,6 +17,7 @@ from eegprep.cli.commands.pipeline import (
 )
 from eegprep.cli.commands.qc import compute_qc_metrics, qc_report_dataset
 from eegprep.cli.commands.report import report_dataset
+from eegprep.cli.main import main
 from tests.test_clean_asr import _burst_recording
 
 
@@ -71,6 +72,34 @@ def test_pipeline_check_refuses_other_burst_rejection_values(tmp_path, value):
     result = validate_pipeline_config(_write_pipeline_config(tmp_path, steps=[step]))
     assert result["code"] == "CONFIG_SCHEMA_ERROR"
     assert [e["path"] for e in result["error"]["details"]["errors"]] == ["steps[0].burst_rejection"]
+
+
+@pytest.mark.parametrize("command", ["batch", "pipeline"])
+@pytest.mark.parametrize(
+    ("directory", "expected"), [("~/tout", "home/tout"), ("./~backup", "~backup"), ("./~/tout", "~/tout")]
+)
+def test_pipeline_output_paths_with_tilde(command, directory, expected, tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    config = _write_pipeline_config(
+        tmp_path, steps=[{"name": "qc"}], output={"directory": directory, "qc": "~/custom/qc.json"}
+    )
+
+    if command == "batch":
+        args = ["batch", "run", str(SAMPLE_SET), "--pipeline", str(config), "--json"]
+    else:
+        args = ["pipeline", "run", str(config), "--json"]
+    assert main(args) == 0
+    payload = json.loads(capsys.readouterr().out.splitlines()[-1])
+    result = payload["results"][0] if command == "batch" else payload
+    manifest = Path(result["manifest"])
+    assert manifest == (tmp_path / expected / "eegprep_manifest.json").resolve()
+    assert manifest.is_file()
+    assert (home / "custom" / "qc.json").is_file()
+    if directory == "~/tout":
+        assert not (tmp_path / "~").exists()
 
 
 def test_pipeline_run_writes_qc_report_and_manifest(tmp_path):

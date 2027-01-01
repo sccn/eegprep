@@ -1,0 +1,1 @@
+``eegprep pipeline run`` and ``eegprep batch run`` now read a leading ``~/`` in the paths of a pipeline file as the home folder. Before, ``batch run`` reported success but its results were deleted.

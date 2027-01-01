@@ -139,6 +139,9 @@ planned, reviewed, and rerun. Save pipeline files as UTF-8.
 ``output`` section is present in the pipeline file, it must be a YAML mapping
 or the command stops with ``CONFIG_SCHEMA_ERROR``.
 
+A path in the pipeline file that starts with ``~/`` is in your home folder.
+Use ``./~backup`` to write to a folder named ``~backup`` beside the pipeline file.
+
 Pipeline transform steps use the same defaults as the matching direct CLI
 commands. In particular, ``clean`` defaults to ASR burst correction with
 ``burst_criterion: 20`` and leaves flatline, channel, line-noise, window, and
