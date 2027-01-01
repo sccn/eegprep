@@ -10,7 +10,6 @@ import sys
 import textwrap
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 import numpy as np
 import pytest
@@ -20,10 +19,12 @@ from eegprep.extension_testing import ExtensionTestHarness
 from eegprep.extensions import EXTENSION_ENTRY_POINT_GROUP, ExtensionRegistry, ExtensionStatus
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace
 from eegprep.functions.adminfunc.plugin_menu import plugin_menu
+from eegprep.functions.guifunc import menu_actions
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.pophelp import pophelp_text
 from eegprep.functions.guifunc.session import EEGPrepSession
+from tests.fixtures import drive_file_dialog
 
 EXAMPLES_ROOT = Path(__file__).resolve().parents[1] / "examples" / "extensions"
 
@@ -188,6 +189,7 @@ def test_installed_extension_works_across_registry_manager_gui_help_and_console(
 
 
 def test_example_file_import_extension_dispatches_without_loaded_dataset(
+    qt_dialogs,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -203,11 +205,13 @@ def test_example_file_import_extension_dispatches_without_loaded_dataset(
     registry = ExtensionRegistry(include_bundled=False, entry_points_provider=_provider(entry_point))
     runtime = ExtensionRuntime.from_records(registry.discover())
     session = EEGPrepSession()
-    dispatcher = MenuActionDispatcher(session, extension_runtime=runtime)
+    dispatcher = MenuActionDispatcher(session, extension_runtime=runtime, native_file_dialogs=False)
+    output = tmp_path / "export.csv"
+    calls = drive_file_dialog(qt_dialogs, monkeypatch, menu_actions, csv_path, output)
 
-    with mock.patch.object(dispatcher, "_ask_extension_filename", return_value=str(csv_path)):
-        dispatcher.dispatch("pop_demo_import_csv")
+    dispatcher.dispatch("pop_demo_import_csv")
 
+    assert calls == [("Import data", "", "All files (*)", "open", False)]
     assert session.CURRENTSET == [1]
     assert session.EEG["setname"] == "example"
     np.testing.assert_allclose(session.EEG["data"], np.array([[1.0, 2.0], [3.0, 4.0]]))
@@ -216,6 +220,11 @@ def test_example_file_import_extension_dispatches_without_loaded_dataset(
         f"EEG = pop_demo_import_csv({str(csv_path)!r}, srate=1);",
         "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, 0, 'gui', 'off');",
     ]
+
+    dispatcher.dispatch("pop_demo_export_csv")
+
+    assert calls[-1] == ("Export data", "", "All files (*)", "save", False)
+    np.testing.assert_array_equal(np.loadtxt(output, delimiter=","), session.EEG["data"])
 
 
 def test_real_installed_entry_points_are_lazy_resource_safe_and_deterministic(
