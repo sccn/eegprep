@@ -237,7 +237,12 @@ def _normalize_coordinate_systems(locations: list[dict[str, Any]]) -> list[dict[
         except (TypeError, ValueError):
             logger.warning("Unable to convert electrode locations between coordinate systems")
             converted.append(location)
-    return [_normalize_location(location, index) for index, location in enumerate(converted)]
+    # MATLAB adds newly computed BESA fields to the whole struct array.
+    if any("sph_theta_besa" in location for location in converted):
+        for location in converted:
+            location.setdefault("sph_theta_besa", np.array([]))
+            location.setdefault("sph_phi_besa", np.array([]))
+    return converted
 
 
 def _normalize_nose_direction(

@@ -462,9 +462,9 @@ def test_eeg_checkchanlocs_missing_position(missing, direction):
         dict(labels="B", type="EEG", ref="", X=1.0, Y=0.0, Z=0.0),
     ]
     locs, info, _ = eeg_checkchanlocs(channels, {"nosedir": direction})
-    fields = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius")
+    fields = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius", "sph_theta_besa", "sph_phi_besa")
     assert all("urchan" not in loc for loc in locs)
     for value in [*(locs[0][key] for key in fields), info["plotrad"], info["shrink"]]:
         assert isinstance(value, np.ndarray) and value.size == 0
     if direction == "+X":
-        np.testing.assert_array_equal([locs[1][key] for key in fields], [1, 0, 0, 0, 0.5, 0, 0, 1])
+        np.testing.assert_array_equal([locs[1][key] for key in fields], [1, 0, 0, 0, 0.5, 0, 0, 1, 90, 90])
