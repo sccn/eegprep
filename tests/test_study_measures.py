@@ -259,14 +259,30 @@ def test_loadstudy_numeric_and_text_levels_without_datasets(position_study, tmp_
     assert second["value"] == ["square"]
 
 
-@pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
-@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
-def test_std_precomp_reuses_saved_dataset_identities(study_subjects, tmp_path, filename, target, field):
+@pytest.fixture
+def saved_study(study_subjects, tmp_path):
     datasets = deepcopy(study_subjects[:2])
     for eeg in datasets:
         eeg.update(filename=f"{eeg['subject']}.set", filepath=str(tmp_path))
         pop_saveset(eeg, str(tmp_path / eeg["filename"]))
-    study, alleeg = pop_study(None, datasets, name="Saved")
+    return pop_study(None, datasets, name="Saved")
+
+
+@pytest.mark.parametrize("savetrials", ["off", "on"])
+def test_std_precomp_after_erpim_reload(saved_study, tmp_path, savetrials):
+    study, alleeg = saved_study
+    expected, _ = std_precomp(study, alleeg, [1], erp="on")
+    images, alleeg = std_precomp(study, alleeg, [1], erpim="on", savetrials=savetrials)
+    pop_savestudy(images, alleeg, filename="images.study", filepath=tmp_path)
+    loaded, alleeg = pop_loadstudy("images.study", filepath=tmp_path)
+    result, _ = std_precomp(loaded, alleeg, [1], erp="on")
+    np.testing.assert_array_equal(result["changrp"][0]["erpdata"], expected["changrp"][0]["erpdata"])
+
+
+@pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
+@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
+def test_std_precomp_reuses_saved_dataset_identities(saved_study, tmp_path, filename, target, field):
+    study, alleeg = saved_study
     study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
     sentinel = (np.asarray(study[field][0]["erpdata"]) + 1000).tolist()
     study[field][0]["erpdata"] = sentinel
@@ -1231,6 +1247,66 @@ def test_matlab_std_erspplot_options(eeglab_matlab_engine, double_precision):
             )
 
 
+@pytest.mark.parametrize(
+    ("factor", "specmode", "logtrials", "baseline"),
+    [
+        ("position", "psd", "off", "off"),
+        ("position", "psd", "on", "off"),
+        ("position", "fft", "on", "off"),
+        ("position", "fft", "off", "off"),
+        ("condition", "psd", "off", "off"),
+        ("condition", "fft", "on", "off"),
+        ("condition", "psd", "off", "default"),
+    ],
+)
+def test_matlab_std_readdata_pooled(
+    eeglab_matlab_engine, eeglab_options_directory, double_precision, factor, specmode, logtrials, baseline
+):
+    # Single precision FFT averaging alone can exceed the dB tolerance.
+    call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
+    specparams = {"specmode": specmode, "logtrials": logtrials}
+    reference = call_matlab(
+        eeglab_matlab_engine,
+        "eegprep_test_std_readdata_pooled",
+        str(_SAMPLE_EPOCHS),
+        factor,
+        baseline,
+        nargout=4,
+        **specparams,
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index, trials in enumerate((range(1, 18), range(18, 38)), start=1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(subject="S01", session=1, condition=f"c{index}")
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Pooled trials")
+    study, _ = eegprep.std_maketrialinfo(study, alleeg)
+    levels = [1, 2] if factor == "position" else [["c1", "c2"]]
+    study = eegprep.std_makedesign(study, alleeg, 1, variable1=factor, values1=levels)
+    erspparams = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10}
+    if baseline == "off":
+        erspparams["baseline"] = np.nan
+    study, alleeg = std_precomp(
+        study,
+        alleeg,
+        ["Cz"],
+        erp="on",
+        spec="on",
+        ersp="on",
+        itc="on",
+        savetrials="on" if factor == "position" else "off",
+        specparams=specparams,
+        erspparams=erspparams,
+    )
+    plotters = (eegprep.std_erpplot, eegprep.std_specplot, std_erspplot, std_itcplot)
+    for plotter, cells, atol in zip(plotters, reference, (1e-5, 1e-5, 1e-5, 1e-6), strict=True):
+        actual = plotter(study, alleeg, channels=["Cz"], noplot="on")[1]
+        assert len(actual) == len(levels) == cells.size
+        for values, expected in zip(actual, cells.flat, strict=True):
+            np.testing.assert_allclose(values[..., 0], expected.squeeze(), rtol=0, atol=atol)
+
+
 def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
     params = _SMALL_GRID
     erp, spectra, specfreqs, ersp, itc, times, freqs = call_matlab(
@@ -2156,6 +2232,7 @@ def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event
 
     assert [event["latency"] for event in eeg["event"] if event["type"] == "boundary"] == [12800.5]
     assert np.asarray(group["specdatatrials"][0]).shape[-1] == 453
+    assert group["measureinfo"]["ntrials"]["spec"] == [453]
     spectrum = np.asarray(group["specdata"])[0, bins]
     assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
 

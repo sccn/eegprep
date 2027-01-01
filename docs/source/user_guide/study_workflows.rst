@@ -522,6 +522,17 @@ at least 2,840 permutations.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+STUDY channel plots pool the trials of all datasets that a subject contributes
+to one design cell. For example, a recording with 20 trials contributes twice
+as much as one with 10. Each subject still contributes one value to the cell.
+When the design selects whole datasets, this works with or without saved
+trials. ``std_precomp`` stores the trial counts, the spectrum averaging rule
+and the phase of the mean ITC vector in ``itcangle``. If an older cache lacks
+these values, rerun ``std_precomp`` with ``recompute="on"``.
+
+For whole datasets, ERSP plots correct the pooled power with the pooled
+baseline before converting it to the units set in ``erspparams``.
+
 For ``std_erspplot`` and ``std_itcplot``, set ``maskdata="on"`` to show
 nonsignificant pixels as zero. Set a finite ``threshold`` and turn on either
 ``condstats`` or ``groupstats``. With both on, EEGPrep warns and draws the
@@ -548,7 +559,8 @@ in effect for later plots.
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
-cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
+cells, pooling the selected trials across a subject's datasets on channel plots.
+As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
 each trial's power to decibels before averaging. With ``logtrials="off"``
 (the default for ``'psd'``), EEGPrep averages power before converting it to
 decibels. In both cases, ``specdatatrials`` stores linear power (spectral
@@ -557,7 +569,8 @@ density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 ``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials``
 stores power ratios, signed z scores or raw power, depending on the baseline
 settings. EEGPrep averages these values before any conversion to decibels.
-ITC uses circular averaging of the phases in ``itcdatatrials``,
+When a design selects individual trials, ERSP still uses the baseline of each
+full dataset. ITC uses circular averaging of the phases in ``itcdatatrials``,
 stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
