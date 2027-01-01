@@ -18,6 +18,13 @@ Both ``anova1_cell`` and ``statcond`` return ``NaN`` for F at that point.
 The parametric p-value from ``statcond`` is also ``NaN``. Other points in the
 same arrays are unaffected.
 
+In ``statcond`` and ``statcondfieldtrip``, ``paired="auto"`` pairs conditions
+only when all have the same number of cases. If counts differ and you
+request ``paired="on"`` or ``paired=True``, the function logs one warning
+and runs the unpaired test with all cases. The result reports
+``paired=False``. If your design requires matched observations, align the
+cases across conditions before calling either function.
+
 ``statcond(..., return_resampling_array=True)`` returns a
 ``SurrogateDistribution``. With ``arraycomp="on"`` (the default), it contains
 ``naccu`` condition grids; every condition keeps its original feature and case
