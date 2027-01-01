@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -111,7 +110,7 @@ def pop_importbids(
             list_filters[key] = history_options["bidstask" if key == "tasks" else key] = labels
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
-        _set_session_and_run(eeg, Path(os.path.abspath(filename)))
+        _set_session_and_run(eeg, Path(filename).absolute())
     if source.is_dir():
         eegs = _save_derivatives(eegs, source, output_dir)
     command = _history_command(source, history_options, return_study=return_study or source.is_dir())
@@ -583,6 +582,10 @@ def _session_folder(eeg_folder: Path) -> Path | None:
 
 
 def _set_session_and_run(eeg: dict[str, Any], path: Path) -> None:
+    if ".." in path.parts:
+        # Follow directory links through the last ".." but keep the BIDS names of linked recordings.
+        parent = next(folder for folder in path.parents if folder.name == "..")
+        path = parent.resolve() / path.relative_to(parent)
     folder = _session_folder(path.parent)
     if folder is not None:
         # pop_importbids.m:736 uses iFold. Count all sessions so filtering keeps the same positions.
