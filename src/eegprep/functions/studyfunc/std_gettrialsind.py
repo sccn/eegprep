@@ -48,8 +48,9 @@ def std_gettrialsind(
 
 
 def _field_hits(values: list[Any], expected: Any, label: str) -> tuple[np.ndarray, list[Any]]:
-    # EEGLAB uses ischar(dattrials{1}) even when the first trial is blank.
-    text_field = bool(values) and isinstance(values[0], str)
+    # std_maketrialinfo omits blank labels. Explicit "" and [] retain their MATLAB types.
+    first = next((value for value in values if value is not None), None)
+    text_field = isinstance(first, str)
     if isinstance(expected, str) and (expected == "" or "<" in expected):
         if text_field:
             raise ValueError(f"Type error - excepting string numerical for field {label} in data file")

@@ -2295,6 +2295,16 @@ def test_std_limodesign_skips_missing_trial_values():
     np.testing.assert_array_equal(cont.ravel(), [1, 0, 3])
 
 
+def test_std_limodesign_keeps_text_labels_after_missing_first_label():
+    eeg = create_test_eeg(n_channels=1, n_samples=10, n_trials=4, srate=100)
+    for epoch, shape in enumerate(("", "square", "circle", "square"), start=1):
+        eeg["event"][epoch - 1].update(epoch=epoch, shape=shape)
+    _, trialinfo = std_maketrialinfo({}, [eeg])
+    factors = [{"label": "shape", "value": shape} for shape in ("square", "circle")]
+    cat, _, _ = std_limodesign(factors, trialinfo[0])
+    np.testing.assert_array_equal(cat.ravel(), [np.nan, 1, 2, 1])
+
+
 def test_std_limodesign_skips_later_blank_in_continuous_field():
     factors = [{"label": "rt", "vartype": "continuous"}]
     _, cont, _ = std_limodesign(factors, [{"rt": rt} for rt in (320, "", 340)])
@@ -2305,6 +2315,7 @@ def test_std_limodesign_skips_later_blank_in_continuous_field():
     ("levels", "loads", "expected"),
     [
         ((1, 2), (1, "", 2), [1, np.nan, 2]),
+        ((1, 2), ([], "", 2), [np.nan, np.nan, 2]),
         (("1", "2"), (1, 2, 1), [np.nan, np.nan, np.nan]),
         (("1", "2"), (49, 2, 50), [1, np.nan, 2]),
     ],

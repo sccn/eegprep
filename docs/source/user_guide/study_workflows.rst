@@ -729,9 +729,10 @@ reserves a scalar ``""`` for continuous numerical fields. A blank text level
 on its own raises ``ValueError``. A merged level such as ``["", "square"]``
 includes trials with either label.
 
-The first trial determines the field type. In a numeric field, ``None``
-and ``[]`` mark missing values. A blank string (``""``) also counts as
-missing after the first trial. A blank first value makes the field text.
+To determine the field type, ``std_gettrialsind`` skips trials where the
+field is absent or ``None``. The first remaining value sets the type, even
+if it is an empty string (``""``, text) or an empty array (``[]``, numeric).
+In a numeric field, ``[]`` and later blank strings count as missing.
 
 With ``desconly="on"``, only descriptions are built. ``pop_limo`` fits
 blank text levels directly.
