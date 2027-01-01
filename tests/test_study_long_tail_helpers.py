@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
 
 import numpy as np
@@ -175,6 +176,24 @@ def test_same_ica_groups_are_subject_scoped():
     assert indices == [1, 1, 2]
 
 
+@pytest.mark.parametrize(
+    ("options", "notice_count", "expected_cases"),
+    [
+        ({"dataset": [2, 3]}, 1, ["S02", "S03"]),
+        ({"subject": ["S02", "S03"]}, 1, ["S02", "S03"]),
+        ({"dataset": [2, 3], "rmdat": "off"}, 0, ["S01", "S02", "S03"]),
+    ],
+)
+def test_substudy_warns_when_design_subjects_are_removed(options, notice_count, expected_cases, caplog):
+    study, alleeg = _long_tail_study()
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        subset, _ = std_substudy(study, alleeg, **options)
+
+    assert caplog.messages.count("Fixing STUDY design to account for removed subjects") == notice_count
+    assert subset["design"][0]["cases"]["value"] == expected_cases
+
+
 def test_substudy_and_rmdat_remap_dataset_membership_and_clear_caches():
     study, alleeg = _long_tail_study()
     study, alleeg = pop_precomp(study, alleeg, "channels", erp="on")
@@ -206,7 +225,10 @@ def test_substudy_and_rmdat_remap_dataset_membership_and_clear_caches():
 def test_rmdat_can_remove_by_event_counts_and_rmalldatafields_targets():
     study, alleeg = _long_tail_study()
     study, alleeg = pop_precomp(study, alleeg, "channels", erp="on")
+    topokey = [[1], ["abc"], ["1,2"], ["def"]]
     study["cluster"][0]["erpdata"] = [[[1.0]]]
+    study["cluster"][0]["topo"] = 1
+    study["cluster"][0]["topokey"] = topokey
 
     event_filtered, _alleeg, removed, command = std_rmdat(
         study,
@@ -216,12 +238,24 @@ def test_rmdat_can_remove_by_event_counts_and_rmalldatafields_targets():
         return_com=True,
     )
     channels_only = std_rmalldatafields(study, "chan")
+    data_only = std_rmalldatafields(study, "data")
     clusters_only = std_rmalldatafields(study, "clust")
+    both = std_rmalldatafields(study, "both")
 
     assert removed == [2, 3]
     assert [info["subject"] for info in event_filtered["datasetinfo"]] == ["S01"]
     assert command.startswith("STUDY, ALLEEG, RMDATS = std_rmdat(")
     assert "erpdata" not in channels_only["changrp"][0]
     assert "erpdata" in channels_only["cluster"][0]
+    assert "erpdata" not in data_only["changrp"][0]
+    assert data_only["cluster"][0]["topo"] == 1
+    assert data_only["cluster"][0]["topokey"] == topokey
     assert "erpdata" in clusters_only["changrp"][0]
     assert "erpdata" not in clusters_only["cluster"][0]
+    assert "topo" not in clusters_only["cluster"][0]
+    assert "topokey" not in clusters_only["cluster"][0]
+    assert "erpdata" not in both["changrp"][0]
+    assert "topo" not in both["cluster"][0]
+    assert "topokey" not in both["cluster"][0]
+    assert study["cluster"][0]["topo"] == 1
+    assert study["cluster"][0]["topokey"] == topokey
