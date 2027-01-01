@@ -107,7 +107,7 @@ def _eventconsistency(EEG):
     2. Handle first boundary event edge cases (``eeg_isboundary``)
     3. Remove out-of-bounds events (latency < 0.5 or > pnts*trials+1)
     4. Remove events with invalid epoch numbers
-    5. Set empty duration fields to 0
+    5. Set empty durations to 0 and convert mixed fields to text
     6. Chain durations of consecutive equal-latency boundary-list entries
     7. Sort events by epoch, then latency
     8. Clamp first-event latency to >= 0.5
@@ -188,7 +188,10 @@ def _eventconsistency(EEG):
             EEG['event'] = np.asarray(events, dtype=object)
             return EEG
 
-    # 5. Chain durations of consecutive equal-latency boundary-list entries (MATLAB lines 521-546)
+    _fill_missing_durations(events)
+    _uniformize_event_fields(events)
+
+    # 6. Chain durations of consecutive equal-latency boundary-list entries (MATLAB lines 521-546)
     boundary_idx = eeg_findboundaries(EEG={'event': events, 'setname': '_'})
     if boundary_idx:
         boundary_lats = [events[index].get('latency', float('nan')) for index in boundary_idx]
@@ -215,8 +218,6 @@ def _eventconsistency(EEG):
             for index in sorted(to_remove, reverse=True):
                 events.pop(index)
 
-    _fill_missing_durations(events)
-
     # 7. Sort events by epoch, then latency
     events.sort(key=_event_sort_key)
 
@@ -239,7 +240,28 @@ def _epochs_without_events(EEG):
     return np.asarray(epochs if any(epochs) else [], dtype=object)
 
 
-def _stringify_mixed_event_types(events, *, limit: int | None):
+def _check_events(EEG):
+    had_events = not _array_is_empty(EEG.get("event"))
+    _eventconsistency(EEG)
+    if had_events and _array_is_empty(EEG["event"]):
+        EEG["eventdescription"] = np.array([], dtype=object)
+        if EEG["trials"] > 1:
+            EEG["epoch"] = _epochs_without_events(EEG)
+
+
+def _uniformize_event_fields(events):
+    fields = dict.fromkeys(name for event in events for name in event)
+    for name in fields:
+        if name.lower() in {"mffkeys", "mffkeysbackup"}:
+            continue
+        text_count = sum(_event_type_is_text(event.get(name)) for event in events)
+        if 0 < text_count < len(events):
+            logger.info("eeg_checkset note: event field format '%s' made uniform", name)
+            for event in events:
+                event[name] = _matlab_num2str(event.get(name), name)
+
+
+def _stringify_mixed_event_types(events, *, limit: int | None) -> bool:
     """Turn a mix of text and numeric event types into text.
 
     ``eeg_checkset.m`` line 395 inspects every event. Lines 1236-1242
@@ -248,15 +270,14 @@ def _stringify_mixed_event_types(events, *, limit: int | None):
     rows = _event_dict_rows(events)
     typed = [event for event in rows if "type" in event]
     sample = typed if limit is None else typed[:limit]
-    if not sample:
-        return
     if all(_event_type_is_text(event["type"]) for event in sample):
-        return
+        return False
     if all(_event_type_is_number(event["type"]) for event in sample):
-        return
+        return False
     logger.warning("eeg_checkset: converting all event types to strings")
     for event in typed:
         event["type"] = _matlab_num2str(event["type"])
+    return True
 
 
 def _event_dict_rows(events):
@@ -283,19 +304,34 @@ def _event_type_is_text(value) -> bool:
 
 
 def _event_type_is_number(value) -> bool:
-    return _real_number(value) is not None
+    return value is None or np.asarray(value).dtype.kind in "iuf"
 
 
-def _matlab_num2str(value) -> str:
+def _num2str_row(values) -> str:
+    largest = max((abs(float(value)) for value in values if math.isfinite(value)), default=0)
+    if all(float(value).is_integer() for value in values):
+        width = len(str(int(largest))) + 2
+        return "".join(f"{int(value):{width}d}" for value in values).strip()
+    digits = _num2str_significant_digits(largest) if largest else 5
+    text = "".join(f"{value:{digits + 7}.{digits}g}" for value in values)
+    return text.strip().replace("nan", "NaN").replace("inf", "Inf")
+
+
+def _matlab_num2str(value, field="type") -> str:
     if isinstance(value, bytes):
-        value = value.decode("latin-1")
+        return value.decode("latin-1")
     if isinstance(value, str):
         return value
-    number = _real_number(value)
-    if number is None:
-        if value is None or (isinstance(value, np.ndarray) and value.size == 0):
-            return ""
-        return str(value)
+    if value is None:
+        return ""
+    array = np.asarray(value)
+    if array.dtype.kind not in "biuf":
+        raise ValueError(f"Event field '{field}': Input to num2str must be numeric")
+    if not array.size:
+        return ""
+    if array.size > 1:
+        return _num2str_row(array.ravel())
+    number = float(array.item())
     if math.isnan(number):
         return "NaN"
     if math.isinf(number):
@@ -769,14 +805,10 @@ def eeg_checkset(EEG, *checks):
     # Handle optional check modes (matches MATLAB's eeg_checkset(EEG, 'mode') API)
     for check in checks:
         if isinstance(check, str) and check.lower() == 'eventconsistency':
-            had_events = not _array_is_empty(EEG.get('event'))
-            EEG = _eventconsistency(EEG)
-            if had_events and _array_is_empty(EEG['event']):
-                EEG['eventdescription'] = np.array([], dtype=object)
-                if EEG['trials'] > 1:
-                    EEG['epoch'] = _epochs_without_events(EEG)
+            _check_events(EEG)
 
-    _stringify_mixed_event_types(EEG.get('event'), limit=100)
+    if _stringify_mixed_event_types(EEG.get('event'), limit=100):
+        _check_events(EEG)
 
     event = EEG.get('event')
     if isinstance(event, np.ndarray):

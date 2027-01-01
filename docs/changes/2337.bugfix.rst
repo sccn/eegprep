@@ -1,0 +1,3 @@
+``pop_saveset`` preserves text digits and mixed event values. Event cleanup
+now converts mixed fields to text when requested with ``check="on"`` or
+triggered by mixed event types. Original event values keep their types.
