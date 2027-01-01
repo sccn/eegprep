@@ -87,6 +87,20 @@ Field buttons show the field name; clicking one shows the description. Delete,
 insert, and append edit the event list. Sort stays a command-line action and
 keeps the other edits. EEGLAB's sort-from-the-GUI path discards the edits.
 
+For ``pop_editeventvals`` actions ``append``, ``insert`` and ``add``, pass the
+event number followed by values in the original event field order. Count the
+``urevent`` field if present. EEGPrep assigns its link automatically. Supply
+latency and duration in seconds, or milliseconds when events have an
+``epoch`` field, even for one trial. If your script supplied sample positions,
+convert them to times first. For example, at 100 Hz with a start time of zero,
+sample 301 is 3 seconds.
+
+The new event inherits the epoch at its insertion position. A supplied epoch
+affects latency only when the epoch field comes first. History records the
+insertion and each field edit in order. As in EEGLAB, the linked original
+event receives a second duration conversion, so its duration can differ
+from the event duration.
+
 ``pop_selectcomps`` asks which components to plot, then opens a scalp map and a
 button for each one, 35 per window. Clicking a button opens ``pop_prop`` with
 Cancel, ACCEPT/REJECT, and OK. OK in ``pop_prop`` returns the mark to the grid;

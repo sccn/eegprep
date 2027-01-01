@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.vararg2str import vararg2str
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -30,10 +31,12 @@ def pop_editeventvals(
 
     This supports EEGLAB's command-line actions: ``changefield``, ``delete``,
     ``insert``/``append``/``add``, and ``sort``. Event indices are 1-based.
+    Supply insertion values in event field order, with times in seconds
+    or milliseconds when events have an epoch field.
     """
     if not isinstance(EEG, dict):
         raise ValueError("pop_editeventvals: EEG must be a dataset dictionary")
-    options = _ordered_options(args, kwargs)
+    options = _ordered_options(EEG, args, kwargs)
     if gui is None:
         gui = not options
     if gui:
@@ -290,6 +293,8 @@ def _apply_options(EEG: dict[str, Any], options: list[tuple[str, Any]]) -> dict[
             if action == "append":
                 event_index += 1
             insert_position = max(0, min(event_index, len(events)))
+            if isinstance(value, list) and len(value) > 1 and "epoch" in new_event and insert_position < len(events):
+                new_event["epoch"] = events[insert_position].get("epoch", "")
             events.insert(insert_position, new_event)
             _allocate_inserted_urevent(output, events, insert_position)
         elif action == "sort":
@@ -312,13 +317,16 @@ def _change_field(
     if not _is_empty(urevent):
         urindex = int(urevent)
         if 0 <= urindex < len(urevents):
+            # EEGLAB scales duration again when writing the linked record.
+            if field == "duration":
+                converted = _internal_event_value(output, events[index], field, converted)
             urevents[urindex][field] = converted
             output["urevent"] = urevents
 
 
 def _internal_event_value(output: dict[str, Any], event: dict[str, Any], field: str, value: Any) -> Any:
     if field == "latency" and not _is_empty(value):
-        if int(output.get("trials", 1) or 1) > 1:
+        if "epoch" in event:
             newlat, _ = eeg_lat2point(
                 float(value),
                 event.get("epoch", 1),
@@ -329,8 +337,8 @@ def _internal_event_value(output: dict[str, Any], event: dict[str, Any], field: 
             return float(newlat.item())
         return (float(value) - float(output.get("xmin", 0))) * float(output.get("srate", 1)) + 1
     if field == "duration" and not _is_empty(value):
-        scale = float(output.get("srate", 1)) / (1000 if int(output.get("trials", 1) or 1) > 1 else 1)
-        return float(value) * scale
+        seconds = float(value) / 1000 if "epoch" in event else float(value)
+        return seconds * float(output.get("srate", 1))
     return value
 
 
@@ -339,7 +347,7 @@ def _display_event_value(EEG: dict[str, Any], event: dict[str, Any], field: str)
     if _is_empty(value):
         return ""
     if field == "latency":
-        if int(EEG.get("trials", 1) or 1) > 1:
+        if "epoch" in event:
             latency_ms = eeg_point2lat(
                 float(value),
                 event.get("epoch", 1),
@@ -350,8 +358,8 @@ def _display_event_value(EEG: dict[str, Any], event: dict[str, Any], field: str)
             return _short_number(latency_ms)
         return _short_number((float(value) - 1) / float(EEG.get("srate", 1)) + float(EEG.get("xmin", 0)))
     if field == "duration":
-        scale = float(EEG.get("srate", 1)) / (1000 if int(EEG.get("trials", 1) or 1) > 1 else 1)
-        return _short_number(float(value) / scale)
+        seconds = float(value) / float(EEG.get("srate", 1))
+        return _short_number(seconds * 1000 if "epoch" in event else seconds)
     return value
 
 
@@ -379,12 +387,34 @@ def _display_field_label(EEG: dict[str, Any], field: str) -> str:
     return field.capitalize()
 
 
-def _ordered_options(args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[tuple[str, Any]]:
+def _ordered_options(EEG: dict[str, Any], args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[tuple[str, Any]]:
     if len(args) % 2:
         raise ValueError("pop_editeventvals arguments must be key/value pairs")
     options = [(str(args[index]), args[index + 1]) for index in range(0, len(args), 2)]
     options.extend((str(key), value) for key, value in kwargs.items())
-    return options
+    fields = None
+    expanded = []
+    for key, value in options:
+        if key.lower() not in {"append", "insert", "add"}:
+            expanded.append((key, value))
+            continue
+        if is_cell(value):
+            value = cell_items(value)
+        if not isinstance(value, (list, tuple)) or len(value) < 2:
+            expanded.append((key, value))
+            continue
+        if fields is None:
+            fields = event_field_names(EEG.get("event"), include_urevent=True)
+        position = int(value[0])
+        expanded.append((key, [position] + [np.array([]) for _ in fields[1:]]))
+        # Replayed history already has a blank insertion followed by field edits.
+        if len(value) == len(fields) and all(_is_empty(item) for item in value[1:]):
+            continue
+        target = position + (key.lower() == "append")
+        for field, item in zip(fields, value[1:]):
+            if field != "urevent":
+                expanded.append(("changefield", [target, field, item]))
+    return expanded
 
 
 def _change_args(value: Any) -> tuple[int, str, Any]:
@@ -400,12 +430,7 @@ def _insert_args(events: list[dict[str, Any]], value: Any) -> tuple[int, dict[st
         return int(value) - 1, _empty_event_like(events)
     if not isinstance(value, (list, tuple)) or not value:
         raise ValueError("insert/append requires an event index")
-    index = int(value[0]) - 1
-    new_event = _empty_event_like(events)
-    fields = event_field_names(events, include_urevent=True)
-    for field, field_value in zip(fields, value[1:]):
-        new_event[field] = field_value
-    return index, new_event
+    return int(value[0]) - 1, _empty_event_like(events)
 
 
 def _empty_event_like(events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -459,6 +484,12 @@ def _parse_gui_value(value: Any) -> Any:
 def _history_command(options: list[tuple[str, Any]]) -> str:
     if not options:
         return ""
+    if any(
+        key.lower() in {"insert", "append", "add"} and isinstance(value, list) and len(value) > 1
+        for key, value in options
+    ):
+        arguments = vararg2str([item for option in options for item in option])
+        return f"EEG = pop_editeventvals(EEG, {arguments});"
     pieces = []
     for key, value in options:
         pieces.append(format_history_value(str(key)))

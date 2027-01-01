@@ -297,6 +297,7 @@ def test_pop_editeventvals_append_continues_zero_based_urevent_numbering():
     assert len(out["event"]) == n_events + 1
     new_event = next(event for event in out["event"] if event["type"] == "new")
     assert new_event["urevent"] == n_urevents
+    assert new_event["latency"] == 12801
     assert len(out["urevent"]) == n_urevents + 1
     assert out["urevent"][new_event["urevent"]]["type"] == "new"
 
@@ -310,7 +311,7 @@ def test_pop_editeventvals_insert_preserves_existing_urevent_links():
         {"type": "stim", "latency": 10.0, "duration": 0.0},
     ]
 
-    inserted = pop_editeventvals(eeg, "insert", [2, "new", 25.0, 0.0, 99])
+    inserted = pop_editeventvals(eeg, "insert", [2, "new", 0.24, 0.0, 99])
 
     assert [event["urevent"] for event in inserted["event"]] == [1, 2, 0]
     assert [event["type"] for event in inserted["urevent"]] == ["resp", "stim", "new"]
