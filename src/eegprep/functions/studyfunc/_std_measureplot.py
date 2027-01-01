@@ -724,8 +724,9 @@ def _plot_channel_topographies(
     if limits.size and not (limits.size == 2 and np.isfinite(limits).all() and limits[0] < limits[1]):
         raise ValueError(f"scalp map color limits must be two finite increasing values, got {limits.tolist()}")
     rows, columns = len(grouped.conditions), len(grouped.groups)
-    # std_chantopo.m lines 108 to 112: conditions run across columns when nc >= ng.
-    conditions_across = rows >= columns
+    # std_chantopo.m lines 104 to 112: conditions run across columns when nc >= ng, counting levels with data.
+    present = np.array([[cell.shape[-1] > 0 for cell in row] for row in grouped.cells])
+    conditions_across = present.any(axis=1).sum() >= present.any(axis=0).sum()
     if conditions_across:
         rows, columns = columns, rows
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
