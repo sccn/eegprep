@@ -5,6 +5,9 @@ import numpy as np
 
 from eegprep.functions.popfunc._matlab_fields import apply_field_rules
 
+# h5py raises these when it cannot read the HDF5 structure.
+H5_DAMAGE_ERRORS = (OSError, RuntimeError, KeyError)
+
 
 def pop_loadset_h5(file_name):
     """Load a MATLAB v7.3 EEG dataset, including any companion sample file."""
@@ -16,7 +19,8 @@ def pop_loadset_h5(file_name):
 def _read_set_h5(file_name):
     with h5py.File(file_name, 'r') as file:
         group = file.get('EEG', file)
-        return {key: _read_value(value, key) for key, value in group.items() if not key.startswith('#')}
+        # Direct lookup raises KeyError for an unreadable object. items() yields None instead.
+        return {key: _read_value(group[key], key) for key in group if not key.startswith('#')}
 
 
 def _class_bytes(value) -> bytes:
@@ -34,7 +38,7 @@ def _class_bytes(value) -> bytes:
 
 def _read_value(node, field=None):
     if isinstance(node, h5py.Group):
-        children = list(node.items())
+        children = [(key, node[key]) for key in node]
         if not children:
             return {}
         # MATLAB struct arrays store one object reference per field per element.

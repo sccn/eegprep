@@ -1,0 +1,2 @@
+``eeg_interp`` now keeps the same electrodes selected in DIPFIT when you
+reorder the full channel list, even if the dataset has no ICA decomposition.
