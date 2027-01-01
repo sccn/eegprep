@@ -37,8 +37,9 @@ def std_topoplot(
 ) -> Any:
     """Plot polarity-aligned cluster centroids or their component maps.
 
-    Cluster and component indices are 1-based. For a child cluster, ``comps``
-    selects member positions, matching EEGLAB's ``std_topoplot`` contract.
+    Cluster indices and member positions are 1-based. For one cluster, numeric
+    ``components`` (or ``comps``) selects only the maps to draw, in order.
+    Signs, stored maps and the centroid always cover the whole cluster.
     As in EEGLAB, plotrad has no effect on the stored grids or display.
     """
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
@@ -61,9 +62,15 @@ def std_topoplot(
     if not datasets:
         raise ValueError("std_topoplot requires ALLEEG channel locations")
     selected = _cluster_indices(study, clusters)
-    records = [_cluster_maps(study, datasets, index, components if len(selected) == 1 else None) for index in selected]
+    records = [_cluster_maps(study, datasets, index) for index in selected]
     _cache_cluster_maps(study, records)
-    output_figure = _plot_centroids(records, figure) if mode == "together" else _plot_components(records, figure)
+    positions = _member_positions(components, len(records[0]["maps"])) if len(records) == 1 else None
+    if positions is not None:
+        output_figure = _plot_selection(records[0], positions, figure)
+    elif mode == "together":
+        output_figure = _plot_centroids(records, figure)
+    else:
+        output_figure = _plot_components(records, figure)
     command = build_python_call(
         ("STUDY", "FIGURE"),
         "std_topoplot",
@@ -78,9 +85,7 @@ def std_topoplot(
     return (study, output_figure, command) if return_com else (study, output_figure)
 
 
-def _cluster_maps(
-    study: dict[str, Any], datasets: list[dict[str, Any]], cluster_index: int, components: Any
-) -> dict[str, Any]:
+def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster_index: int) -> dict[str, Any]:
     _study, raw, x, y = std_readtopo(study, datasets, clusters=cluster_index)
     maps = np.asarray(raw[0], dtype=float)
     cluster = cluster_list(study)[cluster_index - 1]
@@ -89,11 +94,10 @@ def _cluster_maps(
         maps = maps[~np.isnan(maps).all(axis=(2, 3))]
     if maps.ndim != 3 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
-    positions = _member_positions(components, maps.shape[0])
-    aligned, polarity = _align_polarity(maps[positions])
+    aligned, polarity = _align_polarity(maps)
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     labels = []
-    for position in positions.tolist():
+    for position in range(len(aligned)):
         if cluster_index == 1 or position >= comps.size or sets.size == 0:
             labels.append(f"Map {position + 1}")
             continue
@@ -151,6 +155,19 @@ def _plot_centroids(records: list[dict[str, Any]], figure: Any) -> Any:
     _hide_unused(axes, len(records))
     fig.suptitle("Average scalp map for all clusters" if len(records) > 1 else records[0]["name"])
     setattr(fig, "eegprep_plot_metadata", {"mode": "centroid", "clusters": [record["index"] for record in records]})
+    fig.tight_layout()
+    return fig
+
+
+def _plot_selection(record: dict[str, Any], positions: np.ndarray, figure: Any) -> Any:
+    rows, columns = _grid(len(positions))
+    fig = _figure(figure, rows, columns)
+    axes = _axes(fig, rows, columns)
+    for axis, position in zip(axes.flat, positions):
+        _draw_grid(axis, record["maps"][position])
+        axis.set_title(f"{record['labels'][position]}, {record['name']}")
+    _hide_unused(axes, len(positions))
+    setattr(fig, "eegprep_plot_metadata", {"mode": "components", "clusters": [record["index"]]})
     fig.tight_layout()
     return fig
 
@@ -231,11 +248,11 @@ def _cluster_indices(study: dict[str, Any], clusters: Any) -> list[int]:
     return values.astype(int).tolist()
 
 
-def _member_positions(components: Any, count: int) -> np.ndarray:
+def _member_positions(components: Any, count: int) -> np.ndarray | None:
     if components is None or (isinstance(components, str) and components.lower() == "all"):
-        return np.arange(count, dtype=int)
+        return None
     values = numeric_vector(components, dtype=int)
-    if np.any(values < 1) or np.any(values > count):
+    if values.size == 0 or np.any(values < 1) or np.any(values > count):
         raise ValueError(f"comps must be 1-based cluster member positions within 1..{count}")
     return values - 1
 
