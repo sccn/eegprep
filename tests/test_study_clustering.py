@@ -969,7 +969,7 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     parent = result["cluster"][0]
     assert len(parent["topoall"]) == 32
     np.testing.assert_allclose(parent["topo"], np.mean(parent["topoall"], axis=0))
-    assert [axis.get_title() for axis in figure.axes] == ["Map 1, ParentCluster"]
+    assert [axis.get_title() for axis in figure.axes] == ["S1 / IC1, ParentCluster"]
 
     study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 3, "norm": 1, "weight": 1}])
     study = pop_clust(study, alleeg, clus_num=2, random_state=11)
@@ -1024,7 +1024,7 @@ def test_std_topoplot_selection_keeps_cluster_polarity():
         for field in ("topo", "topoall", "topopol"):
             np.testing.assert_array_equal(result["cluster"][1][field], cluster[field])
         axes = [axis for axis in figure.axes if axis.get_visible()]
-        assert [axis.get_title() for axis in axes] == [f"S1/IC{member}, Cls 2" for member in members]
+        assert [axis.get_title() for axis in axes] == [f"S1 / IC{member}, Cls 2" for member in members]
         assert figure.eegprep_plot_metadata == {"mode": "components", "clusters": [2]}
         for axis, member in zip(axes, members, strict=True):
             np.testing.assert_array_equal(axis.images[0].get_array(), overview.axes[member].images[0].get_array())

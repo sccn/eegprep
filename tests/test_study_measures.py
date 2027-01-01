@@ -764,6 +764,26 @@ def test_readers_refuse_renamed_subject(precomputed_reader_pair):
             std_preclust(study, alleeg, 1, {"measure": measure, "npca": 3})
 
 
+def test_std_topoplot_parent_member_order(distinct_ica_subjects):
+    study, alleeg = pop_study(None, deepcopy(distinct_ica_subjects[:2]), name="Parent maps")
+    study["datasetinfo"][0]["comps"] = [1, 3]
+    study["datasetinfo"][1]["comps"] = [1, 2, 3]
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="off")
+
+    study, figure = std_topoplot(study, alleeg, clusters=1, mode="apart")
+    plt.close(figure)
+    titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
+    assert titles[1:] == ["S1/IC1", "S1/IC3", "S2/IC1", "S2/IC2", "S2/IC3"]
+    parent = study["cluster"][0]
+    maps = np.asarray(parent["topoall"]) * np.asarray(parent["topopol"])[:, None]
+    expected = np.vstack((alleeg[0]["icawinv"][:, [0, 2]].T, alleeg[1]["icawinv"][:, :3].T))
+    np.testing.assert_array_equal(maps, expected)
+
+    _, figure = std_topoplot(study, alleeg, clusters=1, components=[4])
+    plt.close(figure)
+    assert [axis.get_title() for axis in figure.axes] == ["S2 / IC2, ParentCluster"]
+
+
 def test_std_topoplot_preserves_component_maps(distinct_ica_subjects):
     study, alleeg = pop_study(None, deepcopy(distinct_ica_subjects[:2]), name="Scalp maps")
     study["datasetinfo"][0]["comps"] = [1, 4]
