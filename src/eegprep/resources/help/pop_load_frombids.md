@@ -38,7 +38,13 @@ If you request a column other than `type` and the table lacks `trial_type`,
 the importer first renames `type` to `trial_type`. This lets
 `eventtype="trial_type"` use those values as labels. If the requested column
 is still missing, labels come from `type` when the table contains both
-`type` and `trial_type`. Otherwise the labels are empty.
+`type` and `trial_type`. Otherwise, EEGPrep sets each imported event's
+`type` to an empty string (`""`) and adds a warning to the import report.
+EEGLAB omits the `type` field in this case.
+
+For example, if the table contains only `onset`, `duration` and `type`,
+`eventtype="value"` leaves `type` empty and keeps the original labels
+in `trial_type`.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.

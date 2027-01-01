@@ -2304,6 +2304,12 @@ def test_pop_load_frombids_fractional_samples_match_matlab_bids_importeventfile(
     ("tsv", "eventtype", "expected_type", "expected_trial_type"),
     [
         (
+            "onset\tduration\ttype\n0\t0\tS1\n1.5\t0\tS2\n",
+            "value",
+            ["", ""],
+            ["S1", "S2"],
+        ),
+        (
             "onset\tduration\tvalue\ttype\n0\t0\tV1\tS1\n1.5\t0\tV2\tS2\n",
             "foo",
             ["", ""],
@@ -2355,9 +2361,9 @@ def test_pop_load_frombids_renames_lone_type_column_before_eventtype_lookup(
         else:
             assert [ev["trial_type"] for ev in records] == expected_trial_type
 
-    if eventtype == "foo":
+    if eventtype == "foo" or expected_type == ["", ""]:
         assert any(
-            "(foo)" in msg and "so no event label is read from it" in msg and "use only the events" in msg
+            f"({eventtype})" in msg and "so no event label is read from it" in msg and "use only the events" in msg
             for msg in report["Warnings"]
         ), report["Warnings"]
     else:
