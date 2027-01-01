@@ -521,6 +521,12 @@ among those of its subject and sets a blank run to 1, matching EEGLAB.
 Multiple datasets of one subject with blank session and run move from
 <code class="docutils literal notranslate"><span class="pre">run-01</span></code>, <code class="docutils literal notranslate"><span class="pre">run-02</span></code> to <code class="docutils literal notranslate"><span class="pre">ses-1</span></code>, <code class="docutils literal notranslate"><span class="pre">ses-2</span></code>, and recordings of one
 subject with the same session and task need distinct run numbers. (#1889)</p></li>
+<li><p>When <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> is called with a list of channel locations instead of a
+dataset, it now normalizes the list through <code class="docutils literal notranslate"><span class="pre">eeg_checkchanlocs</span></code> and returns
+<code class="docutils literal notranslate"><span class="pre">(chanlocs,</span> <span class="pre">chaninfo,</span> <span class="pre">urchanlocs)</span></code> (or
+<code class="docutils literal notranslate"><span class="pre">(chanlocs,</span> <span class="pre">chaninfo,</span> <span class="pre">urchanlocs,</span> <span class="pre">command)</span></code> with <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>),
+matching EEGLAB. Data channels are returned in <code class="docutils literal notranslate"><span class="pre">chanlocs</span></code> and fiducials are
+separated into <code class="docutils literal notranslate"><span class="pre">chaninfo[&quot;nodatchans&quot;]</span></code>. (#1881)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">std_rmalldatafields</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_savestudy</span></code> now remove a cluster’s
 <code class="docutils literal notranslate"><span class="pre">topokey</span></code> with its scalp maps, matching EEGLAB. (#1874)</p></li>
 <li><p>Restored the separator between the plugins submenu and the BIOSIG interface in <strong>File &gt; Import data</strong>. (#1873)</p></li>

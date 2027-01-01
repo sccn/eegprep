@@ -669,10 +669,12 @@
 <dl class="py function">
 <dt class="sig sig-object py" id="eegprep.pop_chanedit">
 <span class="sig-name descname"><span class="pre">pop_chanedit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">chans</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gui</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">renderer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_com</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#eegprep.pop_chanedit" title="Link to this definition">#</a></dt>
-<dd><p>Edit EEG channel-location metadata.</p>
-<p>Programmatic channel indices are EEGLAB-facing 1-based indices. Passing an
-EEG dictionary returns an updated EEG dictionary; passing a chanloc list
-returns <code class="docutils literal notranslate"><span class="pre">(chanlocs,</span> <span class="pre">chaninfo,</span> <span class="pre">urchanlocs)</span></code> like EEGLAB’s lower-level path.</p>
+<dd><p>Edit EEG channel location metadata.</p>
+<p>Channel indices start at 1. Passing a dataset (or a list of datasets)
+returns the updated dataset (or list), and <code class="docutils literal notranslate"><span class="pre">(output,</span> <span class="pre">command)</span></code> with
+<code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>. Passing a list of locations returns
+<code class="docutils literal notranslate"><span class="pre">(chanlocs,</span> <span class="pre">chaninfo,</span> <span class="pre">urchanlocs)</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">(chanlocs,</span> <span class="pre">chaninfo,</span> <span class="pre">urchanlocs,</span> <span class="pre">command)</span></code> with <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
