@@ -1613,20 +1613,17 @@ def newtimef_modes(tmp_path_factory):
         engine.eval(
             f"""
             load('{_matlab_string(inputs)}');
-            set(0, 'DefaultFigureVisible', 'off');
             common = {{'freqs', [5 20], 'nfreqs', 8, 'timesout', timesout, 'baseline', [-200 0], ...
-                      'plotphase', 'off', 'verbose', 'off'}};
+                      'plotersp', 'off', 'plotitc', 'off', 'verbose', 'off'}};
             [abs_P, abs_R, abs_mbase, abs_times, abs_freqs] = ...
                 newtimef(data, {n_frames}, [{tlimits[0]} {tlimits[1]}], {srate}, [3 0.5], 'scale', 'abs', common{{:}});
-            [bn_P, bn_R, bn_mbase] = ...
+            [bn_P, bn_R, bn_mbase, bn_times, bn_freqs] = ...
                 newtimef(data, {n_frames}, [{tlimits[0]} {tlimits[1]}], {srate}, [3 0.5], 'basenorm', 'on', common{{:}});
-            [tb_P, tb_R, tb_mbase] = ...
+            [tb_P, tb_R, tb_mbase, tb_times, tb_freqs] = ...
                 newtimef(data, {n_frames}, [{tlimits[0]} {tlimits[1]}], {srate}, [3 0.5], 'trialbase', 'full', common{{:}});
-            [fft_P, fft_R, fft_mbase] = ...
+            [fft_P, fft_R, fft_mbase, fft_times, fft_freqs] = ...
                 newtimef(data, {n_frames}, [{tlimits[0]} {tlimits[1]}], {srate}, 0, 'padratio', 2, common{{:}});
-            close all;
-            save('{_matlab_string(output)}', 'abs_P', 'abs_R', 'abs_mbase', 'abs_times', 'abs_freqs', ...
-                 'bn_P', 'bn_R', 'bn_mbase', 'tb_P', 'tb_R', 'tb_mbase', 'fft_P', 'fft_R', 'fft_mbase');
+            save('{_matlab_string(output)}', 'abs_*', 'bn_*', 'tb_*', 'fft_*');
             """,
             nargout=0,
         )
@@ -1661,8 +1658,8 @@ def newtimef_modes(tmp_path_factory):
 def test_newtimef_scale_and_baseline_modes_match_eeglab(newtimef_modes, case):
     results, matlab = newtimef_modes
     result = results[case]
-    np.testing.assert_allclose(result.freqs, matlab["abs_freqs"].ravel(), rtol=1e-9, atol=1e-9)
-    np.testing.assert_allclose(result.times, matlab["abs_times"].ravel(), rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(result.freqs, matlab[f"{case}_freqs"].ravel(), rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(result.times, matlab[f"{case}_times"].ravel(), rtol=1e-9, atol=1e-9)
     np.testing.assert_allclose(result.ersp, matlab[f"{case}_P"], rtol=1e-6, atol=1e-6)
     np.testing.assert_allclose(result.itc, matlab[f"{case}_R"], rtol=1e-6, atol=1e-6)
     # Current EEGLAB returns dB for both log FFT and full trial normalization.
