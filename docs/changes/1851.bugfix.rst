@@ -1,0 +1,1 @@
+``pop_loadset`` now keeps an explicit ``check`` option in the history command.
