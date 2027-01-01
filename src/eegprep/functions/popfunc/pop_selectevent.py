@@ -466,8 +466,8 @@ def _history_command(options: dict[str, Any]) -> str:
         if _is_empty(value):
             continue
         pieces.append(format_history_value(key))
-        pieces.append(format_history_value(value, cell_for_sequence="any_strings"))
-    return f"EEG = pop_selectevent( EEG, {', '.join(pieces)});"
+        pieces.append(format_history_value(value, cell_for_sequence="any_strings", string_separator=","))
+    return f"EEG = pop_selectevent( EEG, {','.join(pieces)});"
 
 
 def _to_float(value: Any) -> float | None:

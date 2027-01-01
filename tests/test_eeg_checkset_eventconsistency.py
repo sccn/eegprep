@@ -542,6 +542,8 @@ def test_empty_epoch_resample():
 def test_empty_epoch_selectevent_by_type():
     eeg = eeg_checkset(_empty_epoch_dataset(np.array([])), 'eventconsistency')
     result, indices = pop_selectevent(eeg, type=['s1', 's2'])
+    _, command = pop_selectevent(eeg, type=['s1', 's2'], return_com=True)
+    assert command == "EEG = pop_selectevent( EEG, 'type',{'s1','s2'});"
     assert indices == [1, 2]
     assert result['trials'] == 1
     assert [event['type'] for event in result['event']] == ['s1']
