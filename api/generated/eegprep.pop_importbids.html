@@ -683,6 +683,9 @@ there, next to the data. A read-only location such as a DataLad or
 OpenNeuro mount cannot store those files; copy the dataset to a writable
 folder and import that copy. The raw BIDS folder is not modified. History is
 <code class="docutils literal notranslate"><span class="pre">[STUDY,</span> <span class="pre">ALLEEG]</span> <span class="pre">=</span> <span class="pre">pop_importbids(...)</span></code> without a <code class="docutils literal notranslate"><span class="pre">return_study</span></code> option.</p>
+<p><code class="docutils literal notranslate"><span class="pre">sessions=&quot;ses-pre&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">sessions=&quot;pre&quot;</span></code> select the same folder, and
+lists accept either form. History records the folder names, for example
+<code class="docutils literal notranslate"><span class="pre">'sessions',</span> <span class="pre">{'ses-pre'}</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

@@ -662,6 +662,11 @@ Running that command again rebuilds the same study.
 that name, or those names joined by a comma and a space. <code class="docutils literal notranslate"><span class="pre">tasks</span></code> is another
 name for <code class="docutils literal notranslate"><span class="pre">bidstask</span></code> that selects the same files and sets the same study task,
 and <code class="docutils literal notranslate"><span class="pre">bidstask</span></code> is used when both are given.</p>
+<p>To import a session, use <code class="docutils literal notranslate"><span class="pre">pop_importbids(root,</span> <span class="pre">sessions=&quot;ses-pre&quot;)</span></code>.
+The short label <code class="docutils literal notranslate"><span class="pre">&quot;pre&quot;</span></code> also works. To select several sessions, pass a
+list such as <code class="docutils literal notranslate"><span class="pre">sessions=[&quot;ses-pre&quot;,</span> <span class="pre">&quot;ses-post&quot;]</span></code>. Both script and dialog
+history use the folder names, even for one session (<code class="docutils literal notranslate"><span class="pre">'sessions',</span> <span class="pre">{'ses-pre'}</span></code>).
+This lets EEGLAB replay the selection.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_importbids</span></code> sets <code class="docutils literal notranslate"><span class="pre">EEG[&quot;session&quot;]</span></code> to the position of the session
 folder among all of the participant’s <code class="docutils literal notranslate"><span class="pre">ses-*</span></code> folders, sorted by name
 and numbered from 1. It reads <code class="docutils literal notranslate"><span class="pre">EEG[&quot;run&quot;]</span></code> from the filename. Both
