@@ -109,7 +109,8 @@ FieldTrip-style inference
 active behavior in EEGLAB's FieldTrip wrapper. It accepts condition arrays
 directly and does not require MATLAB, EEGLAB, or FieldTrip at runtime. Cases
 occupy the final axis by default; all preceding feature axes are preserved in
-the statistic, p-value, and mask.
+the statistic, p-value, and mask. Each call prints one line with the design,
+pairing, and statistic (T or F).
 
 Supported designs are paired or equal-variance unpaired two-condition t-tests
 and unpaired one-way ANOVA. Analytic inference and seeded Monte Carlo

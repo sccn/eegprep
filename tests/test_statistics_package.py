@@ -28,7 +28,6 @@ from eegprep.functions.statistics import (
     stat_surrogate_ci,
     stat_surrogate_pvals,
     statcond,
-    statcondfieldtrip,
     surrogdistrib,
     ttest2_cell,
     ttest_cell,
@@ -322,7 +321,6 @@ def test_statcond_silent_calls(capsys):
     result = statcond(data, method="perm", naccu=20, rng=42, verbose="off")
     statcond(data, surrog=result.surrogate, stats=result.stat)
     statcond(data, method="perm", naccu=20, rng=42, return_resampling_array=True)
-    statcondfieldtrip(data, method="montecarlo", naccu="all")
     assert capsys.readouterr().out == ""
 
 

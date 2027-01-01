@@ -27,6 +27,29 @@ def _source_pair(first, second):
     return np.concatenate([np.asarray(first).ravel(), np.asarray(second).ravel()]).astype(np.asarray(first).dtype)
 
 
+@pytest.mark.parametrize(
+    ("data", "options", "expected"),
+    [
+        ([[1, 2, 3], [4, 9, 16]], {"paired": "on", "method": "analytic"}, "1 x 2, paired data, computing T values"),
+        ([[1, 2, 3], [1, 2, 3, 4]], {}, "1 x 2, unpaired data, computing T values"),
+        ([[1, 2, 3], [2, 3, 4], [3, 4, 5]], {"paired": "off"}, "1 x 3, unpaired data, computing F values"),
+        (
+            [[1, 2, 3], [4, 9, 16]],
+            {"paired": "on", "method": "montecarlo", "naccu": "all"},
+            "1 x 2, paired data, computing T values",
+        ),
+        (
+            [[1, 2, 3], [4, 9, 16]],
+            {"paired": "on", "method": "montecarlo", "naccu": 20, "rng": 42},
+            "1 x 2, paired data, computing T values",
+        ),
+    ],
+)
+def test_statcondfieldtrip_prints_design_once(data, options, expected, capsys):
+    statcondfieldtrip([np.array([values], dtype=float) for values in data], **options)
+    assert capsys.readouterr().out == expected + "\n"
+
+
 @eeglab_test(
     "unittesting_statistics/statcondfieldtrip/statistics_statcondfieldtrip_wrapperTest.m",
     "test_test_statcondfieldtrip",

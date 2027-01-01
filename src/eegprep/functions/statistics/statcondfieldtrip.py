@@ -81,7 +81,8 @@ def statcondfieldtrip(
     plus unpaired one-way ANOVA. Condition arrays may have any number of
     feature axes; cases occupy ``axis`` and result arrays preserve the feature
     shape. For two conditions, Monte Carlo p-values are twice the smaller
-    tail probability, capped at 1.
+    tail probability, capped at 1. Each call prints one line with the design,
+    pairing, and statistic (T or F).
 
     Args:
         data: Sequence of condition arrays.
@@ -164,6 +165,11 @@ def statcondfieldtrip(
     exact = count is None
     if exact and method_name != "montecarlo":
         raise ValueError("naccu='all' requires method='montecarlo'")
+
+    # statcondfieldtrip.m:168-176
+    pairing = "paired" if paired_value else "unpaired"
+    statistic = "T" if n_conditions == 2 else "F"
+    print(f"1 x {n_conditions}, {pairing} data, computing {statistic} values")
 
     result = statcond(
         grid[0],
