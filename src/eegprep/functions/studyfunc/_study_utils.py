@@ -304,7 +304,9 @@ def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> d
     for index, eeg in enumerate(datasets, start=1):
         previous = existing[index - 1] if index <= len(existing) else {}
         info = dataset_info_from_eeg(index, eeg)
-        for field in ("subject", "condition", "group", "session", "run", "comps", "trialinfo"):
+        if "subject" in previous:
+            info["subject"] = "" if _empty_value(previous["subject"]) else previous["subject"]
+        for field in ("condition", "group", "session", "run", "comps", "trialinfo"):
             if not _empty_value(previous.get(field)):
                 info[field] = previous[field]
         for key, value in previous.items():
@@ -328,7 +330,7 @@ def dataset_info_from_eeg(index: int, eeg: dict[str, Any]) -> dict[str, Any]:
         "setname": str(eeg.get("setname") or ""),
         "filename": str(eeg.get("filename") or ""),
         "filepath": str(eeg.get("filepath") or ""),
-        "subject": str(subject) if not _empty_value(subject) else f"S{index}",
+        "subject": str(subject) if not _empty_value(subject) else "",
         "condition": "" if _empty_value(eeg.get("condition")) else str(eeg.get("condition")),
         "group": "" if _empty_value(eeg.get("group")) else str(eeg.get("group")),
         "session": _normalize_optional_number(eeg.get("session")),
@@ -348,6 +350,8 @@ def refresh_study_summaries(study: dict[str, Any]) -> None:
     infos = _datasetinfo_list(study.get("datasetinfo"))
     for field in SUMMARY_FIELDS:
         study[field] = _unique_eeglab_values(info.get(field) for info in infos)
+    if any(info and _empty_value(info.get("subject")) for info in infos):
+        study["subject"].insert(0, "")
 
 
 def check_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:

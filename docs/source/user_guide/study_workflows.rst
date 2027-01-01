@@ -593,6 +593,11 @@ Select datasets or trials from STUDY metadata:
        ["target"],
    )
 
+For trial factors, ``std_getindvar`` returns empty subject lists and marks text
+factors as paired and numeric factors as unpaired. STUDY plots therefore use
+paired statistics for categorical text trial factors, even when the subjects
+differ across levels.
+
 These helpers return EEGLAB-facing 1-based dataset and trial indices. Trial
 metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms
@@ -629,6 +634,11 @@ dataset saved under another path since the STUDY was last checked.
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
 identical test fixtures across subjects.
+
+A blank subject code stays blank in the STUDY and in the design after saving
+and reloading. All datasets with blank codes count as one subject. To keep
+participants separate, assign a distinct code to each participant with
+``std_editset`` or the STUDY dialog.
 
 Precluster and cluster ICA components:
 
@@ -792,6 +802,9 @@ Tukey-bisquare IRLS models to epoched channel or component data. The
 returned model dictionaries contain betas, fitted values, residuals, R²,
 residual variance, standard errors, t statistics, p values, robust weights,
 and their exact design matrix.
+
+``pop_limo`` fits every dataset in the STUDY, even when the active design
+selects only some subjects. The design keeps that selection.
 
 Pass ``outputdir`` to ``pop_limo`` to write versioned ``.npz`` model files.
 These files never require pickle and can be reopened with

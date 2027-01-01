@@ -207,6 +207,12 @@ def _normalize_loaded_study(study: dict[str, Any]) -> dict[str, Any]:
             for variable in design.get("variable", []):
                 if isinstance(variable, dict) and "value" in variable:
                     variable["value"] = _loaded_design_levels(variable["value"])
+            cases = design.get("cases")
+            if isinstance(cases, dict) and "value" in cases:
+                values = _as_list(cases["value"], wrap_dict=False)
+                if isinstance(values, list):
+                    # Empty character cells load as empty arrays, but a blank is a valid subject.
+                    cases["value"] = ["" if _empty_value(value) else value for value in values]
             include = design.get("include")
             if isinstance(include, np.ndarray) and include.size == 0:
                 design["include"] = []

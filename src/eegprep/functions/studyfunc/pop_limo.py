@@ -39,11 +39,11 @@ def pop_limo(
     return_com: bool = False,
     **kwargs: Any,
 ) -> Any:
-    """Fit first-level models for every selected STUDY dataset.
+    """Fit first-level models for every STUDY dataset.
 
-    The active ``STUDY.design`` supplies categorical levels, continuous
-    regressors, and subject selection. Results are returned in memory and can
-    optionally be written as safe, versioned ``.npz`` files.
+    The active ``STUDY.design`` supplies categorical levels and continuous
+    regressors. Its case selection does not limit first-level fits.
+    Results are returned in memory and can be saved as versioned ``.npz`` files.
     """
     mode, option_args = _mode_and_args(args)
     options = parse_key_value_args(option_args, kwargs, lowercase_kwargs=True)
@@ -68,7 +68,6 @@ def pop_limo(
     study, datasets = std_checkset(study, ALLEEG)
     study, generated_trialinfo = std_maketrialinfo(study, datasets)
     design = _active_design(study)
-    selected_subjects = {str(value) for value in design.get("cases", {}).get("value", [])}
     destination = Path(outputdir).expanduser().resolve() if outputdir else None
     models = []
     paths = []
@@ -76,8 +75,6 @@ def pop_limo(
     for dataset_index, (eeg, fallback_rows) in enumerate(zip(datasets, generated_trialinfo), start=1):
         info = study["datasetinfo"][dataset_index - 1]
         subject = str(info.get("subject") or eeg.get("subject") or f"S{dataset_index}")
-        if selected_subjects and subject not in selected_subjects:
-            continue
         data, times = _model_data(eeg, mode, timelim)
         rows = trialinfo_rows(info.get("trialinfo")) or fallback_rows
         rows = _enrich_rows(rows, info, data.shape[-1])
@@ -99,7 +96,7 @@ def pop_limo(
                 raise FileExistsError(f"LIMO model already exists: {path}; use erase='on' to replace it")
             paths.append(str(save_limo_result(model, path)))
     if not models:
-        raise ValueError("the active STUDY design selected no datasets")
+        raise ValueError("no STUDY datasets to fit")
 
     model_files = {
         "models": models,

@@ -24,6 +24,7 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
@@ -1024,7 +1025,7 @@ def test_std_checkset_keeps_positional_rows_when_a_dataset_is_appended():
     checked, _datasets = std_checkset(study, alleeg)
 
     rows = [(info["setname"], info["subject"]) for info in checked["datasetinfo"]]
-    assert rows == [("one", "S01"), ("two", "S02"), ("three", "S3")]
+    assert rows == [("one", "S01"), ("two", "S02"), ("three", "")]
 
 
 def test_pop_savestudy_after_a_delete_writes_each_dataset_with_its_own_metadata(tmp_path):
@@ -1092,3 +1093,84 @@ def test_loaded_cluster_sets_keep_one_column_per_component():
     one_column = np.asarray(study["cluster"][1]["sets"])
     assert one_column.shape == (2, 1)
     assert one_column.shape[1] == np.asarray(study["cluster"][1]["comps"]).size
+
+
+def _assert_subjects(study, rows, subjects, cases, pairing):
+    assert [row["subject"] for row in study["datasetinfo"]] == rows
+    assert study["subject"] == subjects
+    assert study["design"][0]["cases"]["value"] == cases
+    factors, _, _, paired = std_getindvar(study)
+    assert paired[factors.index("condition")] == pairing
+
+
+@pytest.mark.parametrize(
+    ("rows", "conditions", "subjects", "pairing"),
+    [
+        (["", ""], "xy", [""], "on"),
+        (["S01", "", "S03"], "abc", ["", "S01", "S03"], "off"),
+    ],
+)
+def test_new_study_keeps_blank_subjects(rows, conditions, subjects, pairing):
+    datasets = [_eeg(c, subject=s, condition=c) for s, c in zip(rows, conditions)]
+    study, _ = std_editset(None, datasets, name="test")
+    _assert_subjects(study, rows, subjects, subjects, pairing)
+
+
+def test_cleared_subject_survives_check_design_replay_and_edit():
+    datasets = [_eeg("x", subject="S01", condition="x"), _eeg("y", subject="S02", condition="y")]
+    study, alleeg = std_editset(None, datasets, name="test")
+    study["datasetinfo"][0]["subject"] = ""
+    study, alleeg = std_checkset(study, alleeg)
+    both = ["", "S02"]
+    _assert_subjects(study, both, both, ["S02"], "off")
+    assert alleeg[0]["subject"] == "S01"
+
+    design, command = std_makedesign(study, alleeg, 1, variable1="condition", subjselect=both, return_com=True)
+    _assert_subjects(design, both, both, both, "off")
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    _assert_subjects(namespace["STUDY"], both, both, both, "off")
+
+    edited, updated = std_editset(study, alleeg, name="z")
+    _assert_subjects(edited, both, both, ["S02"], "off")
+    assert updated[0]["subject"] == ""
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"), [({}, "S01"), ({"subject": None}, ""), ({"subject": np.array([])}, "")]
+)
+def test_subject_fallback_requires_missing_key(fields, expected):
+    study, alleeg = std_editset(None, [_eeg(subject="S01")], name="test")
+    row = study["datasetinfo"][0]
+    del row["subject"]
+    row.update(fields)
+    checked, _ = std_checkset(study, alleeg)
+    assert checked["datasetinfo"][0]["subject"] == expected
+
+
+@pytest.mark.parametrize("selected", [["", "S02"], [""]])
+def test_loadstudy_keeps_blank_design_cases(tmp_path, selected):
+    datasets = [_eeg("one"), _eeg("two", subject="S02")]
+    for eeg in datasets:
+        eeg["filepath"] = str(tmp_path)
+        eeg["saved"] = "no"
+    study, alleeg = std_editset(None, datasets, name="Subjects")
+    study = std_makedesign(study, alleeg, 1, variable1="", variable2="", subjselect=selected)
+    assert study["design"][0]["cases"]["value"] == selected
+    pop_savestudy(study, alleeg, filename="subjects.study", filepath=tmp_path, resavedatasets="on")
+
+    loaded, _ = pop_loadstudy("subjects.study", filepath=tmp_path)
+    assert loaded["design"][0]["cases"]["value"] == selected
+
+
+def test_blank_subjects_pair_conditions_but_not_numeric_trial_ratings():
+    study, alleeg = std_editset(None, [_eeg(c, condition=c) for c in "ab"], name="Ratings")
+    for rating, info in enumerate(study["datasetinfo"], 1):
+        info["trialinfo"] = [{"rating": rating, "face": face} for face in "xyxy"]
+
+    factors, _, _, paired = std_getindvar(study)
+    assert paired[factors.index("condition")] == "on"
+    for field, pairing in [("rating", "off"), ("face", "on")]:
+        assert paired[factors.index(field)] == pairing
+        design = std_makedesign(study, alleeg, 1, variable1=field, variable2="none")
+        assert design["design"][0]["variable"][0]["pairing"] == pairing

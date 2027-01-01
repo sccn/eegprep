@@ -5,7 +5,9 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
-from eegprep.functions.miscfunc.matlab_inputs import struct_records
+import numpy as np
+
+from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell, struct_records
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.studyfunc._study_utils import (
     _empty_value,
@@ -181,7 +183,14 @@ def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str 
 def _subject_values(study: dict[str, Any], subjselect: Any) -> list[Any]:
     if _empty_value(subjselect):
         return list(study.get("subject") or [])
-    values = parse_design_values(subjselect)
+    if is_cell(subjselect):
+        subjselect = cell_items(subjselect)
+    elif isinstance(subjselect, np.ndarray):
+        subjselect = subjselect.tolist()
+    if isinstance(subjselect, (list, tuple)):
+        values = [item for item in subjselect if isinstance(item, str) or not _empty_value(item)]
+    else:
+        values = parse_design_values(subjselect)
     unknown = sorted(set(values) - set(study.get("subject") or []))
     if unknown:
         raise ValueError(f"Unknown STUDY subject(s): {', '.join(str(item) for item in unknown)}")
