@@ -1013,7 +1013,8 @@ def _renamed_pair(folder, layout, files):
     if layout == "struct":
         path.write_bytes(SAMPLE_DATASET_PATH.read_bytes())
     else:
-        eeg = scipy.io.loadmat(SAMPLE_DATASET_PATH)["EEG"][0, 0]
+        # Preserve MATLAB doubles for pnts, srate and xmin when saving the fields separately.
+        eeg = scipy.io.loadmat(SAMPLE_DATASET_PATH, mat_dtype=True)["EEG"][0, 0]
         scipy.io.savemat(path, {key: eeg[key] for key in eeg.dtype.names})
     original = SAMPLE_DATASET_PATH.with_suffix(".fdt")
     samples = np.fromfile(original, dtype="<f4")
