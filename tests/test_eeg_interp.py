@@ -21,6 +21,19 @@ from tests.eeglab_tests.matlab_output_transport import present_compared_output
 # test_parity_custom_time_range	        2.49e-04	2.02e-03 (0.20%)	Custom time range, 3 channels
 
 
+def test_ica_channel_copy_after_reorder(subset_ica):
+    locations = subset_ica["chanlocs"]
+    labels = [locations[i]["labels"] for i in subset_ica["icachansind"]]
+    order = [*range(30), 31, 30]
+    result = eeg_interp(subset_ica, [copy.deepcopy(locations[i]) for i in order], "spherical")
+    indices = result["icachansind"]
+    assert [result["chanlocs"][i]["labels"] for i in indices] == labels
+    copied = result["chaninfo"]["icachansind"]
+    np.testing.assert_array_equal(copied, indices)
+    assert isinstance(indices, np.ndarray) and isinstance(copied, np.ndarray)
+    assert not np.shares_memory(indices, copied)
+
+
 def test_spherical_interpolation_computes_in_double_and_keeps_the_input_dtype():
     coords = np.array(
         [

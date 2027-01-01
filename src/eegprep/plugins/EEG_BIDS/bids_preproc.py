@@ -605,9 +605,11 @@ def bids_preproc(
     Distance : str
         Distance metric for ASR processing ('euclidian'). Default 'euclidian'.
     Channels : Sequence[str] or None
-        List of channel labels to include before cleaning (pop_select). Default None.
+        Clean only these labels. Other channels keep their original values
+        at the retained samples. Default None.
     Channels_ignore : Sequence[str] or None
-        List of channel labels to exclude before cleaning. Default None.
+        Skip these labels during cleaning. The skipped channels remain in
+        the data passed to ICA. Default None.
     availableRAM_GB : float or None
         Available system RAM in GB to adjust MaxMem. Default None.
 
@@ -1072,6 +1074,9 @@ def bids_preproc(
                         report["ChannelSelection"] = {"Applied": False}
                     return EEG
 
+                if SkipIfPresent and not os.path.exists(fpath_cln):
+                    # an .fdt left without its .set may hold the only copy of the samples
+                    _check_read_access(fpath_cln)
                 if reuse_cleaned:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
