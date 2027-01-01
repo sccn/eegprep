@@ -229,10 +229,12 @@ measures without dataset identities raises an error that asks you to run
 For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
 also remove components from clusters 2 and 3, counting each component once.
+For removal, EEGPrep computes component activations from the current data and
+ICA weights, ignoring stored ``icaact`` and legacy ``.icaact`` files.
 EEGPrep then fills missing requested channels by spherical interpolation
 when ``interp='on'``. The dialog enables interpolation by default. Scripts
-default to off. The original datasets stay unchanged. Set ``recompute='on'``
-after changing these options or EEGPrep will keep the cached measures.
+default to off. The original datasets stay unchanged. After editing samples or
+changing these options, set ``recompute='on'`` to refresh cached measures.
 
 ``specparams`` selects the spectrum with ``specmode``. Without it, or with
 ``'psd'``, each trial gets a Welch power spectral density. The ``pop_precomp``

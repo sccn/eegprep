@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 from scipy.signal import detrend
 
-from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
+from eegprep.functions.adminfunc.eeg_getdatact import dataset_data, eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
 from eegprep.functions.miscfunc.matlab_inputs import matlab_ints
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
@@ -122,6 +122,8 @@ def std_precomp(
     ``rmicacomps='on'`` removes flagged ICA components and ``'processica'``
     removes the unflagged ones. ``rmclust`` also removes components from the
     listed 1-based STUDY clusters, counting each component once.
+    Component removal uses the current data and ICA weights to compute component
+    activations, ignoring stored ``icaact`` and legacy ``.icaact`` files.
     ``interp='on'`` fills missing selected channels by spherical interpolation
     after removal. These options have no effect on component measures.
 
@@ -447,7 +449,9 @@ def _precompute_channels(
                     target.append(montages[index][lookup[key]])
         if target is None and not components:
             continue
-        data = eeg_getdatact(eeg, rmcomps=components or None, interp=target)
+        # Resolve file-backed samples before hiding the filename that triggers a legacy .icaact lookup.
+        source = {**eeg, "data": dataset_data(eeg), "filename": "", "icaact": []} if components else eeg
+        data = eeg_getdatact(source, rmcomps=components or None, interp=target)
         datasets[index] = {**eeg, "data": data, "nbchan": data.shape[0]}
         if target is not None:
             datasets[index]["chanlocs"] = target
