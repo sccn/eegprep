@@ -421,15 +421,22 @@ def _sort_events(events: list[dict[str, Any]], value: Any) -> list[dict[str, Any
     field2 = str(value[2]) if len(value) > 2 and value[2] not in {None, ""} else ""
     dir2 = int(value[3]) if len(value) > 3 and value[3] not in {None, ""} else 0
     sorted_events = events
-    if field2:
-        sorted_events = sorted(sorted_events, key=lambda event: _sort_value(event.get(field2)), reverse=bool(dir2))
-    return sorted(sorted_events, key=lambda event: _sort_value(event.get(field1)), reverse=bool(dir1))
+    for field, direction in ((field2, dir2), (field1, dir1)):
+        if not field:
+            continue
+        keys = _sort_keys([event.get(field) for event in sorted_events])
+        order = sorted(range(len(keys)), key=keys.__getitem__, reverse=bool(direction))
+        sorted_events = [sorted_events[index] for index in order]
+    return sorted_events
 
 
-def _sort_value(value: Any) -> Any:
-    if _is_empty(value):
-        return np.inf
-    return value
+def _sort_keys(values: list[Any]) -> list[Any]:
+    # mysort in pop_editeventvals.m counts empty values as zero only in numeric or logical fields.
+    numeric = all(
+        _is_empty(value) or isinstance(value, (int, float, np.integer, np.floating, np.bool_)) for value in values
+    )
+    empty_key = 0 if numeric else np.inf
+    return [empty_key if _is_empty(value) else value for value in values]
 
 
 def _allocate_inserted_urevent(output: dict[str, Any], events: list[dict[str, Any]], insert_position: int) -> None:
