@@ -1,0 +1,3 @@
+``pop_importbids`` now stores the last imported file's task label, including
+the ``task-`` prefix. The dialog stores ``task-mixed`` when it finds several
+tasks and you select none.

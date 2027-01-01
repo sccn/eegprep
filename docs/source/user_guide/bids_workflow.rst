@@ -102,7 +102,9 @@ memory. The File menu imports BIDS but does not export it. From a script or
 ``eegprep-console``, ``pop_exportbids(EEG, gui=True)`` opens the output-folder
 dialog. ``pop_exportbids(ALLEEG, gui=True, require_study=True, study=STUDY)``
 exports every dataset of a loaded study and refuses to run without one, as
-EEGLAB's menu does. Each dataset is written under ``EEG.subject``, or the
+EEGLAB's menu does. When the dialog uses the study task ``task-rest``, it
+records ``rest`` in the command and writes ``task-rest`` once in file names.
+Each dataset is written under ``EEG.subject``, or the
 study's ``datasetinfo`` subject when the dataset subject is empty. One dataset with neither set uses
 the ``subject`` argument. ``createids=True`` replaces the unique subjects
 with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
@@ -128,11 +130,15 @@ A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
 pass ``return_study``. Options given as arguments are recorded too, except
 ``dtype``, ``numeric_null``, ``verbose``, and ``return_report``. A session,
 task, or recording chosen by number is recorded by name, as EEGLAB needs.
-Running that command again rebuilds the same study.
-``bidstask`` accepts one task name or a list of task names. The study task is
-that name, or those names joined by a comma and a space. ``tasks`` is another
-name for ``bidstask`` that selects the same files and sets the same study task,
-and ``bidstask`` is used when both are given.
+Running that command again rebuilds the same study, except for the
+``task-mixed`` case below.
+
+Use ``bidstask`` or ``tasks`` to select files by one or more task names.
+If you supply both, ``bidstask`` takes precedence. The study task comes
+from the last imported file name, including the prefix (for example,
+``task-rest``). If the dialog finds several tasks and you select none,
+it stores ``task-mixed``. Replaying the recorded command uses the last
+file's task instead.
 
 To import a session, use ``pop_importbids(root, sessions="ses-pre")``.
 The short label ``"pre"`` also works. To select several sessions, pass a

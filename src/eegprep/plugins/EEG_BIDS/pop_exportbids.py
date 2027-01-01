@@ -129,9 +129,8 @@ def pop_exportbids(
     changes_text = str(changes)
     createids_flag = _createids_flag(createids)
     if gui or (output_dir is None and renderer is not None):
-        selected = _export_dialog(
-            datasets, renderer, task=task, study_task=str(study.get("task") or "") if study else None
-        )
+        study_task = str(study.get("task") or "").strip().removeprefix("task-") if study else None
+        selected = _export_dialog(datasets, renderer, task=task, study_task=study_task)
         if selected is None:
             return ("", "") if return_com else ""
         output_dir, task, license_name, changes_text, createids_flag = selected

@@ -50,4 +50,7 @@ EEGLAB leaves this command empty (`pop_exportbids.m` lines 247-252).
 
 See also: POP_IMPORTBIDS, BIDS_PREPROC
 
-For a STUDY export, the saved task name is used. If the STUDY has no task name, enter it in the next dialog. The CHANGES box accepts multiple lines.
+For a STUDY export, the dialog uses the saved task name. For example, a study
+task of `task-rest` gives `rest` in the command and `task-rest` in file names.
+If the STUDY has no task name, enter it in the next dialog. The CHANGES box
+accepts multiple lines.

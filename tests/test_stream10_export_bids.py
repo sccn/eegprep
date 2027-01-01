@@ -26,6 +26,7 @@ from eegprep.functions.popfunc.pop_expica import pop_expica
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg, pop_writeeeg_dialog_spec
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.bids_tools import (
     pop_eventinfo,
@@ -1003,20 +1004,56 @@ def test_import_dialog_recordings_history_replays_the_same_datasets(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("value", "expected_task", "expected_subjects"),
+    ("filters", "expected_task", "expected_subjects"),
     [
-        (["rest"], "rest", ["01"]),
-        (["rest", "nback"], "rest, nback", ["01", "03"]),
+        ({"bidstask": "rest"}, "task-rest", ["01"]),
+        ({"bidstask": ["rest"]}, "task-rest", ["01"]),
+        ({"bidstask": ["rest", "nback"]}, "task-nback", ["01", "03"]),
+        ({"bidstask": ["nback", "rest"]}, "task-nback", ["01", "03"]),
+        ({}, "task-nback", ["01", "02", "03"]),
+        ({"tasks": ["rest"]}, "task-rest", ["01"]),
+        ({"tasks": ["rest", "nback"]}, "task-nback", ["01", "03"]),
     ],
 )
-def test_import_tasks_and_bidstask_give_the_same_study(tmp_path, value, expected_task, expected_subjects):
+def test_import_study_task_uses_last_imported_file(tmp_path, filters, expected_task, expected_subjects):
     root = _three_task_bids(tmp_path)
-    tasks_study, tasks_alleeg = pop_importbids(root, outputdir=tmp_path / "out_tasks", tasks=value)
-    bidstask_study, bidstask_alleeg = pop_importbids(root, outputdir=tmp_path / "out_bidstask", bidstask=value)
-    assert _imported_subjects(tasks_alleeg) == expected_subjects
-    assert tasks_study["task"] == expected_task
-    assert _imported_subjects(bidstask_alleeg) == expected_subjects
-    assert bidstask_study["task"] == expected_task
+    out = tmp_path / "out"
+    study, alleeg = pop_importbids(root, outputdir=out, bidsevent=False, bidschanloc=False, **filters)
+    saved, _ = pop_loadstudy(out / "bids.study")
+    assert _imported_subjects(alleeg) == expected_subjects
+    assert study["task"] == saved["task"] == expected_task
+
+
+def test_imported_study_exports_and_reimports_with_the_same_task(tmp_path):
+    root = _three_task_bids(tmp_path)
+    study, alleeg = pop_importbids(root, bidstask="rest", outputdir=tmp_path / "import")
+    folder = tmp_path / "export"
+    _, command = pop_exportbids(
+        alleeg,
+        study=study,
+        require_study=True,
+        gui=True,
+        renderer=_Renderer({"outputfolder": str(folder), "license": "CC0"}),
+        return_com=True,
+    )
+    assert (folder / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set").is_file()
+    assert "'task', 'rest'" in command
+    reimported, datasets = pop_importbids(folder, bidstask="rest", outputdir=tmp_path / "reimport")
+    assert _imported_subjects(datasets) == ["01"]
+    assert reimported["task"] == study["task"] == "task-rest"
+
+
+def test_import_dialog_study_task_without_task_filter(tmp_path):
+    root = _three_task_bids(tmp_path)
+    options = {"chanlocs": True, "events": True, "typefield": 1, "bidstask": False, "bidssubjects": False}
+    study, _, command = pop_importbids(root, gui=True, renderer=_Renderer(options), return_com=True)
+    assert study["task"] == "task-mixed"
+    replayed, _ = _replay_assignment(command)
+    assert replayed["task"] == "task-nback"
+
+    single = Path(pop_exportbids(_eeg(), tmp_path / "single", task="oddball"))
+    study, _ = pop_importbids(single, gui=True, renderer=_Renderer(options))
+    assert study["task"] == "task-oddball"
 
 
 def _three_task_bids(tmp_path: Path) -> Path:
@@ -1094,7 +1131,8 @@ def test_import_history_names_a_label_selected_by_number(filtered_bids_root, tmp
     shutil.rmtree(out)
     replayed_study, replayed = _replay_assignment(command)
     assert _imported_subjects(replayed) == [subject]
-    assert replayed_study["task"] == study["task"] == ("nback" if "tasks" in options else "")
+    expected_task = {"01": "task-rest", "02": "task-oddball", "03": "task-nback"}[subject]
+    assert replayed_study["task"] == study["task"] == expected_task
 
 
 _PRE = "sub-01_ses-pre_task-rest_run-1_recording-head_eeg.set"
