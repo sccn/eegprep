@@ -381,9 +381,9 @@ class TestEegInterpParity(unittest.TestCase):
             'pnts': n_timepoints,
             'trials': n_trials,
             'srate': 500,
-            'xmin': -1.0,
-            'xmax': 1.0,
-            'times': linspace(-1.0 * 1000.0, 1.0 * 1000.0, n_timepoints),
+            'xmin': 0.0,
+            'xmax': (n_timepoints - 1) / 500,
+            'times': linspace(0.0, (n_timepoints - 1) / 500 * 1000.0, n_timepoints),
             'chanlocs': [],
             # Required fields for pop_saveset
             'icaact': np.array([]),
@@ -517,7 +517,7 @@ class TestEegInterpParity(unittest.TestCase):
     def test_parity_custom_time_range(self):
         bad_chans = [2, 8]
         bad_chans_matlab = [3, 9]
-        t_range = (-0.5, 0.5)
+        t_range = (0.5, 1.5)
         times_ms = linspace(
             self.test_EEG["xmin"] * 1000.0,
             self.test_EEG["xmax"] * 1000.0,
