@@ -725,6 +725,29 @@ def _run_console(workspace, source):
     workspace.after_execute(source)
 
 
+def test_console_pop_loadset_records_explicit_defaults():
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_loadset": pop_loadset})
+
+    _run_console(workspace, "EEG = pop_loadset('sample_data/eeglab_data.set', loadmode='all', verbose='on')")
+
+    assert "'loadmode', 'all', 'verbose', 'on'" in session.LASTCOM
+    assert session.ALLCOM[-1] == session.LASTCOM
+
+
+@pytest.mark.parametrize("option", [("loadmode", "all"), ("verbose", "off")])
+def test_console_pop_loadset_history_replays_samples_and_events(option):
+    first, command = pop_loadset("filename", "eeglab_data.set", "filepath", "sample_data", *option, return_com=True)
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_loadset": pop_loadset})
+    session.add_history(command)
+
+    workspace.execute_history_command(command)
+
+    np.testing.assert_array_equal(first["data"], session.EEG["data"])
+    np.testing.assert_equal(first["event"].tolist(), session.EEG["event"].tolist())
+
+
 @pytest.mark.parametrize("reader", ["pop_loadcnt", "pop_loadeeg"])
 @pytest.mark.parametrize("prefix", ["", "EEG = ", "EEG = eegprep."])
 def test_console_neuroscan_import(tmp_path, reader, prefix):
