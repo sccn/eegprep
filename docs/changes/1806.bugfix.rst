@@ -1,0 +1,3 @@
+``pop_importbids`` now ignores copies of subjects in other folders such as
+``old/sub-01`` when importing a study. This prevents a copy from replacing
+the original recording or its events in the saved study.

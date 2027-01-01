@@ -372,6 +372,54 @@ def test_pop_writeeeg_warns_for_bdf_and_rejects_an_impossible_length(tmp_path, m
         pop_writeeeg(one, tmp_path / "nope.edf")
 
 
+@pytest.mark.parametrize("copy_folder", ["old", "zold"])
+def test_import_study_ignores_nested_subject_and_its_events(tmp_path, copy_folder):
+    root = tmp_path / "study"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Study", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "task-rest_eeg.json").write_text('{"TaskName": "shared"}', encoding="utf-8")
+    for folder, sample, event in [(root, 222, "direct"), (root / copy_folder, 112, "copy")]:
+        eeg_dir = folder / "sub-01" / "eeg"
+        eeg_dir.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"][0, 0] = sample
+        pop_saveset(eeg, eeg_dir / "sub-01_task-rest_eeg.set")
+        (eeg_dir / "sub-01_task-rest_events.tsv").write_text(
+            f"onset\tduration\tvalue\n0\t0\t{event}\n", encoding="utf-8"
+        )
+
+    output = tmp_path / "out"
+    _, datasets = pop_importbids(root, outputdir=output)
+    assert len(datasets) == 1
+    assert datasets[0]["etc"]["BIDS"]["TaskName"] == "shared"
+    saved = list(output.rglob("*.set"))
+    assert len(saved) == 1
+    for dataset in (datasets[0], pop_loadset(saved[0])):
+        assert dataset["data"][0, 0] == 222
+        assert [event["type"] for event in dataset["event"]] == ["direct"]
+
+
+def test_import_study_opens_listed_folders_without_the_sub_prefix(tmp_path):
+    root = tmp_path / "study"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Study", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\n001\n002\n", encoding="utf-8")
+    for folder, sample in [("001", 11), ("002", 22), ("old/001", 99)]:
+        eeg_dir = root / folder / "eeg"
+        eeg_dir.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"][0, 0] = sample
+        name = Path(folder).name
+        pop_saveset(eeg, eeg_dir / f"{name}_task-rest_eeg.set")
+        (eeg_dir / f"{name}_task-rest_events.tsv").write_text(
+            f"onset\tduration\tvalue\n0\t0\tevent{sample}\n", encoding="utf-8"
+        )
+
+    _, datasets = pop_importbids(root, outputdir=tmp_path / "out")
+    found = [(eeg["data"][0, 0], [event["type"] for event in eeg["event"]]) for eeg in datasets]
+    assert found == [(11, ["event11"]), (22, ["event22"])]
+
+
 def test_import_dialog_trial_type_per_file(tmp_path):
     recordings = [dict(_eeg(events=[{"type": "original", "latency": 1.0}]), subject=f"{i:02d}") for i in range(1, 5)]
     root = Path(pop_exportbids(recordings, tmp_path / "bids", task="oddball"))
