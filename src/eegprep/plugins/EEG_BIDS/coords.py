@@ -187,11 +187,11 @@ def chanloc_has_coords(ch: Dict[str, Any]) -> bool:
     """Check if a given channel location record has valid (Cartesian) coordinates."""
     if ch.get('X') is None or ch.get('Y') is None or ch.get('Z') is None:
         return False
-    elif isinstance(ch['X'], np.ndarray) and not len(ch['X']):
+    elif isinstance(ch['X'], np.ndarray) and ch['X'].size == 0:
         return False
-    elif isinstance(ch['Y'], np.ndarray) and not len(ch['Y']):
+    elif isinstance(ch['Y'], np.ndarray) and ch['Y'].size == 0:
         return False
-    elif isinstance(ch['Z'], np.ndarray) and not len(ch['Z']):
+    elif isinstance(ch['Z'], np.ndarray) and ch['Z'].size == 0:
         return False
     elif np.isnan(ch['X']) or np.isnan(ch['Y']) or np.isnan(ch['Z']):
         return False
