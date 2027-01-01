@@ -562,6 +562,10 @@ A value of +1 keeps the original map and −1 reverses it. Each row of
 ``topoall`` holds the signed channel values for one member. The cluster
 centroid ``topo`` is the mean of these rows at each channel.
 
+Each map is drawn at the ICA channels of its dataset, so ICA may use only
+some of the channels. The datasets of a cluster need the same ICA channels
+in the same order. Otherwise, ``std_topoplot`` stops with an error.
+
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on
 different maps, so compare magnitudes only within a map.
