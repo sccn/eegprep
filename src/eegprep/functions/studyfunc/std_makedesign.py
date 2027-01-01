@@ -8,12 +8,14 @@ from typing import Any
 from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.studyfunc._study_utils import (
+    RESERVED_VARIABLE_FIELDS,
     _empty_value,
     available_variables,
     build_python_call,
     parse_design_values,
     store_consistency,
     sync_study_datasets,
+    trialinfo_rows,
     variable_values,
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
@@ -57,6 +59,9 @@ def std_makedesign(
     cached measure arrays: ``'on'`` or ``'limited'`` clear them on the design
     change, while ``'off'`` preserves any precomputed ``changrp``/``cluster``
     measures attached to the redefined design.
+
+    A named variable is omitted if its field is empty in every dataset and
+    trial. A name found in no dataset or trial raises ``ValueError``.
     """
     study, datasets = sync_study_datasets(STUDY, ALLEEG)
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
@@ -154,6 +159,8 @@ def _design_variables(
         if _empty_label(label):
             continue
         label = str(label)
+        if label not in labels and _has_field(study, label):
+            continue
         vartype_text = _vartype(vartype)
         if label == "subject" and label not in factors:
             continue
@@ -181,6 +188,14 @@ def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str 
         first = None
     second = "group" if "group" in varying_labels and first != "group" else None
     return ((first, None, "categorical"), (second, None, "categorical"), (None, None, ""), (None, None, ""))
+
+
+def _has_field(study: dict[str, Any], label: str) -> bool:
+    return any(
+        (label in info and label not in RESERVED_VARIABLE_FIELDS)
+        or any(label in row for row in trialinfo_rows(info.get("trialinfo")))
+        for info in study["datasetinfo"]
+    )
 
 
 def _subject_values(study: dict[str, Any], subjselect: Any) -> list[Any]:
