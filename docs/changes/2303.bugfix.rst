@@ -1,0 +1,3 @@
+``pop_loadset`` history now preserves option order, repeated options and the
+letter case of string values. It records explicit ``check`` and ``memmap=False``
+settings and keeps a folder supplied inside ``filename`` in that argument.

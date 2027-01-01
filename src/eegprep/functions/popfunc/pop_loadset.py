@@ -36,7 +36,7 @@ def loadset(file_path):
     return pop_loadset(file_path)
 
 
-def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=False, **kwargs):
+def pop_loadset(file_path=None, *args, return_com=False, **kwargs):
     """Load an EEGLAB dataset, its metadata, or selected channels.
 
     A numeric array stored in the ``.set`` file is the dataset. A ``.fdt``
@@ -52,6 +52,8 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     loadmode : {"all", "info"} or int or sequence of int, optional
         Load all data, metadata without sample data, or selected channels.
         Channel numbers are 1-based, as in EEGLAB.
+    memmap : bool, optional
+        Read an external .fdt file through a memory map.
     verbose : {"on", "off"}, optional
         Log the file path at INFO level before loading it (default "on").
     return_com : bool, optional
@@ -75,11 +77,11 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     """
     from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 
-    if file_path is None and not args and not kwargs:
+    if file_path is None and not args and kwargs.keys() <= {"loadmode", "memmap"}:
         file_path = choose_dataset_file()
         if not file_path:
             return (None, "") if return_com else None
-    file_path, loadmode, verbose, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
+    file_path, loadmode, verbose, use_memmap, pairs = _load_options(file_path, args, kwargs)
     # pop_loadset.m lines 127-129.
     if verbose is None or is_on(verbose):
         logger.info("pop_loadset(): loading file %s ...", file_path)
@@ -167,7 +169,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
 
     if not return_com:
         return EEG
-    return EEG, _history_command(EEG["filename"], EEG["filepath"], loadmode, verbose, use_memmap)
+    return EEG, _history_command(pairs)
 
 
 def choose_dataset_file(parent=None) -> str:
@@ -182,16 +184,14 @@ def choose_dataset_file(parent=None) -> str:
     )
 
 
-def _history_command(filename: str, filepath: str, loadmode, verbose, use_memmap: bool) -> str:
-    # pop_loadset.m line 304 writes the 'filename' and 'filepath' options it loaded.
-    options = ["'filename'", format_history_value(filename), "'filepath'", format_history_value(filepath)]
-    if loadmode is not None:
-        options += ["'loadmode'", format_history_value(loadmode)]
-    if verbose is not None:
-        options += ["'verbose'", format_history_value(verbose)]
-    if use_memmap:
-        options += ["'memmap'", "'on'"]
-    return f"EEG = pop_loadset({', '.join(options)});"
+def _history_command(pairs) -> str:
+    # pop_loadset.m:304 serializes the original options before normalization.
+    options = ", ".join(
+        f"{format_history_value(name)}, {format_history_value(value, bool_style='onoff')}"
+        for name, value in pairs
+        if value is not None and not (name == "loadmode" and isinstance(value, str) and not value)
+    )
+    return f"EEG = pop_loadset({options});"
 
 
 def _join_comment_matrix(value):
@@ -221,28 +221,34 @@ def _is_hdf5_file(file_path):
     return h5py.is_hdf5(os.fspath(file_path))
 
 
-def _load_options(file_path, args, kwargs, loadmode, memmap):
+def _load_options(file_path, args, kwargs):
     known_keys = {"filename", "filepath", "loadmode", "memmap", "check", "verbose", "eeg"}
+    if isinstance(file_path, str) and file_path.lower() in known_keys:
+        args = (file_path, *args)
+        file_path = None
+    legacy_filepath = None
+    if file_path is not None and len(args) % 2:
+        legacy_filepath, args = args[0], args[1:]
+    options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
+    names = [(key.decode() if isinstance(key, bytes) else key).lower() for key in args[::2]]
+    pairs = list(zip(names, args[1::2], strict=True))
+    pairs.extend((key.lower(), value) for key, value in kwargs.items() if key.lower() not in names)
+
+    split_path = file_path is not None and legacy_filepath is None and "filepath" not in options
     if file_path is None:
-        options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
-        filename = options.pop("filename", None)
-    elif isinstance(file_path, str) and file_path.lower() in known_keys:
-        options = parse_key_value_args((file_path, *args), kwargs, lowercase_keys=True, lowercase_kwargs=True)
         filename = options.pop("filename", None)
     else:
-        # pop_loadset.m old calling format: pop_loadset(filename, filepath).
-        # An even tail is name/value pairs after the filename.
         filename = file_path
-        positional = list(args)
-        legacy_filepath = positional.pop(0) if len(positional) % 2 == 1 else None
-        options = parse_key_value_args(tuple(positional), kwargs, lowercase_keys=True, lowercase_kwargs=True)
         if legacy_filepath is not None:
             options.setdefault("filepath", legacy_filepath)
+            pairs = [("filename", filename), ("filepath", legacy_filepath), *pairs]
+        elif "filepath" in options:
+            pairs.insert(0, ("filename", filename))
     for name in ("check", "verbose"):
         if name in options:
             options[name] = _on_off_option(name, options[name])
     filepath = options.pop("filepath", None)
-    loadmode = options.pop("loadmode", loadmode)
+    loadmode = options.pop("loadmode", None)
     if isinstance(loadmode, str):
         loadmode = loadmode.lower() or None
         if loadmode not in {None, "all", "info"}:
@@ -251,10 +257,12 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
         loadmode = parse_numeric_sequence(loadmode, dtype=int)
         if not loadmode or any(index < 1 for index in loadmode):
             raise ValueError("loadmode channel indices must be positive and 1-based")
-    memmap = options.pop("memmap", memmap)
+    memmap = options.pop("memmap", None)
     options.pop("check", None)
     verbose = options.pop("verbose", None)
     if "eeg" in options:
+        split_path = True
+        pairs = [(k, v) for k, v in pairs if k not in {"eeg", "filename", "filepath"}]
         eeg = options.pop("eeg")
         filename = str(Path(str(eeg.get("filepath") or "")) / str(eeg.get("filename") or ""))
     if options:
@@ -265,7 +273,9 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
     if filepath not in {None, ""} and not path.is_absolute():
         path = Path(os.fspath(filepath)) / path
     use_memmap = memmap is not None and is_on(memmap)
-    return str(path), loadmode, verbose, use_memmap
+    if split_path:
+        pairs = [("filename", path.name), ("filepath", os.path.dirname(path)), *pairs]
+    return str(path), loadmode, verbose, use_memmap, pairs
 
 
 def _on_off_option(name, value) -> str:

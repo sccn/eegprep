@@ -75,6 +75,13 @@ def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, paylo
         (("loadmode", "all"), ", 'loadmode', 'all'"),
         (("verbose", "off"), ", 'verbose', 'off'"),
         (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
+        (("verbose", "off", "loadmode", "all"), ", 'verbose', 'off', 'loadmode', 'all'"),
+        (("loadmode", "ALL"), ", 'loadmode', 'ALL'"),
+        (("verbose", "OFF"), ", 'verbose', 'OFF'"),
+        (("check", "off"), ", 'check', 'off'"),
+        (("verbose", "on", "verbose", "off"), ", 'verbose', 'on', 'verbose', 'off'"),
+        (("loadmode", 2), ", 'loadmode', 2"),
+        (("LoadMode", "info"), ", 'loadmode', 'info'"),
         (("loadmode", "info"), ", 'loadmode', 'info'"),
         (("loadmode", None), ""),
         (("loadmode", ""), ""),
@@ -85,6 +92,22 @@ def test_pop_loadset_history_keeps_explicit_options(options, expected):
     _, command = pop_loadset(*args, *options, return_com=True)
 
     assert command == f"EEG = pop_loadset('filename', 'eeglab_data.set', 'filepath', 'sample_data'{expected});"
+
+
+@pytest.mark.parametrize(
+    "args, expected",
+    [
+        (
+            ("filepath", "sample_data", "filename", "eeglab_data.set"),
+            "'filepath', 'sample_data', 'filename', 'eeglab_data.set'",
+        ),
+        (("filename", "sample_data/eeglab_data.set"), "'filename', 'sample_data/eeglab_data.set'"),
+        (("eeglab_data.set", "sample_data/"), "'filename', 'eeglab_data.set', 'filepath', 'sample_data/'"),
+    ],
+)
+def test_pop_loadset_history_keeps_file_arguments(args, expected):
+    _, command = pop_loadset(*args, return_com=True)
+    assert command == f"EEG = pop_loadset({expected});"
 
 
 @pytest.mark.parametrize("option,count", [((), 1), (("verbose", "on"), 1), (("verbose", "off"), 0)])
