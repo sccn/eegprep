@@ -17,4 +17,7 @@ EEG, com = pop_eventinfo(EEG, trial_type="stim")
 
 This action edits metadata only; it does not import or export event tables.
 
+For a recording without a STUDY, the dialog returns an empty history command.
+Accepted edits are stored in the recording.
+
 See also: POP_TASKINFO, POP_PARTICIPANTINFO, POP_EXPORTBIDS

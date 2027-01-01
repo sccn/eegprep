@@ -8,6 +8,7 @@ import os
 import sys
 import shutil
 import subprocess
+from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
@@ -497,6 +498,57 @@ def test_pop_exportbids_writes_required_sidecars_and_value_column(tmp_path):
     )
     assert command.startswith("LASTCOM = pop_exportbids")
     assert Path(exported, "dataset_description.json").exists()
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_pop_exportbids_event_dialog_preserves_recording(tmp_path):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLineEdit, QPushButton, QTableWidget
+
+    app = QApplication.instance() or QApplication([])
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg.setdefault("etc", {}).setdefault("bids", {}).setdefault("task", {})["PowerLineFrequency"] = 60
+    data = eeg["data"].copy()
+    events = deepcopy(eeg["event"].tolist())
+    description = "Measured onset"
+
+    def edit_event():
+        dialog = app.activeModalWidget()
+        table = dialog.findChild(QTableWidget, "bids-table")
+        row = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "onset")
+        table.item(row, 4).setText(description)
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok).click()
+
+    def submit_export():
+        for dialog in app.topLevelWidgets():
+            button = dialog.findChild(QPushButton, "events")
+            if isinstance(dialog, QDialog) and dialog.isModal() and dialog.isVisible() and button is not None:
+                timer.stop()
+                dialog.findChild(QLineEdit, "outputfolder").setText(str(tmp_path))
+                QTimer.singleShot(0, edit_event)
+                button.click()
+                if eeg:
+                    dialog.findChild(QPushButton, "ok").click()
+                else:
+                    dialog.reject()
+                return
+
+    timer = QTimer()
+    timer.timeout.connect(submit_export)
+    timer.start(20)
+    try:
+        root = pop_exportbids(eeg, gui=True, task="test")
+    finally:
+        timer.stop()
+
+    np.testing.assert_array_equal(eeg["data"], data)
+    np.testing.assert_equal(eeg["event"].tolist(), events)
+    assert eeg["etc"]["bids"]["event"]["onset"]["Description"] == description
+    assert root == str(tmp_path)
+    sidecar = tmp_path / "task-test_events.json"
+    assert json.loads(sidecar.read_text(encoding="utf-8"))["onset"]["Description"] == description
 
 
 def test_pop_exportbids_keeps_fractional_sample_values(tmp_path):
