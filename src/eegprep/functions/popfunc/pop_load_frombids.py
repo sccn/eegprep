@@ -25,6 +25,7 @@ from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
 from eegprep.extras import import_optional_dependency
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
 import numpy as np
@@ -69,7 +70,7 @@ def _fill_missing_coordinates(chanlocs: Any, numeric_null: Any) -> None:
         if not isinstance(record, dict):
             continue
         for field in _MISSING_COORD_FIELDS:
-            if record.get(field) is None:
+            if is_matlab_empty(record.get(field)):
                 record[field] = _blank_numeric(numeric_null)
 
 
@@ -648,9 +649,6 @@ def pop_load_frombids(
         EEG = eeg_checkchanlocs(EEG)
         chaninfo = EEG.get("chaninfo")
         if isinstance(chaninfo, dict):
-            for key in ("plotrad", "shrink"):
-                if chaninfo.get(key) is None:
-                    chaninfo[key] = np.array([])
             nodatchans = chaninfo.get("nodatchans")
             if isinstance(nodatchans, list):
                 _fill_missing_coordinates(nodatchans, numeric_null)

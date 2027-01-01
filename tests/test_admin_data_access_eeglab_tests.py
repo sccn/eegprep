@@ -192,13 +192,18 @@ def _eeg(*, epoched: bool = False) -> dict:
 def test_current_eeg_checkchanlocs_normalizes_continuous_epoched_and_extended_locations(caplog):
     continuous = eeg_checkchanlocs(_eeg())
     assert [location["labels"] for location in continuous["chanlocs"]] == ["Fz", "Cz", "Pz"]
-    assert all(all(location[field] is not None for field in ("X", "Y", "Z")) for location in continuous["chanlocs"])
+    assert all(
+        all(np.size(location[field]) == 1 and np.isfinite(location[field]) for field in ("X", "Y", "Z"))
+        for location in continuous["chanlocs"]
+    )
     np.testing.assert_allclose(
         [[location[axis] for axis in ("X", "Y", "Z")] for location in continuous["chanlocs"]],
         [[1.0, 0.0, 0.0], [0.0, 0.0, 85.0], [-85.0, 0.0, 0.0]],
         atol=1e-12,
     )
-    assert continuous["chaninfo"] == {"plotrad": None, "shrink": None, "nosedir": "+X", "nodatchans": []}
+    np.testing.assert_equal(
+        continuous["chaninfo"], {"plotrad": np.array([]), "shrink": np.array([]), "nosedir": "+X", "nodatchans": []}
+    )
     assert "urchan" not in continuous["chanlocs"][0]
 
     extended = _eeg()
@@ -448,3 +453,18 @@ def test_eeg_getdatact_reads_external_component_activity(tmp_path):
     eeg["filename"] = "external.set"
 
     np.testing.assert_array_equal(eeg_getdatact(eeg, component=[2]), activity[[1]])
+
+
+@pytest.mark.parametrize("missing, direction", [(np.array([]), "+X"), (np.nan, "+X"), (None, "+Y")])
+def test_eeg_checkchanlocs_missing_position(missing, direction):
+    channels = [
+        dict(labels="A", type="EEG", ref="", X=missing, Y=missing, Z=missing),
+        dict(labels="B", type="EEG", ref="", X=1.0, Y=0.0, Z=0.0),
+    ]
+    locs, info, _ = eeg_checkchanlocs(channels, {"nosedir": direction})
+    fields = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius")
+    assert all("urchan" not in loc for loc in locs)
+    for value in [*(locs[0][key] for key in fields), info["plotrad"], info["shrink"]]:
+        assert isinstance(value, np.ndarray) and value.size == 0
+    if direction == "+X":
+        np.testing.assert_array_equal([locs[1][key] for key in fields], [1, 0, 0, 0, 0.5, 0, 0, 1])

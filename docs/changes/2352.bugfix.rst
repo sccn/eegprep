@@ -1,0 +1,1 @@
+MNE imports and ``eeg_checkchanlocs`` now store missing channel coordinates as empty NumPy arrays. Missing ``plotrad`` and ``shrink`` values also use empty arrays. The checker no longer adds ``urchan`` when no channel supplied it.

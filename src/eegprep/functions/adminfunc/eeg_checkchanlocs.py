@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.convertlocs import convertlocs
 
@@ -39,7 +40,7 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
     EEG dictionaries are copied and returned with normalized ``chanlocs`` and
     ``chaninfo``. Passing a channel-location container directly returns
     ``(chanlocs, chaninfo, all_locations)``; the third value retains non-data
-    fiducial and ignored locations. Missing numeric fields use ``None`` and
+    fiducial and ignored locations. Missing numeric fields use empty NumPy arrays and
     missing text fields use an empty string.
 
     Args:
@@ -82,7 +83,9 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
     normalized = _normalize_coordinate_systems(normalized)
     normalized, info = _normalize_nose_direction(normalized, info, output)
 
-    strip_urchan = output is not None and not chanlocs_as_list(output.get("urchanlocs", []))
+    strip_urchan = (output is not None and not chanlocs_as_list(output.get("urchanlocs", []))) or not any(
+        "urchan" in location for location, _, _ in tagged_locations
+    )
     data_locations: list[dict[str, Any]] = []
     no_data_locations: list[dict[str, Any]] = []
     all_locations: list[dict[str, Any]] = []
@@ -102,8 +105,9 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
             location["datachan"] = 0
         target.append(location)
 
-    info.setdefault("plotrad", None)
-    info.setdefault("shrink", None)
+    for field in ("plotrad", "shrink"):
+        if is_matlab_empty(info.get(field)):
+            info[field] = np.array([])
     info.setdefault("nosedir", "+X")
     info["nodatchans"] = no_data_locations
     if "topoplot" not in info and normalized and _looks_like_meg(normalized[0]):
@@ -145,17 +149,15 @@ def _normalize_location(location: Any, index: int) -> dict[str, Any]:
     return normalized
 
 
-def _numeric_value(value: Any) -> float | int | None:
-    if value is None or (isinstance(value, (list, tuple, np.ndarray)) and np.asarray(value).size == 0):
-        return None
-    if isinstance(value, bool):
-        return None
+def _numeric_value(value: Any) -> float | int | np.ndarray:
+    if is_matlab_empty(value) or isinstance(value, bool):
+        return np.array([])
     try:
         scalar = float(value)
     except (TypeError, ValueError):
-        return None
+        return np.array([])
     if np.isnan(scalar):
-        return None
+        return np.array([])
     if isinstance(value, (int, np.integer)):
         return int(value)
     return scalar
@@ -174,13 +176,13 @@ def _move_deprecated_shared_fields(locations: list[dict[str, Any]], info: dict[s
     if not locations:
         return
     plotrad = locations[0].get("plotrad")
-    if plotrad not in (None, ""):
+    if not is_matlab_empty(plotrad):
         try:
             info["plotrad"] = float(plotrad)
         except (TypeError, ValueError):
             info["plotrad"] = plotrad
     shrink = locations[0].get("shrink")
-    if shrink not in (None, ""):
+    if not is_matlab_empty(shrink):
         try:
             shrink_value = float(shrink)
             info["plotrad"] = 0.5 / (1.0 - shrink_value)
@@ -221,9 +223,9 @@ def _is_numeric(value: str) -> bool:
 
 def _normalize_coordinate_systems(locations: list[dict[str, Any]]) -> list[dict[str, Any]]:
     requires_conversion = any(
-        (location["X"] is not None and location["theta"] is None)
-        or (location["sph_theta"] is not None and location["theta"] is None)
-        or (location["X"] is not None and location["sph_theta"] is None)
+        (not is_matlab_empty(location["X"]) and is_matlab_empty(location["theta"]))
+        or (not is_matlab_empty(location["sph_theta"]) and is_matlab_empty(location["theta"]))
+        or (not is_matlab_empty(location["X"]) and is_matlab_empty(location["sph_theta"]))
         for location in locations
     )
     if not requires_conversion:
@@ -247,7 +249,7 @@ def _normalize_nose_direction(
     degrees = _NOSE_ROTATION_DEGREES.get(direction.lower())
     if degrees is None or not locations:
         return locations, info
-    if not all(location["X"] is not None and location["Y"] is not None for location in locations):
+    if any(is_matlab_empty(location["X"]) or is_matlab_empty(location["Y"]) for location in locations):
         return locations, info
 
     radians = np.deg2rad(degrees)
@@ -255,9 +257,9 @@ def _normalize_nose_direction(
         coordinate = complex(float(location["Y"]), float(location["X"])) * np.exp(-1j * radians)
         location["Y"] = float(coordinate.real)
         location["X"] = float(coordinate.imag)
-        if location["theta"] is not None:
+        if not is_matlab_empty(location["theta"]):
             location["theta"] = _wrap_degrees(float(location["theta"]) - degrees)
-        if location["sph_theta"] is not None:
+        if not is_matlab_empty(location["sph_theta"]):
             location["sph_theta"] = _wrap_degrees(float(location["sph_theta"]) + degrees)
 
     info["originalnosedir"] = direction

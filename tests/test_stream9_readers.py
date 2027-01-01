@@ -211,4 +211,4 @@ def test_mne_import_keeps_montage_positions_in_eeglab_frame():
     assert t7['Y'] == pytest.approx(-raw.info['chs'][1]['loc'][0])
     assert t7['Y'] > 0.07 and cz['Z'] > 0.08
     assert abs(fpz['theta']) < 1 and t7['theta'] < -45
-    assert stim['X'] is None
+    assert stim['X'].size == 0

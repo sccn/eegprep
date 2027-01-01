@@ -168,7 +168,7 @@ def _mne_info_to_chanlocs_and_chaninfo(inst, saved_meta):
     fiff = mne.io.constants.FIFF
     locs = []
     for ch, kind in zip(inst.info['chs'], inst.get_channel_types()):
-        loc = {'X': None, 'Y': None, 'Z': None, **_mne_chanloc(ch, kind)}
+        loc = {'X': np.array([]), 'Y': np.array([]), 'Z': np.array([]), **_mne_chanloc(ch, kind)}
         name = loc['labels']
         original = saved_meta.get('orig_ch_types', {}).get(name)
         if original and original[1] == kind:
