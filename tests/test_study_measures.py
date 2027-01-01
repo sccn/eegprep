@@ -436,7 +436,8 @@ def test_readers_after_remove_components(precomputed_reader_pair, fresh_s2_reade
     with caplog.at_level(logging.WARNING):
         study, alleeg = std_checkset(study, alleeg)
     assert [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING] == [
-        "Some datasets had been removed from the STUDY, clusters have been reinitialized"
+        "Fixing STUDY design to account for removed subjects",
+        "Some datasets had been removed from the STUDY, clusters have been reinitialized",
     ]
     assert len(study["cluster"]) == 1
     assert study["cluster"][0]["child"] == []
