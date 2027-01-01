@@ -1,0 +1,2 @@
+``pop_saveset`` now saves nonempty ``chaninfo.topoplot`` lists as MATLAB cell rows,
+preserving exact text and numeric options.

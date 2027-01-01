@@ -501,6 +501,11 @@ def _serialize_chaninfo(chaninfo):
                     out[k] = v
             else:
                 out[k] = np.array([])
+        elif k == 'topoplot' and isinstance(v, list) and v:
+            cell = np.empty((1, len(v)), dtype=object)
+            for i, item in enumerate(v):
+                cell[0, i] = item
+            out[k] = cell
         else:
             out[k] = v
     return out
