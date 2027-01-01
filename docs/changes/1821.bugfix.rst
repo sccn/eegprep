@@ -1,0 +1,3 @@
+``pop_saveset`` now keeps symbolic links for ``.set`` and ``.fdt`` files and
+writes to their targets while keeping the dataset name you supplied.
+It refuses to write through a link to a read-only file.

@@ -24,6 +24,7 @@ ERSP_FIELDS = (
     "ersptimes",
     "erspfreqs",
     "erspbase",
+    "erspmean",
     "erspdatatrials",
     "erspsubjinds",
     "ersptrialinfo",

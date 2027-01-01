@@ -106,16 +106,25 @@ Practical rules:
   empty is saved without one. The same rule applies to a channel whose
   ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
   original channels, an existing ``urchan`` field stays in the file even
-  when every index is empty. Removed channels in ``chaninfo.removedchans``
-  keep an explicitly supplied ``urchan`` field even when ``urchanlocs`` is empty.
+  when every index is empty. Populated channel indices are saved as MATLAB doubles.
+  Removed channels in ``chaninfo.removedchans`` keep an explicitly supplied
+  ``urchan`` field even when ``urchanlocs`` is empty.
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
   An empty event list leaves the original records unchanged.
+* When ``eeg_checkset(EEG, "eventconsistency")`` removes the last event, it
+  clears ``eventdescription`` and removes epoch fields whose names start with
+  ``event``. It keeps other fields, such as condition labels, when there is
+  one epoch record per trial. Otherwise, or if no fields remain, it clears
+  ``epoch``. The original ``urevent`` records are preserved. This cleanup
+  does not run if the event list was already empty.
 * Single-trial datasets have no ``epoch`` structure: ``eeg_checkset`` empties
   it and removes ``event[i]["epoch"]``, as EEGLAB does.
   The optional ``eeg_checkset(EEG, "eventconsistency")`` check first
   removes events whose epoch is below or above 1. Events with epoch 1,
   a missing epoch or NaN pass this check.
+  It then sorts the events by ``epoch``, with NaN after numbered epochs, and by
+  ``latency``.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
@@ -174,6 +183,15 @@ The **File format** list defaults to ``autodetect``, which uses the extension.
 For an EGI Cartesian file named ``cap.xyz``, choose the BESA or EGI ``.sfp``
 entry. The editor records the format in history so you can repeat the import
 with ``pop_chanedit(EEG, "load", ["cap.xyz", "filetype", "sfp"])``.
+
+In Python, pass an empty list to load locations without a dataset. Use
+``locs, chaninfo, urchans = pop_chanedit([], "load", "cap.sfp")``.
+In ``eegprep-console``, the history command is included automatically, so use
+``locs, chaninfo, urchans, command = pop_chanedit([], "load", "cap.sfp")``.
+In Python, add ``return_com=True`` for the same four outputs.
+
+Data channels are in ``locs`` and fiducials are in ``chaninfo["nodatchans"]``.
+Only ``rplurchanloc`` fills ``urchans`` (``urchanlocs``).
 
 ICA and ICLabel Fields
 ======================
