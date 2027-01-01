@@ -1,0 +1,2 @@
+``std_rebuilddesign`` now reports "Rebuilding designs..." when it starts, as
+EEGLAB does.

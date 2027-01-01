@@ -860,6 +860,19 @@ def test_rebuild_drops_missing_group_selection_only_in_requested_design():
     assert updated["currentdesign"] == 2
 
 
+@pytest.mark.parametrize("designind", [None, 1])
+def test_rebuild_announces_once_per_call(caplog, designind):
+    study, alleeg = pop_study(
+        None, [_eeg("one", subject="S01", condition="a"), _eeg("two", subject="S02", condition="b")]
+    )
+    study = std_makedesign(study, alleeg, 1, variable1="condition")
+    study = std_makedesign(study, alleeg, 2, variable1="condition")
+
+    with caplog.at_level("INFO", logger="eegprep"):
+        std_rebuilddesign(study, alleeg, designind=designind)
+    assert caplog.messages.count("Rebuilding designs...") == 1
+
+
 @pytest.mark.parametrize("field", ["group", "condition"])
 def test_rebuild_keeps_cleared_study_label(field):
     study, alleeg = pop_study(

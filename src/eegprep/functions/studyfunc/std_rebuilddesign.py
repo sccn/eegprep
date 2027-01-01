@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
 from typing import Any
 
@@ -17,6 +18,8 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_getindvar import DATASETINFO_EXCLUDE, std_getindvar
+
+logger = logging.getLogger(__name__)
 
 
 def std_rebuilddesign(
@@ -35,6 +38,7 @@ def std_rebuilddesign(
     Remove constant factors and those with no selected levels left.
     """
     study, _ = sync_study_datasets(deepcopy(ensure_study(STUDY)), ALLEEG)
+    logger.info("Rebuilding designs...")
     labels, values, _, _ = std_getindvar(study)
     observed = dict(zip(labels, values, strict=True))
     designs = list(study.get("design") or [])
