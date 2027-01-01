@@ -106,7 +106,9 @@ def statcond(
     Args:
         data: One- or two-dimensional sequence of condition arrays with matching
             feature shapes. The case dimension is the last axis by default.
-        paired: ``"auto"``, ``"on"``/``True``, or ``"off"``/``False``.
+        paired: ``"auto"`` pairs conditions only when case counts match.
+            If counts differ, ``"on"`` or ``True`` logs a warning and runs the
+            unpaired test. ``"off"`` or ``False`` always uses the unpaired test.
         method: ``"param"``, ``"perm"``, or ``"bootstrap"``. ``mode`` is the
             legacy alias and wins when it is non-empty.
         naccu: Number of surrogate samples for nonparametric methods.
@@ -155,8 +157,8 @@ def statcond(
         named ``rows``, ``columns``, and ``interaction`` effects in that order
         for both paired and unpaired designs. MATLAB-shaped copies live on
         ``matlab_stat``, ``matlab_df``, ``matlab_pvalue``, and
-        ``matlab_surrogate``. Unpaired two-way MATLAB cells are stored in
-        column, row, interaction order.
+        ``matlab_surrogate``. Their cells follow the same rows, columns,
+        interaction order for paired and unpaired designs.
     """
 
     options = _statcond_options(args, kwargs)
@@ -209,9 +211,7 @@ def statcond(
                     f"statcond received feature shapes {feature_shape} and {condition.shape[:-1]}. "
                     "Match all condition dimensions except the case axis."
                 )
-        surrogate_stat, observed_stat = _normalize_supplied(
-            surrog, stats, feature_shape, two_way=len(grid) > 1, paired=paired_flag_value
-        )
+        surrogate_stat, observed_stat = _normalize_supplied(surrog, stats, feature_shape, two_way=len(grid) > 1)
         observed_df = None
         pvalue = _surrogate_pvalues(surrogate_stat, observed_stat, tail)
     else:
@@ -441,24 +441,19 @@ def _shape_without_trailing_ones(shape: tuple[int, ...]) -> tuple[int, ...]:
     return shape[:end]
 
 
-def _supplied_effects(value: Any, paired: bool) -> tuple | None:
+def _supplied_effects(value: Any) -> tuple | None:
     if isinstance(value, TwoWayEffects):
         return tuple(value)
     if isinstance(value, np.ndarray) and value.dtype == object:
-        cells = tuple(value.ravel(order="F"))
-    elif isinstance(value, (list, tuple)) and any(isinstance(item, np.ndarray) for item in value):
-        cells = tuple(value)
-    else:
-        return None
-    # Invert the positional order used by _effect_cells.
-    if len(cells) == 3 and not paired:
-        return cells[1], cells[0], cells[2]
-    return cells
+        return tuple(value.ravel(order="F"))
+    if isinstance(value, (list, tuple)) and any(isinstance(item, np.ndarray) for item in value):
+        return tuple(value)
+    return None
 
 
-def _normalize_supplied(surrog: Any, stats: Any, feature_shape: tuple[int, ...], two_way: bool, paired: bool):
-    draws = _supplied_effects(surrog, paired)
-    observed = _supplied_effects(stats, paired)
+def _normalize_supplied(surrog: Any, stats: Any, feature_shape: tuple[int, ...], two_way: bool):
+    draws = _supplied_effects(surrog)
+    observed = _supplied_effects(stats)
     if draws is not None and (not two_way or len(draws) != 3):
         raise ValueError(
             "statcond:surrogSize: Supply a single array or three cells for all effects of a two-way ANOVA."
@@ -620,35 +615,30 @@ def _matlab_array(value: Any, feature_shape: tuple[int, ...], dtype: Any) -> np.
     return np.reshape(array, _matlab_feature_shape(feature_shape), order="F")
 
 
-def _effect_cells(effects: TwoWayEffects, convert: Any, paired: bool) -> np.ndarray:
-    ordered = (
-        (effects.rows, effects.columns, effects.interaction)
-        if paired
-        else (effects.columns, effects.rows, effects.interaction)
-    )
+def _effect_cells(effects: TwoWayEffects, convert: Any) -> np.ndarray:
+    # statcond.m's anova2_cell_select returns rows first for both designs since sccn/eeglab#1098.
+    ordered = (effects.rows, effects.columns, effects.interaction)
     cells = np.empty((1, 3), dtype=object)
     for index, value in enumerate(ordered):
         cells[0, index] = convert(value)
     return cells
 
 
-def _matlab_df_value(df: Any, paired: bool) -> np.ndarray:
+def _matlab_df_value(df: Any) -> np.ndarray:
     if df is None:
         return np.empty((0, 0), dtype=np.float64)
     if isinstance(df, TwoWayEffects):
-        return _effect_cells(df, lambda item: _matlab_df_value(item, True), paired)
+        return _effect_cells(df, _matlab_df_value)
     if isinstance(df, tuple):
         return np.asarray(df, dtype=np.float64).reshape(1, -1)
     return np.asarray([[df]], dtype=np.float64)
 
 
-def _matlab_surrogate_value(
-    value: Any, feature_shape: tuple[int, ...], paired: bool, dtype: np.dtype | None
-) -> np.ndarray:
+def _matlab_surrogate_value(value: Any, feature_shape: tuple[int, ...], dtype: np.dtype | None) -> np.ndarray:
     if value is None:
         return np.empty((0, 0), dtype=np.float64)
     if isinstance(value, TwoWayEffects):
-        return _effect_cells(value, lambda item: _matlab_surrogate_value(item, feature_shape, True, dtype), paired)
+        return _effect_cells(value, lambda item: _matlab_surrogate_value(item, feature_shape, dtype))
     array = np.asarray(value, dtype=dtype)
     if len(feature_shape) <= 1:
         n_features = 1 if len(feature_shape) == 0 else int(feature_shape[0])
@@ -656,9 +646,9 @@ def _matlab_surrogate_value(
     return array
 
 
-def _matlab_statistic_value(value: Any, feature_shape: tuple[int, ...], dtype: Any, paired: bool) -> np.ndarray:
+def _matlab_statistic_value(value: Any, feature_shape: tuple[int, ...], dtype: Any) -> np.ndarray:
     if isinstance(value, TwoWayEffects):
-        return _effect_cells(value, lambda item: _matlab_array(item, feature_shape, dtype), paired)
+        return _effect_cells(value, lambda item: _matlab_array(item, feature_shape, dtype))
     return _matlab_array(value, feature_shape, dtype)
 
 
@@ -702,10 +692,10 @@ def _package_result(
         stat_dtype = None
         surrogate_dtype = None
     ci_dtype = surrogate_dtype
-    matlab_stat = _matlab_statistic_value(observed_stat, feature_shape, stat_dtype, paired_flag_value)
-    matlab_df = _matlab_df_value(observed_df, paired_flag_value)
-    matlab_pvalue = _matlab_statistic_value(pvalue, feature_shape, pvalue_dtype, paired_flag_value)
-    matlab_surrogate = _matlab_surrogate_value(surrogate_stat, feature_shape, paired_flag_value, surrogate_dtype)
+    matlab_stat = _matlab_statistic_value(observed_stat, feature_shape, stat_dtype)
+    matlab_df = _matlab_df_value(observed_df)
+    matlab_pvalue = _matlab_statistic_value(pvalue, feature_shape, pvalue_dtype)
+    matlab_surrogate = _matlab_surrogate_value(surrogate_stat, feature_shape, surrogate_dtype)
     matlab_primary = None
     if structoutput:
         payload: dict[str, Any] = {
@@ -717,9 +707,9 @@ def _package_result(
         }
         payload["t" if kind == "t" else "f"] = matlab_stat
         if ci is not None:
-            payload["ci"] = _matlab_ci(ci, feature_shape, paired_flag_value, ci_dtype)
+            payload["ci"] = _matlab_ci(ci, feature_shape, ci_dtype)
         if mask is not None:
-            payload["mask"] = _matlab_statistic_value(mask, feature_shape, bool, paired_flag_value)
+            payload["mask"] = _matlab_statistic_value(mask, feature_shape, bool)
         matlab_stat = payload
         matlab_primary = payload
     return StatcondResult(
@@ -739,9 +729,9 @@ def _package_result(
     )
 
 
-def _matlab_ci(ci: Any, feature_shape: tuple[int, ...], paired: bool, dtype: np.dtype | None) -> np.ndarray:
+def _matlab_ci(ci: Any, feature_shape: tuple[int, ...], dtype: np.dtype | None) -> np.ndarray:
     if isinstance(ci, TwoWayEffects):
-        return _effect_cells(ci, lambda item: _matlab_ci(item, feature_shape, True, dtype), paired)
+        return _effect_cells(ci, lambda item: _matlab_ci(item, feature_shape, dtype))
     array = np.asarray(ci)
     bounds = [_matlab_array(array[index], feature_shape, dtype) for index in range(array.shape[0])]
     return np.stack(bounds, axis=0)

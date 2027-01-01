@@ -38,7 +38,9 @@ example, if every subject has only `ses-02` and `run-03`, the export
 omits both labels.
 
 A blank session becomes the position of the dataset among those of its
-subject, numbered from 1, and a blank run becomes 1.
+subject, numbered from 1, and a blank run becomes 1. Numeric
+values are written without padding (`ses-1`, `run-2`). Text labels such as
+`"01"` are kept as they are.
 
 The export wizard opens with `Continue`. It then shows 10 numbered files per page, with a `browse` header and no header over the `Clear` column. Each row has a browse button and a `Clear` button that empties that row.
 
