@@ -456,15 +456,22 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        ``test_sorttrial_off_keeps_the_first_copy_of_a_duplicate`` locks the
        EEGPrep order.
    * - Baseline across a boundary
-     - When the first event type is numeric, both programs subtract one
+     - Without a boundary event, ``pop_rmbase`` subtracts the baseline mean
+       from the whole continuous recording. With a boundary event and a
+       text first event type, it corrects only the requested samples, even
+       if all boundaries are at the start or end. If the range crosses a
+       boundary, each segment uses the mean of its own selected samples.
+       EEGLAB revision ``7620314bc`` can apply a range starting after sample
+       1 to the wrong points. For example, after a start cut it corrects
+       points 1 to 20 for a request of 21 to 40. EEGPrep and EEGLAB revision
+       ``311d2fede`` use points 21 to 40.
+
+       When the first event type is numeric, both programs subtract one
        baseline mean from every sample of each selected continuous channel,
        even across a cut marked by ``-99``. A NaN in the baseline makes
        that whole channel NaN.
 
-       When the first type is text and there is an internal boundary,
-       EEGPrep corrects only the requested samples within each segment.
-       Older EEGLAB versions shift segment indices when ``pointrange``
-       starts after sample 1. With no events or with epoched data, EEGPrep
+       With no events or with epoched data, EEGPrep
        ignores NaNs in a baseline of several points. EEGLAB uses a plain
        mean, so a NaN spreads through the channel or the affected epoch.
    * - BDF ``bdfeventmode``
