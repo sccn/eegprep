@@ -1,0 +1,3 @@
+``pop_importbids`` now accepts both ``ses-pre`` and ``pre``. Direct calls and
+the import dialog record session folder names in history so replay selects
+the same sessions in EEGPrep and EEGLAB.
