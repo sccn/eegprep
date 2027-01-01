@@ -174,7 +174,9 @@ def _eventconsistency(EEG):
         keep = []
         for event in events:
             epoch = event.get('epoch')
-            if epoch is None:
+            if is_matlab_empty(epoch):
+                if epoch is not None:
+                    event['epoch'] = np.array([])
                 keep.append(event)
             elif _real_number(epoch) is None:
                 if trials == 1:
@@ -817,7 +819,8 @@ def eeg_checkset(EEG, *checks):
                 EEG['epoch'] = np.array(epoch_list, dtype=object)
 
             tmpevent = EEG['event']
-            eventepoch = np.array([e.get('epoch', 1) for e in tmpevent])
+            epochs = [e.get('epoch', 1) for e in tmpevent]
+            eventepoch = np.array([0 if is_matlab_empty(epoch) else epoch for epoch in epochs])
 
             epochevent = []
             for k in range(EEG['trials']):

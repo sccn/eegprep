@@ -10,7 +10,11 @@ from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.popfunc.eeg_eegrej import eeg_eegrej
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
+from eegprep.functions.popfunc.pop_resample import pop_resample
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.popfunc.pop_selectevent import pop_selectevent
 
 
 @pytest.mark.parametrize('options', [(), ('eventconsistency',)])
@@ -454,3 +458,100 @@ class TestEventconsistencyOperations:
         result = eeg_checkset(eeg, 'eventconsistency')
         assert [ev['latency'] for ev in result['event']] == expected_latencies
         assert all('epoch' not in ev for ev in result['event'])
+
+
+def _empty_epoch_dataset(value):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=3,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100, 3), np.float32),
+        event=[
+            dict(type=f's{i}', latency=t, epoch=k, duration=0)
+            for i, (t, k) in enumerate([(10, 1), (20, value), (130, 2), (240, 3)], 1)
+        ],
+    )
+    return eeg
+
+
+@pytest.mark.parametrize('value', [np.array([]), [], '', None])
+def test_empty_epoch_eventconsistency(value):
+    eeg = _empty_epoch_dataset(value)
+    eeg['event'].append(dict(type='s5', latency=50, epoch=9, duration=0))
+    for _ in range(2):
+        eeg = eeg_checkset(eeg, 'eventconsistency')
+        assert [ev['type'] for ev in eeg['event']] == ['s2', 's1', 's3', 's4']
+        if value is not None:
+            assert np.size(eeg['event'][0]['epoch']) == 0
+        assert [ep['event'] for ep in eeg['epoch']] == [[1], [2], [3]]
+        np.testing.assert_allclose([ep['eventlatency'] for ep in eeg['epoch']], [[90], [290], [390]])
+
+
+@pytest.mark.parametrize('value', [np.array([]), ''])
+def test_empty_epoch_plain_check(value):
+    eeg = eeg_checkset(_empty_epoch_dataset(value))
+    assert [ev['type'] for ev in eeg['event']] == ['s1', 's2', 's3', 's4']
+    assert [ep['event'] for ep in eeg['epoch']] == [[0], [2], [3]]
+
+
+def test_empty_epoch_round_trip(tmp_path):
+    filename = str(tmp_path / 'empty.set')
+    pop_saveset(_empty_epoch_dataset(np.array([])), filename)
+    eeg = pop_loadset(filename)
+    assert [ev['type'] for ev in eeg['event']] == ['s1', 's2', 's3', 's4']
+    assert [ep['event'] for ep in eeg['epoch']] == [[0], [2], [3]]
+    checked = eeg_checkset(eeg, 'eventconsistency')
+    assert [ev['type'] for ev in checked['event']] == ['s2', 's1', 's3', 's4']
+    assert [ep['event'] for ep in checked['epoch']] == [[1], [2], [3]]
+
+
+def test_empty_epoch_select():
+    eeg = eeg_checkset(_empty_epoch_dataset(np.array([])), 'eventconsistency')
+    selected = pop_select(eeg, time=[0.05, 0.8])
+    assert [(ev['type'], ev['latency'], ev['epoch']) for ev in selected['event']] == [
+        ('s1', 5, 1),
+        ('s2', 15, 1),
+        ('s3', 100, 2),
+        ('s4', 185, 3),
+    ]
+    assert [ev['type'] for ev in pop_select(eeg, trial=[1, 2])['event']] == ['s1', 's3']
+
+
+def test_empty_epoch_merge():
+    eeg = eeg_checkset(_empty_epoch_dataset(np.array([])), 'eventconsistency')
+    merged = pop_mergeset(eeg, eeg)
+    events = [ev for ev in merged['event'] if ev['type'] == 's2']
+    assert [ev['latency'] for ev in events] == [20, 320]
+    assert all(np.size(ev['epoch']) == 0 for ev in events)
+
+
+def test_empty_epoch_resample():
+    eeg = eeg_checkset(_empty_epoch_dataset(np.array([])), 'eventconsistency')
+    result = pop_resample(eeg, 50)
+    event = result['event'][0]
+    assert event['type'] == 's2'
+    assert event['latency'] == 10.5
+    assert np.size(event['epoch']) == 0
+    assert [ep['event'] for ep in result['epoch']] == [[1], [2], [3]]
+
+
+def test_empty_epoch_selectevent_by_type():
+    eeg = eeg_checkset(_empty_epoch_dataset(np.array([])), 'eventconsistency')
+    result, indices = pop_selectevent(eeg, type=['s1', 's2'])
+    _, command = pop_selectevent(eeg, type=['s1', 's2'], return_com=True)
+    assert command == "EEG = pop_selectevent( EEG, 'type',{'s1','s2'});"
+    assert indices == [1, 2]
+    assert result['trials'] == 1
+    assert [event['type'] for event in result['event']] == ['s1']
+
+
+def test_empty_epoch_selectevent_by_epoch_range():
+    eeg = eeg_checkset(_empty_epoch_dataset(np.array([])), 'eventconsistency')
+    result, indices = pop_selectevent(eeg, epoch='2<=3', deleteepochs='off')
+    assert [eeg['event'][i - 1]['type'] for i in indices] == ['s3', 's4']
+    assert result['trials'] == 3
+    assert [event['type'] for event in result['event']] == ['s2', 's1', 's3', 's4']

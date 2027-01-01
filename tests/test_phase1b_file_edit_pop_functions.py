@@ -366,7 +366,7 @@ def test_numeric_looking_string_event_types_keep_text_history():
     out, command = pop_selectevent(eeg, type="255", deleteevents="on", return_com=True)
 
     assert [event["type"] for event in out["event"]] == ["255"]
-    assert "'type', '255'" in command
+    assert command == "EEG = pop_selectevent( EEG, 'type','255','deleteevents','on');"
 
 
 def test_pop_selectevent_renames_selected_types_and_keeps_old_type_field():

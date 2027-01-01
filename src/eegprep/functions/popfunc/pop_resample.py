@@ -16,6 +16,7 @@ from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.event_utils import is_boundary_event as _shared_is_boundary_event
 from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.popfunc._file_io import events_to_records
 from eegprep.plugins.firfilt.firws import firws
 from eegprep.plugins.firfilt.firwsord import firwsord
@@ -407,8 +408,10 @@ def _resample_epoched_events(events, old_pnts, new_pnts, ratio):
     for event in events:
         if "latency" not in event:
             continue
-        epoch = int(event.get("epoch", 1) or 1)
-        event["latency"] = (float(event["latency"]) - (epoch - 1) * old_pnts - 1) * ratio + (epoch - 1) * new_pnts + 1
+        latency = float(event["latency"])
+        epoch = event.get("epoch", 1)
+        epoch_index = floor((latency - 1) / old_pnts) if is_matlab_empty(epoch) else int(epoch or 1) - 1
+        event["latency"] = (latency - epoch_index * old_pnts - 1) * ratio + epoch_index * new_pnts + 1
         _scale_duration(event, ratio)
 
 

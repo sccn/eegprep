@@ -9,7 +9,7 @@ import warnings
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
-from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list
+from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list, is_matlab_empty
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec, field_text
 from eegprep.functions.popfunc._event_utils import (
@@ -391,7 +391,10 @@ def _matching_indices(
 
 
 def _comparison_value(EEG: dict[str, Any], event: dict[str, Any], field: str) -> float:
-    value = float(event.get(field, np.nan))
+    raw = event.get(field)
+    if is_matlab_empty(raw):
+        return np.nan
+    value = float(raw)
     if field == "latency":
         if int(EEG.get("trials", 1) or 1) > 1:
             return float(
@@ -415,14 +418,8 @@ def _comparison_value(EEG: dict[str, Any], event: dict[str, Any], field: str) ->
 
 
 def _selected_epochs(events: list[dict[str, Any]], selected_indices: list[int], trials: int) -> list[int]:
-    epochs = sorted(
-        {
-            int(events[index].get("epoch", 0))
-            for index in selected_indices
-            if 1 <= int(events[index].get("epoch", 0) or 0) <= trials
-        }
-    )
-    return epochs
+    epochs = (events[index].get("epoch") for index in selected_indices)
+    return sorted({int(epoch) for epoch in epochs if not is_matlab_empty(epoch) and 1 <= int(epoch) <= trials})
 
 
 def _ordered_event_fields(events: list[dict[str, Any]]) -> list[str]:
@@ -469,8 +466,8 @@ def _history_command(options: dict[str, Any]) -> str:
         if _is_empty(value):
             continue
         pieces.append(format_history_value(key))
-        pieces.append(format_history_value(value, cell_for_sequence="any_strings"))
-    return f"EEG = pop_selectevent( EEG, {', '.join(pieces)});"
+        pieces.append(format_history_value(value, cell_for_sequence="any_strings", string_separator=","))
+    return f"EEG = pop_selectevent( EEG, {','.join(pieces)});"
 
 
 def _to_float(value: Any) -> float | None:

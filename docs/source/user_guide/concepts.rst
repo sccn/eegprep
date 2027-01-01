@@ -95,6 +95,10 @@ Practical rules:
   means it removed one of the two events that reached this check. The count
   excludes events already removed for a NaN latency or a leading boundary
   with a duration shorter than one sample.
+* In recordings with several trials, ``eeg_checkset(EEG, "eventconsistency")``
+  keeps events with an empty ``epoch``. They sort first and belong to no trial.
+  In ``pop_selectevent``, these events can match a type but cannot select a
+  trial or match an epoch range.
 * Use Python zero-based indexing when slicing ``EEG["data"]``.
 * Most ``pop_*`` command strings print user-facing values so history can be
   read and reused later.

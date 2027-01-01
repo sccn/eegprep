@@ -1,0 +1,3 @@
+EEGPrep now loads SET files with empty event epochs and keeps those events
+during consistency checks, merging and resampling. Selecting a time range
+assigns each retained event to the trial containing its latency.

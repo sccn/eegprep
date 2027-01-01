@@ -46,7 +46,8 @@ Event selection accepts numeric codes and their textual spelling, such as
 records numeric criteria, avoiding EEGLAB's silent mismatch with a string cell
 selector. Numeric-looking string event types remain strings. When cropping
 introduces a text ``boundary`` event, event consistency can convert all types
-to strings, as in EEGLAB.
+to strings, as in EEGLAB. In command history, ``pop_selectevent`` separates
+event labels with commas, as in ``{'s1','s2'}``.
 
 Epoch cropping with ``pop_select`` follows ``epoch.m``: the last sample is
 ``round(tmax*srate - 1)`` with MATLAB half-away-from-zero rounding, and an
