@@ -279,9 +279,9 @@ regardless of case.
 ``pop_load_frombids`` converts each event ``onset`` in seconds to a latency
 of ``onset × sampling rate + 1``. An onset between samples keeps its fractional
 latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
-If the events file provides a ``sample`` column, the loader uses it instead and
-stores each event's ``latency`` as ``sample + 1``, keeping decimals so
-``128.0087`` loads as ``129.0087``.
+If a row provides a ``sample`` value, the loader uses ``sample + 1`` for that
+event's latency, keeping decimals so ``128.0087`` loads as ``129.0087``.
+If ``sample`` is ``n/a``, the loader uses that row's ``onset``.
 When timing comes from ``onset``, the loader skips rows with a missing onset.
 If the table has only a header or no usable rows, the default
 ``"replace"`` mode removes the recording's events and warns if it removes

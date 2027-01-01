@@ -458,12 +458,12 @@ def pop_load_frombids(
                     # opportunistically look for the 'sample' column, which may be present in some files
                     # seen in the wild
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
-                    if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
+                    missing = np.isnan(ev_lats)
+                    if missing.all():
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    # bids_importeventfile.m keeps the fraction of sample; rows without a sample are unchanged (#1494).
-                    match_lats = ev_lats + 1
-                    whole_lats = ev_lats.astype(int)
-                    ev_lats = np.where(np.isnan(ev_lats), whole_lats, ev_lats)
+                    if missing.any():
+                        # bids_importeventfile.m keeps the onset latency when a row has no sample.
+                        ev_lats = np.where(missing, events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
@@ -484,7 +484,6 @@ def pop_load_frombids(
                     report['EventTimingSource'] = 'onset'
                     # bids_importeventfile.m:64 keeps fractional samples before the shared +1.
                     ev_lats = onsets * Fs
-                    match_lats = ev_lats + 1
                 # convert to 1-based indexes for MATLAB compat
                 ev_lats = ev_lats + 1
 
@@ -569,8 +568,8 @@ def pop_load_frombids(
                             orig_events = orig_events[np.argsort([event['latency'] for event in orig_events])]
                             orig_lats = [event['latency'] for event in orig_events]
                             # Converting seconds back to samples can put a duplicate on either side of its latency.
-                            starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
-                            stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
+                            starts = np.searchsorted(orig_lats, ev_lats - _MERGE_TOLERANCE_SAMPLES)
+                            stops = np.searchsorted(orig_lats, ev_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
                             keep = [
                                 not any(event['type'] == kind for event in orig_events[start:stop])
                                 for start, stop, kind in zip(starts, stops, ev_types)

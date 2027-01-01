@@ -348,8 +348,9 @@ def test_pop_load_frombids_merge_removes_out_of_range_file_events_when_no_row_is
         "onset\tduration\ttrial_type\n-0.5\t0\tX\n1\t0\tX\n12\t0\tX\n",
         "onset\tduration\ttrial_type\n-0.006\t0\tX\n-0.005\t0\tX\n10\t0\tX\n10.01\t0\tX\n",
         "onset\tduration\ttrial_type\n0\t0\tboundary\n1\t0\tA\n1\t2\tboundary\n1\t3\tboundary\n",
+        "onset\tduration\ttrial_type\tsample\n0.5\t0\tA\tn/a\n1\t0\tB\t100\n12\t0\tC\tn/a\n",
     ],
-    ids=["outside", "bounds", "boundaries"],
+    ids=["outside", "bounds", "boundaries", "missing_sample"],
 )
 def test_events_outside_the_recording_match_matlab(eeglab_matlab_engine, tmp_path: Path, rows: str) -> None:
     skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
@@ -646,6 +647,7 @@ def test_pop_load_frombids_sample_field(tmp_path: Path, samples, expected) -> No
             sample = by_type[event_type]["sample"]
             if value is None:
                 assert np.size(sample) == 0
+                assert by_type[event_type]["latency"] == 7.5
             else:
                 assert sample == value
 
