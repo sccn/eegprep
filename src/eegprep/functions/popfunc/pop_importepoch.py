@@ -139,7 +139,6 @@ def pop_importepoch(
     with strict_mode(False):
         out = eeg_checkset(out)
     command = _history_command(filename, fields, options)
-    out["history"] = command if not out.get("history") else f"{out['history'].rstrip()}\n{command}"
     return (out, command) if return_com else out
 
 

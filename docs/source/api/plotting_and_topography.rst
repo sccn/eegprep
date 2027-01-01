@@ -77,6 +77,11 @@ reusable 3-D spline maps; ``headplot("example")`` and
 ``headplot("cartesian")`` return and print the corresponding electrode-file
 examples for interactive use.
 
+For ICA maps, ``headplot_setup`` counts channels from 0 in
+``chaninfo["icachansind"]`` and from 1 in ``plotchans``. If ICA skipped the
+first channel, rebuild an existing component spline by setting
+``"recompute": True`` in the ``pop_headplot`` setup dictionary.
+
 .. _erpimage_api:
 
 ERP images
