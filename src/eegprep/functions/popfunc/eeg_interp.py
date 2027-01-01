@@ -63,6 +63,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     -------
     EEG : dict
         Updated EEG structure with interpolated channels
+
+    Raises
+    ------
+    ValueError
+        If channels need interpolation and no other channel with a location remains.
     """
     bad_chans = _zero_based_channels(bad_chans, int(EEG["nbchan"]))
     EEG = deepcopy(EEG)
@@ -142,6 +147,13 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     if not bad_idx:
         # eeg_interp.m also stops here (isempty(badchans)), but after it has removed the requested channels
         return EEG
+
+    if not good_idx:
+        raise ValueError(
+            "eeg_interp: no channel with a location is left to interpolate from. "
+            "Leave at least one located channel out of the request. To reorder the "
+            "channels, pass the complete list of channel locations instead."
+        )
 
     # drop bad channels
     # data = EEG['data'].copy()
@@ -457,11 +469,8 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
                         new_pos = old_to_new_idx[old_ica_idx]
                         updated_icachansind.append(new_pos)
 
-                EEG['icachansind'] = updated_icachansind
-
-                if 'chaninfo' not in EEG:
-                    EEG['chaninfo'] = {}
-                EEG['chaninfo']['icachansind'] = updated_icachansind
+                EEG['icachansind'] = np.asarray(updated_icachansind, dtype=int)
+                EEG.setdefault('chaninfo', {})['icachansind'] = EEG['icachansind'].copy()
 
         # Bad indices are all positions that don't have existing data
         existing_new_indices = set(old_to_new_idx.values())
