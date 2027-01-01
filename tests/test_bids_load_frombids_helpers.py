@@ -1752,6 +1752,68 @@ def test_chanloc_has_coords_rejects_empty_row(axis: str) -> None:
     assert not chanloc_has_coords({**coords, axis: np.empty((1, 0))})
 
 
+@pytest.mark.parametrize("bidschanloc,infer_locations", [(True, False), (True, None), (False, None)])
+@pytest.mark.parametrize(
+    "labels,names,repaired",
+    [
+        (["C0", "C1", ""], ["C0", "C1"], ["C0", "C1", "E3"]),
+        ([1.0, 2.0], ["1", "2"], ["E1", "E2"]),
+        ([12.0, 7.0], [], ["E12", "E7"]),
+        (["01", "02"], ["01", "02"], ["01", "02"]),
+        (["Cz", 7.0, ""], ["Cz", "07", "Pz"], ["Cz", "E7", "E3"]),
+    ],
+)
+def test_pop_load_frombids_set_labels(tmp_path: Path, labels, names, repaired, bidschanloc, infer_locations) -> None:
+    eeg_dir = tmp_path / "sub-01" / "eeg"
+    eeg_dir.mkdir(parents=True)
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "labels", "BIDSVersion": "1.9.0"}))
+    path = eeg_dir / "sub-01_task-x_eeg.set"
+    if names:
+        rows = [f"{name}\t{kind}\tuV\tR{i}" for i, (name, kind) in enumerate(zip(names, ["EEG", "EOG", "EEG"]), 1)]
+        (eeg_dir / "sub-01_task-x_channels.tsv").write_text("name\ttype\tunits\treference\n" + "\n".join(rows) + "\n")
+
+    # Save before a channel checker can turn the MATLAB doubles into text.
+    data = np.arange(len(labels) * 1000, dtype=np.float32).reshape(len(labels), 1000)
+    chanlocs = np.array([[(label,) for label in labels]], dtype=[("labels", object)])
+    recording = {
+        "setname": "labels",
+        "data": data,
+        "srate": 100,
+        "nbchan": len(labels),
+        "pnts": 1000,
+        "trials": 1,
+        "xmin": 0,
+        "xmax": 9.99,
+        "chanlocs": chanlocs,
+    }
+    scipy.io.savemat(path, {"EEG": recording})
+
+    eeg, report = pop_load_frombids(
+        str(path), bidsevent=False, bidschanloc=bidschanloc, infer_locations=infer_locations, return_report=True
+    )
+
+    channels = eeg["chanlocs"]
+    expected = names + repaired[len(names) :] if bidschanloc else repaired
+    assert [ch["labels"] for ch in channels] == expected
+    np.testing.assert_array_equal(eeg["data"], data)
+    if bidschanloc and names:
+        assert [ch["type"] for ch in channels[:2]] == ["EEG", "EOG"]
+        assert [ch["ref"] for ch in channels[:2]] == ["R1", "R2"]
+    # Recorded from pop_importbids with DIPFIT standard_1005.elc. E labels have no match.
+    positions = {
+        "C1": [-9.983899999999986, 36.158, 89.752],
+        "Cz": [-9.167000000000016, -0.40089999999999965, 100.244],
+        "Pz": [-81.11499999999997, -0.3246999999999847, 82.61499999999998],
+    }
+    for ch in channels:
+        if infer_locations is None and ch["labels"] in positions:
+            np.testing.assert_array_equal([ch[a] for a in "XYZ"], positions[ch["labels"]])
+        else:
+            assert all(_empty_coordinate(ch[a]) for a in "XYZ")
+    assert not any("not found in EEG" in msg for msg in report["Warnings"])
+    assert report["Warnings"].count("channel labels should not be empty, creating unique labels") == int("" in labels)
+
+
 @pytest.mark.parametrize("with_electrodes", [False, True])
 def test_pop_load_frombids_set_with_empty_positions(tmp_path: Path, with_electrodes: bool) -> None:
     eeg_dir = tmp_path / "sub-01" / "eeg"

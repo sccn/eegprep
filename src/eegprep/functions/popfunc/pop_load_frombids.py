@@ -25,9 +25,13 @@ from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
 from eegprep.extras import import_optional_dependency
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
+from eegprep.plugins.dipfit._utils import packaged_dipfit_file
 
 import numpy as np
+from scipy.io import loadmat
 
 logger = logging.getLogger(__name__)
 
@@ -177,8 +181,6 @@ def pop_load_frombids(
     Report : dict, optional
         optionally the import report to return, if desired.
     """
-    from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
-
     report = {
         'Warnings': [],
         'Errors': [],
@@ -204,6 +206,23 @@ def pop_load_frombids(
     if not isinstance(EEG.get("etc"), dict):
         EEG["etc"] = {}
     report.update(raw_report)
+
+    # EEGLAB checks SET labels before bids_importchanlocs reads the channel table.
+    repaired_labels = []
+    if ext == ".set":
+        empty_label = False
+        for i, channel in enumerate(EEG["chanlocs"]):
+            label = channel["labels"]
+            if is_matlab_empty(label):
+                channel["labels"] = f"E{i + 1}"
+                empty_label = True
+            elif isinstance(label, (int, float, np.integer, np.floating)):
+                channel["labels"] = "E" + _matlab_num2str(label)
+            else:
+                continue
+            repaired_labels.append(i)
+        if empty_label:
+            warning("channel labels should not be empty, creating unique labels")
 
     report['EEGFileHadLocations'] = sum(chanloc_has_coords(ch) for ch in EEG['chanlocs'])
     report['ChanlocsFrom'] = os.path.relpath(filename, root)
@@ -250,6 +269,11 @@ def pop_load_frombids(
                 logger.info(f"  applying BIDS channel locations from {fo.filename}...")
             report['ChanlocsFrom'] = os.path.relpath(fo.path, root)
             chans = read_bids_table(fo.path, text_columns=('name', 'reference'))
+
+            # Only repaired labels need the table name by row before matching metadata by name.
+            for i in repaired_labels:
+                if i < len(chans):
+                    orig_labels[i] = EEG["chanlocs"][i]["labels"] = chans.iloc[i]["name"]
 
             # this is used to override the type (e.g. 'EEG', 'EOG', 'ECG', etc.) and the ref (if present)
             notfound = []
@@ -650,12 +674,17 @@ def pop_load_frombids(
 
     coords = chanlocs_to_coords(EEG['chanlocs'])
     have_coords = not np.all(np.isnan(coords))
+    manufacturer = str(metadata.get("Manufacturer", "")).lower()
+    model = str(metadata.get("ManufacturersModelName", "")).lower()
+    is_egi = "egi" in manufacturer or "ges" in model
+    # Generated E numbers do not identify an EGI cap. EEG-BIDS uses the DIPFIT template here.
+    standard_lookup = bool(repaired_labels) and infer_locations is None and not have_coords and not is_egi
     if infer_locations is None:
         infer_locations = not have_coords  # only if no coordinates are present
 
     apply_montage_inference(
         EEG,
-        infer_locations,
+        False if standard_lookup else infer_locations,
         numeric_null=numeric_null,
         report=report,
         warning=warning,
@@ -680,12 +709,18 @@ def pop_load_frombids(
         logger.info("eeg_checkchanlocs not available, skipping channel location check.")
 
     # EEG-BIDS runs cleanlabels after eeg_checkchanlocs, except for EGI recordings.
-    if infer_locations and not have_coords:
-        manufacturer = str(metadata.get("Manufacturer", "")).lower()
-        model = str(metadata.get("ManufacturersModelName", "")).lower()
-        if "egi" not in manufacturer and "ges" not in model:
+    if infer_locations and not have_coords and not is_egi:
+        for channel in EEG["chanlocs"]:
+            channel["labels"] = channel["labels"].split("-", 1)[0]
+        if standard_lookup:
+            template = packaged_dipfit_file("standard_BEM/elec/standard_1005_als.mat")
+            locations = loadmat(template, simplify_cells=True)["locs"]
+            by_label = {loc["labels"].casefold(): loc for loc in locations}
             for channel in EEG["chanlocs"]:
-                channel["labels"] = channel["labels"].split("-", 1)[0]
+                location = by_label.get(channel["labels"].casefold())
+                if location is not None:
+                    channel.update({field: location[field] for field in _MISSING_COORD_FIELDS})
+                    report["ChanlocsFrom"] = "standard_1005.elc"
 
     # Assign channel types based on channel labels (matching MATLAB's eeg_getchantype behavior)
     # Standard 10-20 channel names that should be classified as EEG

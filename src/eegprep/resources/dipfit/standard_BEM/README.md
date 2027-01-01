@@ -26,3 +26,25 @@ from the same MNI anatomy as the MRI. The electrode file is an exact copy from
 commit `a16281c`, which places O9 on the left and O10 on the right and sets the
 position count to 348. The accompanying `standard_mri_license.txt` preserves
 the MNI permission notice used for these packaged resources.
+
+## Standard electrode positions for BIDS import
+
+`elec/standard_1005_als.mat` contains all 348 positions from the same
+`standard_1005.elc` file in the EEGLAB frame (nose along +X). Storing the
+converted template preserves the double precision values from EEGLAB's
+spherical conversion and rotation. The BIDS loader uses this template
+when repairing SET labels so generated names such as E3 do not select an
+EGI cap.
+
+To reproduce it, start EEGLAB e387145d with DIPFIT 11b264a4 in MATLAB R2025b
+and run the following commands in the output directory.
+
+```matlab
+dipfitdefs
+D = struct('data', [], 'chaninfo', struct('nosedir', '+Y'));
+D.chanlocs = readlocs(template_models(2).chanfile, 'defaultelp', 'BESA');
+[~, ~, locs] = eeg_checkchanlocs(D);
+fields = {'labels','theta','radius','X','Y','Z','sph_theta','sph_phi','sph_radius'};
+locs = rmfield(locs, setdiff(fieldnames(locs), fields));
+save('standard_1005_als.mat', 'locs', '-v7');
+```
