@@ -621,7 +621,22 @@ metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms
 before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
-and later STUDY synchronization preserves those derived rows.
+when all loaded datasets have epoch information.
+
+If any loaded dataset has an empty or missing ``EEG["epoch"]``, a new STUDY
+gets no trial labels. For a saved STUDY with a design, ``std_checkset`` keeps
+the labels if every dataset has one label row per trial. A dataset may also
+have no labels, if it has epochs but its events cannot give one label per
+trial. In all other cases, and when the STUDY has no design, ``std_checkset``
+removes ``trialinfo`` from all rows and logs a warning. ``pop_limo`` runs the
+same check.
+``std_makedesign`` alone never removes labels. You can still select datasets
+by condition.
+
+Calling ``std_maketrialinfo`` while epoch information is missing clears all
+trial labels, including manual ratings. Save manual ratings separately before
+rebuilding. To recover event labels, restore the missing epoch information
+and run ``std_maketrialinfo``.
 
 When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
 creates a separate cell for each combination of condition and group.

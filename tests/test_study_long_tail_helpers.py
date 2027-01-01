@@ -7,13 +7,19 @@ import numpy as np
 import pytest
 
 from eegprep import (
+    eeg_lat2point,
+    pop_limo,
+    pop_select,
     std_checkconsist,
     std_checkdesign,
+    std_checkset,
     std_combtrialinfo,
+    std_editset,
     std_findsameica,
     std_getindvar,
     std_gettrialsind,
     std_indvarmatch,
+    std_makedesign,
     std_maketrialinfo,
     std_rmalldatafields,
     std_rmdat,
@@ -81,6 +87,157 @@ def test_independent_variable_selection_and_trialinfo_queries_are_1_based():
     assert [eeg["trialinfo"] for eeg in alleeg] == alltrialinfo
     assert [row["condition"] for row in combined] == ["target", "target", "target"]
     assert [row["type"] for row in combined] == ["rare", "standard", "rare"]
+
+
+@pytest.fixture
+def trial_datasets(epochs):
+    base = pop_select(epochs, channel=["Fz", "Cz", "Pz"])
+    base.update(subject="s01", session=1, epoch=[], urevent=[])
+    n = base["trials"]
+    latencies, _ = eeg_lat2point(np.zeros(n), range(1, n + 1), base["srate"], [base["xmin"], base["xmax"]])
+    base["event"] = [
+        {"type": "tle", "latency": latency, "epoch": num, "num": num} for num, latency in enumerate(latencies, start=1)
+    ]
+    c1 = pop_select(base, trial=list(range(1, 21)))
+    c2 = pop_select(base, trial=list(range(21, 41)))
+    c1["condition"] = "c1"
+    c2["condition"] = "c2"
+    return c1, c2
+
+
+@pytest.mark.parametrize("trim, keep_events", [(True, False), (True, True), (False, False)])
+def test_missing_epochs_allow_only_complete_saved_trialinfo(trial_datasets, trim, keep_events):
+    c1, c2 = trial_datasets
+    original, datasets = std_editset(None, deepcopy([c1, c2]), name="p")[:2]
+    original, saved = std_maketrialinfo(original, datasets)
+    assert [row["num"] for block in saved for row in block] == list(range(1, 41))
+
+    if trim:
+        c2 = pop_select(c2, trial=list(range(6, 21)))
+    if keep_events:
+        c2["epoch"] = np.array([])
+    else:
+        c2.update(event=[], urevent=[], epoch=[])
+
+    fresh, edited = std_editset(None, [c1, c2], name="p")[:2]
+    _assert_no_trialinfo(fresh)
+    for study in (fresh, original):
+        rebuilt, rows = std_maketrialinfo(study, edited)
+        _assert_no_trialinfo(rebuilt)
+        assert rows == [[], []]
+        assert all("trialinfo" not in eeg for eeg in edited)
+
+        checked, _ = std_checkset(study, edited)
+        repeated, _ = std_checkset(checked, edited)
+        for result in (checked, repeated):
+            if study is original and not trim:
+                assert [info["trialinfo"] for info in result["datasetinfo"]] == saved
+            else:
+                _assert_no_trialinfo(result)
+
+
+@pytest.mark.parametrize("columnar", [False, True])
+@pytest.mark.parametrize("missing_all", [False, True])
+def test_manual_trial_ratings_survive_checks_and_design_until_rebuilt(trial_datasets, columnar, missing_all, caplog):
+    for eeg in trial_datasets if missing_all else trial_datasets[1:]:
+        eeg.update(event=[], urevent=[], epoch=[])
+    study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
+    ratings = ["low", "high"] * 10
+    labels = {"rating": ratings} if columnar else [{"rating": value} for value in ratings]
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = deepcopy(labels)
+
+    checked, _ = std_checkset(study, datasets)
+    assert [info["trialinfo"] for info in checked["datasetinfo"]] == [labels, labels]
+    designed = std_makedesign(checked, datasets, 1, variable1="rating")
+    assert set(designed["design"][0]["variable"][0]["value"]) == {"low", "high"}
+    assert [info["trialinfo"] for info in designed["datasetinfo"]] == [labels, labels]
+    fitted, datasets, results = pop_limo(designed, datasets)
+    assert [info["trialinfo"] for info in fitted["datasetinfo"]] == [labels, labels]
+    assert len(results["models"]) == 2
+    for model in results["models"]:
+        high = model["parameter_names"].index("rating=high")
+        np.testing.assert_array_equal(model["design"][:, high], [0, 1] * 10)
+    assert "trial labels" not in caplog.text
+
+    rebuilt, rows = std_maketrialinfo(fitted, datasets)
+    _assert_no_trialinfo(rebuilt)
+    assert rows == [[], []]
+
+
+def test_missing_epochs_do_not_fill_partial_saved_labels_from_other_epochs(trial_datasets):
+    c1, c2 = trial_datasets
+    study, _ = std_maketrialinfo(None, deepcopy([c1, c2]))
+    del study["datasetinfo"][0]["trialinfo"]
+    c2.update(event=[], urevent=[], epoch=[])
+    checked, _ = std_checkset(study, [c1, c2])
+    _assert_no_trialinfo(checked)
+
+
+@pytest.mark.parametrize("trimmed", [True, False])
+def test_only_std_checkset_removes_unmatched_labels_and_warns(trial_datasets, trimmed, caplog):
+    c1, c2 = trial_datasets
+    study, datasets = std_maketrialinfo(None, deepcopy([c1, c2]))[0], [c1, c2]
+    if trimmed:
+        datasets[1] = pop_select(c2, trial=list(range(1, 16)))
+    else:
+        study["datasetinfo"][1].pop("trialinfo")
+    for eeg in datasets:
+        eeg.update(event=[], urevent=[], epoch=[])
+
+    designed = std_makedesign(study, datasets, 1, variable1="num")
+    assert [variable["label"] for variable in designed["design"][0]["variable"]] == ["num"]
+    assert [len(info.get("trialinfo", [])) for info in designed["datasetinfo"]] == [20, 20 if trimmed else 0]
+    assert "trial labels" not in caplog.text
+
+    checked, _ = std_checkset(designed, datasets)
+    _assert_no_trialinfo(checked)
+    assert caplog.text.count("Removing all STUDY trial labels") == 1
+    std_checkset(checked, datasets)
+    assert caplog.text.count("Removing all STUDY trial labels") == 1
+
+
+def test_std_checkset_without_a_design_removes_complete_labels(trial_datasets):
+    study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
+    study, _ = std_maketrialinfo(study, datasets)
+    datasets[1].update(event=[], urevent=[], epoch=[])
+    study["design"] = []
+
+    checked, _ = std_checkset(study, datasets)
+    _assert_no_trialinfo(checked)
+    assert checked["design"]
+
+
+@pytest.mark.parametrize("can_be_labelled", [False, True])
+def test_std_checkset_keeps_labels_when_the_unlabelled_dataset_cannot_be_labelled(trial_datasets, can_be_labelled):
+    study, datasets = std_editset(None, list(trial_datasets), name="p")[:2]
+    study, saved = std_maketrialinfo(study, datasets)
+    study["datasetinfo"][0].pop("trialinfo")
+    if not can_be_labelled:
+        datasets[0]["event"] = datasets[0]["event"][:-1]
+    datasets[1].update(event=[], urevent=[], epoch=[])
+
+    checked, _ = std_checkset(study, datasets)
+    if can_be_labelled:
+        _assert_no_trialinfo(checked)
+    else:
+        assert "trialinfo" not in checked["datasetinfo"][0]
+        assert checked["datasetinfo"][1]["trialinfo"] == saved[1]
+
+
+def _assert_no_trialinfo(study):
+    assert [info["condition"] for info in study["datasetinfo"]] == ["c1", "c2"]
+    assert all("trialinfo" not in info for info in study["datasetinfo"])
+    assert std_getindvar(study)[0] == ["condition"]
+
+
+def test_deleted_slot_does_not_suppress_trialinfo(trial_datasets):
+    c1, c2 = trial_datasets
+    trimmed = pop_select(c2, trial=list(range(6, 21)))
+    study, rows = std_maketrialinfo(None, [c1, {}, trimmed])
+    assert [[row["num"] for row in block] for block in rows] == [list(range(1, 21)), list(range(26, 41))]
+    unloaded, _ = std_checkset(study, [])
+    assert [info["trialinfo"] for info in unloaded["datasetinfo"]] == rows
 
 
 def test_columnar_trialinfo_rows_are_shared_by_study_helpers():

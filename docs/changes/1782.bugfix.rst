@@ -1,0 +1,5 @@
+When any dataset lacks epoch information, ``std_checkset`` keeps saved trial
+labels only if the STUDY has a design and each labeled dataset has one row per
+trial. A dataset without labels must have epochs whose events cannot give
+labels. Otherwise it removes all labels and logs a warning. Calling
+``std_maketrialinfo`` with missing epochs clears all STUDY trial labels.
