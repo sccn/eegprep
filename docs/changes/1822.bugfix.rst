@@ -1,0 +1,3 @@
+Saving preferences now updates the linked options file and keeps the symbolic
+link intact. On Unix, existing options files keep their access permissions
+whether or not you use a link.
