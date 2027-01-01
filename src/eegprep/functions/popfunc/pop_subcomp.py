@@ -11,6 +11,7 @@ import numpy as np
 
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.inputgui import inputgui
+from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.miscfunc.misc import finite_pinv, matlab_mtimes
@@ -19,6 +20,13 @@ from eegprep.functions.popfunc.plot_utils import show_figures
 from eegprep.functions.sigprocfunc.eegplot import eegplot
 
 logger = logging.getLogger(__name__)
+
+_REMOVE_FLAGGED_PROMPT = (
+    "Do you want to remove these components?\n\n"
+    "Note: we recommend removing components in STUDY instead\n"
+    "(in the STUDY channel pre-computing interface, select\n"
+    '"Remove ICA artifactual components pre-tagged in each dataset")'
+)
 
 
 def pop_subcomp(
@@ -90,20 +98,25 @@ def pop_subcomp_dialog_spec(EEG: dict | list[dict]) -> DialogSpec:
 
 
 def _run_gui(EEG: dict | list[dict], renderer: Any | None = None) -> dict[str, Any] | None:
-    if isinstance(EEG, list) and len(EEG) > 1 and not any(_flagged_components(item) for item in EEG):
-        warndlg2("You have multiple datasets selected and no components\nflagged for rejection. Flag components first.")
-        return None
+    if isinstance(EEG, list) and len(EEG) > 1:
+        if not any(_flagged_components(item) for item in EEG):
+            warndlg2(
+                "You have multiple datasets selected and no components\nflagged for rejection. Flag components first."
+            )
+            return None
+        answer = questdlg2(
+            "Components flagged for rejection detected in some datasets.\n" + _REMOVE_FLAGGED_PROMPT,
+            "Remove components from data",
+            "Cancel",
+            "Yes",
+            "Cancel",
+        )
+        return {"components": [], "keepcomp": 0} if answer == "Yes" else None
     if renderer is None and not isinstance(EEG, list) and _flagged_components(EEG):
-        from eegprep.functions.guifunc.questdlg2 import questdlg2
-
         flagged = _flagged_components(EEG)
         listed = ",".join(str(component) for component in flagged)
         answer = questdlg2(
-            f"Components [{listed}] flagged for rejection.\n"
-            "Do you want to remove these components?\n\n"
-            "Note: we recommend removing components in STUDY instead\n"
-            "(in the STUDY channel pre-computing interface, select\n"
-            '"Remove ICA artifactual components pre-tagged in each dataset")',
+            f"Components [{listed}] flagged for rejection.\n" + _REMOVE_FLAGGED_PROMPT,
             "Remove components from data",
             "Cancel",
             "Manual rej.",
@@ -129,7 +142,9 @@ def _remove_components(EEG: dict, components: Any, keepcomp: int | bool) -> tupl
     n_comps = int(np.asarray(output["icaweights"]).shape[0])
     remove_components = _components_to_remove(output, components, keepcomp, n_comps)
     if remove_components is None:
-        logger.warning("No components specified, no rejection performed")
+        retained_all = _is_on(keepcomp) and _normalize_components(components) is not None
+        reason = "all components retained" if retained_all else "No components specified"
+        logger.warning("%s, no rejection performed", reason)
         return output, False
 
     zero_based = np.asarray([component - 1 for component in remove_components], dtype=int)
@@ -325,8 +340,6 @@ def _unique_preserve_order(values: list[int]) -> list[int]:
 
 
 def _confirm_subcomp_result(original: dict, output: dict) -> bool:
-    from eegprep.functions.guifunc.questdlg2 import questdlg2
-
     while True:
         answer = questdlg2(
             "Please confirm your choice. Are you sure you want to remove the selected components from the data?",
@@ -349,8 +362,6 @@ def _confirm_subcomp_result(original: dict, output: dict) -> bool:
 def _plot_subcomp_erps(original: dict, output: dict) -> None:
     trials = int(original.get("trials", 1) or 1)
     if trials <= 1:
-        from eegprep.functions.guifunc.questdlg2 import questdlg2
-
         questdlg2("Cannot plot ERPs for continuous data", "Warning", "OK", "OK")
         return
     indices = _icachansind(original)

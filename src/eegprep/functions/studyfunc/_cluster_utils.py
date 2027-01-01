@@ -17,7 +17,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 
 
-_COMPONENT_CACHE_FIELDS = ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo")
+_COMPONENT_CACHE_FIELDS = ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topodata")
 
 
 def checked_study_and_datasets(
@@ -161,7 +161,9 @@ def normalize_cluster(cluster: dict[str, Any]) -> dict[str, Any]:
     output.setdefault("comps", [])
     output.setdefault("parent", [])
     output.setdefault("child", [])
-    output["sets"] = sets_array(output.get("sets")).astype(int).tolist()
+    # EEGLAB pads child columns of unequal length with NaN.
+    sets = sets_array(output.get("sets"))
+    output["sets"] = sets.astype(int).tolist() if np.isfinite(sets).all() else sets.tolist()
     comps = output.get("comps")
     if isinstance(comps, np.ndarray):
         comps = [] if comps.size == 0 else comps

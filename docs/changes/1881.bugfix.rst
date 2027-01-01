@@ -1,0 +1,6 @@
+When ``pop_chanedit`` is called with a list of channel locations instead of a
+dataset, it now normalizes the list through ``eeg_checkchanlocs`` and returns
+``(chanlocs, chaninfo, urchanlocs)`` (or
+``(chanlocs, chaninfo, urchanlocs, command)`` with ``return_com=True``),
+matching EEGLAB. Data channels are returned in ``chanlocs`` and fiducials are
+separated into ``chaninfo["nodatchans"]``.

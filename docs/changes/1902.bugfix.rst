@@ -1,0 +1,3 @@
+Clearing a condition, group, session or run in a STUDY now leaves it empty,
+as in EEGLAB. Rebuilding a design no longer restores the old label from
+the loaded dataset.
