@@ -1,0 +1,2 @@
+``std_substudy`` ignores dataset numbers that do not exist and raises an error
+when no dataset is left.
