@@ -1,0 +1,2 @@
+STUDY channel scalp maps now stop with an error when the color limits are not
+two finite increasing values.

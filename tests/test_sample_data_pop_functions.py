@@ -609,6 +609,34 @@ def test_pop_subcomp_empty_component_list_tolerates_an_empty_reject_array(sample
     np.testing.assert_allclose(out["data"], sample_eeg_with_ica["data"])
 
 
+@pytest.mark.parametrize(
+    ("components", "expected_warning"),
+    [
+        (list(range(1, 33)), "all components retained, no rejection performed"),
+        ([], "No components specified, no rejection performed"),
+    ],
+)
+def test_pop_subcomp_warns_when_no_components_are_removed(components, expected_warning, caplog):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    if not components:
+        eeg["reject"] = {"gcompreject": []}
+    data = eeg["data"].copy()
+    weights = eeg["icaweights"].copy()
+
+    with caplog.at_level("WARNING", logger=pop_subcomp.__module__):
+        out, com = pop_subcomp(eeg, components, 0, 1, return_com=True)
+
+    assert com == ""
+    np.testing.assert_array_equal(out["data"], data)
+    np.testing.assert_array_equal(out["icaweights"], weights)
+    messages = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == pop_subcomp.__module__ and record.levelname == "WARNING"
+    ]
+    assert messages == [expected_warning]
+
+
 def test_pop_icflag_flags_sample_components_with_iclabel_probabilities(sample_eeg_with_ica):
     eeg = copy.deepcopy(sample_eeg_with_ica)
     classes = np.zeros((eeg["icaweights"].shape[0], 7), dtype=float)
