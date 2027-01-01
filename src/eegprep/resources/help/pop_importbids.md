@@ -9,6 +9,11 @@ folder such as `bids_root/sub-01` raises an error. To import just
 the first participant, use `subjects=[1]` at the root. For one recording,
 pass the EEG file itself.
 
+With BIDS metadata enabled, `EEG["subject"]` holds the BIDS folder name,
+such as `sub-02`, and `EEG["etc"]["BIDS"]["subject"]` holds the label `02`.
+
+Usage:
+
 ```python
 EEG = pop_importbids("bids_root/sub-01/eeg/sub-01_task-rest_eeg.set")
 STUDY, ALLEEG = pop_importbids("bids_root", subjects=[1])
