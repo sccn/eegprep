@@ -1,0 +1,1 @@
+Match EEGLAB's number and empty text formatting in the reference location recorded by ``pop_reref``.
