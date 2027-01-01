@@ -1,0 +1,3 @@
+``pop_study`` and ``std_maketrialinfo`` now include reaction times stored on
+response events in the same epoch. This makes ``rt`` available as a STUDY
+factor without replacing values on the time-locking event.
