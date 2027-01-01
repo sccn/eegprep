@@ -166,6 +166,11 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     if full_load or check:
         EEG = eeg_checkset(EEG)
     else:
+        # EEGLAB adds these fields whatever check says: checkoldformat in
+        # pop_loadset.m:409-410 and eeg_hist.m:47-49, called by eeg_store.
+        EEG.setdefault("icaact", np.array([]))
+        EEG.setdefault("chanlocs", [])
+        EEG.setdefault("history", "")
         # eeg_checkset normally rebuilds these links from the zero-based event table.
         for epoch in EEG.get("epoch", []):
             for key in ("event", "eventurevent"):

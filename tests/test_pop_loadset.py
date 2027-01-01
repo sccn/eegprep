@@ -331,6 +331,19 @@ def test_unchecked_load_preserves_epoch_links(tmp_path, loadmode):
     np.testing.assert_array_equal(saved[-1]["event"], [156, 157])
 
 
+@pytest.mark.parametrize("loadmode", ["info", [3, 5]])
+def test_unchecked_load_adds_the_empty_fields_that_eeglab_adds(tmp_path, loadmode):
+    source = scipy.io.loadmat("sample_data/eeglab_data.set")["EEG"][0, 0]
+    absent = ("icaact", "chanlocs", "history")
+    eeg = {name: source[name] for name in source.dtype.names if name not in absent}
+    path = tmp_path / "eeglab_data.set"
+    scipy.io.savemat(path, {"EEG": eeg})
+    shutil.copy("sample_data/eeglab_data.fdt", tmp_path)
+
+    loaded = pop_loadset(path, loadmode=loadmode, check="off")
+    assert {name: len(loaded[name]) for name in absent if name in loaded} == dict.fromkeys(absent, 0)
+
+
 def _singleton_eeg(data: np.ndarray) -> dict:
     eeg = eeg_emptyset()
     trials = int(data.shape[2]) if data.ndim == 3 else 1
