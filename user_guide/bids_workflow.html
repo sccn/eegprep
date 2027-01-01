@@ -1011,6 +1011,14 @@ The three editors open their dialog when called with <code class="docutils liter
 <li><p>confirm that files use the BIDS <code class="docutils literal notranslate"><span class="pre">suffix-eeg</span></code> naming pattern.</p></li>
 </ul>
 </section>
+<section id="derivative-folder-rejected">
+<h3>Derivative Folder Rejected<a class="headerlink" href="#derivative-folder-rejected" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> and a folder call of <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> raise
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when you pass a path inside another dataset’s <code class="docutils literal notranslate"><span class="pre">derivatives/</span></code>
+tree that is not marked as its own dataset. Add a <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>
+file to the root of that derivative folder so EEGPrep treats it as a dataset of
+its own. <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> normally writes this file to <code class="docutils literal notranslate"><span class="pre">OutputDir</span></code>.</p>
+</section>
 <section id="wrong-events-or-labels">
 <h3>Wrong Events or Labels<a class="headerlink" href="#wrong-events-or-labels" title="Link to this heading">#</a></h3>
 <p>Use <code class="docutils literal notranslate"><span class="pre">return_report=True</span></code> with <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> and inspect the report.
@@ -1122,6 +1130,7 @@ file and run again with <code class="docutils literal notranslate"><span class="
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gui-and-console-workflow">GUI and Console Workflow</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#troubleshooting">Troubleshooting</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#no-files-found">No Files Found</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#derivative-folder-rejected">Derivative Folder Rejected</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#wrong-events-or-labels">Wrong Events or Labels</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#batch-job-uses-too-much-memory">Batch Job Uses Too Much Memory</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#damaged-final-files">Damaged Final Files</a></li>

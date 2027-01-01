@@ -569,6 +569,15 @@ that entity. Set to False to select no files in that case.</p>
 </dd>
 </dl>
 </section>
+<section id="raises">
+<h2>Raises<a class="headerlink" href="#raises" title="Link to this heading">#</a></h2>
+<dl class="simple">
+<dt>ValueError</dt><dd><p>If <code class="docutils literal notranslate"><span class="pre">root</span></code> lies under <code class="docutils literal notranslate"><span class="pre">derivatives/</span></code> of the dataset it resolves to
+without its own <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>, or if query values are
+invalid.</p>
+</dd>
+</dl>
+</section>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

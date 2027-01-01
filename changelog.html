@@ -816,6 +816,12 @@ loaded cleaned file was resampled by an earlier run. The report and the sidecar
 now follow the steps stored in the loaded file, not the options of the current
 run. Cleaned files written by older versions do not store these steps. To
 refresh them, delete them or run once with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1541)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_list_eeg_files</span></code> and a folder call of <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> now stop with an
+error when the folder lies under another dataset’s <code class="docutils literal notranslate"><span class="pre">derivatives/</span></code> folder and
+has no <code class="docutils literal notranslate"><span class="pre">dataset_description.json</span></code>. Before, they listed and processed the
+recordings of the parent dataset, and <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> copied files of the
+parent into the given folder. <code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">bids</span> <span class="pre">import</span></code> and
+<code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">batch</span> <span class="pre">run</span></code> report this as <code class="docutils literal notranslate"><span class="pre">BIDS_VALIDATION_FAILED</span></code>. (#1540)</p></li>
 <li><p>On continuous data without events, or when the first event type is not text,
 <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> now accepts a baseline of one sample and subtracts that sample
 from each selected channel, matching EEGLAB. Previously it failed with an
