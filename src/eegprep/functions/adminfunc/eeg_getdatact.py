@@ -25,6 +25,8 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     indices. ``channel`` returns each available channel once in ascending
     order, ignoring numbers beyond the channel count after any interpolation.
     An omitted or empty selection returns all channels.
+    With ``interp``, rows follow the requested locations in order, and
+    ``channel`` selects positions in that list.
     ``icachansind`` remains an internal 0-based EEGPrep field. By
     default the result has shape ``(signals, samples, trials)``; pass
     ``reshape="2d"`` to concatenate trials along the sample axis.
@@ -282,7 +284,9 @@ def _interpolate_channels(EEG: dict[str, Any], data: np.ndarray, locations: Any)
     temporary["event"] = []
     temporary["epoch"] = []
     interpolated = eeg_interp(temporary, requested_locations, "spherical", dtype="float64")
-    return _as_3d(np.asarray(interpolated["data"]), int(EEG["pnts"]), int(EEG.get("trials", 1)))
+    labels = [loc["labels"].lower() for loc in interpolated["chanlocs"]]
+    rows = [labels.index(loc["labels"].lower()) for loc in requested_locations]
+    return _as_3d(np.asarray(interpolated["data"]), int(EEG["pnts"]), int(EEG.get("trials", 1)))[rows]
 
 
 def _projection_channel_indices(EEG: dict[str, Any], value: Any) -> list[int]:

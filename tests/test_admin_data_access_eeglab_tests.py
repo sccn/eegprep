@@ -300,6 +300,25 @@ def test_eeg_getdatact_no_matching_channels_preserves_sample_count(five_channels
     assert empty.dtype == flat.dtype == combined.dtype == np.float32
 
 
+@pytest.mark.parametrize("labels", [("Cz", "C4"), ("C4", "Cz"), ("C4",), ("Pz", "Cz")])
+def test_eeg_getdatact_returns_only_requested_locations_in_order(epochs, labels):
+    locations = {loc["labels"]: loc for loc in epochs["chanlocs"]}
+    eeg = pop_select(epochs, channel=["Fz", "Cz", "Pz", "Oz", "C3"])
+    recorded = [loc["labels"] for loc in eeg["chanlocs"]]
+
+    data = eeg_getdatact(eeg, interp=[locations[label] for label in labels])
+
+    assert data.shape == (len(labels), 384, 80)
+    assert data.dtype == np.float32
+    for row, label in zip(data, labels):
+        if label in recorded:
+            np.testing.assert_array_equal(row, eeg["data"][recorded.index(label)])
+        else:
+            # EEGLAB fe8d48ac5, MATLAB R2025b, C4 at the start of trial 1.
+            expected = np.array([2.6563096, 23.00743, 14.156002], dtype=np.float32)
+            np.testing.assert_array_equal(row[:3, 0], expected)
+
+
 def test_eeg_getdatact_computes_component_activity_when_icaact_is_none():
     eeg = _eeg()
     expected = (eeg["icaweights"][[0, 2]] @ eeg["icasphere"] @ eeg["data"])[:, :, np.newaxis]

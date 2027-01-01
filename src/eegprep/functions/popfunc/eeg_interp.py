@@ -28,11 +28,12 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     bad_chans : list, array-like, or list of dicts
         Channel names, 1-based channel indices, or channel-location dictionaries.
         Channel 1 is the first channel, as in ``pop_interp`` and EEGLAB.
-        If the list contains every dataset label exactly once and no others,
-        its order determines the output order. Each channel keeps its recorded
-        position and samples. If the list also includes missing channels, the
-        supplied positions are used to restore them. A list with no matching
-        labels appends new channels.
+        A list of locations preserves recorded signals and interpolates only
+        missing channels, at the supplied positions. When adding channels,
+        unlisted recorded channels come first in dataset order, followed by
+        the list in its own order. If the list contains every dataset label
+        exactly once and no others, its order determines the output order, and
+        each channel keeps its recorded position and samples.
     method : str, optional
         Interpolation method ('spherical', 'sphericalKang', 'sphericalCRD',
         'sphericalfast', 'invdist'/'v4', or 'spacetime'). 'invdist' (or 'v4',
@@ -408,6 +409,9 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         by_label = {loc['labels']: loc for loc in current_locs}
         new_chanlocs = [by_label[label] for label in new_labels]
 
+    if new_set < current_set:
+        return EEG, []
+
     overlap = current_set.intersection(new_set)
 
     # No overlap - append new channels
@@ -433,7 +437,10 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         return EEG, bad_idx
 
     # Reorder recorded channels and fill any missing channels.
-    elif current_set.issubset(new_set):
+    else:
+        # eeg_interp.m puts unlisted dataset channels before the requested locations.
+        new_chanlocs = [loc for loc in current_locs if loc['labels'] not in new_set] + new_chanlocs
+        new_labels = [ch['labels'] for ch in new_chanlocs]
         old_to_new_idx = {}
         for i, label in enumerate(current_labels):
             new_idx = new_labels.index(label)
@@ -488,16 +495,6 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
             if chansel.size and np.issubdtype(chansel.dtype, np.number):
                 remapped = np.array([old_to_new_idx[c - 1] + 1 for c in chansel.flat]).reshape(chansel.shape)
                 dipfit['chansel'] = remapped if isinstance(selection, np.ndarray) else remapped.tolist()
-
-        return EEG, bad_idx
-
-    else:
-        # Partial overlap case - not clearly specified in requirements
-        # Default to treating new_chanlocs as the channels to interpolate
-        bad_idx = []
-        for i, new_ch in enumerate(new_chanlocs):
-            if new_ch['labels'] in current_labels:
-                bad_idx.append(current_labels.index(new_ch['labels']))
 
         return EEG, bad_idx
 
