@@ -107,7 +107,10 @@ to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post
 If every dataset is now ``pre``, the rebuild removes the constant condition
 variable. If one dataset has condition ``pre`` and another has a blank condition,
 the rebuild keeps ``pre``. Empty numeric entries do not count as distinct levels.
-The rebuild also removes a variable if none of its selected levels remain.
+The rebuild removes a variable if none of its selected levels remain.
+It also drops subjects who are no longer in the STUDY. It selects all current
+subjects if the selection is empty, the first entry is blank, or none of the
+selected subjects remain. A blank later in the list is ignored.
 You can also rebuild a reloaded ``.study`` file when epochs contain different
 numbers of events.
 
@@ -625,6 +628,10 @@ dataset on the next STUDY check or edit. Removing datasets directly from
 ``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
 to its row, for example unsaved datasets with the same ``setname``, or a
 dataset saved under another path since the STUDY was last checked.
+
+A condition, group, session or run cleared in the STUDY stays empty, even
+if you later set it in the loaded dataset. Use ``std_editset`` or the STUDY
+dialog to set it in the STUDY.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging

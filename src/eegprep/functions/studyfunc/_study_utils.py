@@ -297,7 +297,7 @@ def ensure_study(STUDY: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:
-    """Synchronize STUDY.datasetinfo with loaded datasets while preserving metadata edits."""
+    """Keep existing STUDY condition, group, session and run values even when empty during dataset sync."""
     study = ensure_study(study)
     existing = _datasetinfo_list(study.get("datasetinfo"))
     infos: list[dict[str, Any]] = []
@@ -307,6 +307,8 @@ def sync_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> d
         for field in ("subject", "condition", "group", "session", "run", "comps", "trialinfo"):
             if not _empty_value(previous.get(field)):
                 info[field] = previous[field]
+            elif field in previous and field in ("condition", "group", "session", "run"):
+                info[field] = [] if field in ("session", "run") else ""
         for key, value in previous.items():
             if key not in info:
                 info[key] = deepcopy(value)

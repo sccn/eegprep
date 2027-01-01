@@ -3,6 +3,9 @@
 `pop_load_frombids` loads a supported EEG recording from a BIDS dataset and
 applies BIDS metadata, channel, and event information when available.
 
+With BIDS metadata enabled, `EEG["subject"]` holds the BIDS folder name,
+such as `sub-02`, and `EEG["etc"]["BIDS"]["subject"]` holds the label `02`.
+
 Usage:
 
 ```python
@@ -29,6 +32,13 @@ events, while `"merge"` and `"append"` add nothing.
 
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
+
+`eventtype` selects the column in `events.tsv` that supplies event labels.
+If you request a column other than `type` and the table lacks `trial_type`,
+the importer first renames `type` to `trial_type`. This lets
+`eventtype="trial_type"` use those values as labels. If the requested column
+is still missing, labels come from `type` when the table contains both
+`type` and `trial_type`. Otherwise the labels are empty.
 
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.

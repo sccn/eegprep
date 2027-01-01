@@ -333,8 +333,11 @@ Optional latency, duration, and type fields determine the events generated for
 each epoch. The GUI defaults to seconds; the direct API retains its samples
 (default ``1 / EEG['srate']``) convention. Accepted imports update ``EEG``,
 ``ALLEEG``, ``CURRENTSET``, and history through the shared session. Cancel
-leaves them unchanged. Use ``return_com=True`` from a script to obtain the
-same command, or ``gui=True`` to open the options form.
+leaves them unchanged. Use ``gui=True`` to open the options form from a script.
+
+The console and menus record each event or epoch import once in
+``EEG["history"]``. Direct Python calls leave this history unchanged and
+return ``(EEG, command)`` when you pass ``return_com=True``.
 
 Presentation import selects a LOG file, then offers event-type, latency, and
 duration columns. The GUI defaults to ``Event Type``, ``Time``, and no duration;
