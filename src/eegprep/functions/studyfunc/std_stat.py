@@ -13,6 +13,8 @@ from eegprep.functions.statistics._shared import TwoWayEffects, normalize_method
 from eegprep.functions.statistics.statcond import StatcondResult, statcond
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS, EEGLAB_DEFAULTS
 
+DEFAULT_NACCU = 2000
+MIN_TAIL_SURROGATES = 40
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,10 @@ def std_stat(
     corrected separately with ``mcorrect="fdr"``, ``"bonferoni"`` or ``"holms"``.
     Bonferroni and Holm count undefined tests and warn when too few
     permutations or bootstrap samples are requested for the smallest threshold.
+
+    An empty ``naccu`` gives 2,000 resamples without a threshold or
+    ``max(2000, ceil(40 / alpha))`` using the smallest threshold.
+    An explicit count is unchanged, including with FDR correction.
     """
     config = _statistics_options(options, kwargs)
     grid = _condition_grid(data)
@@ -74,8 +80,12 @@ def std_stat(
         )
         return result if return_result else result.output()
     method = str(config["eeglab"]["method"] or "param").lower()
+    alpha = _alpha(config["eeglab"].get("alpha"))
     naccu = config["eeglab"]["naccu"]
-    naccu = 2000 if naccu is None or np.asarray(naccu).size == 0 else int(np.asarray(naccu).reshape(-1)[0])
+    if naccu is None or np.asarray(naccu).size == 0:
+        naccu = _auto_naccu(alpha)
+    else:
+        naccu = int(np.asarray(naccu).reshape(-1)[0])
     pairing = list(config.get("paired") or ["off", "off"])
     while len(pairing) < 2:
         pairing.append("off")
@@ -107,7 +117,6 @@ def std_stat(
         ]
 
     mcorrect = str(config["eeglab"].get("mcorrect") or "none").lower()
-    alpha = _alpha(config["eeglab"].get("alpha"))
     adjustments = {"fdr": _fdr_adjust, "bonferoni": _bonferroni_adjust, "holms": _holm_adjust}
     if mcorrect != "none":
         if mcorrect not in adjustments:
@@ -149,8 +158,14 @@ def std_stat(
     return result if return_result else result.output()
 
 
+def _auto_naccu(alpha: float | tuple[float, ...] | None) -> int:
+    if alpha is None:
+        return DEFAULT_NACCU
+    return max(DEFAULT_NACCU, int(np.ceil(MIN_TAIL_SURROGATES / np.min(alpha))))
+
+
 def _run_statcond(data: Any, *, paired: Any, method: str, naccu: int, rng: Any) -> StatcondResult:
-    result = statcond(data, paired=paired, method=method, naccu=naccu, axis=-1, rng=rng)
+    result = statcond(data, paired=paired, method=method, naccu=naccu, arraycomp="off", axis=-1, rng=rng)
     if not isinstance(result, StatcondResult):
         raise RuntimeError("STUDY statistics unexpectedly returned a resampling array")
     return result

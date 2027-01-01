@@ -1,0 +1,2 @@
+``std_stat`` now increases the automatic permutation and bootstrap count
+when the smallest threshold is below 0.02. Explicit counts stay unchanged.

@@ -519,6 +519,15 @@ count is below ``floor(2 * N / alpha)``, using the smallest threshold.
 For example, 71 channels at one time point and a threshold of 0.05 need
 at least 2,840 permutations.
 
+If you leave ``naccu`` empty, ``std_stat`` uses 2,000 resamples without a
+threshold. With one or more thresholds, it uses
+``max(2000, ceil(40 / alpha))``, where ``alpha`` is the smallest threshold.
+Thresholds of 0.05, 0.01 and 0.0005 give 2,000, 4,000 and 80,000 resamples,
+respectively. Low thresholds can take much more time and memory on
+time by frequency maps. You can set a smaller ``naccu`` to reduce this cost
+at the expense of p-value resolution. An explicit count stays fixed even
+with FDR correction.
+
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
