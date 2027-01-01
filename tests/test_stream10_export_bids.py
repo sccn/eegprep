@@ -626,12 +626,12 @@ def test_refused_export_writes_no_recording(tmp_path, runs, second_task, second_
         pop_exportbids([first, second], tmp_path, task="rest")
     assert not list(tmp_path.glob("sub-*"))
 
-    for session, eeg in enumerate((first, second), start=1):
+    for session, eeg in zip(("post", "pre"), (first, second)):
         eeg.update(session=session, run="", task="rest", etc={})
     pop_exportbids([first, second], tmp_path, task="rest")
     assert sorted(path.name for path in tmp_path.rglob("*_eeg.set")) == [
-        "sub-S1_ses-01_task-rest_eeg.set",
-        "sub-S1_ses-02_task-rest_eeg.set",
+        "sub-S1_ses-post_task-rest_eeg.set",
+        "sub-S1_ses-pre_task-rest_eeg.set",
     ]
 
 
