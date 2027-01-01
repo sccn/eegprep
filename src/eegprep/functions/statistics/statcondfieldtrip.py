@@ -626,7 +626,7 @@ def _max_statistic_pvalues(
         maximum = np.fmax.reduce(features, axis=0)
         minimum = np.fmin.reduce(features, axis=0)
     else:
-        maximum = minimum = np.max(features, axis=0)
+        maximum = minimum = np.fmax.reduce(features, axis=0)
     return _tail_pvalues(observed, maximum, minimum, two_sided=two_sided, plus_one=plus_one)
 
 

@@ -139,6 +139,10 @@ correction. It is stricter than the default Benjamini-Hochberg correction in
 ``eegprep.fdr``. Undefined tests count toward the number of comparisons but
 are never marked significant.
 
+For one-way ANOVA with ``mcorrect="max"``, each permutation's maximum
+ignores undefined F values. A feature with an undefined observed F value
+keeps a ``NaN`` p-value and a ``False`` mask.
+
 Paired one-way and two-way ANOVA are rejected because the maintained EEGLAB
 test disables those FieldTrip paths. Use ``statcond`` for the supported paired
 and two-way ANOVA designs without FieldTrip correction.
