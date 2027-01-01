@@ -238,6 +238,8 @@ Common loading options:
        ``"append"``, or ``False`` when your dataset needs a different policy.
    * - ``eventtype="value"``
      - Choose the event sidecar column to use as the EEG event type.
+       Labels such as ``true`` and ``FALSE`` keep their original spelling
+       in both ``event`` and ``urevent``.
        ``value`` is the default. ``trial_type`` is the next fallback when
        ``value`` is absent, and you can name either column explicitly.
    * - ``infer_locations=None``
