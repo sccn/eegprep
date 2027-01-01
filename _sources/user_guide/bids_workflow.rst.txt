@@ -272,6 +272,12 @@ within 0.5 sample. This absorbs rounded ``onset`` values in seconds without
 rounding the stored latencies, though millisecond onsets above 1000 Hz can
 exceed 0.5 sample and still be doubled.
 
+When you import BIDS events, ``EEG["urevent"]`` keeps the imported rows in
+``events.tsv`` order, after the recording's events in ``"merge"`` and
+``"append"`` modes. ``EEG["event"]`` is sorted by latency, with ties in their
+original order. Each ``event["urevent"]`` points to the original row, counting
+from 0 in EEGPrep and 1 in EEGLAB.
+
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.

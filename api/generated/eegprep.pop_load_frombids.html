@@ -733,7 +733,12 @@ argument is; call <code class="docutils literal notranslate"><span class="pre">p
 <section id="returns">
 <h2>Returns<a class="headerlink" href="#returns" title="Link to this heading">#</a></h2>
 <dl class="simple">
-<dt>EEG<span class="classifier">dict</span></dt><dd><p>A dictionary containing the EEG data and metadata.</p>
+<dt>EEG<span class="classifier">dict</span></dt><dd><p>A dictionary containing the EEG data and metadata.
+After an event import, <code class="docutils literal notranslate"><span class="pre">EEG[&quot;urevent&quot;]</span></code> keeps the rows in
+<code class="docutils literal notranslate"><span class="pre">events.tsv</span></code> order, after the recording’s events in <code class="docutils literal notranslate"><span class="pre">&quot;merge&quot;</span></code>
+and <code class="docutils literal notranslate"><span class="pre">&quot;append&quot;</span></code> modes. <code class="docutils literal notranslate"><span class="pre">EEG[&quot;event&quot;]</span></code> is sorted by latency, with
+ties in their original order. Each <code class="docutils literal notranslate"><span class="pre">event[&quot;urevent&quot;]</span></code> points to the
+original row, counting from 0 in EEGPrep and 1 in EEGLAB.</p>
 </dd>
 <dt>Report<span class="classifier">dict, optional</span></dt><dd><p>optionally the import report to return, if desired.</p>
 </dd>

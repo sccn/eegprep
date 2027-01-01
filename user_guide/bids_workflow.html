@@ -792,6 +792,11 @@ a table event unless an existing event has the same type and a latency
 within 0.5 sample. This absorbs rounded <code class="docutils literal notranslate"><span class="pre">onset</span></code> values in seconds without
 rounding the stored latencies, though millisecond onsets above 1000 Hz can
 exceed 0.5 sample and still be doubled.</p>
+<p>When you import BIDS events, <code class="docutils literal notranslate"><span class="pre">EEG[&quot;urevent&quot;]</span></code> keeps the imported rows in
+<code class="docutils literal notranslate"><span class="pre">events.tsv</span></code> order, after the recording’s events in <code class="docutils literal notranslate"><span class="pre">&quot;merge&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">&quot;append&quot;</span></code> modes. <code class="docutils literal notranslate"><span class="pre">EEG[&quot;event&quot;]</span></code> is sorted by latency, with ties in their
+original order. Each <code class="docutils literal notranslate"><span class="pre">event[&quot;urevent&quot;]</span></code> points to the original row, counting
+from 0 in EEGPrep and 1 in EEGLAB.</p>
 <p>BIDS event <code class="docutils literal notranslate"><span class="pre">duration</span></code> is in seconds. <code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> stores each
 event’s <code class="docutils literal notranslate"><span class="pre">duration</span></code> as that value times the sampling rate, including zero
 and fractional sample counts. A missing duration stays missing.</p>
