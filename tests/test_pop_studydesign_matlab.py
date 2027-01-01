@@ -49,7 +49,8 @@ def _dataset(path, subject, condition):
     for trial, event in enumerate(eeg["event"], start=1):
         event["epoch"] = trial
         event["type"] = "stimulus"
-        event["rt"] = 300.0 if trial == 1 else 450.0
+        event["side"] = "left" if trial == 1 else "right"
+        event["rt"] = 300.0 if trial == 1 or subject == "S02" else 450.0
     eeg.update(
         {
             "setname": f"{subject}-{condition}",
@@ -286,12 +287,14 @@ def test_pop_studydesign_history_matches_eeglab_designs(tmp_path):
         4,
         variable1="condition",
         values1=["standard"],
-        variable2="subject",
-        values2=["S01", "S02"],
+        variable2="side",
+        values2=["left", "right"],
         variable3="rt",
         values3=[300, 450],
         return_com=True,
     )
+
+    assert [var["label"] for var in final["design"][3]["variable"]] == ["side", "rt", "condition"]
 
     engine = get_eeglab("MAT", auto_file_roundtrip=False)
     loads = []
