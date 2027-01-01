@@ -570,9 +570,9 @@ The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
 EEGLAB field names. Changing a time range, a frequency range, or
 ``subbaseline`` keeps the stored measures, and the next plot applies the new
-setting without running ``std_precomp`` again. Changing
-``subtractsubjectmean`` in ``pop_specparams`` still removes the stored
-spectra.
+setting without running ``std_precomp`` again. ``pop_chanplot`` applies the
+saved ranges but not ``subbaseline``. Changing ``subtractsubjectmean`` in
+``pop_specparams`` still removes the stored spectra.
 
 Use ``std_checkfiles``, ``std_checkdatasession``, ``std_uniformfiles``, and
 ``std_uniformsetinds`` to audit loaded dataset consistency and cached measure

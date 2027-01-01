@@ -10,6 +10,8 @@ import pytest
 
 from eegprep import pop_dipparams
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
+from eegprep.functions.studyfunc.pop_chanplot import pop_chanplot
 from eegprep.functions.studyfunc.pop_erpimparams import pop_erpimparams
 from eegprep.functions.studyfunc.pop_erpparams import pop_erpparams
 from eegprep.functions.studyfunc.pop_erspparams import pop_erspparams
@@ -19,12 +21,14 @@ from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_specplot import std_specplot
 from tests.eeglab_tests import eeglab_test
 
 
 STUDYFUNC_ROOT = "unittesting_studyfunc"
 _SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+_ERSP_GRID = {"cycles": 0, "nfreqs": 10, "ntimesout": 10, "freqs": [4, 64]}
 
 
 def _reference(wrapper: str, test: str):
@@ -75,7 +79,7 @@ def _precomputed_pz_study():
         ersp="on",
         itc="on",
         interp="off",
-        erspparams={"cycles": 0, "nfreqs": 10, "ntimesout": 10, "freqs": [4, 64]},
+        erspparams=_ERSP_GRID,
     )
     study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["a", "b"])
     return study, alleeg
@@ -121,6 +125,49 @@ def test_pop_params_preserves_cached_measures_for_plot(
         np.testing.assert_array_equal(reset, orig)
     for reset_axis, orig_axis in zip(reset_axes, orig_axes, strict=True):
         np.testing.assert_array_equal(reset_axis, orig_axis)
+
+
+def _drawn(figure):
+    axes = figure.axes[0]
+    values = [line.get_xydata() for line in axes.lines] + [mesh.get_array() for mesh in axes.collections]
+    return axes.dataLim.get_points(), values
+
+
+@pytest.mark.parametrize("target", [{"channels": ["Pz"]}, {"components": [1], "mode": "components"}])
+@pytest.mark.parametrize(
+    ("measure", "params_fn", "ranges"),
+    [
+        ("ersp", pop_erspparams, {"timerange": [0, 900], "freqrange": [10, 40]}),
+        ("itc", pop_erspparams, {"timerange": [0, 900], "freqrange": [10, 40]}),
+        ("erp", pop_erpparams, {"timerange": [0, 900]}),
+        ("spec", pop_specparams, {"freqrange": [10, 40]}),
+    ],
+)
+def test_pop_chanplot_draws_saved_ranges(_precomputed_pz_study, measure, params_fn, ranges, target):
+    study, alleeg = deepcopy(_precomputed_pz_study)
+    source = {"channels": ["Pz"]}
+    if "components" in target:
+        study, alleeg = std_precomp(study, alleeg, "components", **{measure: "on"}, erspparams=_ERSP_GRID)
+        source = {"clusters": 1, "components": [1]}
+    _, data, x_axis, y_axis = std_readdata(study, alleeg, datatype=measure, **source, **ranges)
+    expected_limits, expected_values = _drawn(plot_measure_data(data, measure, x_axis, y_axis))
+
+    study = params_fn(study, **ranges)
+    limits, values = _drawn(pop_chanplot(study, alleeg, measure=measure, plot="off", return_com=True, **target)[2])
+
+    np.testing.assert_array_equal(limits, expected_limits)
+    for actual, expected in zip(values, expected_values, strict=True):
+        np.testing.assert_array_equal(actual, expected)
+
+
+def test_pop_chanplot_draws_saved_range_of_loaded_erps(_precomputed_pz_study):
+    study, alleeg = deepcopy(_precomputed_pz_study)
+    del study["changrp"]
+    study = pop_erpparams(study, timerange=[0, 900])
+    figure = pop_chanplot(study, alleeg, channels=[1], measure="erp", plot="off", return_com=True)[2]
+    times = figure.axes[0].lines[0].get_xdata()
+    expected = np.asarray(alleeg[0]["times"])
+    np.testing.assert_allclose(times, expected[(expected >= 0) & (expected <= 900)])
 
 
 def test_pop_erpimparams_stores_tested_ranges_and_preserves_erpimage_cache():
