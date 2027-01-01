@@ -1,0 +1,4 @@
+When selecting from several datasets, ``pop_select`` now records
+``'erroronempty', 'off'`` before the caller's options in history.
+Scripts keep datasets with no remaining trials and preserve their epoch
+times unless you request an error with ``erroronempty="on"``.

@@ -149,6 +149,13 @@ from another dataset. The ICA weights field also accepts a file through **Browse
 **Edit > Append datasets** opens with the first available dataset index when called
 without a selection. Enter the indices of the datasets to append in their desired order.
 
+When you pass several datasets to ``pop_select``, history records
+``'erroronempty', 'off'`` first. A script keeps a dataset with no remaining
+trials and preserves its epoch time axis. Pass ``erroronempty="on"`` to raise
+an error instead. History records both settings in order, so the last one
+takes effect on replay. With one dataset, the default is ``"on"``.
+The Edit menu still stops before replacing a dataset with an empty result.
+
 **Edit > Select data using events** aligns the event types and time limits in one column.
 Choose whether to keep or remove the selected intervals.
 

@@ -55,6 +55,19 @@ def _epoched_eeg():
     return eeg
 
 
+def test_multi_select_dialog_history():
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            return {"chans": "F3"}
+
+    pair = [pop_loadset(str(SAMPLE_DATASET_PATH)) for _ in range(2)]
+    pair[1]["chanlocs"][0]["labels"] = "OnlyB"
+    selected, command = pop_select(pair, renderer=Renderer(), return_com=True)
+
+    assert command == "EEG = pop_select( EEG, 'erroronempty', 'off', 'channel', {'F3'});"
+    assert [item["chanlocs"][0]["labels"] for item in selected] == ["F3", "F3"]
+
+
 def test_tutorial_dialog_disables_absent_channel_types():
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
 

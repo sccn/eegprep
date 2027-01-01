@@ -19,6 +19,9 @@ Common options:
                  stays [5 4 3 2 1]. EEGLAB unique_bc keeps the last copy,
                  [4 3 2 1 5] (pop_select.m lines 282-286).
   'rmtrial'    - epoch indices to remove.
+  'erroronempty' - 'on' raises an error if no trial remains. The default
+                   is 'on' for one dataset and 'off' for multiple datasets.
+                   An explicit value overrides the default.
   'channel'    - channel labels or EEGPrep channel indices to retain.
   'rmchannel'  - channel labels or EEGPrep channel indices to remove.
   'chantype'   - channel types to retain.
