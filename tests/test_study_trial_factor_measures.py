@@ -8,6 +8,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import eegprep
+
+from tests.test_study_measures import _prepare_double_ica, _singleton_study, _SINGLETON_GRID, _SAMPLE_EPOCHS
 from eegprep import (
     pop_loadset,
     pop_select,
@@ -379,6 +382,24 @@ def test_pooled_channel_cells_match_unsplit_recording(double_precision, savetria
     np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
 
 
+@pytest.mark.parametrize("subbaseline", ["off", "on"])
+@pytest.mark.parametrize("params", [{}, {"baseline": np.nan}, {"trialbase": "on"}])
+def test_pooled_component_trial_cells_match_unsplit_recording(double_precision, subbaseline, params):
+    cells = []
+    for split in (False, True):
+        study, alleeg = _pooled_study(split, "", "off")
+        for eeg in alleeg:
+            # Single precision ICA can round differently for a part and the full recording.
+            eeg.update(data=eeg["data"].astype(float), icaact=[])
+        study, _ = eegprep.std_maketrialinfo(study, alleeg)
+        study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+        settings = {"cycles": 0, "nfreqs": 4, "timesout": 12, **params}
+        study, alleeg = std_precomp(study, alleeg, "components", ersp="on", savetrials="on", erspparams=settings)
+        cells.append(std_erspplot(study, alleeg, clusters=1, subbaseline=subbaseline, noplot="on")[1])
+    assert len(cells[0]) == len(cells[1]) == 2
+    np.testing.assert_allclose(cells[1], cells[0], rtol=0, atol=1e-9)
+
+
 @pytest.mark.parametrize("field", ["ntrials", "erspparams", "erspmean"])
 def test_pooled_ersp_requires_current_cache(field):
     study, alleeg = _pooled_study(True, "", "off", basenorm="on")
@@ -433,3 +454,36 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
     del study["changrp"][0]["speclogtrials"]
     with pytest.raises(ValueError, match="rerun std_precomp.*savetrials='on'.*recompute='on'"):
         std_specplot(study, alleeg, channels=[1], noplot="on")
+
+
+@pytest.mark.parametrize("trialbase", ["off", "on"])
+def test_component_singleton_trial_cells_match_selected_epochs(double_precision, trialbase):
+    study, datasets = _singleton_study()
+    _prepare_double_ica(datasets)
+    for dataset, indices in zip(datasets, ([1], range(2, 14)), strict=True):
+        dataset["trialinfo"] = [{"parity": i % 2} for i in indices]
+    for info, dataset in zip(study["datasetinfo"], datasets, strict=True):
+        info["trialinfo"] = dataset["trialinfo"]
+    study = std_makedesign(study, datasets, 1, variable1="parity", values1=[1, 0])
+    params = {**_SINGLETON_GRID, "trialbase": trialbase}
+    options = dict(ersp="on", itc="on", savetrials="on")
+    result = std_precomp(study, datasets, "components", erspparams=params, **options)
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    for index, start in enumerate([1, 2]):
+        part = pop_select(eeg, trial=list(range(start, 14, 2)))
+        part.update(subject="S01", condition="c1")
+        control_study, selected = pop_study(None, [part], name="Selected")
+        control_study = std_makedesign(control_study, selected, 1, variable1="condition", values1=["c1"])
+        _prepare_double_ica(selected)
+        control = std_precomp(control_study, selected, "components", erspparams=_SINGLETON_GRID, **options)
+        for plotter in (std_erspplot, std_itcplot):
+            actual = plotter(*result, clusters=1, noplot="on")[1][index]
+            if trialbase == "on" and plotter is std_erspplot:
+                cache = control[0]["cluster"][0]
+                power = np.asarray(cache["erspdatatrials"][0])
+                # Each trial's ratio cancels the control dataset's shared baseline.
+                baseline = power[:, :, np.asarray(cache["ersptimes"]) < 0, :].mean(axis=2, keepdims=True)
+                expected = 10 * np.log10((power / baseline).mean(axis=-1)).transpose(1, 2, 0)
+            else:
+                expected = plotter(*control, clusters=1, noplot="on")[1][0]
+            np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-10)

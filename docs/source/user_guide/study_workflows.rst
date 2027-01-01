@@ -107,7 +107,10 @@ to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post
 If every dataset is now ``pre``, the rebuild removes the constant condition
 variable. If one dataset has condition ``pre`` and another has a blank condition,
 the rebuild keeps ``pre``. Empty numeric entries do not count as distinct levels.
-The rebuild also removes a variable if none of its selected levels remain.
+The rebuild removes a variable if none of its selected levels remain.
+It also drops subjects who are no longer in the STUDY. It selects all current
+subjects if the selection is empty, the first entry is blank, or none of the
+selected subjects remain. A blank later in the list is ignored.
 You can also rebuild a reloaded ``.study`` file when epochs contain different
 numbers of events.
 
@@ -265,10 +268,30 @@ before applying the cell baseline and output scale. This also works with
 ``savetrials="off"``. After changing options or loading older measures,
 rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
 
-ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
-stops if any dataset has only one trial or is continuous. Disregard an ITC
-of 1 stored by an earlier version for such a dataset because a single trial
-cannot show consistency across trials.
+Channel ERSP and ITC require at least two epochs per dataset.
+For component ERSP and ITC, a dataset with one epoch can come first
+if the next dataset for that subject and session has multiple epochs.
+Both must use the same sample rate, epoch limits, ICA decomposition and
+selected components. A lone or trailing single epoch raises an error.
+
+Cluster plots pool trials for each component within each design cell,
+subject, session and ICA decomposition. For example, combine conditions
+with ``values1=[["c1", "c2"]]`` in ``std_makedesign`` to pool their trials.
+Separate cells stay separate. An ITC of 1 from a cell with one epoch
+cannot show consistency across trials. Raw ``std_readdata`` rows stay
+separate by dataset. Recompute older caches with ``recompute="on"``
+to store trial counts and ITC phase.
+
+When a cluster plot pools datasets or selects trials within a dataset,
+a missing ITC value in any contributing trial leaves that frequency and
+time bin missing. For ERSP, use ``scale="log"`` and ``basenorm="off"``.
+The default ``trialbase="off"`` uses a shared baseline for the cell and
+is required when pooling whole datasets. Designs that select trials
+also support ``trialbase="on"`` with ``savetrials="on"``. Each selected
+trial then uses its own baseline before averaging.
+These plots raise an error for ``trialbase="full"``, ``scale="abs"`` or
+``basenorm="on"`` when pooling whole datasets, or when selected trials need
+the baseline of their cell.
 
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
@@ -367,7 +390,8 @@ For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set
 ``caxis=[-7, 14]`` in each call. This overrides the measure limits
 (``ylim`` for ERPs and spectra, ``ersplim`` for ERSP, or ``itclim`` for ITC).
-To hide the bar while keeping the shared scale, pass
+The limits must be two finite increasing values, or the function stops with an
+error. To hide the bar while keeping the shared scale, pass
 ``topoplotopt={"colorbar": "off"}``.
 
 For ITC scalp maps and time frequency plots, ``std_itcplot`` uses the last
@@ -570,6 +594,12 @@ compares the interpolated maps with their current mean and reverses maps
 with a negative Pearson correlation. Changing the display radius does not
 affect this calculation.
 
+For a single cluster, ``components`` selects members by position, starting
+at 1. For example, ``clusters=2, components=[14, 1]`` draws the 14th member
+followed by the first, each on its own axis in one figure. Both modes omit
+the mean panel for a numeric selection. Sign alignment and all stored maps
+still use the full cluster.
+
 Each plotted cluster stores the final signs in ``topopol`` in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of
 ``topoall`` holds the signed channel values for one member. The cluster
@@ -638,6 +668,10 @@ dataset on the next STUDY check or edit. Removing datasets directly from
 ``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
 to its row, for example unsaved datasets with the same ``setname``, or a
 dataset saved under another path since the STUDY was last checked.
+
+A condition, group, session or run cleared in the STUDY stays empty, even
+if you later set it in the loaded dataset. Use ``std_editset`` or the STUDY
+dialog to set it in the STUDY.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
@@ -756,6 +790,14 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
+by label. Numeric channel selections start at 1 in the merged montage from
+``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a
+dataset repeats a channel label, ``std_pac`` raises an error naming the
+channel and datasets. Run ``std_interp`` first or choose channels shared by
+all datasets. EEGLAB ``std_pac`` warns when a channel label is missing, while
+EEGPrep stops before writing to the STUDY.
+
 For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
 at least 10 points if they differ after applying ``subwin``. Identical grids
 can be shorter. To request a common grid, pass times in milliseconds that
@@ -775,8 +817,10 @@ time and frequency ranges. A change of any of them computes the PAC of the
 requested channels again, and the other channels keep their own PAC.
 ``std_readpac`` and ``std_pacplot`` refuse to read together channels computed
 with different options, while each channel can still be read on its own. A PAC
-stored before this check is computed once more. EEGLAB reuses its PAC file
-whatever the options and prints a message.
+stored before this check is computed once more. Run ``std_pac`` again on a
+STUDY saved earlier with PAC from differing montages, because ``std_readpac``
+returns the old rows until ``std_pac`` updates them. EEGLAB reuses its PAC
+file whatever the options and prints a message.
 
 For surrogate tests, ``pac_cont`` and ``stat_surrogate_pvals`` count the observed
 statistic as one draw. Each tail has probability ``(count + 1) / (n + 1)``,
