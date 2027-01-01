@@ -110,6 +110,30 @@ def test_biosig_reads_gdf_labels_padded_with_nul(tmp_path):
     assert [channel["labels"] for channel in pop_biosig(path)["chanlocs"]] == ["Fz", "Cz"]
 
 
+def test_biosig_reads_gdf_with_a_quote_in_the_patient_id(tmp_path):
+    path = tmp_path / "quoted.gdf"
+    data = np.arange(200, dtype=float).reshape(2, 100)
+    events = [{"type": 1, "latency": 10, "duration": 1}]
+    writegdf(path, data, 100.0, labels=["Fz", "Cz"], events=events, subject='S"1')
+
+    eeg = pop_biosig(path)
+
+    np.testing.assert_array_equal(eeg["data"], data)
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == [(1, 10)]
+
+
+def test_biosig_header_ignores_memory_read_past_a_serial_number(tmp_path):
+    biosig = pytest.importorskip("biosig")
+    path = tmp_path / "serial.gdf"
+    writegdf(path, np.zeros((2, 100)), 100.0, labels=["Fz", "Cz"])
+    text = biosig.jsonheader(path.as_posix(), "utf-8")
+    manufacturer = '\t"Manufacturer"\t: {\n\t\t"SerialNumber"\t: "00000000x""\n\t},\n'
+    channels = text.index('\t"CHANNEL"\t: [')
+    leftover = text[:channels] + manufacturer + text[channels:]
+
+    assert _parse_header(leftover, path) == _parse_header(text, path)
+
+
 def test_biosig_reads_bdf_annotations_alongside_status_triggers(tmp_path):
     path = tmp_path / "annotations.bdf"
     samples = np.zeros(100, dtype=np.int32)
