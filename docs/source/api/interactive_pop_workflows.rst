@@ -202,6 +202,13 @@ array indices. An average reference with every channel excluded leaves the
 dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 ``EEG.ref`` as average and removes ICA without changing the samples.
 
+In ``pop_reref(EEG, [2, 1, 2])``, channel 2 contributes twice as much as
+channel 1 to the reference mean. Each remaining channel's ``ref`` field lists
+all three entries in the supplied order. Text selections use channel number
+order. By default, ``chaninfo["nodatchans"]`` records each entry, but EEGPrep
+removes each data row only once. With ``keepref="on"``, EEGPrep keeps all rows
+and adds no removed records. Repeated exclusions count only once.
+
 When a location list contains exactly the dataset's channel labels, once each,
 ``pop_interp`` and ``eeg_interp`` follow the list order and keep each channel's
 recorded position and samples. If the list also contains channels missing from

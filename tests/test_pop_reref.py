@@ -16,7 +16,9 @@ import scipy.io
 
 # Add src to path for imports
 sys.path.insert(0, 'src')
+from eegprep import reref as public_reref
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.sigprocfunc.reref import reref
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
@@ -48,6 +50,58 @@ def test_reference_pop_reref_original_bugzilla_270_input(eeglab_backend):
 def test_reference_pop_reref_original_average_reference_recording(eeglab_backend, eeglab_suite_root):
     eeg = eeglab_backend("pop_loadset", str(eeglab_suite_root / "eeglab/sample_data/eeglab_data.set"))
     eeglab_backend("pop_reref", eeg, np.empty((0, 0)))
+
+
+def _six_channel_sample():
+    return pop_select(pop_loadset("sample_data/eeglab_data.set"), channel=list(range(6)))
+
+
+def _repeated_reference_sample():
+    eeg = _six_channel_sample()
+    eeg["data"] = np.tile(np.array([0.0, 6.0, 12.0, 15.0, 18.0, 21.0])[:, None], (1, eeg["pnts"]))
+    return eeg
+
+
+@pytest.mark.parametrize(
+    "ref, labels",
+    [
+        ([2, 1, 2], ["EOG1", "FPz", "EOG1"]),
+        (["EOG1", "FPz", "EOG1"], ["FPz", "EOG1", "EOG1"]),
+        ("2 1 2", ["FPz", "EOG1", "EOG1"]),
+    ],
+)
+def test_repeated_reference(ref, labels):
+    eeg = _repeated_reference_sample()
+    out = pop_reref(eeg, ref)
+    np.testing.assert_array_equal(out["data"], eeg["data"][2:] - 4)
+    assert out["nbchan"] == 4
+    assert [c["labels"] for c in out["chanlocs"]] == ["F3", "Fz", "F4", "EOG2"]
+    assert [c["ref"].split() for c in out["chanlocs"]] == [labels] * 4
+    assert [c["labels"] for c in out["chaninfo"]["nodatchans"]] == labels
+
+
+def test_repeated_numeric_text_history_preserves_weight_and_channel_order():
+    _, command = pop_reref(_six_channel_sample(), ["2", "1", "2"], return_com=True)
+    assert command == "EEG = pop_reref( EEG, [1 2 2]);"
+
+
+def test_repeated_reference_matrix_and_keepref():
+    eeg = _repeated_reference_sample()
+    data = eeg["data"]
+    for result in (public_reref(data, [2, 1, 2]), reref(data, [1, 0, 1])):
+        np.testing.assert_array_equal(result[3], 4)
+        np.testing.assert_array_equal(result[0], data[2:] - 4)
+
+    kept = pop_reref(eeg, [2, 1, 2], keepref="on")
+    np.testing.assert_array_equal(kept["data"], data - 4)
+    assert len(kept["chaninfo"]["nodatchans"]) == 0
+
+
+def test_repeated_exclusion_leaves_one_eligible_channel():
+    eeg = _repeated_reference_sample()
+    out = pop_reref(eeg, [], exclude=[1, 2, 3, 4, 5, 5])
+    np.testing.assert_array_equal(out["data"][:5], eeg["data"][:5])
+    np.testing.assert_array_equal(out["data"][5], 0)
 
 
 def test_pop_reref_current_suite_standard_method_with_multiple_references():
@@ -529,7 +583,7 @@ class TestPopReref(DebuggableTestCase):
             removed_code = self._matlab_locs_code('EEG.chaninfo.removedchans', removedchans)
         nodatchans_code = ""
         nodatchans = EEG.get('chaninfo', {}).get('nodatchans', [])
-        if nodatchans:
+        if len(nodatchans):
             nodatchans_code = self._matlab_locs_code('EEG.chaninfo.nodatchans', nodatchans)
 
         matlab_code = f"""
@@ -554,6 +608,11 @@ class TestPopReref(DebuggableTestCase):
         {removed_code}
         {nodatchans_code}
         [EEG, com] = pop_reref(EEG, {ref_expr}{option_expr});
+        channel_refs_ml = {{EEG.chanlocs.ref}};
+        nodatchans_ml = {{}};
+        if isfield(EEG.chaninfo, 'nodatchans') && ~isempty(EEG.chaninfo.nodatchans)
+            nodatchans_ml = {{EEG.chaninfo.nodatchans.labels}};
+        end
         data_ml = EEG.data;
         nbchan_ml = EEG.nbchan;
         labels_ml = {{EEG.chanlocs.labels}};
@@ -563,7 +622,7 @@ class TestPopReref(DebuggableTestCase):
         if isempty(EEG.icaact), icaact_ml = []; else, icaact_ml = EEG.icaact; end
         if isempty(EEG.icachansind), icachansind_ml = []; else, icachansind_ml = EEG.icachansind; end
         save({self._matlab_string(temp_output)}, 'data_ml', 'nbchan_ml', 'labels_ml', ...
-            'icawinv_ml', 'icaweights_ml', 'icasphere_ml', 'icaact_ml', 'icachansind_ml');
+            'channel_refs_ml', 'nodatchans_ml', 'icawinv_ml', 'icaweights_ml', 'icasphere_ml', 'icaact_ml', 'icachansind_ml');
         """
         self.eeglab.engine.eval(matlab_code, nargout=0)
         out = scipy.io.loadmat(temp_output)
@@ -835,6 +894,20 @@ class TestPopReref(DebuggableTestCase):
         np.testing.assert_allclose(
             py_result['data'], data_ml, rtol=1e-3, atol=1e-3, err_msg="Data re-referencing differs from MATLAB"
         )
+
+    def test_parity_repeated_reference_with_matlab(self):
+        eeg = _repeated_reference_sample()
+        ml = self._matlab_pop_reref(eeg, "[2 1 2]")
+        out = pop_reref(eeg, [2, 1, 2])
+        np.testing.assert_array_equal(out["data"], ml["data_ml"])
+        assert out["nbchan"] == ml["nbchan_ml"].item() == 4
+        assert [c["labels"] for c in out["chanlocs"]] == [cell.item() for cell in ml["labels_ml"].flat]
+        assert [c["ref"].split() for c in out["chanlocs"]] == [
+            cell.item().split() for cell in ml["channel_refs_ml"].flat
+        ]
+        assert [c["labels"] for c in out["chaninfo"]["nodatchans"]] == [
+            cell.item() for cell in ml["nodatchans_ml"].flat
+        ]
 
     def test_parity_explicit_reference_keepref_with_matlab(self):
         """Test MATLAB parity for explicit common reference with keepref."""
