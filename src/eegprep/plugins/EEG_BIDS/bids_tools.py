@@ -206,6 +206,8 @@ def pop_eventinfo(
             return target, ""
         metadata = {**metadata, **collected}
     updated, command = _update_bids_metadata(target, "event", metadata, "pop_eventinfo")
+    if "datasetinfo" not in target:
+        updated["saved"] = "no"
     _fan_out(datasets, "event", metadata)
     return updated, command
 

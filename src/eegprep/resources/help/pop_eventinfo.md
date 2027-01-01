@@ -6,6 +6,7 @@
 `value`, `trial_type`, `stim_file`, and `response_time` descriptions. Keyword
 arguments skip the dialog. Values are stored under `target["etc"]["bids"]["event"]`.
 The function returns the updated target and a history command.
+An edited recording is marked as not saved (`EEG["saved"] = "no"`). Cancel leaves it unchanged.
 
 Usage:
 

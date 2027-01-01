@@ -2403,6 +2403,7 @@ def test_study_event_table_preserves_dataset_event_metadata(qapp):
             {"bids_field": "stimulus_rating", "Description": "Subject rating"},
         ],
     )
+    first["saved"] = second["saved"] = "yes"
     study = {"datasetinfo": [{}, {}]}
     alleeg = [first, second]
     shown = {}
@@ -2423,6 +2424,8 @@ def test_study_event_table_preserves_dataset_event_metadata(qapp):
     assert study["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"
     assert first["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"
     assert first["etc"]["bids"]["event"]["onset"]["Description"] == "Custom onset"
+    assert "saved" not in study
+    assert first["saved"] == second["saved"] == "no"
 
 
 @pytest.mark.gui
@@ -2435,6 +2438,25 @@ def test_keyword_custom_event_field_survives_event_table_round_trip(qapp):
     QTimer.singleShot(0, lambda: qapp.activeModalWidget().accept())
     pop_eventinfo(eeg, gui=True)
     assert eeg["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Rating"
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize(("action", "saved"), [("accept", "no"), ("reject", "yes")])
+def test_event_table_marks_recording_changed_only_after_ok(qapp, action, saved):
+    from PySide6.QtCore import QTimer
+
+    eeg = {
+        "event": [
+            {"type": "A", "latency": 1, "position": "left"},
+            {"type": "B", "latency": 2, "position": "right"},
+        ],
+        "saved": "yes",
+        "etc": {},
+    }
+    QTimer.singleShot(0, lambda: getattr(qapp.activeModalWidget(), action)())
+    updated, _ = pop_eventinfo(eeg, gui=True)
+    assert updated["saved"] == saved
 
 
 def test_event_prefix_requires_a_unit_before_storing_metadata():
