@@ -111,8 +111,10 @@ row per subject. Numeric session and run values are written without padding
 are. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
-``(STUDY, ALLEEG)``. A single file still returns that dataset. The import
-field "Import only the following participant indices" takes 1-based positions in
+``(STUDY, ALLEEG)``. A single file still returns that dataset.
+With BIDS metadata enabled, ``EEG["subject"]`` holds the BIDS folder name,
+such as ``sub-02``, and ``EEG["etc"]["BIDS"]["subject"]`` holds the label ``02``.
+The import field "Import only the following participant indices" takes 1-based positions in
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
@@ -133,6 +135,12 @@ Running that command again rebuilds the same study.
 that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,
 and ``bidstask`` is used when both are given.
+
+To import a session, use ``pop_importbids(root, sessions="ses-pre")``.
+The short label ``"pre"`` also works. To select several sessions, pass a
+list such as ``sessions=["ses-pre", "ses-post"]``. Both script and dialog
+history use the folder names, even for one session (``'sessions', {'ses-pre'}``).
+This lets EEGLAB replay the selection.
 
 ``pop_importbids`` sets ``EEG["session"]`` to the position of the session
 folder among all of the participant's ``ses-*`` folders, sorted by name
@@ -224,14 +232,21 @@ Common loading options:
        ``_eeg.json`` file applies when it has the recording's full ``desc-``
        label, hash included, or no ``desc-`` label.
    * - ``bidschanloc=True``
-     - Apply BIDS channel metadata and coordinates when available.
+     - Apply BIDS channel metadata and coordinates when available. Coordinates
+       from ``*_electrodes.tsv`` also fill in a ``.set`` file that has channel
+       labels but empty positions.
    * - ``bidsevent="replace"``
      - Replace file events with events from the BIDS sidecar. Use ``"merge"``,
        ``"append"``, or ``False`` when your dataset needs a different policy.
    * - ``eventtype="value"``
-     - Choose the event sidecar column to use as the EEG event type.
-       ``value`` is the default. ``trial_type`` is the next fallback when
-       ``value`` is absent, and you can name either column explicitly.
+     - Choose the column in ``events.tsv`` that supplies event labels.
+       If you omit ``eventtype``, the importer looks for ``value`` first,
+       then ``trial_type``. If you request a column other than ``type``
+       and the table lacks ``trial_type``, the importer first renames
+       ``type`` to ``trial_type``. This lets ``eventtype="trial_type"`` use
+       those values as labels. If the requested column is still missing,
+       labels come from ``type`` when the table contains both ``type`` and
+       ``trial_type``. Otherwise the labels are empty.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
@@ -253,6 +268,14 @@ and an ``EEGCoordinateSystemDescription`` of ``EEGLAB`` is read as ALS whatever 
 ``Other``, a name the appendix does not list, or no name leaves the locations unset and adds a warning to the import report;
 with ``infer_locations=None``, locations are then inferred from the channel labels when no channel has one.
 
+When no channel has a position and location lookup runs, the loader removes
+the first hyphen and everything after it from each channel label, even if
+the channel has no montage match. Select ``Cz-REF`` as ``Cz`` after lookup.
+The suffix stays when lookup is disabled or positions already exist, even
+if you request a new montage. It also stays when the loaded BIDS metadata
+contains ``EGI`` in ``Manufacturer`` or ``GES`` in ``ManufacturersModelName``,
+regardless of case.
+
 ``pop_load_frombids`` converts each event ``onset`` in seconds to a latency
 of ``onset × sampling rate + 1``. An onset between samples keeps its fractional
 latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
@@ -271,6 +294,12 @@ a table event unless an existing event has the same type and a latency
 within 0.5 sample. This absorbs rounded ``onset`` values in seconds without
 rounding the stored latencies, though millisecond onsets above 1000 Hz can
 exceed 0.5 sample and still be doubled.
+
+When you import BIDS events, ``EEG["urevent"]`` keeps the imported rows in
+``events.tsv`` order, after the recording's events in ``"merge"`` and
+``"append"`` modes. ``EEG["event"]`` is sorted by latency, with ties in their
+original order. Each ``event["urevent"]`` points to the original row, counting
+from 0 in EEGPrep and 1 in EEGLAB.
 
 BIDS event ``duration`` is in seconds. ``pop_load_frombids`` stores each
 event's ``duration`` as that value times the sampling rate, including zero
@@ -354,8 +383,16 @@ Important processing options:
      - Channel cleaning criteria.
    * - ``BurstCriterion`` and ``WindowCriterion``
      - ASR repair/rejection and final window rejection criteria.
+   * - ``OnlyModalities``
+     - Filter each row by its own channel type even when labels repeat.
    * - ``WithInterp``
-     - Reinterpolate removed channels after cleaning.
+     - Restore removed channels after cleaning. EEGPrep skips interpolation
+       if labels repeat before cleaning (for example, ``Fp1-F7`` and
+       ``Fp1-F3`` both become ``Fp1``) or if a cleaned channel label is
+       missing from the original recording. It keeps the remaining channels,
+       warns and records the reason in the report. If a saved file still
+       uses older labels such as ``Cz-REF``, rerun with ``SkipIfPresent=False``
+       to rebuild it.
    * - ``WithICA`` / ``ICAAlgorithm`` / ``WithPicard``
      - Run ICA after cleaning. Use this only when the data length and runtime
        budget are appropriate.
@@ -489,6 +526,15 @@ If ``bids_list_eeg_files`` returns an empty list:
 * check that EEG data files end in ``.set``, ``.vhdr``, ``.edf``, or ``.bdf``;
 * confirm that files use the BIDS ``suffix-eeg`` naming pattern.
 
+Derivative Folder Rejected
+--------------------------
+
+``bids_list_eeg_files`` and a folder call of ``bids_preproc`` raise
+``ValueError`` when you pass a path inside another dataset's ``derivatives/``
+tree that is not marked as its own dataset. Add a ``dataset_description.json``
+file to the root of that derivative folder so EEGPrep treats it as a dataset of
+its own. ``bids_preproc`` normally writes this file to ``OutputDir``.
+
 Wrong Events or Labels
 ----------------------
 
@@ -537,6 +583,13 @@ requested. For example, if you delete the ``desc-cleaned`` files, the next run
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set ``SkipIfPresent=False``.
+
+If one of these later ``.set`` files or its ``.fdt`` file cannot be read, for
+example because of its access rights, ``bids_preproc`` removes none of the later
+files and stops that recording with an error in its report. An unreadable
+``.fdt`` file is also kept when no ``.set`` file uses it, but the other later
+files are removed. The recording then stops only if a stage you requested would
+replace that ``.fdt`` file.
 
 With either setting, if another program holds a write lock on a later
 MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
