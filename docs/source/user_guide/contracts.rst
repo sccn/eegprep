@@ -49,6 +49,10 @@ compatible coordinate systems, and moves fiducials and ``IGNORE`` entries to
 to point the nose toward ``+X`` when the coordinates allow it. A list of
 locations keeps its coordinates and nose direction.
 
+When you use a ``standard_10*.elc`` template with ``pop_chanedit``, provide
+a position for every row. The lookup rotates the entire template, including
+channels absent from your dataset.
+
 Use ``eeg_getdatact`` to extract channels, ICA activations, component-removed
 data, or component backprojections without mutating the dataset. Its selector
 arguments are 1-based at the public API boundary, while stored

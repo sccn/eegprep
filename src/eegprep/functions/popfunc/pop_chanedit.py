@@ -939,13 +939,19 @@ def _read_chanloc_file(value: Any) -> list[dict[str, Any]]:
 
 def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
     template = _read_chanloc_file(value)
-    lookup_name = str(_channel_location_path(value)).lower()
+    path = _channel_location_path(value)
+    lookup_name = str(path).lower()
     nose = {"nosedir": "+X"}
     # pop_chanedit.m lookup (sccn/eeglab#1033): DIPFIT standard_10xx .elc templates have nose +Y and turn to +X.
     if "standard_10" in lookup_name and lookup_name.endswith(".elc"):
         tmp = eeg_checkchanlocs({"data": [], "chanlocs": template, "chaninfo": {"nosedir": "+Y"}})
-        template = tmp["chanlocs"] + tmp["chaninfo"]["nodatchans"]
-        nose = {key: tmp["chaninfo"][key] for key in ("nosedir", "originalnosedir")}
+        info = tmp["chaninfo"]
+        template = tmp["chanlocs"] + info["nodatchans"]
+        if "originalnosedir" not in info:
+            missing = ", ".join(ch["labels"] for ch in template if ch["X"] is None or ch["Y"] is None)
+            detail = f"missing coordinates for {missing}" if missing else "no positions"
+            raise ValueError(f"pop_chanedit: cannot rotate {path} ({detail}) because every row needs a position")
+        nose = {key: info[key] for key in ("nosedir", "originalnosedir")}
     by_label: dict[str, dict[str, Any]] = {}
     for channel in template:
         label = str(channel.get("labels") or "")
