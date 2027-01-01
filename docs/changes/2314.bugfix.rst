@@ -1,0 +1,1 @@
+Command line calls to ``pop_editeventvals`` now preserve the dataset’s ``saved`` flag when sorting or editing events.

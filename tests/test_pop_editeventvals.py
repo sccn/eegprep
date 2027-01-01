@@ -145,6 +145,36 @@ def _continuous_events(count=5):
     }
 
 
+@pytest.mark.parametrize(
+    ("saved", "options"),
+    [
+        (saved, options)
+        for saved in ("yes", "justloaded")
+        for options in (
+            ("sort", ["condition", 0]),
+            ("changefield", [1, "type", "z"]),
+            ("delete", 1),
+            ("sort", ["condition", 0], "delete", 1),
+        )
+    ]
+    + [(None, ("delete", 1))],
+)
+def test_command_line_preserves_saved(saved, options):
+    eeg = _continuous_events(4)
+    for event, condition in zip(eeg["event"], (3, 2, 1, 2), strict=True):
+        event["condition"] = condition
+    if saved is None:
+        eeg.pop("saved", None)
+    else:
+        eeg["saved"] = saved
+    original = deepcopy(eeg)
+
+    result = pop_editeventvals(eeg, *options)
+
+    np.testing.assert_equal(eeg, original)
+    assert result["saved"] == original.get("saved", "no")
+
+
 def _qt_event_dialog(eeg):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")

@@ -297,7 +297,8 @@ def _apply_options(EEG: dict[str, Any], options: list[tuple[str, Any]]) -> dict[
         else:
             raise ValueError(f"Unsupported pop_editeventvals action: {key}")
     output["event"] = events
-    output["saved"] = "no"
+    # eeg_checkset.m:1273 defaults only a missing saved flag.
+    output.setdefault("saved", "no")
     return eeg_checkset(output, "eventconsistency")
 
 

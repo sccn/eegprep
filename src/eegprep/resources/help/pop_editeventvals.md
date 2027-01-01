@@ -7,6 +7,9 @@ Supported command-line actions include `changefield`, `delete`, `insert`,
 EEGLAB. Continuous event latencies are displayed in seconds and stored as
 EEGLAB sample latencies.
 
+Command line calls keep `EEG["saved"]`, and storing the dataset in the session
+marks it as modified unless the flag is `justloaded`.
+
 The current GUI keeps the EEGLAB-style field layout. Type an event number and
 press Enter, or use the arrows, to show another event. The number stays inside
 1 through the event count, matching the clamp in EEGLAB `pop_editeventvals.m`
