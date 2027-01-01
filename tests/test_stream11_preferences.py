@@ -163,6 +163,27 @@ def test_preferences_reject_read_only_file(tmp_path):
     assert list(tmp_path.iterdir()) == [path]
 
 
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="Requires Unix read permissions without root")
+@pytest.mark.parametrize("linked", [False, True])
+def test_preferences_save_to_write_only_file(tmp_path, linked):
+    target = tmp_path / "store.json"
+    target.write_bytes(b'{"option_single": 1}\n')
+    target.chmod(0o200)
+    path = tmp_path / "opt.json" if linked else target
+    if linked:
+        path.symlink_to(target.name)
+    options = {"option_single": 1}
+
+    pop_editoptions(options, "option_single", 0, options_path=path, persist=True, gui=False)
+
+    assert options == {"option_single": 0}
+    assert path.is_symlink() == linked
+    assert target.stat().st_mode & 0o777 == 0o200
+    target.chmod(0o600)
+    assert json.loads(target.read_text()) == {"option_single": 0}
+    assert set(tmp_path.iterdir()) == {target, path}
+
+
 def test_importing_pop_editoptions_does_not_load_saved_preferences(options):
     EEG_OPTIONS["option_allmenus"] = 0
     before = dict(EEG_OPTIONS)

@@ -34,6 +34,7 @@ toolbox, and does not yet. The options left out keep their key and default in
 from __future__ import annotations
 
 import json
+import os
 from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -125,9 +126,9 @@ def pop_editoptions(
     validated = _validate_options(target, options)
     if persist:
         path = _resolve_options_target(path)
-        # Like MATLAB fopen, check the file itself before replacing it.
-        with suppress(FileNotFoundError), path.open("r+b"):
-            pass
+        # Replacing a file needs no right to write to it. pop_editoptions.m fails when the file itself refuses writing.
+        with suppress(FileNotFoundError):
+            os.close(os.open(path, os.O_WRONLY))
         mode = _existing_mode(path)
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
             temporary = Path(stream.name)
