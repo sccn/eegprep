@@ -12,11 +12,10 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     ensure_study,
     sync_study_datasets,
-    trialinfo_rows,
     value_matches,
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
-from eegprep.functions.studyfunc.std_getindvar import DATASETINFO_EXCLUDE, std_getindvar
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 
 
 def std_rebuilddesign(
@@ -56,9 +55,7 @@ def std_rebuilddesign(
             if not isinstance(variable, dict) or not variable.get("label"):
                 continue
             label = variable["label"]
-            if label not in observed:
-                observed[label] = _partial_text_levels(study["datasetinfo"], label)
-            if not observed[label]:
+            if not observed.get(label):
                 continue
             stored = variable.get("value")
             # Imported continuous regressors use the data directly, without explicit levels.
@@ -79,24 +76,6 @@ def std_rebuilddesign(
     return (study, command) if return_com else study
 
 
-def _partial_text_levels(infos: list[dict[str, Any]], label: str) -> list[str]:
-    # std_getindvar omits singletons. EEGLAB counts a blank alongside text,
-    # but an empty numeric entry adds no level.
-    values = [info.get(label) for info in infos] if label not in DATASETINFO_EXCLUDE else []
-    if all(_empty_value(value) for value in values):
-        values = []
-        for info in infos:
-            rows = trialinfo_rows(info.get("trialinfo"))
-            if any(label in row for row in rows):
-                values.extend(row.get(label) for row in rows)
-    if not any(_empty_value(value) for value in values):
-        return []
-    for value in values:
-        if isinstance(value, str) and value:
-            return [value]
-    return []
-
-
 def _intersect_levels(stored: Any, observed: list[Any]) -> list[Any]:
     if _empty_value(stored):
         return []
@@ -107,6 +86,8 @@ def _intersect_levels(stored: Any, observed: list[Any]) -> list[Any]:
 
     levels = []
     for level in stored:
+        if _empty_value(level):
+            continue
         if isinstance(level, (list, tuple, np.ndarray)):
             # EEGLAB's intersect sorts members within a combined level only.
             members = [value for value in observed if value_matches(value, level)]

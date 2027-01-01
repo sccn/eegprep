@@ -236,6 +236,61 @@ def test_loadstudy_numeric_position_cells(position_study, tmp_path, filename, le
         np.testing.assert_array_equal(restored, original)
 
 
+def test_loadstudy_blank_group_cells(epochs, tmp_path):
+    datasets = []
+    for index, group in enumerate(["patient", "", "patient", ""], start=1):
+        eeg = dict(epochs, subject=f"S{index}", group=group, filename=f"s{index}.set", filepath=str(tmp_path))
+        eeg["data"] = epochs["data"] * index
+        pop_saveset(eeg, str(tmp_path / eeg["filename"]))
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets)
+    study = std_makedesign(study, alleeg, 1, variable1="group", variable2="none")
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on")
+    _, before, *_ = std_erpplot(study, alleeg, channels=["Cz"], noplot="on")
+    pop_savestudy(study, alleeg, filename="groups.study", filepath=tmp_path)
+
+    loaded, datasets = pop_loadstudy(tmp_path / "groups.study")
+    loaded, datasets = std_precomp(loaded, datasets, ["Cz"], erp="on")
+    _, after, *_ = std_erpplot(loaded, datasets, channels=["Cz"], noplot="on")
+
+    assert [cell.shape[-1] for cell in before] == [2, 2]
+    for original, restored in zip(before, after, strict=True):
+        np.testing.assert_array_equal(restored, original)
+    levels = loaded["design"][0]["variable"][0]["value"]
+    assert levels == ["", "patient"]
+    assert eegprep.std_selectdataset(loaded, datasets, "group", levels)[0] == [1, 2, 3, 4]
+
+
+def test_loadstudy_blank_pooled_level(position_study, tmp_path):
+    study, alleeg = position_study
+    for index, row in enumerate(study["datasetinfo"][0]["trialinfo"]):
+        row["cue"] = ("", "square", "circle")[index % 3]
+    levels = [["", "square"], "circle"]
+    study = std_makedesign(study, alleeg, 1, variable1="cue", values1=levels)
+    pop_savestudy(study, alleeg, filename="pooled.study", filepath=tmp_path)
+
+    loaded, _ = pop_loadstudy(tmp_path / "pooled.study", load_datasets=False)
+    assert loaded["design"][0]["variable"][0]["value"] == levels
+
+
+def test_loadstudy_blank_trial_level(epochs, tmp_path):
+    events = [dict(event, cue="target" if int(event["epoch"]) % 2 else "") for event in epochs["event"]]
+    datasets = [dict(epochs, subject=subject, event=events) for subject in ("S01", "S02")]
+    study, alleeg = pop_study(None, datasets)
+    study, _ = std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="cue", variable2="none")
+    pop_savestudy(study, alleeg, filename="trials.study", filepath=tmp_path)
+
+    loaded, _ = pop_loadstudy(tmp_path / "trials.study", load_datasets=False)
+    levels = loaded["design"][0]["variable"][0]["value"]
+    _, trials = eegprep.std_selectdataset(loaded, alleeg, "cue", levels)
+    assert trials == [list(range(1, epochs["trials"] + 1))] * 2
+    _, _, results = eegprep.pop_limo(loaded, alleeg, method="OLS", timelim=[0, 100])
+    for model in results["models"]:
+        assert model["parameter_names"] == ["cue=", "cue=target", "constant"]
+        np.testing.assert_array_equal(model["design"][:, 0], np.arange(epochs["trials"]) % 2)
+
+
 def test_loadstudy_ignores_mismatched_trialinfo(position_study, tmp_path):
     study, alleeg = position_study
     study["datasetinfo"][0]["trialinfo"].pop()

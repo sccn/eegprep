@@ -1,0 +1,1 @@
+``std_makedesign`` now keeps blank labels alongside named text levels in default and explicit STUDY designs. The blank level sorts first. Empty numeric entries still add no level.

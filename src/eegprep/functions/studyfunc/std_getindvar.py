@@ -9,6 +9,7 @@ from eegprep.functions.studyfunc._study_utils import (
     _empty_value,
     ensure_study,
     equal_value,
+    normalize_factor_entries,
     trialinfo_rows,
 )
 
@@ -53,17 +54,8 @@ def _append_dataset_factors(
             if label not in DATASETINFO_EXCLUDE and not _empty_value(value) and label not in labels:
                 labels.append(label)
     for label in labels:
-        values = _unique_values(info.get(label) for info in infos)
-        if len(values) <= 1:
-            continue
-        factors.append(label)
-        factorvals.append(values)
-        value_subjects = [
-            _unique_values(info.get("subject") for info in infos if _equal_value(info.get(label), value))
-            for value in values
-        ]
-        subjects.append(value_subjects)
-        paired.append("on" if _paired_subject_sets(value_subjects) else "off")
+        entries = [(info.get(label), info.get("subject")) for info in infos]
+        _append_factor(label, entries, factors, factorvals, subjects, paired)
 
 
 def _append_trial_factors(
@@ -80,23 +72,39 @@ def _append_trial_factors(
                 if not _empty_value(value) and label not in labels:
                     labels.append(label)
     for label in labels:
-        values = _unique_values(
-            row.get(label) for info in infos for row in trialinfo_rows(info.get("trialinfo")) if label in row
-        )
-        if len(values) <= 1 or label in factors:
+        if label in factors:
             continue
-        factors.append(label)
-        factorvals.append(values)
-        value_subjects = [
-            _unique_values(
-                info.get("subject")
-                for info in infos
-                if any(_equal_value(row.get(label), value) for row in trialinfo_rows(info.get("trialinfo")))
-            )
-            for value in values
-        ]
-        subjects.append(value_subjects)
-        paired.append("on" if _paired_subject_sets(value_subjects) else "off")
+        entries = []
+        for info in infos:
+            rows = trialinfo_rows(info.get("trialinfo"))
+            if any(label in row for row in rows):
+                entries.extend((row.get(label), info.get("subject")) for row in rows)
+        _append_factor(label, entries, factors, factorvals, subjects, paired)
+
+
+def _append_factor(
+    label: str,
+    entries: list[tuple[Any, Any]],
+    factors: list[str],
+    factorvals: list[list[Any]],
+    subjects: list[list[list[Any]]],
+    paired: list[str],
+) -> None:
+    values = _unique_values(normalize_factor_entries([value for value, _ in entries]))
+    if len(values) <= 1:
+        return
+    factors.append(label)
+    factorvals.append(values)
+    value_subjects = [
+        _unique_values(
+            subject
+            for entry, subject in entries
+            if not _empty_value(subject) and _equal_value("" if _empty_value(entry) else entry, value)
+        )
+        for value in values
+    ]
+    subjects.append(value_subjects)
+    paired.append("on" if _paired_subject_sets(value_subjects) else "off")
 
 
 def _append_design_values(study: dict[str, Any], factors: list[str], factorvals: list[list[Any]]) -> None:
@@ -131,7 +139,7 @@ def _append_design_values(study: dict[str, Any], factors: list[str], factorvals:
 def _unique_values(values: Any) -> list[Any]:
     output: list[Any] = []
     for value in values:
-        if _empty_value(value) or any(_equal_value(value, existing) for existing in output):
+        if any(_equal_value(value, existing) for existing in output):
             continue
         output.append(value)
     try:

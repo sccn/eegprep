@@ -9,7 +9,10 @@ from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.studyfunc._study_measure_cells import group_channel_measures
+from eegprep.functions.studyfunc._study_utils import variable_values
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import _study_for_mat, _write_study_v73, pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
@@ -24,10 +27,13 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
+from eegprep.functions.studyfunc.std_selectdataset import std_selectdataset
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, zero_bytes
 
@@ -275,6 +281,84 @@ def test_std_editset_channel_locations_savedat_and_resave(tmp_path):
     std_editset(saved_study, saved_alleeg, name="UpdatedName", resave="on")
     reloaded_study, _ = pop_loadstudy("auto.study", filepath=tmp_path, load_datasets="off")
     assert reloaded_study["name"] == "UpdatedName"
+
+
+@pytest.mark.parametrize(("label", "named"), [("group", "patient"), ("condition", "pre"), ("type", "square")])
+def test_makedesign_empty_text_level(label, named):
+    datasets = [pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set"))) for _ in range(2)]
+    for eeg, subject, value in zip(datasets, ["S01", "S02"], [named, ""], strict=True):
+        eeg.update(subject=subject, condition="", group="")
+        if label == "type":
+            for event in eeg["event"]:
+                event["type"] = value
+        else:
+            eeg[label] = value
+    study, alleeg = pop_study(None, datasets)
+    if label == "type":
+        study, _ = std_maketrialinfo(study, alleeg)
+    study, command = std_makedesign(study, alleeg, 1, variable1=label, variable2="none", return_com=True)
+    variables = study["design"][0]["variable"]
+    assert [(v["label"], v["value"]) for v in variables] == [(label, ["", named])]
+    assert variables[0]["level"] == ("one" if label == "type" else "two")
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == variables
+    selected, trials = std_selectdataset(study, alleeg, label, "")
+    assert selected == [2]
+    if label == "type":
+        assert trials == [[], list(range(1, alleeg[1]["trials"] + 1))]
+    else:
+        assert variables[0]["pairing"] == "off"
+        erps = np.stack([eeg["data"][0].mean(axis=-1) for eeg in alleeg])
+        grouped = group_channel_measures(study, [erps], "erp", design=1)
+        assert grouped.cases == [[["S02"]], [["S01"]]]
+
+
+@pytest.mark.parametrize("reload_study", [False, True])
+def test_default_design_empty_condition(tmp_path, reload_study):
+    study = {
+        "subject": ["S01"],
+        "datasetinfo": [
+            {"index": 1, "subject": "S01", "condition": "pre", "session": 1},
+            {"index": 2, "subject": "S01", "condition": "", "session": []},
+        ],
+    }
+    if reload_study:
+        path = tmp_path / "empty.study"
+        savemat(path, {"STUDY": study})
+        study, _ = pop_loadstudy(path, load_datasets=False)
+    assert "session" not in std_getindvar(study)[0]
+    assert variable_values(study, "session") == [1]
+    study = std_makedesign(study, [], 1)
+    variables = study["design"][0]["variable"]
+    assert [(v["label"], v["value"]) for v in variables] == [("condition", ["", "pre"])]
+    assert variables[0]["pairing"] == "on"
+    assert variables[0]["level"] == "one"
+    assert std_selectdataset(study, [], "condition", "")[0] == [2]
+
+
+@pytest.mark.parametrize(("trials", "expected"), [(("a", "b"), ["a", "b"]), (("target", ""), ["", "target"])])
+@pytest.mark.parametrize("options", [{}, {"variable1": "condition", "variable2": "none"}], ids=["default", "explicit"])
+def test_makedesign_uses_trial_conditions_when_dataset_condition_is_constant(epochs, trials, expected, options):
+    study, alleeg = pop_study(None, [dict(epochs, subject=subject, condition="pre") for subject in ("S01", "S02")])
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"condition": trials[i % 2]} for i in range(epochs["trials"])]
+
+    study = std_makedesign(study, alleeg, 1, **options)
+    variables = study["design"][0]["variable"]
+    assert [(v["label"], v["value"]) for v in variables] == [("condition", expected)]
+
+
+def test_empty_trial_entries_and_absent_fields():
+    study = {
+        "datasetinfo": [
+            {"subject": "S01", "condition": "", "trialinfo": [{"cue": "square", "rt": 1}, {"cue": [], "rt": []}]},
+            {"subject": "S02", "condition": "", "trialinfo": [{"condition": "pre"}, {"condition": "post"}]},
+        ]
+    }
+    assert variable_values(study, "rt") == [1]
+    assert variable_values(study, "condition") == ["post", "pre"]
+    assert std_selectdataset(study, [], "cue", "") == ([1], [[2], []])
 
 
 def test_std_makedesign_selects_1_based_design_and_validates_variables():
