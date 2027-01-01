@@ -1008,6 +1008,10 @@ stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code>
 with <code class="docutils literal notranslate"><span class="pre">savetrials=&quot;on&quot;</span></code> instead of silently grouping dataset averages.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">scalp=&quot;on&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code> stores the original component maps in
+<code class="docutils literal notranslate"><span class="pre">STUDY[&quot;cluster&quot;][0][&quot;topodata&quot;]</span></code>. You can plot the parent cluster again
+or use <code class="docutils literal notranslate"><span class="pre">std_readtopo</span></code> to read the original maps for the parent or a child
+cluster from the returned <code class="docutils literal notranslate"><span class="pre">STUDY</span></code> without repeating <code class="docutils literal notranslate"><span class="pre">std_precomp</span></code>.</p>
 <p>For component clusters, <code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> draws the mean scalp map or the
 individual member maps. It aligns their signs in three passes. Each pass
 compares the interpolated maps with their current mean and reverses maps

@@ -639,6 +639,9 @@ the requested order when a location list contains exactly the dataset’s channe
 even if the supplied positions differ. (#1690)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_interp</span></code> now keeps the same electrodes selected in DIPFIT when you
 reorder the full channel list, even if the dataset has no ICA decomposition. (#1689)</p></li>
+<li><p>Plotting the parent cluster with <code class="docutils literal notranslate"><span class="pre">std_topoplot</span></code> now preserves the original
+component maps for repeat plots and for <code class="docutils literal notranslate"><span class="pre">std_readtopo</span></code> calls on parent and
+child clusters. (#1683)</p></li>
 <li><p>STUDY channel scalp maps now share one color scale and one color bar across
 conditions and groups. The maps use the exact limits you specify or the
 range of channel values before interpolation. (#1679)</p></li>
