@@ -132,6 +132,11 @@ def pop_load_frombids(
         * ``str``: filename of a locations file to infer locations from. See
           files in ``resources/montages``; this can disambiguate alternative
           montages that use the same naming system.
+
+        If lookup runs with no existing positions, labels lose the first
+        hyphen and everything after it (e.g., ``Cz-REF`` becomes ``Cz``).
+        The suffix stays for EGI recordings identified by the loaded
+        metadata and when overriding existing positions.
     dtype : np.dtype
         The data type to use for the EEG data. With ``option_single`` set (the
         default), the returned data are single precision whatever this
@@ -195,10 +200,11 @@ def pop_load_frombids(
     if layout is None and (bidsmetadata or bidschanloc or bidsevent):
         layout = layout_for_fpath(filename, feature="pop_load_frombids")
 
+    metadata: Dict[str, Any] = {}
     if bidsmetadata:
         if verbose:
             logger.info("  applying BIDS metadata...")
-        metadata: Dict[str, Any] = metadata_for_bids_file(layout, filename, include_entities=True)
+        metadata = metadata_for_bids_file(layout, filename, include_entities=True)
 
         EEG['subject'] = metadata.get('subject', '')
         if EEG['ref'] == 'unknown':
@@ -649,6 +655,14 @@ def pop_load_frombids(
         _fill_missing_coordinates(EEG.get("chanlocs"), numeric_null)
     except ImportError:
         logger.info("eeg_checkchanlocs not available, skipping channel location check.")
+
+    # EEG-BIDS runs cleanlabels after eeg_checkchanlocs, except for EGI recordings.
+    if infer_locations and not have_coords:
+        manufacturer = str(metadata.get("Manufacturer", "")).lower()
+        model = str(metadata.get("ManufacturersModelName", "")).lower()
+        if "egi" not in manufacturer and "ges" not in model:
+            for channel in EEG["chanlocs"]:
+                channel["labels"] = channel["labels"].split("-", 1)[0]
 
     # Assign channel types based on channel labels (matching MATLAB's eeg_getchantype behavior)
     # Standard 10-20 channel names that should be classified as EEG
