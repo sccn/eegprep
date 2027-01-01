@@ -2712,6 +2712,18 @@ def test_command_after_eegh_remove_does_not_repeat_pop_newset_line():
     workspace.close()
 
 
+def test_console_chanedit_history_keeps_a_single_fiducial():
+    command = (
+        "EEG = pop_chanedit(EEG, struct('nodatchans',{struct('labels',{'FidNz'},'X',5,'ref','')},"
+        "'nosedir',{'+Y'}), 'changefield', {2 'labels' 'Nz'});"
+    )
+    namespace = {"EEG": [{"labels": "Cz"}], "pop_chanedit": eegprep.pop_chanedit}
+    exec(console_module._console_python_command(command), namespace)
+    _, info, _ = namespace["EEG"]
+    assert info["nodatchans"][0]["labels"] == "Nz"
+    assert info["nodatchans"][0]["X"] == 5
+
+
 def test_console_python_command_converts_common_eeglab_history_syntax():
     commands = [
         "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'retrieve', 1);",

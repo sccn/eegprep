@@ -635,6 +635,22 @@ def test_pop_chanedit_list_second_edit_preserves_chaninfo():
     assert (locs, info) == original
 
 
+def test_pop_chanedit_list_history_replays_input_chaninfo():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+    locs, info, _ = pop_chanedit([], "load", sfp)
+    info.update(nosedir="+Y", plotrad=0.8)
+    _, _, _, command = pop_chanedit(locs, info, "changefield", [1, "labels", "Test"], return_com=True)
+
+    namespace = {"EEG": locs, "pop_chanedit": pop_chanedit}
+    exec(_console_python_command(command), namespace)
+    edited, updated, _ = namespace["EEG"]
+    assert len(edited) == 33
+    assert edited[0]["labels"] == "Test"
+    assert [loc["labels"] for loc in updated["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
+    assert updated["nosedir"] == "+Y"
+    assert updated["plotrad"] == 0.8
+
+
 def test_pop_chanedit_list_edits_fiducial_after_data_channels():
     sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
     locs, info, _ = pop_chanedit([], "load", sfp)

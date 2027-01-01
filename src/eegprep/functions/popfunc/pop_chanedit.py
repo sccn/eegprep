@@ -26,6 +26,7 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_chancenter import pop_chancenter
 from eegprep.functions.popfunc.plot_utils import show_figures
+from eegprep.functions.popfunc.pop_reref import _format_history_struct
 from eegprep.functions.sigprocfunc.forcelocs import forcelocs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, convertlocs
@@ -64,6 +65,7 @@ def pop_chanedit(
     ``(chanlocs, chaninfo, urchanlocs, command)`` with ``return_com=True``.
 
     Pass the returned ``chaninfo`` as the second argument to keep fiducials on the next edit.
+    When you supply edit options, the history command includes the input ``chaninfo``.
 
     .. code-block:: python
 
@@ -96,7 +98,7 @@ def pop_chanedit(
         command = _history_command(options)
         return (outputs, command) if return_com else outputs
     output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg, chaninfo_in=chaninfo_in)
-    command = _history_command(options)
+    command = _history_command(options, None if gui else chaninfo_in) if return_com else ""
     if is_eeg:
         return (output, command) if return_com else output
     return (output, chaninfo, urchans, command) if return_com else (output, chaninfo, urchans)
@@ -1097,10 +1099,10 @@ def _wrap_degrees(value: float) -> float:
     return wrapped
 
 
-def _history_command(options: list[tuple[str, Any]]) -> str:
+def _history_command(options: list[tuple[str, Any]], chaninfo: Mapping[str, Any] | None = None) -> str:
     if not options:
         return ""
-    pieces = []
+    pieces = [_format_history_struct([dict(chaninfo)])] if chaninfo else []
     for key, value in options:
         if key == "changefield":
             for item in _as_command_list(value):

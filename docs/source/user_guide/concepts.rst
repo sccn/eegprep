@@ -192,6 +192,7 @@ Data channels are in ``locs`` and fiducials are in ``chaninfo["nodatchans"]``.
 Only ``rplurchanloc`` fills ``urchans`` (``urchanlocs``).
 
 Pass the returned ``chaninfo`` as the second argument to keep fiducials on the next edit.
+When you supply edit options, the history command includes the input ``chaninfo``.
 
 .. code-block:: python
 

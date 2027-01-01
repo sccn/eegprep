@@ -1510,6 +1510,23 @@ def _normalise_tuple_assignment_targets(text: str) -> str:
     return _TUPLE_ASSIGNMENT_TARGET_PATTERN.sub(lambda match: f"{match.group(1)}{match.group(2)} =", text)
 
 
+def _chanedit_history_info(info: ast.Call) -> ast.Dict:
+    # MATLAB wraps each nonnumeric field of a scalar struct in a singleton cell.
+    values = []
+    for value in info.args[1::2]:
+        if isinstance(value, (ast.List, ast.Set)) and len(value.elts) == 1:
+            value = value.elts[0]
+        if isinstance(value, ast.Call) and _console_call_name(value.func) == "struct":
+            # Nested cells still parse as sets. Read their ordered syntax before
+            # Python can discard repeated values in a fiducial column.
+            fields = value.args[::2]
+            columns = [item.elts if isinstance(item, ast.Set) else [item] for item in value.args[1::2]]
+            rows = [ast.Dict(keys=fields, values=list(row)) for row in zip(*columns, strict=True)]
+            value = ast.List(elts=rows, ctx=ast.Load())
+        values.append(value)
+    return ast.Dict(keys=info.args[::2], values=values)
+
+
 class _ConsoleCommandArgumentConverter(ast.NodeTransformer):
     def __init__(self) -> None:
         self.changed = False
@@ -1520,6 +1537,11 @@ class _ConsoleCommandArgumentConverter(ast.NodeTransformer):
             return node
         if node.func.id == "pop_select":
             self._convert_pop_select(node)
+        elif node.func.id == "pop_chanedit" and len(node.args) > 1:
+            info = node.args[1]
+            if isinstance(info, ast.Call) and _console_call_name(info.func) == "struct":
+                node.args[1] = _chanedit_history_info(info)
+                self.changed = True
         return node
 
     def _convert_pop_select(self, node: ast.Call) -> None:
