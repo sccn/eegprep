@@ -486,8 +486,15 @@ def _has_participant_folder(source: Path) -> bool:
     if not table.is_file():
         return False
     rows = csv.DictReader(read_bids_text(table).splitlines(), delimiter="\t")
-    names = {row.get("participant_id") for row in rows}
-    return any(child.name in names and child.is_dir() for child in source.iterdir())
+    folders = {child.name for child in source.iterdir() if child.is_dir()}
+    # pop_importbids.m tries up to three extra zeros after the first dash in column one.
+    attempts = 4 if rows.fieldnames and rows.fieldnames[0] == "participant_id" else 1
+    return any(
+        name.replace("-", "-" + "0" * n, 1) in folders
+        for row in rows
+        if (name := row.get("participant_id"))
+        for n in range(attempts)
+    )
 
 
 def _indexed_participants(source: Path) -> list[str]:

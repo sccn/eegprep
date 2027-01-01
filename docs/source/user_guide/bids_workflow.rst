@@ -113,8 +113,12 @@ are. The export dialog records a command you can run again in
 
 For folder imports, select the BIDS root that directly contains the ``sub-*``
 folders or the folders named in the ``participant_id`` column of
-``participants.tsv``. Selecting a participant folder such as ``bids_root/sub-01``
-raises an error. To import the first participant, use
+``participants.tsv``. When ``participant_id`` is the first column, the folder
+check also accepts up to three extra zeros after the first dash. For example,
+``P-1`` can match the folder ``P-01``.
+
+Selecting a participant folder such as ``bids_root/sub-01`` raises an error.
+To import the first participant, use
 ``pop_importbids("bids_root", subjects=[1])``. The import copies each selected
 dataset into ``derivatives/eeglab`` and returns ``(STUDY, ALLEEG)``. To load
 one recording, pass its EEG file directly to ``pop_importbids``.

@@ -925,12 +925,14 @@ def test_import_rejects_zero_before_writing(filtered_bids_root, tmp_path, subjec
     assert not (filtered_bids_root / "derivatives").exists()
 
 
-def test_import_accepts_participant_folders_named_in_tsv(tmp_path):
+@pytest.mark.parametrize(("id_prefix", "folder_prefix"), [("S0", "S0"), ("P-", "P-0")])
+def test_import_accepts_participant_folders_named_in_tsv(tmp_path, id_prefix, folder_prefix):
     root = tmp_path / "bids"
     root.mkdir()
     (root / "dataset_description.json").write_text('{"Name": "Rest", "BIDSVersion": "1.8.0"}', encoding="utf-8")
-    (root / "participants.tsv").write_text("participant_id\nS01\nS02\n", encoding="utf-8")
-    for subject, sample in [("S01", 222), ("S02", 223)]:
+    (root / "participants.tsv").write_text(f"participant_id\n{id_prefix}1\n{id_prefix}2\n", encoding="utf-8")
+    for index, sample in enumerate((222, 223), start=1):
+        subject = f"{folder_prefix}{index}"
         folder = root / subject / "eeg"
         folder.mkdir(parents=True)
         eeg = _eeg()
