@@ -115,7 +115,7 @@ def pop_reref(
     if isinstance(EEG_out.get("data"), str):
         EEG_out = eeg_checkset(EEG_out, "loaddata")
     resolved = _resolve_options(EEG_out, ref, options)
-    com = _history_command(ref, resolved["history_options"])
+    com = _history_command(_history_reference(ref, resolved["ref_indices"]), resolved["history_options"])
     if _no_eligible_channels(EEG_out, resolved):
         # EEGLAB leaves the samples unchanged but still relabels the legacy
         # reference and drops ICA; EEGPrep keeps the dataset as it was.
@@ -749,6 +749,14 @@ def _current_reference(EEG: dict) -> str:
     # pop_reref.m lines 162-169: unique_bc sorts, the first in sorted order wins a tie,
     # and an empty reference is shown as 'unknown' only after the choice.
     return max(sorted(set(refs)), key=refs.count) or "unknown"
+
+
+def _history_reference(ref: Any, ref_indices: list[int]) -> Any:
+    # pop_reref.m resolves labels before writing history but preserves numeric input order.
+    if _is_empty(ref) or not any(isinstance(value, (str, bytes)) for value in _normalise_channel_values(ref)):
+        return ref
+    numbers = [index + 1 for index in ref_indices]
+    return numbers[0] if len(numbers) == 1 else numbers
 
 
 def _history_command(ref: Any, options: dict[str, Any]) -> str:
