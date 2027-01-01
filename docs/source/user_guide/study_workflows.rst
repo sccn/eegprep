@@ -101,6 +101,22 @@ Build and inspect design variables:
        expanding=True,
    )
 
+The default design uses only ``condition`` and ``group``, and includes each
+only if it varies across datasets or across trials. For example, if datasets
+have conditions ``pre`` and ``post`` and every event has condition ``target``,
+the design uses only ``pre`` and ``post``. The trial rows keep ``target``.
+The same dataset levels apply when you name the factor without specifying
+values in ``std_makedesign`` or ``pop_addindepvar``.
+
+If a subject's datasets differ only in ``session`` or ``run``,
+``std_erpplot`` averages their ERPs into one curve for that subject.
+
+To see separate curves, choose ``session`` or ``run`` in ``pop_studydesign``
+or set ``variable1="session"`` or ``variable1="run"`` in ``std_makedesign``.
+Choose other trial factors, such as ``position``, explicitly. If a factor
+varies within a dataset, call ``std_precomp`` with ``savetrials="on"``
+before plotting by that factor.
+
 After editing metadata, call ``STUDY = std_rebuilddesign(STUDY, ALLEEG)`` to
 keep only the selected levels that still exist. For example, a design restricted
 to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.
