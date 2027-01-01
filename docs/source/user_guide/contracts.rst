@@ -55,8 +55,10 @@ channels keeps them until the next check.
 Channel locations can be normalized independently with
 ``eeg_checkchanlocs``. It fills the standard location fields, converts
 compatible coordinate systems, moves fiducials and ``IGNORE`` entries to
-``EEG["chaninfo"]["nodatchans"]``, and normalizes the recorded nose direction
-to ``+X`` when the coordinates allow it.
+``EEG["chaninfo"]["nodatchans"]``, and rotates a dataset toward ``+X``
+only when the input channels already have ``X``, ``Y``, ``theta``, and
+``sph_theta`` fields. With XYZ positions alone, the first check adds the
+angles and the next check rotates the channels.
 
 Use ``eeg_getdatact`` to extract channels, ICA activations, component-removed
 data, or component backprojections without mutating the dataset. Its selector

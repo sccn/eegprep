@@ -171,6 +171,27 @@ def _save_bids_recording(root: Path, eeg: dict, srate: int) -> tuple[Path, Path]
     return recording, events
 
 
+def test_pop_load_frombids_rotates_xyz_nose_on_load(tmp_path):
+    eeg = {
+        "data": np.zeros((2, 10)),
+        "nbchan": 2,
+        "pnts": 10,
+        "trials": 1,
+        "xmin": 0.0,
+        "chaninfo": {"nosedir": "+Y"},
+        "chanlocs": [
+            {"labels": "Fz", "X": 80.0, "Y": 10.0, "Z": 50.0},
+            {"labels": "Oz", "X": -80.0, "Y": 5.0, "Z": 40.0},
+        ],
+    }
+    recording, _ = _save_bids_recording(tmp_path, eeg, 100)
+    imported = pop_load_frombids(str(recording), verbose=False)
+    fz = imported["chanlocs"][0]
+    np.testing.assert_allclose([fz["X"], fz["Y"]], (10, -80), rtol=0, atol=1e-12)
+    assert imported["chaninfo"]["nosedir"] == "+X"
+    assert imported["chaninfo"]["originalnosedir"] == "+Y"
+
+
 @pytest.fixture(params=[128, 300, 1000, 5000])
 def bids_onset_recording(request, tmp_path: Path):
     srate = request.param

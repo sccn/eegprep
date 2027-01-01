@@ -343,6 +343,75 @@ def test_eeg_getdatact_concatenates_datasets_and_reports_continuous_boundaries()
     np.testing.assert_array_equal(boundaries, [3.0, 5.0, 8.0])
 
 
+def _xyz_dataset(nosedir):
+    return {
+        "data": np.zeros((2, 10)),
+        "chaninfo": {"nosedir": nosedir},
+        "dipfit": {"coord_transform": []},
+        "urchanlocs": [],
+        "chanlocs": [
+            {"labels": "Fz", "X": 80.0, "Y": 10.0, "Z": 50.0},
+            {"labels": "Oz", "X": -80.0, "Y": 5.0, "Z": 40.0},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "direction, xy, degrees", [("+Y", (10, -80), 270), ("-X", (-80, -10), 180), ("-Y", (-10, 80), 90)]
+)
+def test_eeg_checkchanlocs_xyz_nose_rotates_only_on_second_check(direction, xy, degrees, caplog):
+    caplog.set_level("INFO", logger="eegprep.functions.adminfunc.eeg_checkchanlocs")
+    first = eeg_checkchanlocs(_xyz_dataset(direction))
+    fz = first["chanlocs"][0]
+    assert (fz["X"], fz["Y"]) == (80, 10)
+    assert fz["theta"] is not None and fz["sph_theta"] is not None
+    assert first["chaninfo"]["nosedir"] == direction
+    assert "originalnosedir" not in first["chaninfo"]
+    assert np.size(first["dipfit"]["coord_transform"]) == 0
+
+    assert "Nose direction" not in caplog.text
+    second = eeg_checkchanlocs(first)
+    assert f"Nose direction is now set from '{direction}' to default +X in EEG.chanlocs" in caplog.text
+    fz = second["chanlocs"][0]
+    np.testing.assert_allclose([fz["X"], fz["Y"]], xy, rtol=0, atol=1e-12)
+    assert second["chaninfo"]["nosedir"] == "+X"
+    assert second["chaninfo"]["originalnosedir"] == direction
+    np.testing.assert_allclose(
+        second["dipfit"]["coord_transform"], [0, 0, 0, 0, 0, np.deg2rad(degrees), 1, 1, 1], rtol=0, atol=1e-12
+    )
+    np.testing.assert_equal(eeg_checkchanlocs(second), second)
+
+
+@pytest.mark.parametrize(
+    "case, rotates",
+    [("fiducial_only", False), ("theta_only", False), ("xyz_fiducial", True), ("empty", True), ("first_only", True)],
+)
+def test_eeg_checkchanlocs_nose_fields_on_input_channels(case, rotates):
+    eeg = _xyz_dataset("+Y")
+    fiducial = {"labels": "Nz", "type": "FID", "X": 5.0, "Y": 90.0, "Z": 20.0}
+    if case in ("fiducial_only", "xyz_fiducial"):
+        eeg["chaninfo"]["nodatchans"] = [fiducial]
+    if case == "fiducial_only":
+        fiducial.update(theta=[], sph_theta=[])
+    else:
+        for channel in eeg["chanlocs"]:
+            channel["theta"] = []
+            if case != "theta_only":
+                channel["sph_theta"] = []
+            if case == "first_only":
+                break
+
+    checked = eeg_checkchanlocs(eeg)
+    assert checked["chaninfo"]["nosedir"] == ("+X" if rotates else "+Y")
+    fz = checked["chanlocs"][0]
+    np.testing.assert_allclose([fz["X"], fz["Y"]], (10, -80) if rotates else (80, 10), rtol=0, atol=1e-12)
+    if case == "xyz_fiducial":
+        nz = checked["chaninfo"]["nodatchans"][0]
+        np.testing.assert_allclose([nz["X"], nz["Y"]], (90, -5), rtol=0, atol=1e-12)
+    if not rotates:
+        assert eeg_checkchanlocs(checked)["chaninfo"]["nosedir"] == "+X"
+
+
 def test_eeg_checkchanlocs_separates_fiducials_and_rotates_nose_direction():
     eeg = _eeg()
     eeg["chanlocs"] = [
