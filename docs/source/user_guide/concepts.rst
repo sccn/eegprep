@@ -179,6 +179,11 @@ Use ``pop_chanedit`` or ``pop_readlocs`` when working through interactive
 channel-location dialogs. Use ``readlocs`` or direct dictionary updates only
 when scripting and you already know the channel table shape you need.
 
+For ASA (``.elc``) files, ``readlocs`` counts rows from one within ``Positions``.
+If a coordinate is missing, nonnumeric or ``NaN``, import stops and reports
+the file, row and channel. For rows such as ``1 : 10 80 50``, the three
+numbers after the colon give X, Y and Z.
+
 In **Edit > Channel locations**, choose **Read locations** and select a file.
 The **File format** list defaults to ``autodetect``, which uses the extension.
 For an EGI Cartesian file named ``cap.xyz``, choose the BESA or EGI ``.sfp``

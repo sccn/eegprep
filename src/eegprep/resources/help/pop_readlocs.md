@@ -17,6 +17,10 @@ supports common channel-location text formats such as `.locs`, `.ced`, `.sfp`,
 `.xyz`, `.sph`, `.elp`, `.elc`, and tab-separated files, plus packaged montage
 resources when they are supplied explicitly.
 
+For an `.elc` file, import stops if a row in `Positions` lacks three numbers
+for X, Y and Z or contains `NaN` in those columns. Correct the coordinates
+or remove both the position and its matching label and update `NumberPositions`.
+
 For Brainstorm channel files (`.mat`), EEGPrep keeps the original units, uses
 the first coil for each MEG channel and appends available NAS, LPA and RPA
 fiducials. If a channel has an empty `Loc`, EEGPrep keeps its name and type

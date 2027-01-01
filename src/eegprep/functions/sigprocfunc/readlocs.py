@@ -168,18 +168,20 @@ def readeetraklocs(filename: str | Path) -> list[dict[str, Any]]:
         position_rows = rows[positions_at + 1 :]
     labels = [item for row in label_rows for item in row]
     locs = []
+    start = 0
     for index, row in enumerate(position_rows):
-        values = [_coerce_value(item) for item in row if item != ":"]
-        numeric = [float(item) for item in values if isinstance(item, (int, float))]
-        if len(numeric) >= 3:
-            locs.append(
-                {
-                    "labels": labels[index] if index < len(labels) else f"E{index + 1}",
-                    "X": numeric[0],
-                    "Y": numeric[1],
-                    "Z": numeric[2],
-                }
+        fields = " ".join(row).split()
+        if index == 0 and fields[1:2] == [":"]:
+            start = 2
+        label = labels[index] if index < len(labels) else f"E{index + 1}"
+        values = [_coerce_value(item) for item in fields[start : start + 3]]
+        if len(values) != 3 or any(isinstance(value, str) or np.isnan(float(value)) for value in values):
+            raise ValueError(
+                f"{filename}: row {index + 1} of 'Positions' (channel {label}) "
+                f"needs three numbers X, Y and Z, found '{' '.join(fields)}'"
             )
+        x, y, z = map(float, values)
+        locs.append({"labels": label, "X": x, "Y": y, "Z": z})
     return convertlocs(locs, "cart2all")
 
 
