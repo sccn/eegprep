@@ -1,3 +1,4 @@
 With ``SkipIfPresent=True``, ``bids_preproc`` now preserves an unreadable
 ``.fdt`` file when the corresponding cleaned ``.set`` file is missing.
-It reports the recording as failed and names the file it could not read.
+If the new cleaned file would replace it, the recording is reported as failed
+and the error names the file.
