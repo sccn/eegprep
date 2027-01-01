@@ -1,0 +1,1 @@
+BIDS import now keeps participant columns, descriptions and recording settings through saving, reloading and exporting a study. Edits in the metadata windows take precedence.

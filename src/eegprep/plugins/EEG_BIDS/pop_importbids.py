@@ -18,6 +18,8 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc._study_utils import ensure_study
+from eegprep.plugins.EEG_BIDS.bids import root_for_fpath
+from eegprep.plugins.EEG_BIDS.bids_info import read_bids_info, read_bids_root
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
@@ -91,8 +93,11 @@ def pop_importbids(
     if output_dir:
         history_options["outputdir"] = output_dir
     study_name = str(study_name or source.name)
+    root = Path(root_for_fpath(str(source)))
+    shared = read_bids_root(root) if loader_options.get("bidsmetadata", True) else None
     if source.is_dir() and list_filters.get("subjects"):
-        list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
+        labels = list(shared[2]) if shared else []
+        list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"], labels)
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
         files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
@@ -118,6 +123,13 @@ def pop_importbids(
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
         _set_session_and_run(eeg, Path(filename).absolute())
+        if shared is not None:
+            eeg["BIDS"] = read_bids_info(root, filename, eeg["subject"], shared=shared)
+    if shared is not None:
+        # pop_importbids.m iterates participants.tsv, preserving recording order within a subject.
+        _, _, participants = shared
+        order = {subject: index for index, subject in enumerate(participants)}
+        eegs.sort(key=lambda eeg: order.get(eeg["subject"], len(order)))
     if source.is_dir():
         eegs = _save_derivatives(eegs, source, output_dir)
     command = _history_command(source, history_options, return_study=return_study or source.is_dir())
@@ -492,11 +504,11 @@ def _participant_label(value: Any) -> str:
     return text
 
 
-def _resolve_subject_query(source: Path, subjects: Any) -> list[str]:
+def _resolve_subject_query(source: Path, subjects: Any, labels: list[str]) -> list[str]:
     values = [subjects] if _is_subject_index(subjects) or isinstance(subjects, str) else list(subjects)
     if values and all(_is_subject_index(item) for item in values):
         indices = [int(item) for item in values]
-        labels = _indexed_participants(source)
+        labels = labels or _indexed_participants(source)
         _check_participant_indices(indices, labels)
         # pop_importbids.m:281 adds 1 because participants.tsv row 1 is the header.
         return [labels[index - 1] for index in indices]

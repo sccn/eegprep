@@ -1652,3 +1652,87 @@ def test_reference_pop_writeeeg_edf_length(eeglab_backend, eeglab_working_direct
     finally:
         python_reader.close()
         matlab_reader.close()
+
+
+def _metadata_folder(root, subjects=("01", "02")):
+    datasets = [dict(_eeg(events=[{"type": "stim", "latency": 2.0, "duration": 0.0}]), subject=s) for s in subjects]
+    pop_exportbids(datasets, root, task="eeg")
+    (root / "participants.tsv").write_text(
+        "participant_id\tGender\tAge\tGroup\tMMSE\nsub-02\tF\t70\tAD\t20\nsub-01\tM\t23.5\tHC\tn/a\n"
+    )
+    columns = {key: {"Description": key} for key in ("participant_id", "Gender", "Age", "Group", "MMSE")}
+    columns["Gender"]["Levels"] = {"F": "Female", "1": "Other"}
+    (root / "participants.json").write_text(json.dumps(columns))
+    (root / "README").write_text("First line\nSecond line\n")
+    (root / "CHANGES").write_text("Initial release\n")
+    description = {"Name": "Memory", "Authors": ["A", "B"], "License": "CC-BY-4.0", "BIDSVersion": "1.9.0"}
+    (root / "dataset_description.json").write_text(json.dumps(description))
+    for path in root.rglob("*_eeg.json"):
+        task = json.loads(path.read_text())
+        task.update(PowerLineFrequency=50, EEGReference="average", SoftwareFilters={"LowPassFilter": {"cutoff": 40}})
+        path.write_text(json.dumps(task))
+
+
+def test_bids_metadata_edits(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    study, datasets = pop_importbids(root, outputdir=tmp_path / "sets")
+    pop_taskinfo(datasets[0], PowerLineFrequency="60")
+    rows = [{"participant_id": "sub-" + eeg["subject"], "Age": "31"} for eeg in datasets]
+    pop_participantinfo(study, datasets=datasets, rows=rows)
+    target = tmp_path / "export"
+    pop_exportbids(datasets, target, study=study)
+    assert (target / "participants.tsv").read_text().splitlines()[0] == "participant_id\tAge"
+    assert "MMSE" not in json.loads((target / "participants.json").read_text())
+    for path in target.rglob("*_eeg.json"):
+        task = json.loads(path.read_text())
+        assert task["PowerLineFrequency"] == 60
+        assert task["EEGReference"] == "average"
+        assert task["SoftwareFilters"] == {"LowPassFilter": {"cutoff": 40}}
+
+
+def test_bids_metadata_subject_matching(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root, ("009", "010"))
+    (root / "participants.tsv").write_text("participant_id\tAge\nsub-09\t70\n")
+    study, datasets = pop_importbids(root, outputdir=tmp_path / "sets")
+    assert datasets[0]["BIDS"]["pInfo"].tolist() == [["participant_id", "Age"], ["sub-009", 70]]
+    target = tmp_path / "export"
+    pop_exportbids(datasets, target, study=study)
+    assert (target / "participants.tsv").read_text() == "participant_id\tAge\nsub-009\t70\nsub-010\tn/a\n"
+
+
+@pytest.mark.parametrize("name", ["participants.json", "dataset_description.json"])
+def test_bids_metadata_error_names_file(tmp_path, name):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    (root / name).write_text("{")
+    with pytest.raises(ValueError, match=name):
+        pop_importbids(root, outputdir=tmp_path / "sets")
+
+
+@pytest.mark.parametrize("reload_sets", [False, True])
+def test_bids_metadata_round_trip(tmp_path, reload_sets):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    out = tmp_path / "sets"
+    study, datasets = pop_importbids(root, outputdir=out)
+    if reload_sets:
+        datasets = [pop_loadset(next(out.rglob(eeg["filename"]))) for eeg in datasets]
+    target = tmp_path / "export"
+    pop_exportbids(datasets, target, study=study)
+    assert (target / "participants.tsv").read_text() == (
+        "participant_id\tGender\tAge\tGroup\tMMSE\nsub-02\tF\t70\tAD\t20\nsub-01\tM\t23.5000000000\tHC\tn/a\n"
+    )
+    expected = json.loads((root / "participants.json").read_text())
+    expected["Gender"]["Levels"] = {"F": "Female", "x1": "Other"}
+    assert json.loads((target / "participants.json").read_text()) == expected
+    description = json.loads((target / "dataset_description.json").read_text())
+    assert json.loads((root / "dataset_description.json").read_text()).items() <= description.items()
+    assert (target / "README").read_text() == "First line\nSecond line"
+    assert not (target / "CHANGES").exists()
+    for eeg in datasets:
+        assert eeg["BIDS"]["gInfo"]["CHANGES"] == "Initial release"
+        assert "subject" not in eeg["BIDS"]["tInfo"]
+    for path in root.rglob("*_eeg.json"):
+        assert json.loads(path.read_text()) == json.loads((target / path.relative_to(root)).read_text())
