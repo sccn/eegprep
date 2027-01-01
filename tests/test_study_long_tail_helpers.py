@@ -13,6 +13,7 @@ from eegprep import (
     std_getindvar,
     std_gettrialsind,
     std_indvarmatch,
+    std_makedesign,
     std_maketrialinfo,
     std_rmalldatafields,
     std_rmdat,
@@ -67,8 +68,8 @@ def test_independent_variable_selection_and_trialinfo_queries_are_1_based():
     assert subjects[condition_index] == [["S02"], ["S01", "S03"]]
     assert paired[condition_index] == "off"
     assert factorvals[trial_type_index] == ["rare", "standard"]
-    assert subjects[trial_type_index] == [["S01", "S02", "S03"], ["S01", "S02"]]
-    assert paired[trial_type_index] == "off"
+    assert subjects[trial_type_index] == []
+    assert paired[trial_type_index] == "on"
     assert selected_datasets == [1, 3]
     assert direct_datasets == [1, 3]
     assert selected_trials == [[1, 2, 3], [1, 2, 3], [1, 2]]
@@ -80,6 +81,29 @@ def test_independent_variable_selection_and_trialinfo_queries_are_1_based():
     assert [eeg["trialinfo"] for eeg in alleeg] == alltrialinfo
     assert [row["condition"] for row in combined] == ["target", "target", "target"]
     assert [row["type"] for row in combined] == ["rare", "standard", "rare"]
+
+
+def test_trial_factors_pair_by_type_regardless_of_subject_overlap():
+    study = {
+        "datasetinfo": [
+            {"subject": subject, "trialinfo": [{"rt": rt, "cue": cue} for rt in (100, 200)]}
+            for subject, cue in [("S1", "a"), ("S2", "b")]
+        ]
+    }
+
+    assert std_getindvar(study, "trialinfo") == (
+        ["rt", "cue"],
+        [[100, 200], ["a", "b"]],
+        [[], []],
+        ["off", "on"],
+    )
+    for field, pairing in [("rt", "off"), ("cue", "on")]:
+        result = std_makedesign(study, None, 1, variable1=field, variable2="none")
+        assert result["design"][0]["variable"][0]["pairing"] == pairing
+
+    for info in study["datasetinfo"]:
+        del info["trialinfo"][0]["cue"]
+    assert std_getindvar(study, "trialinfo")[3] == ["off", "on"]
 
 
 def test_columnar_trialinfo_rows_are_shared_by_study_helpers():
@@ -110,8 +134,8 @@ def test_columnar_trialinfo_rows_are_shared_by_study_helpers():
     assert trials == [[1], [1]]
     assert set(factors) == {"rt", "type"}
     assert factorvals[factors.index("type")] == ["rare", "standard"]
-    assert subjects[factors.index("type")] == [["S01", "S02"], ["S01"]]
-    assert paired[factors.index("type")] == "off"
+    assert subjects[factors.index("type")] == []
+    assert paired[factors.index("type")] == "on"
     assert rt_trials == [1]
     assert rt_values == [[320.0]]
 
