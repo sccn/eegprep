@@ -1629,19 +1629,24 @@ def test_subject_landmarks_override_those_of_the_dataset(bids_recording, subject
     assert fields["IntendedFor"] == CAPTRAK["IntendedFor"]
 
 
-@pytest.mark.parametrize("units", [{}, {"EEGCoordinateUnits": "m"}], ids=["inherited-units", "repeated-units"])
+@pytest.mark.parametrize(
+    "repeated",
+    [(), ("EEGCoordinateSystem",), ("EEGCoordinateUnits",), ("EEGCoordinateSystem", "EEGCoordinateUnits")],
+    ids=["inherited", "system", "units", "system-and-units"],
+)
 @pytest.mark.parametrize(
     "shared",
     [
         pytest.param({"space-CapTrak_": CAPTRAK_FRAME, "space-Aligned_": OTHER}, id="two-spaces"),
         pytest.param({"": CAPTRAK_FRAME}, id="no-space-label"),
+        pytest.param({"": CAPTRAK_FRAME, "sub-01/eeg/sub-01_": NO_LANDMARKS}, id="closer-frame"),
     ],
 )
-def test_subject_landmarks_of_a_space_inherit_its_frame(bids_recording, shared, units):
+def test_subject_landmarks_of_a_space_inherit_its_frame(bids_recording, shared, repeated):
     ds, _ = bids_recording
     for label, fields in shared.items():
         (ds / f"{label}coordsystem.json").write_text(json.dumps(fields), encoding="utf-8")
-    subject = {"AnatomicalLandmarkCoordinates": LANDMARKS, **units}
+    subject = {"AnatomicalLandmarkCoordinates": LANDMARKS, **{field: CAPTRAK_FRAME[field] for field in repeated}}
     (ds / "sub-01/sub-01_space-CapTrak_coordsystem.json").write_text(json.dumps(subject), encoding="utf-8")
 
     bids_preproc(

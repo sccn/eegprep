@@ -169,6 +169,17 @@ def _merge_coordsystems(files: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     return result
 
 
+def _complete_frame(frame: Dict[str, Any], others: Sequence[Dict[str, Any]], prefix: str) -> Dict[str, Any]:
+    """Fill the gaps of a frame, first match first, only from frames that agree with the system and units it has."""
+    for other in others:
+        added = {field: value for field, value in other.items() if field.startswith(prefix)}
+        if all(
+            frame.get(field, value) == value for field, value in added.items() if field.endswith(('System', 'Units'))
+        ):
+            frame = added | frame
+    return frame
+
+
 def _fill_in(fields: Dict[str, Any], added: Dict[str, Any]) -> Dict[str, Any]:
     """Add the fields that are missing. A frame, and landmarks with their frame, always come from the same side."""
     own = tuple(kind for kind in _LANDMARKS if f'{kind}Coordinates' in fields)
@@ -209,14 +220,16 @@ def recording_coordsystem(recording: str, loaded: Dict[str, Any], apply_chanlocs
         files = [(_space([file]), fields) for file, fields in inherited if _space([file]) in ('', label)]
         merged = _merge_coordsystems([fields for _, fields in files])
         labelled = _merge_coordsystems([fields for name, fields in files if name == label])
-        unlabelled = _merge_coordsystems([fields for name, fields in files if not name])
-        framed = _merge_coordsystems([unlabelled, labelled])
         for kind in _LANDMARKS:
             frame = f'{kind}Coordinate'
-            closest = [name for name, fields in files if f'{frame}s' in fields][-1:]
-            if closest == [label] and labelled.keys() & {f'{frame}System', f'{frame}Units'}:
-                merged = {field: value for field, value in merged.items() if not field.startswith(frame)}
-                merged |= {field: value for field, value in framed.items() if field.startswith(frame)}
+            giver = max((i for i, (_, fields) in enumerate(files) if f'{frame}s' in fields), default=None)
+            own = {field: value for field, value in labelled.items() if field.startswith(frame)}
+            if giver is None or files[giver][0] != label or not own.keys() & {f'{frame}System', f'{frame}Units'}:
+                continue
+            at_giver = _merge_coordsystems([fields for _, fields in files[: giver + 1]])
+            others = {field: value for field, value in merged.items() if not field.startswith(frame)}
+            closest = _merge_coordsystems([others | {f'{frame}s': own[f'{frame}s']}])
+            merged = others | _complete_frame(own, (merged, at_giver, closest), frame)
         return merged
 
     def describes_eeg(file: Any, fields: Dict[str, Any]) -> bool:
