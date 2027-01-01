@@ -974,6 +974,11 @@ relative recording paths without raising <code class="docutils literal notransla
 to <code class="docutils literal notranslate"><span class="pre">/derivatives</span></code> at the root of the file system. For relative inputs,
 <code class="docutils literal notranslate"><span class="pre">root_for_fpath</span></code> returns an absolute dataset path and <code class="docutils literal notranslate"><span class="pre">gen_derived_fpath</span></code>
 returns an absolute path with the default output directory. (#1429)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">batch</span> <span class="pre">run</span></code> now reads <code class="docutils literal notranslate"><span class="pre">output.overwrite</span></code> from the pipeline file in
+the same way as <code class="docutils literal notranslate"><span class="pre">eegprep</span> <span class="pre">pipeline</span> <span class="pre">run</span></code>. A pipeline file with
+<code class="docutils literal notranslate"><span class="pre">output.overwrite:</span> <span class="pre">true</span></code> or <code class="docutils literal notranslate"><span class="pre">'on'</span></code> now replaces existing outputs without
+<code class="docutils literal notranslate"><span class="pre">--overwrite</span></code>. Any value other than <code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">'on'</span></code>, <code class="docutils literal notranslate"><span class="pre">'off'</span></code>,
+or <code class="docutils literal notranslate"><span class="pre">null</span></code> is now rejected with <code class="docutils literal notranslate"><span class="pre">CONFIG_SCHEMA_ERROR</span></code>. (#1428)</p></li>
 <li><p>With ICLabel enabled, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> omits the separate ICA file
 (<code class="docutils literal notranslate"><span class="pre">desc-picard</span></code>) by default. Setting <code class="docutils literal notranslate"><span class="pre">MinimizeDiskUsage=False</span></code> now
 reruns ICA for each recording missing that file, even when an ICLabel
