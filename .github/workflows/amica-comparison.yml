@@ -1,0 +1,91 @@
+name: AMICA comparison
+
+on:
+  pull_request:
+    branches: [ master, develop ]
+    paths: &ica_paths
+      - src/eegprep/functions/popfunc/pop_runica.py
+      - src/eegprep/functions/popfunc/eeg_runica.py
+      - src/eegprep/functions/popfunc/eeg_pamica.py
+      - src/eegprep/functions/popfunc/eeg_amica.py
+      - src/eegprep/functions/popfunc/eeg_picard.py
+      - src/eegprep/functions/popfunc/_ica_utils.py
+      - src/eegprep/functions/popfunc/_pop_utils.py
+      - src/eegprep/functions/popfunc/eeg_decodechan.py
+      - src/eegprep/functions/sigprocfunc/__init__.py
+      - 'src/eegprep/functions/sigprocfunc/run*ica*.py'
+      - src/eegprep/functions/sigprocfunc/_runica_variants.py
+      - src/eegprep/functions/sigprocfunc/ica_helpers.py
+      - src/eegprep/functions/sigprocfunc/jader.py
+      - src/eegprep/functions/sigprocfunc/sobi.py
+      - src/eegprep/functions/miscfunc/runicalowmem.py
+      - src/eegprep/functions/miscfunc/misc.py
+      - src/eegprep/functions/miscfunc/pinv.py
+      - src/eegprep/functions/miscfunc/matlab_inputs.py
+      - src/eegprep/functions/miscfunc/value_parsing.py
+      - src/eegprep/functions/adminfunc/eeg_checkset.py
+      - src/eegprep/functions/adminfunc/eeg_options.py
+      - src/eegprep/plugins/clean_rawdata/private/ransac.py
+      - src/eegprep/extras.py
+      - 'src/eegprep/bin/**'
+      - 'sample_data/eeglab_data.*'
+      - tests/test_pop_runica_pamica.py
+      - tests/test_ds003061_stage_parity.py
+      - tests/fixtures.py
+      - tests/conftest.py
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/amica-comparison.yml
+  push:
+    branches: [ master, develop ]
+    paths: *ica_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # This job compares pAMICA with the shipped AMICA binary on the sample recording and prints one line. It asserts
+  # nothing about the numbers: the binary seeds its random start from the clock, so they vary between runs.
+  # The binary launches on the macOS runner (x86_64 under Rosetta) and not on the ubuntu-22.04 or Windows
+  # runners, so this job runs on macOS and fails only if the binary cannot launch.
+  compare:
+    name: Compare pAMICA with AMICA (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      EEGPREP_REQUIRE_AMICA: "1"
+      EEGPREP_SKIP_MATLAB: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Same checkout as the test job: the vendored EEGLAB reference, without its nested plugin submodules.
+          submodules: true
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install Python 3.12
+        run: |
+          uv python install 3.12
+
+      - name: Install BioSig development files on macOS
+        run: |
+          brew install biosig
+          echo "C_INCLUDE_PATH=$(brew --prefix biosig)/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$(brew --prefix biosig)/lib" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          uv sync --python 3.12 --all-extras --group dev
+
+      - name: Print the comparison line
+        run: |
+          uv run --no-sync pytest tests/test_pop_runica_pamica.py::test_report_pamica_against_amica_on_the_sample_recording -v
