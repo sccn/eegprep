@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import ctypes
 from functools import partial
 import importlib
@@ -268,6 +269,32 @@ def trialinfo_case(epochs, request):
     first.update(subject="S01", condition="c1", setname="c1")
     second.update(subject="S01", condition="c2", setname="c2")
     return [first, second], expected_count, early
+
+
+@pytest.fixture(params=["missing", "empty", "no_ica"])
+def epochs_without_ica_indices(epochs, request):
+    eeg = deepcopy(epochs)
+    if request.param == "missing":
+        del eeg["icachansind"]
+    else:
+        eeg["icachansind"] = np.array([], dtype=int)
+    if request.param == "no_ica":
+        for key in ("icaweights", "icasphere", "icawinv", "icaact"):
+            eeg[key] = np.array([])
+        return eeg, np.array([], dtype=int)
+    return eeg, np.arange(epochs["nbchan"])
+
+
+@pytest.fixture
+def subset_ica(epochs):
+    """Recorded epochs with ICA restricted to channels 2 through 32."""
+    eeg = deepcopy(epochs)
+    eeg["icachansind"] = np.arange(1, 32)
+    eeg["icasphere"] = eeg["icasphere"][1:, 1:]
+    eeg["icaweights"] = eeg["icaweights"][:31, :31]
+    eeg["icawinv"] = eeg["icawinv"][1:, :31]
+    eeg["icaact"] = np.array([])
+    return eeg
 
 
 @pytest.fixture

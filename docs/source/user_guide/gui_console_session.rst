@@ -287,6 +287,12 @@ once in ``EEG.history``, with or without assignment to ``EEG``. Replaying
 the command creates a new dataset with its own single import entry.
 For EEGLAB ``.set`` files, use File > Load existing dataset.
 
+A plugin can name its file dialog and show only matching files at first.
+For example, the Neuroscan CNT picker lists ``.cnt`` and ``.CNT`` files.
+The EEG picker lists ``.eeg`` and ``.EEG`` files. Choose **All files** to
+see every file in the folder. Cancel leaves the current dataset and history
+unchanged.
+
 Using the MNE-IO interface (``pop_mneio``) opens a continuous MNE recording
 from a file or folder. The recording becomes the current dataset in the GUI
 and console. Its history includes the path and any reader options.
@@ -320,8 +326,11 @@ Optional latency, duration, and type fields determine the events generated for
 each epoch. The GUI defaults to seconds; the direct API retains its samples
 (default ``1 / EEG['srate']``) convention. Accepted imports update ``EEG``,
 ``ALLEEG``, ``CURRENTSET``, and history through the shared session. Cancel
-leaves them unchanged. Use ``return_com=True`` from a script to obtain the
-same command, or ``gui=True`` to open the options form.
+leaves them unchanged. Use ``gui=True`` to open the options form from a script.
+
+The console and menus record each event or epoch import once in
+``EEG["history"]``. Direct Python calls leave this history unchanged and
+return ``(EEG, command)`` when you pass ``return_com=True``.
 
 Presentation import selects a LOG file, then offers event-type, latency, and
 duration columns. The GUI defaults to ``Event Type``, ``Time``, and no duration;
