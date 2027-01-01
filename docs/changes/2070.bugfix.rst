@@ -1,0 +1,4 @@
+Loading a location file with ``pop_chanedit`` now returns all original rows
+in the third list output, including fiducials. Each channel's ``urchan``
+points to its zero based file row. A dataset keeps its existing backup
+unless ``rplurchanloc`` is on.
