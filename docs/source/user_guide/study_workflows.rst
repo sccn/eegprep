@@ -246,6 +246,11 @@ computes it. ``logtrials`` sets the average over trials stored in ``specdata``:
 ``'off'`` (the default for ``'psd'``) converts the average power to decibels.
 ``'pmtm'``, ``'pburg'`` and ``'ft_freqanalysis'`` raise an error.
 
+The y axis in ``std_specplot`` and ``pop_chanplot`` reflects the cached spectrum.
+With ``specmode='fft'``, the label is ``Power 10*log10(uV^2)``. With
+``specmode='psd'``, the label is ``Power 10*log10(uV^2/Hz)`` because the
+density is per hertz. Recompute the spectra to switch methods.
+
 A dataset with a single trial (continuous data) is first cut into 1 s epochs,
 one every 0.5 s, as EEGLAB ``std_spec`` does, and the spectrum (``'psd'`` or
 ``'fft'``) is computed on these epochs. An epoch that contains a boundary

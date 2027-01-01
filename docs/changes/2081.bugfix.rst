@@ -1,0 +1,2 @@
+``std_specplot`` and ``pop_chanplot`` now omit ``/Hz`` from FFT power labels
+and keep it for power spectral density.

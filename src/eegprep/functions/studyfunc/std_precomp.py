@@ -505,10 +505,11 @@ def _precompute_channels(
         if "spec" in computed:
             spec_cached = _keep_cached(prior, "specdata", force) and (not savetrials or "specdatatrials" in prior)
             if spec_cached:
-                _carry(entry, prior, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
+                _carry(entry, prior, ("specdata", "specfreqs", "specmode", *_TRIAL_FIELDS["spec"]))
             else:
                 specdata, specfreqs, spectrials = _channel_spec(datasets, channel_rows, specparams)
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
+                entry["specmode"] = _specmode(specparams)
                 if savetrials:
                     entry["specdatatrials"] = spectrials
                     entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
@@ -659,12 +660,13 @@ def _precompute_components(
             and (not savetrials or "specdatatrials" in cached)
         )
         if spec_cached:
-            _carry(cluster, cached, ("specdata", "specfreqs", *_TRIAL_FIELDS["spec"]))
+            _carry(cluster, cached, ("specdata", "specfreqs", "specmode", *_TRIAL_FIELDS["spec"]))
         else:
             specdata, specfreqs, spectrials = _component_spec(
                 datasets, activations, selected, selection_mask, specparams
             )
             cluster["specdata"], cluster["specfreqs"] = specdata, specfreqs
+            cluster["specmode"] = _specmode(specparams)
             if savetrials:
                 cluster["specdatatrials"] = spectrials
                 cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)

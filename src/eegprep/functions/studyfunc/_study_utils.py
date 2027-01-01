@@ -41,6 +41,7 @@ STUDY_DATA_FIELDS = (
     "erptrialinfo",
     "specdata",
     "specfreqs",
+    "specmode",
     "specdatatrials",
     "spectrialinfo",
     "speclogtrials",
@@ -86,6 +87,14 @@ MEASURE_Y_AXIS_FIELDS = {"ersp": "erspfreqs", "itc": "itcfreqs", "erpim": "erpim
 def all_channels_requested(channels: Any) -> bool:
     """Recognize empty selections and the all channels keyword."""
     return is_matlab_empty(channels) or (isinstance(channels, str) and channels == "channels")
+
+
+def cached_specmode(caches: list[dict[str, Any]]) -> str | None:
+    """Return the shared spectrum method, if recorded."""
+    modes = {str(mode).lower() for cache in caches if (mode := cache.get("specmode"))}
+    if len(modes) > 1:
+        raise ValueError("selected channel caches must have matching specmode settings")
+    return next(iter(modes), None)
 
 
 def channel_row_lookups(dataset_labels: list[list[str]]) -> list[dict[str, int]]:
