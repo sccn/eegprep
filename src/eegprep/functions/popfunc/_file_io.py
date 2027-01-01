@@ -47,12 +47,15 @@ def ur_indices_to_zero_based(EEG: dict[str, Any]) -> None:
         for event in events:
             if 'urevent' in event and event['urevent'] is not None:
                 event['urevent'] = _zero_based_index(event['urevent'])
-    epochs = EEG.get('epoch')
-    if isinstance(epochs, (list, np.ndarray)):
+    epochs = struct_records(EEG.get('epoch'))
+    if epochs:
         for epoch in epochs:
             for key in ('event', 'eventurevent'):
-                if isinstance(epoch, dict) and key in epoch:
+                if key in epoch:
                     epoch[key] = _zero_based_links(epoch[key])
+        # Without an event table, eeg_checkset never builds the array that
+        # pop_saveset writes as a MATLAB struct. A list would become a cell.
+        EEG['epoch'] = np.asarray(epochs, dtype=object)
 
 
 def _zero_based_links(value):

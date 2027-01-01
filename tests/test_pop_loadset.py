@@ -338,7 +338,13 @@ def test_pop_loadset_preserves_epoch_links_without_events(tmp_path, version, eve
         loaded = pop_loadset(path)
         check_links(loaded["epoch"], -1)
         pop_saveset(loaded, path, version=version, savemode="onefile")
-        saved = _read_set_h5(str(path)) if version == "7.3" else scipy.io.loadmat(path, simplify_cells=True)
+        if version == "7.3":
+            with h5py.File(path) as file:
+                assert file["epoch"].attrs["MATLAB_class"] == b"struct"
+            saved = _read_set_h5(str(path))
+        else:
+            assert ("epoch", (1, 2), "struct") in scipy.io.whosmat(path)
+            saved = scipy.io.loadmat(path, simplify_cells=True)
         check_links(saved["epoch"], 0)
 
 
