@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from copy import deepcopy
+import json
 from pathlib import Path
 
 import matplotlib
@@ -26,6 +27,7 @@ from eegprep.functions.studyfunc.std_datasum import std_datasum
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_pacplot import std_pacplot
 from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_readpac import std_readpac
 from eegprep.functions.timefreqfunc.pac import PacResult, pac
 from tests.fixtures import create_test_eeg
@@ -421,6 +423,137 @@ def test_std_pac_recomputes_cache_without_recorded_request(study_subjects):
     original = np.asarray(study["changrp"][0]["pacdata"])
     study["changrp"][0]["pacdata"] = (original + 1000).tolist()
     del study["changrp"][0]["measureinfo"]["pac"]["request"]
+
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+
+    np.testing.assert_array_equal(study["changrp"][0]["pacdata"], original)
+
+
+def _reorder_channels(eeg: dict, labels: list[str]) -> dict:
+    selected = pop_select(eeg, channel=labels)
+    locs = list(selected["chanlocs"])
+    by_label = {str(loc["labels"]).lower(): index for index, loc in enumerate(locs)}
+    order = [by_label[label.lower()] for label in labels]
+    selected["data"] = np.asarray(selected["data"])[order, ...]
+    selected["chanlocs"] = [deepcopy(locs[index]) for index in order]
+    for field in ("icaact", "icawinv", "icasphere", "icaweights", "icachansind"):
+        selected[field] = []
+    return selected
+
+
+@pytest.mark.parametrize("reverse_datasets", [False, True])
+def test_std_pac_matches_channels_by_label_when_montage_order_differs(reverse_datasets, tmp_path):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    first = _reorder_channels(
+        pop_select(eeg, trial=list(range(1, 21))),
+        ["Fz", "Cz", "Pz", "Oz"],
+    )
+    second = _reorder_channels(
+        pop_select(eeg, trial=list(range(21, 41))),
+        ["Pz", "Fz", "Cz", "Oz"],
+    )
+    first.update(setname="Set 1", subject="S01")
+    second.update(setname="Set 2", subject="S02")
+    datasets = [second, first] if reverse_datasets else [first, second]
+    options = {**_PAC_OPTIONS, "channels2": ["Fz", "Pz"]}
+
+    study, alleeg = pop_study(None, deepcopy(datasets), name="Reordered")
+    study, alleeg = std_pac(study, alleeg, channels1=["Cz"], **options)
+
+    assert [group["name"] for group in study["changrp"]] == ["Cz"]
+    stored = np.abs(np.asarray(study["changrp"][0]["pacdata"]))
+    read_back = np.abs(std_readpac(study, alleeg, channels=["Cz"])[1][0])
+    np.testing.assert_array_equal(read_back, stored)
+    for row_index, dataset in enumerate(datasets):
+        dataset["filepath"] = str(tmp_path)
+        alone, _, _, _ = std_pac(dataset, channels1=["Cz"], **options)
+        np.testing.assert_allclose(stored[row_index], np.abs(np.squeeze(alone, axis=0)))
+
+
+@pytest.mark.parametrize(
+    ("channels1", "channels2"),
+    [
+        ([2], [1]),
+        (["Fz"], ["Cz"]),
+    ],
+)
+def test_std_pac_raises_when_selected_channel_is_missing_from_dataset(channels1, channels2):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    first = pop_select(eeg, channel=["Fz", "Cz", "Pz", "Oz"], trial=list(range(1, 21)), point=[100, 164])
+    second = pop_select(eeg, channel=["Fz", "Pz", "Oz"], trial=list(range(21, 41)), point=[100, 164])
+    first["subject"], second["subject"] = "S01", "S02"
+    prior_changrp = [{"name": "Fz", "channels": ["Fz"], "inds": [1]}]
+    study = {"datasetinfo": [], "changrp": deepcopy(prior_changrp)}
+
+    with pytest.raises(ValueError, match=r"Cz \(dataset 2\)"):
+        std_pac(
+            study,
+            [first, second],
+            channels1=channels1,
+            channels2=channels2,
+            freqs=[20, 30],
+            freqphase=6,
+            cycles=[3, 0.5],
+        )
+
+    assert study["changrp"] == prior_changrp
+
+
+def test_std_pac_updates_existing_channel_group_by_name_and_keeps_erp():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    first = _reorder_channels(
+        pop_select(eeg, trial=list(range(1, 21)), point=[100, 164]),
+        ["Pz", "Fz", "Cz", "Oz"],
+    )
+    second = _reorder_channels(
+        pop_select(eeg, trial=list(range(21, 41)), point=[100, 164]),
+        ["Fz", "Cz", "Pz", "Oz", "FPz"],
+    )
+    first.update(setname="Set 1", subject="S01")
+    second.update(setname="Set 2", subject="S02")
+    study, alleeg = pop_study(None, [first, second], name="GroupByName")
+    study, alleeg = std_precomp(study, alleeg, ["Cz", "Fz"], erp="on")
+    _, expected_erp, expected_times, _ = std_readdata(study, alleeg, datatype="erp", channels=["Cz", "Fz"])
+
+    options = {**_PAC_OPTIONS, "channels2": ["Fz"]}
+    study, alleeg = std_pac(study, alleeg, channels1=["Cz"], **options)
+
+    assert [group["name"] for group in study["changrp"]] == ["Cz", "Fz"]
+    assert "pacdata" in study["changrp"][0]
+    assert "pacdata" not in study["changrp"][1]
+    assert study["changrp"][0]["inds"] == [2]
+    _, actual_erp, actual_times, _ = std_readdata(study, alleeg, datatype="erp", channels=["Cz", "Fz"])
+    for actual, expected in zip(actual_erp, expected_erp, strict=True):
+        np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_array_equal(actual_times, expected_times)
+
+
+def test_std_pac_preserves_erp_contributor_list_after_dataset_removal(study_subjects):
+    study, alleeg = pop_study(None, deepcopy(study_subjects), name="Contributors")
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on")
+    alleeg, _ = pop_delset(alleeg, 1)
+    study, alleeg = std_checkset(study, alleeg)
+    _, expected_erp, expected_times, _ = std_readdata(study, alleeg, datatype="erp", channels=["Cz"])
+
+    study, alleeg = std_pac(study, alleeg, channels1=["Cz"], **_PAC_OPTIONS)
+
+    group = study["changrp"][0]
+    assert len(group["measureinfo"]["datasets"]) == len(group["erpdata"]) == 3
+    assert group["sets"] == [1, 2, 3]
+    _, actual_erp, actual_times, _ = std_readdata(study, alleeg, datatype="erp", channels=["Cz"])
+    np.testing.assert_array_equal(actual_erp[0], expected_erp[0])
+    np.testing.assert_array_equal(actual_times, expected_times)
+
+
+def test_std_pac_recomputes_legacy_numeric_channels2_request(study_subjects):
+    study, alleeg = pop_study(None, study_subjects[:2], name="LegacyRequest")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    group = study["changrp"][0]
+    original = np.asarray(group["pacdata"])
+    legacy_request = json.loads(group["measureinfo"]["pac"]["request"])
+    legacy_request["channels2"] = [2]
+    group["measureinfo"]["pac"]["request"] = json.dumps(legacy_request, sort_keys=True)
+    group["pacdata"] = (original + 1000).tolist()
 
     study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
 
