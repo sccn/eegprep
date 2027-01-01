@@ -128,7 +128,10 @@ uses that same list, including when the dialog's history command is run again.
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.
 The event type menu lists columns from visible event tables, with ``value``
-first. Quoted column names appear as the importer reads them.
+first. The menu shows one ``trial_type`` choice for ``trial_type`` and ``type``
+in any letter case. Choosing it reads ``trial_type`` from each file or
+``type`` if that file has no ``trial_type`` column.
+Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning
 a subdirectory. EEGPrep applies the same filter at the dataset root, so
 ``onset`` and ``duration`` stay out of the menu at every level. With no event
