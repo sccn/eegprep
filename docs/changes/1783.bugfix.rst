@@ -1,0 +1,2 @@
+``pop_subcomp`` now returns a replayable history command when you keep every
+ICA component across two or more datasets.

@@ -50,9 +50,12 @@ def pop_subcomp(
         keepcomp = result["keepcomp"]
 
     if isinstance(EEG, list):
+        if len(EEG) > 1 and gui and components is None and not any(_flagged_components(item) for item in EEG):
+            return (EEG, "") if return_com else EEG
         results = [pop_subcomp(item, components, plotag, keepcomp, gui=False, return_com=True) for item in EEG]
         outputs = [result[0] for result in results]
-        command = _history_command(components, plotag, keepcomp) if any(result[1] for result in results) else ""
+        record_history = len(EEG) > 1 or any(result[1] for result in results)
+        command = _history_command(components, plotag, keepcomp) if record_history else ""
         return (outputs, command) if return_com else outputs
 
     output, removed = _remove_components(EEG, components, keepcomp)

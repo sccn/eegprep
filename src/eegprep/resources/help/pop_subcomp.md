@@ -16,7 +16,9 @@ Graphical interface:
 
 Calling `pop_subcomp(EEG)` opens a compact EEGLAB-style dialog. The first
 field lists components to remove. The second field lists components to retain
-and overrides the removal field when filled.
+and overrides the removal field when filled. For multiple datasets, leave
+both fields blank to remove flagged components in each dataset. If none are
+flagged, history and saved status stay unchanged.
 
 Behavior:
 

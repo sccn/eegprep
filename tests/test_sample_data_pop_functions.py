@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import matplotlib.pyplot as plt
 
+from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_retrieve import eeg_retrieve
 from eegprep.functions.adminfunc.eeg_store import eeg_store
 from eegprep.functions.adminfunc.pop_delset import pop_delset
@@ -598,6 +599,23 @@ def test_pop_subcomp_removes_requested_sample_component(sample_eeg_with_ica):
     assert out["icawinv"].shape == (32, 31)
     assert np.isfinite(out["data"]).all()
     assert command == "EEG = pop_subcomp(EEG, [1], 0, 0);"
+
+
+def test_pop_subcomp_retaining_all_components_records_only_group_history(epochs):
+    ids = list(range(1, 33))
+    data = epochs["data"].copy()
+    weights = epochs["icaweights"].copy()
+
+    for datasets in (epochs, [epochs], []):
+        _, command = pop_subcomp(datasets, ids, 0, 1, return_com=True)
+        assert command == ""
+
+    outputs, command = pop_subcomp([epochs, epochs], ids, 0, 1, return_com=True)
+    assert len(outputs) == 2
+    for output in outputs:
+        np.testing.assert_array_equal(output["data"], data)
+        np.testing.assert_array_equal(output["icaweights"], weights)
+    assert _console_python_command(command) == f"EEG = pop_subcomp(EEG, components={ids}, plotag=0, keepcomp=1)"
 
 
 def test_pop_subcomp_empty_component_list_tolerates_an_empty_reject_array(sample_eeg_with_ica):
