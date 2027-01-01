@@ -28,6 +28,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc._std_measureplot import (
     _nearest_or_range_mask,
     _plot_grouped_images,
+    _topography_values,
     plot_measure_data,
 )
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
@@ -39,7 +40,9 @@ from eegprep.functions.studyfunc.pop_preclust import pop_preclust
 from eegprep.functions.studyfunc.pop_precomp import pop_precomp, pop_precomp_dialog_spec
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
+from eegprep.functions.studyfunc.std_checkfiles import std_checkfiles
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_createclust import std_createclust
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_erspplot import std_erspplot
 from eegprep.functions.studyfunc.std_interp import std_interp
@@ -57,6 +60,7 @@ from eegprep.functions.studyfunc.std_readdata import (
     std_readerp,
     std_readtopo,
 )
+from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests import MATLAB_TEST_EPSILON
@@ -186,6 +190,74 @@ def test_std_precomp_drops_stale_measures(study_subjects, target, field):
     fresh, datasets = pop_study(None, alleeg, name="Fresh")
     expected, _ = std_precomp(fresh, datasets, target, spec="on", allcomps="on", recompute="on")
     np.testing.assert_array_equal(result[field][0]["specdata"], expected[field][0]["specdata"])
+
+
+@pytest.fixture
+def position_study(tmp_path):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(subject="S01", filename="s01.set", filepath=str(tmp_path))
+    pop_saveset(eeg, str(tmp_path / "s01.set"))
+    study, alleeg = pop_study(None, [eeg], name="demo")
+    study, _ = eegprep.std_maketrialinfo(study, alleeg)
+    return study, alleeg
+
+
+@pytest.mark.parametrize(
+    ("filename", "levels", "counts"),
+    [
+        ("demo.study", [1, 2], [40, 40]),
+        ("demo.study", [1], [40]),
+        ("demo.study", [0], [0]),
+        ("demo.study", [[1, 2], 3], [80, 0]),
+        ("demo.json", [1, 2], [40, 40]),
+    ],
+)
+def test_loadstudy_numeric_position_cells(position_study, tmp_path, filename, levels, counts):
+    study, alleeg = position_study
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=levels)
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on", savetrials="on")
+    _, before, times, _ = std_erpplot(study, alleeg, channels=["Cz"], noplot="on")
+    pop_savestudy(study, alleeg, filename=filename, filepath=tmp_path)
+
+    loaded, datasets = pop_loadstudy(filename, filepath=tmp_path)
+    recomputed, alleeg = std_precomp(loaded, datasets, ["Cz"], erp="on", savetrials="on")
+    _, after, loaded_times, _ = std_erpplot(recomputed, alleeg, channels=["Cz"], noplot="on")
+
+    assert datasets[0]["trialinfo"][0] is not loaded["datasetinfo"][0]["trialinfo"][0]
+    values = loaded["design"][0]["variable"][0]["value"]
+    assert values == levels
+    assert str(values) == str(levels)
+    assert len(before) == len(after) == len(levels)
+    np.testing.assert_array_equal(loaded_times, times)
+    positions = [row["position"] for row in recomputed["changrp"][0]["erptrialinfo"][0]]
+    assert positions == [row["position"] for row in study["datasetinfo"][0]["trialinfo"]]
+    for level, count, original, restored in zip(levels, counts, before, after, strict=True):
+        assert np.count_nonzero(np.isin(positions, level)) == count
+        assert restored.shape == original.shape == (384, int(count > 0))
+        np.testing.assert_array_equal(restored, original)
+
+
+def test_loadstudy_ignores_mismatched_trialinfo(position_study, tmp_path):
+    study, alleeg = position_study
+    study["datasetinfo"][0]["trialinfo"].pop()
+    pop_savestudy(study, alleeg, filename="demo.study", filepath=tmp_path)
+
+    loaded, datasets = pop_loadstudy(tmp_path / "demo.study")
+    assert len(loaded["datasetinfo"][0]["trialinfo"]) == 79
+    assert not datasets[0].get("trialinfo")
+
+
+def test_loadstudy_numeric_and_text_levels_without_datasets(position_study, tmp_path):
+    study, alleeg = position_study
+    study = std_makedesign(
+        study, alleeg, 1, variable1="position", values1=[2.5, 0.5], variable2="type", values2=["square"]
+    )
+    pop_savestudy(study, alleeg, filename="demo.study", filepath=tmp_path)
+
+    loaded, _ = pop_loadstudy(tmp_path / "demo.study", load_datasets=False)
+    first, second = loaded["design"][0]["variable"]
+    assert first["value"] == [2.5, 0.5]
+    assert second["value"] == ["square"]
 
 
 @pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
@@ -693,6 +765,50 @@ def test_readers_refuse_renamed_subject(precomputed_reader_pair):
             std_preclust(study, alleeg, 1, {"measure": measure, "npca": 3})
 
 
+def test_std_topoplot_preserves_component_maps(distinct_ica_subjects):
+    study, alleeg = pop_study(None, deepcopy(distinct_ica_subjects[:2]), name="Scalp maps")
+    study["datasetinfo"][0]["comps"] = [1, 4]
+    study["datasetinfo"][1]["comps"] = [2, 3]
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="off")
+    study["datasetinfo"].reverse()
+    study, alleeg = std_checkset(study, alleeg[::-1])
+    study = std_createclust(study, alleeg, clusterind=[1, 2, 1, 2])
+
+    original = {}
+    for index in (1, 2):
+        _, maps, channels = std_readtopo(study, alleeg, clusters=index)
+        original[index] = maps[0].copy(), channels.copy()
+    np.testing.assert_array_equal(original[2][0], [alleeg[0]["icawinv"][:, 1], alleeg[1]["icawinv"][:, 0]])
+
+    plots = []
+    for _ in range(2):
+        study, fig = std_topoplot(study, alleeg, clusters=1, figure="off")
+        try:
+            parent = study["cluster"][0]
+            plots.append(tuple(np.array(parent[field]) for field in ("topo", "topoall", "topopol")))
+        finally:
+            plt.close(fig)
+
+    for index, (expected, axis) in original.items():
+        _, maps, channels = std_readtopo(study, alleeg, clusters=index)
+        np.testing.assert_array_equal(maps[0], expected)
+        np.testing.assert_array_equal(channels, axis)
+    for first, second in zip(*plots, strict=True):
+        np.testing.assert_array_equal(first, second)
+    mean, aligned, polarity = plots[1]
+    np.testing.assert_array_equal(mean, aligned.mean(axis=0))
+    raw = original[1][0]
+    flat = raw.reshape(-1, raw.shape[-1])
+    np.testing.assert_array_equal(aligned * polarity[:, None], flat[~np.isnan(flat).all(axis=1)])
+
+    _, report = std_checkfiles(study, alleeg, return_report=True)
+    assert report["measure_cache"]["checked"] == [
+        {"group": "cluster", "index": 1, "field": "topodata", "shape": list(raw.shape)}
+    ]
+    cleared = std_rmalldatafields(study, "components")
+    assert {"topodata", "topo", "topoall", "topopol"}.isdisjoint(cleared["cluster"][0])
+
+
 def test_readers_after_reorder_datasets(precomputed_reader_pair, fresh_reordered_reader_study, distinct_ica_subjects):
     original_study, _ = precomputed_reader_pair
     study, alleeg = deepcopy(precomputed_reader_pair)
@@ -1026,6 +1142,102 @@ def test_matlab_std_pac_channels1_default(eeglab_matlab_engine):
         0
     ]
     np.testing.assert_allclose(np.abs(np.squeeze(values)), reference, atol=MATLAB_TEST_EPSILON, rtol=0)
+
+
+_ERSP_GRID = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 20}
+_ERSP_OPTIONS = (
+    {},
+    {"trialbase": "on"},
+    {"basenorm": "on"},
+    {"scale": "abs"},
+    {"baseline": [-500, 0]},
+    {"baseline": np.nan},
+    {"trialbase": "full"},
+    {"basenorm": "on", "baseline": np.nan},
+)
+
+
+def _ersp_study(recordings):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index, trials in enumerate((range(1, 18), range(18, 38))[:recordings], start=1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(subject="S01", session=1, condition=f"c{index}")
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="ERSP options")
+    if recordings == 1:
+        study = std_makedesign(study, alleeg, 1, variable1="")
+    else:
+        study = std_makedesign(study, alleeg, 1, variable1="condition", values1=[["c1", "c2"]])
+    return study, alleeg
+
+
+@pytest.mark.parametrize("target", ["Cz", "components"])
+@pytest.mark.parametrize("options", _ERSP_OPTIONS)
+def test_ersp_options(double_precision, target, options):
+    study, alleeg = _ersp_study(1)
+    study["datasetinfo"][0]["comps"] = [1]
+    field = "cluster" if target == "components" else "changrp"
+    args = {"ersp": "on", "itc": "on", "savetrials": "on"}
+    raw, _ = std_precomp(study, alleeg, target, **args, erspparams={**_ERSP_GRID, "baseline": np.nan})
+    original = raw[field][0]
+    trials = np.asarray(original["erspdatatrials"]).reshape(8, 20, 17)
+    times = np.asarray(original["ersptimes"])
+    baseline = options.get("baseline", 0)
+    disabled = np.isnan(baseline).all()
+    mask = times < 0
+    if isinstance(baseline, list):
+        mask = (times >= baseline[0]) & (times <= baseline[1])
+    elif disabled:
+        mask = np.ones(times.size, dtype=bool)
+    mode = options.get("trialbase", "off")
+    if mode != "off":
+        reference = trials if mode == "full" else trials[:, mask]
+        trials = trials / reference.mean(axis=1, keepdims=True)
+    base = trials.mean(axis=2)[:, mask]
+    mean = base.mean(axis=1, keepdims=True)
+    zscore = options.get("basenorm") == "on" and not disabled
+    if zscore:
+        trials = (trials - mean[..., None]) / base.std(axis=1, ddof=1)[:, None, None]
+    elif mode != "on" and not disabled:
+        trials = trials / mean[..., None]
+    expected = trials.mean(axis=2)
+    if options.get("scale") != "abs" and not zscore:
+        expected = 10 * np.log10(expected)
+        if not disabled and mode == "off":
+            mean = 10 * np.log10(mean)
+
+    params = {**_ERSP_GRID, **options}
+    reused, _ = std_precomp(raw, alleeg, target, **args, erspparams=params)
+    np.testing.assert_array_equal(reused[field][0]["erspdata"], original["erspdata"])
+    updated, _ = std_precomp(raw, alleeg, target, **args, recompute="on", erspparams=params)
+    cache = updated[field][0]
+    np.testing.assert_array_equal(cache["itcdata"], original["itcdata"])
+    np.testing.assert_allclose(np.squeeze(cache["erspbase"]), mean.ravel(), rtol=0, atol=1e-10)
+    np.testing.assert_allclose(np.squeeze(cache["erspdatatrials"]), trials, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(np.squeeze(cache["erspdata"]), expected, rtol=0, atol=1e-10)
+
+
+# R2025b, 8f38b7bd5, Cz: maximum absolute error 6.10e-6, relative error 1.64e-3.
+@pytest.mark.parity
+def test_matlab_std_erspplot_options(eeglab_matlab_engine, double_precision):
+    maps, times, freqs = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_erspplot_options", str(_SAMPLE_EPOCHS), True, nargout=3
+    )
+    assert np.isrealobj(maps) and np.isfinite(maps).all()
+    for recordings in (1, 2):
+        study, alleeg = _ersp_study(recordings)
+        for index, options in enumerate(_ERSP_OPTIONS):
+            study, alleeg = std_precomp(
+                study, alleeg, ["Cz"], ersp="on", recompute="on", erspparams={**_ERSP_GRID, **options}
+            )
+            _, [actual], t, f, _ = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+            np.testing.assert_array_equal(t, np.ravel(times))
+            np.testing.assert_array_equal(f, np.ravel(freqs))
+            assert actual.shape == (8, 20, 1) and np.isrealobj(actual) and np.isfinite(actual).all()
+            np.testing.assert_allclose(
+                actual[..., 0], maps[:, :, index, recordings - 1], rtol=0, atol=1e-5, err_msg=str((recordings, options))
+            )
 
 
 def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
@@ -2166,7 +2378,7 @@ def test_component_precompute_allcomps_keeps_every_dataset_component(full, short
     assert cluster["sets"][0] == [1] * n1 + [2] * n2
     assert cluster["comps"] == list(range(1, n1 + 1)) + list(range(1, n2 + 1))
     assert cluster["measureinfo"]["components"] == list(range(1, 33))
-    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topo"):
+    for field in ("erpdata", "specdata", "erspdata", "itcdata", "erpimdata", "topodata"):
         values = np.asarray(cluster[field])
         alone = np.asarray(reference["cluster"][0][field])
         np.testing.assert_array_equal(values[full], alone[0])
@@ -2228,7 +2440,7 @@ def test_std_precomp_components_drop_measures_of_another_selection():
     study, alleeg = std_precomp(study, alleeg, "components", erp="on", scalp="on")
     study, alleeg = std_precomp(study, alleeg, "components", spec="on", allcomps="on")
 
-    assert {"erpdata", "erptimes", "topo"}.isdisjoint(study["cluster"][0])
+    assert {"erpdata", "erptimes", "topodata"}.isdisjoint(study["cluster"][0])
     with pytest.raises(ValueError, match="have not been precomputed"):
         std_readerp(study, alleeg, clusters=1, components=[1])
 
@@ -2368,7 +2580,7 @@ def test_pop_precomp_gui_ersp_respects_ntimesout():
     assert len(study["changrp"][0]["ersptimes"]) == 12
 
 
-def test_pop_precomp_gui_components_scalp_only_populates_topo():
+def test_pop_precomp_gui_components_scalp_only_populates_topodata():
     eeg = create_test_eeg_with_ica(n_channels=4, n_samples=64, n_trials=3, n_components=2)
     eeg.update({"subject": "S01", "condition": "target"})
     study, datasets = pop_study(None, [eeg], name="Scalp only study")
@@ -2376,7 +2588,7 @@ def test_pop_precomp_gui_components_scalp_only_populates_topo():
 
     study, _datasets, command = pop_precomp(study, datasets, "components", gui=True, renderer=renderer, return_com=True)
 
-    topo = np.asarray(study["cluster"][0]["topo"], dtype=float)
+    topo = np.asarray(study["cluster"][0]["topodata"], dtype=float)
     assert topo.shape == (1, 2, 4)
     assert np.all(np.isfinite(topo))
     assert "scalp='on'" in command
@@ -2835,6 +3047,78 @@ def test_study_frequency_range_keeps_rows_within_rounding_of_its_bounds(plotter,
         plt.close(figure)
 
 
+@pytest.fixture(scope="module")
+def scalp_ranges():
+    first = pop_loadset(str(_SAMPLE_EPOCHS))
+    first.update(subject="S1", condition="A")
+    second = deepcopy(first)
+    second.update(condition="B", data=3 * first["data"])
+    study, alleeg = pop_study(None, [first, second], name="Scalp ranges")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A", "B"])
+    study, alleeg = std_precomp(
+        study, alleeg, "channels", erp="on", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID
+    )
+    labels = [channel["labels"] for channel in first["chanlocs"]]
+    results = {}
+    for datatype, plotter, times, freqs in (
+        ("erp", std_erpplot, [100, 200], []),
+        ("spec", eegprep.std_specplot, [], [8.1, 11.9]),
+        ("ersp", std_erspplot, [0, 600], [8.1, 19.9]),
+        ("itc", std_itcplot, [0, 600], [8.1, 19.9]),
+    ):
+        _, cells, x, *rest = plotter(
+            study, alleeg, channels=labels, topotime=times, topofreq=freqs, subbaseline="off", noplot="on"
+        )
+        y = rest[0] if datatype in ("ersp", "itc") else np.array([])
+        maps = np.stack([_topography_values(cell, datatype, x, y, times, freqs) for cell in cells])
+        results[datatype] = maps, cells, x, y
+    return labels, results
+
+
+@pytest.mark.parametrize("datatype", ["erp", "spec", "ersp", "itc"])
+def test_scalp_ranges_average_nearest_bins(scalp_ranges, datatype):
+    _, results = scalp_ranges
+    maps, cells, x, y = results[datatype]
+    assert maps.shape == (2, 32)
+    if datatype == "erp":
+        np.testing.assert_array_equal(np.flatnonzero(_nearest_or_range_mask(x, [100, 200])), np.arange(141, 155))
+        selected = [cell[141:155] for cell in cells]
+    elif datatype == "spec":
+        np.testing.assert_array_equal(x[8:13], [8, 9, 10, 11, 12])
+        selected = [cell[8:13] for cell in cells]
+    else:
+        np.testing.assert_array_equal(x[1:3], [-125, 500])
+        np.testing.assert_array_equal(y[:3], [8, 12, 20])
+        # Sum the six bins in time order, then frequency, to keep float64 rounding identical.
+        selected = [cell[:3, 1:3].swapaxes(0, 1) for cell in cells]
+    for actual, samples in zip(maps, selected, strict=True):
+        np.testing.assert_array_equal(actual, samples.copy().reshape(-1, 32).mean(axis=0))
+
+
+@pytest.mark.parametrize(
+    ("bounds", "indices"),
+    [([], np.arange(384)), (100, [141]), ([100, 101], [141]), ([97.65625, 105.46875], [140, 141]), ([200, 100], [])],
+)
+def test_scalp_ranges_endpoints(scalp_ranges, bounds, indices):
+    _, results = scalp_ranges
+    times = results["erp"][2]
+    np.testing.assert_array_equal(np.flatnonzero(_nearest_or_range_mask(times, bounds)), indices)
+
+
+def test_matlab_scalp_ranges(eeglab_matlab_engine, scalp_ranges):
+    labels, results = scalp_ranges
+    *references, channels = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_scalp_ranges", str(_SAMPLE_EPOCHS), nargout=5
+    )
+    assert channels.split(",") == labels
+    for datatype, reference in zip(("erp", "spec", "ersp", "itc"), references, strict=True):
+        maps = results[datatype][0]
+        assert np.isfinite(reference).all() and np.isfinite(maps).all()
+        for actual, expected in zip(maps, reference, strict=True):
+            step = float(np.spacing(np.float32(np.max(np.abs(expected)))))
+            np.testing.assert_allclose(actual, expected, rtol=0, atol=3 * step, err_msg=datatype)
+
+
 def test_preclust_and_scalp_map_ranges_keep_rows_within_rounding_of_their_bounds():
     freqs = np.geomspace(5.0, 48.0, 4)
     freqrange = [freqs[0] + np.spacing(freqs[0]), freqs[-1] - np.spacing(freqs[-1])]
@@ -3224,12 +3508,33 @@ def test_std_erpplot_topography_constant_maps_match_colorbar():
         plt.close(figure)
 
 
-def test_std_itcplot_topography_labels_zero_on_symmetric_scale():
+@pytest.mark.parametrize(
+    ("options", "limits"),
+    [
+        ({"caxis": [-0.5, 0.5]}, (-0.5, 0.5)),
+        ({"itclim": [0, 0.5]}, (-0.5, 0.5)),
+        ({"itclim": 0.5}, (-0.5, 0.5)),
+        ({"itclim": [0, 0.5], "caxis": [-0.2, 0.3]}, (-0.2, 0.3)),
+    ],
+)
+def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
     study, alleeg, labels = _sample_topography_study()
     study, alleeg = std_precomp(study, alleeg, "channels", itc="on", erspparams=_SMALL_GRID)
-    *_, figure = std_itcplot(study, alleeg, channels=labels, topotime=500, topofreq=8, caxis=[-0.5, 0.5])
+    *_, figure = std_itcplot(study, alleeg, channels=labels, topotime=500, topofreq=8, **options)
     try:
-        _, _, bar = figure.axes
-        np.testing.assert_array_equal(bar.get_yticks(), [-0.5, -0.25, 0, 0.25, 0.5])
+        first, second, bar = figure.axes
+        for axis in (first, second):
+            assert axis.images[0].get_clim() == limits
+        np.testing.assert_array_equal(bar.get_ylim(), limits)
+        np.testing.assert_array_equal(bar.get_yticks(), np.linspace(*limits, 5))
+    finally:
+        plt.close(figure)
+
+    *_, figure = std_itcplot(study, alleeg, channels=[labels[0]], **options)
+    try:
+        panels = [axis for axis in figure.axes if axis.get_ylabel() == "Frequency (Hz)"]
+        assert len(panels) == 2
+        for axis in panels:
+            assert axis.collections[0].get_clim() == limits
     finally:
         plt.close(figure)
