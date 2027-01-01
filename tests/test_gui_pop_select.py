@@ -1,3 +1,4 @@
+import copy
 import unittest
 from contextlib import redirect_stdout
 import io
@@ -53,6 +54,29 @@ def _epoched_eeg():
     eeg["xmax"] = 0.09
     eeg["epoch"] = [{}, {}, {}]
     return eeg
+
+
+def test_channel_picker_includes_labels_unique_to_later_datasets():
+    first = pop_loadset(str(SAMPLE_DATASET_PATH))
+    second = copy.deepcopy(first)
+    second["chanlocs"][0]["labels"] = "OnlyB"
+    labels = [chan["labels"] for chan in first["chanlocs"]]
+    labels.insert(1, "OnlyB")
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            self.channels = controls_by_tag(spec)["chans_button"].callback.params["channels"]
+            return {"chans": "OnlyB", "rmchannel": True}
+
+    renderer = Renderer()
+    expected, expected_com = pop_select([first, second], rmchannel=["OnlyB"], return_com=True)
+    actual, com = pop_select([first, second], renderer=renderer, return_com=True)
+
+    assert renderer.channels == tuple(labels)
+    assert [dataset["nbchan"] for dataset in actual] == [32, 31]
+    for result, reference in zip(actual, expected, strict=True):
+        np.testing.assert_array_equal(result["data"], reference["data"])
+    assert com == expected_com
 
 
 def test_tutorial_dialog_disables_absent_channel_types():
