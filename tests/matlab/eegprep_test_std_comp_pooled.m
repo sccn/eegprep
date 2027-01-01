@@ -21,7 +21,7 @@ else
     levels = {{'c1' 'c2'}};
 end
 STUDY = std_makedesign(STUDY, ALLEEG, 1, 'variable1', variable, 'values1', levels);
-tf = {'cycles', 0, 'nfreqs', 8, 'freqs', [5 20], 'timesout', 10};
+tf = {'cycles', 0, 'nfreqs', 8, 'freqs', [5 20]};
 if ~isequal(baseline, 'default')
     tf = [tf {'baseline', baseline}];
 end
@@ -30,7 +30,18 @@ end
     'specparams', varargin, 'erspparams', [tf options]);
 args = {'clusters', 1, 'noplot', 'on'};
 [~, sp, sf] = std_specplot(STUDY, ALLEEG, args{:});
-[~, er, et, ef] = std_erspplot(STUDY, ALLEEG, args{:});
+if any(strcmp(options(1:2:end), 'trialbase'))
+    % EEGLAB 7620314bc uses the trial axis for time in a multi-component baseline.
+    er = cell(size(sp));
+    for c = 1:numel(STUDY.cluster(1).comps)
+        [~, part, et, ef] = std_erspplot(STUDY, ALLEEG, args{:}, 'comps', c);
+        for k = 1:numel(part)
+            er{k}(:, :, c) = part{k};
+        end
+    end
+else
+    [~, er, et, ef] = std_erspplot(STUDY, ALLEEG, args{:});
+end
 [~, it] = std_itcplot(STUDY, ALLEEG, args{:});
 sp = cellfun(@double, sp, 'UniformOutput', false);
 er = cellfun(@double, er, 'UniformOutput', false);

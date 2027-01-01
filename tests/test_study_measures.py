@@ -3578,9 +3578,12 @@ def test_matlab_std_comp_measures_pooled(
     eeglab_matlab_engine, eeglab_options_directory, double_precision, mode, log, variable, baseline, options
 ):
     call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
-    # Pinned EEGLAB 7620314bc requires an explicit linear scale for signed z scores.
+    # Use the channel test's denser baseline for z scores from single precision trials.
+    # Pinned EEGLAB 7620314bc also needs an explicit linear scale for signed z scores.
     if options.get("basenorm") == "on":
-        options = {**options, "scale": "abs"}
+        options = {**options, "scale": "abs", "timesout": float(_ERSP_GRID["timesout"])}
+    else:
+        options = {**options, "timesout": float(_COMP_TF_GRID["timesout"])}
     sp, sf, er, et, ef, it = call_matlab(
         eeglab_matlab_engine,
         "eegprep_test_std_comp_pooled",
