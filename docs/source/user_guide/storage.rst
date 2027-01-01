@@ -43,9 +43,9 @@ Open the dataset through ``subject01.set`` to find its samples. Unlock any
 read-only linked files before saving.
 
 EEGPrep reads legacy ``.dat`` files one channel at a time, including with
-``memmap=True``. Using ``savemode="resave"`` overwrites the existing ``.dat`` or
-``.fdt`` file in its original layout. Saving under a new name in two files
-writes a ``.fdt`` file.
+``memmap=True``. With ``savemode="resave"``, saving to the original ``.set`` path
+keeps the existing ``.dat`` or ``.fdt`` layout, even after processing mapped data.
+Saving a two-file dataset to a new ``.set`` path writes a new ``.fdt`` file.
 
 Earlier versions scrambled samples when converting legacy recordings to
 ``.fdt``. Recreate affected files from the original ``.set`` and ``.dat`` pair.

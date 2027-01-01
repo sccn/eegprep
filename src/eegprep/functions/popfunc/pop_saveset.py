@@ -539,9 +539,12 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     save_name = os.path.basename(file_name)
     datfile_name = f"{Path(save_name).stem}.fdt"
     if savemode == "resave":
-        sidecar = dataset_datfile_path(EEG)
-        if sidecar is not None and is_dat_file(sidecar):
-            datfile_name = sidecar.name
+        source = dataset_set_path(EEG)
+        if source is not None and source.absolute() == file_path.absolute():
+            # Processing can move the memory map to a temporary .fdt file.
+            sidecar = _string_field(EEG.get("datfile")) or dataset_datfile_path(EEG)
+            if sidecar and is_dat_file(sidecar):
+                datfile_name = Path(sidecar).name
     save_two_files = _save_two_files(EEG, savemode)
     data_value = EEG.get('data', default_empty)
     if isinstance(data_value, OffloadedData):
