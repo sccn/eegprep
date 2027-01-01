@@ -1,0 +1,1 @@
+``pop_reref`` now restores a reference channel when ``chaninfo["nodatchans"]`` was loaded as an empty 1 by 0 array, matching EEGLAB.

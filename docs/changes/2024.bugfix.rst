@@ -1,0 +1,1 @@
+``std_makedesign`` now omits a named variable if its field is empty in every dataset and trial. A name found in no dataset or trial still raises ``ValueError``.
