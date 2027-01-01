@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -796,18 +797,18 @@ def _format_channel_history_value(channels: Any) -> str:
     return _format_reref_history_value(channels)
 
 
-def _format_reref_history_value(value: Any) -> str:
+def _format_reref_history_value(value: Any, *, number_formatter=None) -> str:
     return format_history_value(
         value,
         cell_for_sequence="any_strings",
         string_separator=",",
         none_as_empty=True,
-        dict_formatter=_format_history_struct,
-        number_formatter=_format_history_number,
+        dict_formatter=partial(_format_history_struct, number_formatter=number_formatter),
+        number_formatter=number_formatter or _format_history_number,
     )
 
 
-def _format_history_struct(values: list[dict[str, Any]]) -> str:
+def _format_history_struct(values: list[dict[str, Any]], *, number_formatter=None) -> str:
     if not values:
         return "struct([])"
     fields: list[str] = []
@@ -816,15 +817,16 @@ def _format_history_struct(values: list[dict[str, Any]]) -> str:
             if field not in fields:
                 fields.append(field)
 
+    format_value = partial(_format_reref_history_value, number_formatter=number_formatter)
     parts = []
     for field in fields:
         contents = [loc.get(field, []) for loc in values]
         if len(contents) == 1 and _is_number_or_empty(contents[0]):
-            parts.append(f"'{field}',{_format_reref_history_value(contents[0])}")
+            parts.append(f"'{field}',{format_value(contents[0])}")
         elif len(contents) == 1 and isinstance(contents[0], np.ndarray) and contents[0].size == 0:
             parts.append(f"'{field}',[]")
         else:
-            parts.append(f"'{field}'," + "{" + ",".join(_format_reref_history_value(item) for item in contents) + "}")
+            parts.append(f"'{field}'," + "{" + ",".join(format_value(item) for item in contents) + "}")
     return "struct(" + ",".join(parts) + ")"
 
 

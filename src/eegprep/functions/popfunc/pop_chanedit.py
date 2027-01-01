@@ -1102,7 +1102,7 @@ def _wrap_degrees(value: float) -> float:
 def _history_command(options: list[tuple[str, Any]], chaninfo: Mapping[str, Any] | None = None) -> str:
     if not options:
         return ""
-    pieces = [_format_history_struct([dict(chaninfo)])] if chaninfo else []
+    pieces = [_format_history_struct([dict(chaninfo)], number_formatter=_matlab_num2str)] if chaninfo else []
     for key, value in options:
         if key == "changefield":
             for item in _as_command_list(value):

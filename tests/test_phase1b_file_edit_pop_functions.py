@@ -649,6 +649,9 @@ def test_pop_chanedit_list_history_replays_input_chaninfo():
     assert [loc["labels"] for loc in updated["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
     assert updated["nosedir"] == "+Y"
     assert updated["plotrad"] == 0.8
+    # EEGLAB R2025b replays the num2str values from vararg2str, not the original doubles.
+    assert [loc["X"] for loc in updated["nodatchans"]] == [9.0716, 0.040403, 0.040403]
+    assert [loc["Z"] for loc in updated["nodatchans"]] == [-2.3598, -3.2516, -3.2516]
 
 
 def test_pop_chanedit_list_edits_fiducial_after_data_channels():
