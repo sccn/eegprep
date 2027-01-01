@@ -1074,9 +1074,6 @@ def bids_preproc(
                         report["ChannelSelection"] = {"Applied": False}
                     return EEG
 
-                if SkipIfPresent and not os.path.exists(fpath_cln):
-                    # an .fdt left without its .set may hold the only copy of the samples
-                    _check_read_access(fpath_cln)
                 if reuse_cleaned:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:
