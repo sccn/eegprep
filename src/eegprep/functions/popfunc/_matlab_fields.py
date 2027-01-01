@@ -67,6 +67,33 @@ def _mat5_string_table(workspace):
         raise ValueError("Invalid MCOS workspace") from exc
 
 
+def _struct_fields(value):
+    if isinstance(value, np.ndarray) and value.size == 1 and isinstance(value.item(), mat_struct):
+        return vars(value.item())
+    return {}
+
+
+def has_string_event_types(loaded: dict) -> bool:
+    """Check the first 100 event types before MATLAB strings become plain text."""
+    if _WORKSPACE not in loaded:
+        return False
+    fields = _struct_fields(loaded.get("EEG")) or loaded
+    events = fields.get("event")
+    if not isinstance(events, np.ndarray):
+        return False
+    return any(
+        _mcos_payload(getattr(event, "type", None), "string") is not None for event in events.ravel(order="F")[:100]
+    )
+
+
+def _prefix_string_labels(raw, channels):
+    if isinstance(channels, dict):
+        channels = [channels]
+    for record, channel in zip(raw.ravel(order="F"), channels):
+        if _mcos_payload(getattr(record, "labels", None), "string") is not None and isinstance(channel["labels"], str):
+            channel["labels"] = "E" + channel["labels"]
+
+
 def dataset_from_mat(loaded: dict) -> dict:
     """Return the EEG dictionary stored in a MAT v5/v7 file."""
     table = None
@@ -77,12 +104,27 @@ def dataset_from_mat(loaded: dict) -> dict:
             table = _mat5_string_table(loaded.get(_WORKSPACE))
         return resolve_string_stub(stub, table, field)
 
-    fields = {key: value for key, value in loaded.items() if key not in _MAT_META}
-    if "EEG" in fields:
-        dataset = convert_matlab(fields["EEG"], "EEG", lookup)
-        if isinstance(dataset, dict):
-            return dataset
-    return {key: convert_matlab(value, key, lookup) for key, value in fields.items()}
+    fields = _struct_fields(loaded.get("EEG"))
+    if fields:
+        dataset = _struct_dict(loaded["EEG"].item(), lookup)
+    else:
+        fields = loaded
+        dataset = {key: convert_matlab(value, key, lookup) for key, value in fields.items() if key not in _MAT_META}
+
+    if table is None:
+        return dataset
+
+    # eeg_checkset.m discards non-char dataset names. Only nonempty chanlocs
+    # trigger eeg_checkchanlocs.m, which combines data channels and fiducials.
+    if _mcos_payload(fields.get("setname"), "string") is not None:
+        dataset["setname"] = ""
+    channels = dataset.get("chanlocs")
+    if isinstance(channels, list) and channels:
+        _prefix_string_labels(fields["chanlocs"], channels)
+        info = _struct_fields(fields.get("chaninfo"))
+        if "nodatchans" in info:
+            _prefix_string_labels(info["nodatchans"], dataset["chaninfo"]["nodatchans"])
+    return dataset
 
 
 def convert_matlab(value, field: str | None = None, lookup=None):
@@ -203,12 +245,12 @@ def _unwrap(value, field, lookup):
         if stub is not None:
             return lookup(stub.ravel(order="F"), field)
     if isinstance(value, mat_struct):
-        return _struct_dict(value, field, lookup)
+        return _struct_dict(value, lookup)
     if isinstance(value, np.ndarray):
         if value.size == 0:
             return matlab_empty(value)
         if value.dtype == object:
-            return _unwrap_object(value, field, lookup)
+            return _unwrap_object(value, lookup)
         if value.dtype.kind in "SU":
             return _unwrap_char(value)
         return value
@@ -221,7 +263,7 @@ def _vector_shape(shape: tuple[int, ...]) -> bool:
     return len(shape) <= 1 or (len(shape) == 2 and (shape[0] == 1 or shape[1] == 1))
 
 
-def _unwrap_object(value: np.ndarray, field, lookup):
+def _unwrap_object(value: np.ndarray, lookup):
     if not _vector_shape(value.shape):
         grid = np.empty(value.shape, dtype=object)
         flat = value.reshape(-1, order="F")
@@ -231,25 +273,20 @@ def _unwrap_object(value: np.ndarray, field, lookup):
         return grid
     items = value.reshape(-1, order="F")
     if len(items) and all(isinstance(item, mat_struct) for item in items):
-        records = [_struct_dict(item, field, lookup) for item in items]
+        records = [_struct_dict(item, lookup) for item in items]
         if value.shape in {(1, 1), (1,), ()}:
             return records[0]
         return records
     return [convert_matlab(item, lookup=lookup) for item in items]
 
 
-def _struct_dict(value: mat_struct, field, lookup) -> dict:
+def _struct_dict(value: mat_struct, lookup) -> dict:
     converted = {}
     for name in getattr(value, "_fieldnames"):
         if name == "tracking":
             converted[name] = "<unsupported>"
         else:
-            raw = getattr(value, name)
-            item = convert_matlab(raw, name, lookup)
-            # eeg_checkchanlocs.m prefixes non-char labels, including MATLAB string scalars.
-            if field == "chanlocs" and name == "labels" and isinstance(raw, MatlabOpaque) and isinstance(item, str):
-                item = "E" + item
-            converted[name] = item
+            converted[name] = convert_matlab(getattr(value, name), name, lookup)
     return converted
 
 

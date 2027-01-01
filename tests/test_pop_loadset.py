@@ -61,6 +61,21 @@ def test_mat7_string_dataset_fields():
     assert eeg['etc']['labels'] == 'Cz'
 
 
+@pytest.mark.parametrize('filename', ['mat7_checkset.set', 'mat7_checkset_wrapped.set'])
+def test_mat7_string_checkset(filename, caplog):
+    # MATLAB R2025b saved the same dataset with -v7 -struct and as a single EEG variable.
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        eeg = pop_loadset(Path(__file__).parent / 'fixtures' / filename)
+    assert [channel['labels'] for channel in eeg['etc']['chanlocs']] == ['Cz', 'Pz']
+    assert [channel['labels'] for channel in eeg['chanlocs']] == ['ECz', 'Pz']
+    assert eeg['chaninfo']['nodatchans']['labels'] == 'ENz'
+    assert eeg['chaninfo']['nodatchans']['type'] == 'FID'
+    assert eeg['setname'] == ''
+    assert eeg['etc']['setname'] == 'nested'
+    assert [(event['type'], event['latency'], event['code']) for event in eeg['event']] == [('b', 5, 34), ('a', 6, 12)]
+    assert "eeg_checkset note: events' order (re)sorted by time" in caplog.messages
+
+
 @pytest.mark.parametrize('damage', ['missing_workspace', 'invalid_id'])
 def test_mat7_string_reference_error(damage):
     path = Path(__file__).parent / 'fixtures' / 'mat7_strings.set'

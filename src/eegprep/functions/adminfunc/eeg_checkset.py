@@ -218,7 +218,10 @@ def _eventconsistency(EEG):
     _fill_missing_durations(events)
 
     # 7. Sort events by epoch, then latency
-    events.sort(key=_event_sort_key)
+    ordered = sorted(events, key=_event_sort_key)
+    if any(before is not after for before, after in zip(events, ordered)):
+        logger.info("eeg_checkset note: events' order (re)sorted by time")
+    events = ordered
 
     # 8. Clamp first event latency to >= 0.5  (MATLAB lines 600-604)
     if events and 'latency' in events[0]:

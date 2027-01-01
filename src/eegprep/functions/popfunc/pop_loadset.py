@@ -13,7 +13,7 @@ from scipy.io.matlab import MatlabOpaque, MatReadError, MatReadWarning, varmats_
 from eegprep.functions.adminfunc.storage import memmap_fdt, read_fdt
 from eegprep.functions.guifunc.file_dialogs import choose_input_file
 from eegprep.functions.popfunc._file_io import ur_indices_to_zero_based
-from eegprep.functions.popfunc._matlab_fields import dataset_from_mat, normalize_icachansind
+from eegprep.functions.popfunc._matlab_fields import dataset_from_mat, has_string_event_types, normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import (
     format_history_value,
     is_on,
@@ -92,6 +92,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
         f"pop_loadset: {file_path!r} is not a valid MATLAB .set dataset (MAT file). "
         "Re-export the dataset from its source or restore an intact copy."
     )
+    checks = ()
     if loaded_with_h5:
         try:
             EEG = _read_set_h5(file_path)
@@ -108,6 +109,9 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
         except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError) as exc:
             raise ValueError(read_error) from exc
         EEG = dataset_from_mat(loaded)
+        if has_string_event_types(loaded):
+            logger.warning("Warning: converting all event types to strings")
+            checks = ("eventconsistency",)
     if isinstance(EEG, dict) and "comments" in EEG:
         EEG["comments"] = _join_comment_matrix(EEG["comments"])
     if not {'data', 'nbchan', 'pnts', 'srate'}.issubset(EEG):
@@ -154,7 +158,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     # supplies missing urchanlocs, so the second sees an empty table.
     if loadmode in (None, "all"):
         EEG.setdefault("urchanlocs", [])
-    EEG = eeg_checkset(EEG)
+    EEG = eeg_checkset(EEG, *checks)
     if channel_selection:
         _select_loaded_channels(EEG, channel_selection)
     EEG.pop("changes_not_saved", None)
