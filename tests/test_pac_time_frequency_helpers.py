@@ -158,9 +158,9 @@ def _pac_clusters(folder, *subjects):
     return study, datasets
 
 
-def _save_icapac(path, *, phase=10, offset=0, freqs=(20, 26, 34, 40), **pairs):
-    times = np.arange(-200, 1001, 50) + offset
-    freqs = np.asarray(freqs)
+def _save_icapac(path, *, phase=10, offset=0, freqs=(20, 26, 34, 40), dtype=None, **pairs):
+    times = (np.arange(-200, 1001, 50) + offset).astype(dtype)
+    freqs = np.asarray(freqs, dtype=dtype)
     parameters = np.array(["freqphase", phase, "method", "mi"], dtype=object)
     savemat(path, dict(times=times, freqs=freqs, parameters=parameters, **pairs), appendmat=False)
     return times, freqs
@@ -266,6 +266,20 @@ def test_std_readpac_icapac_pairs_follow_subject_then_phase_then_amplitude(tmp_p
     np.testing.assert_array_equal(t, times)
     _, means, _, _ = std_readpac(study, datasets, clusters1=1, clusters2=2, onepersubj="on")
     np.testing.assert_array_equal(means[0][:, 0, 0], [1, 23])
+
+
+@pytest.mark.parametrize("offsets", [(200, 201), (201, 200)])
+def test_std_readpac_joins_unsigned_times_within_one_sample(tmp_path, offsets):
+    # MATLAB v6 and v7 files store whole-number doubles as uint16, and loadmat returns them as such.
+    study, datasets = _pac_clusters(tmp_path, "S1", "S10")
+    pair = np.ones((4, 25))
+    times, freqs = _save_icapac(tmp_path / "S1.icapac", offset=offsets[0], dtype=np.uint16, comp1_2_pac=pair)
+    _save_icapac(tmp_path / "S10.icapac", offset=offsets[1], dtype=np.uint16, comp1_2_pac=2 * pair)
+
+    _, data, t, f = std_readpac(study, datasets, clusters1=1, clusters2=2)
+    np.testing.assert_array_equal(data[0], [pair, 2 * pair])
+    np.testing.assert_array_equal(t, times.astype(float), strict=True)
+    np.testing.assert_array_equal(f, freqs.astype(float), strict=True)
 
 
 def test_std_readpac_icapac_rejects_missing_pairs_incompatible_files_and_multiple_cells(tmp_path):

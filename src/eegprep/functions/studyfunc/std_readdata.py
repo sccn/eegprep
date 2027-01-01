@@ -418,8 +418,9 @@ def _read_icapac(eeg: dict[str, Any], components1: np.ndarray, components2: np.n
         if name not in saved:
             raise ValueError(f"{path} does not contain {name}")
 
-    times = np.ravel(saved["times"])
-    freqs = np.ravel(saved["freqs"])
+    # loadmat keeps the unsigned integers that MATLAB stores for whole numbers, and their differences wrap.
+    times = np.ravel(saved["times"]).astype(float)
+    freqs = np.ravel(saved["freqs"]).astype(float)
     cells = np.asarray(saved["parameters"], dtype=object).ravel()
     parameters = {
         str(np.asarray(key).item()): np.ravel(value).tolist()
