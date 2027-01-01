@@ -23,8 +23,8 @@ dataset as a new one, and records the same history command as the menu.
 Cancel leaves ``EEG`` as it was. Without a display, for example over SSH,
 pass the file name instead: ``EEG = pop_loadset("data.set")``.
 
-``pop_loadset`` records ``loadmode`` and ``verbose`` in history when you supply
-them, even if you choose the defaults ``loadmode="all"`` and ``verbose="on"``.
+The history command for ``pop_loadset`` keeps options in the order you supplied
+them, with lowercase names and the original letter case of string values.
 If you pass only a file name, history contains just the file name and path.
 
 File > Import data > Using the MNE-IO interface opens ``pop_mneio`` for

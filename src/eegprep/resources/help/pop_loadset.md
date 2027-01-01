@@ -22,6 +22,8 @@ Called without a file name, `pop_loadset` opens the file chooser and returns
 display it raises an error that asks for the file name. `return_com=True` also
 returns the history command that reloads the same file, for example
 `EEG = pop_loadset('filename', 'sample.set', 'filepath', '/data');`.
+History keeps options in the order you supplied them, with lowercase names
+and the original letter case of string values.
 
 `loadmode="info"` loads the dataset metadata while leaving `EEG["data"]` as
 the stored data filename when that sidecar exists, or `"in set file"` when the
