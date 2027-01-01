@@ -869,6 +869,24 @@ def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
     _, indexed = pop_importbids(root, sessions=[1], outputdir=tmp_path / "indexed")
     assert {row["filename"]: row["session"] for row in indexed} == pre
 
+    unlabeled = tmp_path / "unlabeled"
+    unlabeled.mkdir()
+    shutil.copy(root / "dataset_description.json", unlabeled)
+    for run, label in enumerate(("post", "pre"), start=1):
+        folder = unlabeled / "sub-01" / f"ses-{label}" / "eeg"
+        folder.mkdir(parents=True)
+        pop_saveset(_eeg(), folder / f"sub-01_task-rest_run-{run}_eeg.set")
+
+    _, selected, command = pop_importbids(unlabeled, sessions=[1], outputdir=tmp_path / "one", return_com=True)
+    assert [(e["filename"], e["session"]) for e in selected] == [("sub-01_task-rest_run-2_eeg.set", 1)]
+    assert "'sessions', {'ses-pre'}" in command
+
+    _, selected, command = pop_importbids(
+        unlabeled, sessions=[0, 1], runs=[2], outputdir=tmp_path / "both", return_com=True
+    )
+    assert [e["session"] for e in selected] == [2]
+    assert "'sessions', {'ses-post' 'ses-pre'}" in command
+
     monkeypatch.chdir(root / recording.parent)
     single = pop_importbids(recording.name)
     assert (single["session"], single["run"]) == (2, 2)

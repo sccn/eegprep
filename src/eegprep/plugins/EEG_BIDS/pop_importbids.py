@@ -107,26 +107,31 @@ def pop_importbids(
             f"pop_importbids: no supported EEG files found in {source}. "
             "Point it at a BIDS folder that contains .set, .edf, .bdf, or .vhdr files."
         )
+    session_files = files
     for key, token in (("sessions", "ses-"), ("recordings", "recording-"), ("tasks", "task-")):
         if any(isinstance(item, int) for item in list_filters.get(key, ())):
-            label_files = files
             if key == "sessions" and source.is_dir() and list_filters.keys() & {"runs", "tasks", "recordings"}:
                 # Session indices apply after subject selection, before the later file filters.
-                label_files = bids_list_eeg_files(
+                session_files = bids_list_eeg_files(
                     str(source),
                     subjects=list_filters.get("subjects", ()),
                     sessions=list_filters["sessions"],
                     ignore_missing_entities=False,
                 )
+            label_files = session_files if key == "sessions" else files
             labels = sorted({_entity_value(Path(file).name, token) for file in label_files} - {""})
             list_filters[key] = history_options["bidstask" if key == "tasks" else key] = labels
     selected_folders = None
     if "sessions" in list_filters:
         # EEGLAB intersects session folder names (pop_importbids.m line 311).
         folders = [f"ses-{label}" for label in list_filters["sessions"]]
-        history_options["sessions"] = folders
         if source.is_dir():
+            # A session folder can differ from the filename label or be its only source.
+            imported = (_session_folder(Path(file).absolute().parent) for file in session_files)
+            actual = {folder.name for folder in imported if folder is not None}
+            folders.extend(sorted(actual.difference(folders)))
             selected_folders = set(folders)
+        history_options["sessions"] = folders
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
         _set_session_and_run(eeg, Path(filename).absolute(), selected_folders)
