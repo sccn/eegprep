@@ -16,6 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from scipy.stats import ttest_ind, ttest_rel
 
 import eegprep
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
@@ -199,6 +200,21 @@ def position_study(tmp_path):
     study, alleeg = pop_study(None, [eeg], name="demo")
     study, _ = eegprep.std_maketrialinfo(study, alleeg)
     return study, alleeg
+
+
+def test_singletrials_numeric_factor_uses_design_pairing(position_study):
+    study, alleeg = position_study
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on", savetrials="on")
+    options = dict(channels=["Cz"], singletrials="on", condstats="on", method="param", noplot="on", return_stats=True)
+    # Equal counts do not make the two positions paired in EEGLAB.
+    result = std_erpplot(study, alleeg, **options)
+    expected = ttest_ind(*result[1], axis=-1, equal_var=False).pvalue
+    np.testing.assert_allclose(result[-3][0].squeeze(), expected, rtol=0, atol=1e-5)
+
+    study["design"][0]["variable"][0]["pairing"] = "on"
+    paired = std_erpplot(study, alleeg, **options)
+    np.testing.assert_allclose(paired[-3][0].squeeze(), ttest_rel(*paired[1], axis=-1).pvalue, rtol=0, atol=1e-5)
 
 
 @pytest.mark.parametrize(
