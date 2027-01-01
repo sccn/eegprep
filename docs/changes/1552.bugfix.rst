@@ -1,0 +1,1 @@
+``pop_load_frombids`` with ``bidsevent="merge"`` no longer adds copies of events when the recording stores its events out of order.
