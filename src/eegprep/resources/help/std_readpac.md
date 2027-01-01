@@ -6,7 +6,8 @@
 The cache must include `pacdata`, `pactimes`, and `pacfreqs`. EEGPrep does not
 interpret external PAC or LIMO sidecar files as native cache data. Use
 `timerange`, `freqrange`, `channels1`, and `channels2` to slice cached channel
-PAC results.
+PAC results. In `std_readpac`, `channels2` accepts phase channel
+labels from `ALLEEG` or channel numbers starting at 1.
 
 A cache computed from other datasets (after a dataset was removed, replaced,
 or reordered) raises an error. Run `std_pac` again to update it.
