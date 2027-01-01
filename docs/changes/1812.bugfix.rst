@@ -1,0 +1,2 @@
+STUDY channel scalp maps now show conditions side by side when there are
+at least as many conditions as groups. The first group appears at the top.

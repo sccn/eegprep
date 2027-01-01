@@ -563,6 +563,10 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
+Channel scalp maps show conditions from left to right and groups from top
+to bottom when there are at least as many conditions as groups. When there
+are more groups, groups run from left to right and conditions run from top
+to bottom. Only conditions and groups with data are counted.
 With ``scalp="on"``, ``std_precomp`` stores the original component maps in
 ``STUDY["cluster"][0]["topodata"]``. You can plot the parent cluster again
 or use ``std_readtopo`` to read the original maps for the parent or a child
