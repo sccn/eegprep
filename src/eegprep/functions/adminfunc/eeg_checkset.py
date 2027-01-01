@@ -817,7 +817,7 @@ def eeg_checkset(EEG, *checks):
                 EEG['epoch'] = np.array(epoch_list, dtype=object)
 
             tmpevent = EEG['event']
-            eventepoch = np.array([e.get('epoch', 1) for e in tmpevent])
+            eventepoch = np.array([e.get('epoch', 0) for e in tmpevent])
 
             epochevent = []
             for k in range(EEG['trials']):

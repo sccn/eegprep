@@ -1,0 +1,1 @@
+``eeg_checkset`` no longer links an event without an ``epoch`` field to trial 1. The event stays in ``EEG['event']`` and belongs to no trial.
