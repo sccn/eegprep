@@ -904,6 +904,22 @@ def test_import_rejects_zero_before_writing(filtered_bids_root, tmp_path, subjec
     assert not (filtered_bids_root / "derivatives").exists()
 
 
+def test_import_accepts_participant_folders_named_in_tsv(tmp_path):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Rest", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\nS01\nS02\n", encoding="utf-8")
+    for subject, sample in [("S01", 222), ("S02", 223)]:
+        folder = root / subject / "eeg"
+        folder.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"][0, 0] = sample
+        pop_saveset(eeg, folder / f"{subject}_task-rest_eeg.set")
+
+    _, datasets = pop_importbids(root, outputdir=tmp_path / "output")
+    assert [eeg["data"][0, 0] for eeg in datasets] == [222, 223]
+
+
 @pytest.mark.parametrize("filters", [{}, {"subjects": ["02"]}, {"subjects": [1]}])
 def test_import_rejects_subject_folder_before_writing(tmp_path, filters):
     subject = _three_task_bids(tmp_path) / "sub-01"

@@ -3,8 +3,9 @@
 `pop_importbids` loads one or more supported EEG files from a BIDS dataset or a
 single BIDS EEG file. To import a folder from the GUI, choose **File > Import BIDS folder to STUDY**.
 
-Choose the BIDS root that directly contains the `sub-*` folders. Selecting a
-participant folder such as `bids_root/sub-01` raises an error. To import just
+Choose the BIDS root that directly contains the `sub-*` folders or the folders
+named in the `participant_id` column of `participants.tsv`. Selecting a participant
+folder such as `bids_root/sub-01` raises an error. To import just
 the first participant, use `subjects=[1]` at the root. For one recording,
 pass the EEG file itself.
 

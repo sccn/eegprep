@@ -19,7 +19,7 @@ from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc._study_utils import ensure_study
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
-from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table, read_bids_text
 
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
 _FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
@@ -44,7 +44,8 @@ def pop_importbids(
 ) -> Any:
     """Load one or more EEG files from a BIDS dataset.
 
-    Pass the BIDS root that directly contains the ``sub-*`` folders.
+    Pass the BIDS root that directly contains the ``sub-*`` folders or
+    the participant folders named in ``participants.tsv``.
     Use ``subjects=[1]`` at the root to select the first participant, or
     pass a single EEG file to load one recording.
 
@@ -97,10 +98,10 @@ def pop_importbids(
     study_name = str(study_name or source.name)
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
-        if not any(child.is_dir() for child in source.glob("sub-*")):
+        if not _has_participant_folder(source):
             raise ValueError(
                 f"pop_importbids: {source} has no participant folders. "
-                "Select the BIDS root that directly contains the sub-* folders."
+                "Select the BIDS root containing sub-* folders or folders named in participants.tsv."
             )
         if list_filters.get("subjects"):
             list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
@@ -476,6 +477,17 @@ def _participant_indices(text: str) -> list[int]:
             )
         indices.append(int(token))
     return indices
+
+
+def _has_participant_folder(source: Path) -> bool:
+    if any(child.is_dir() for child in source.glob("sub-*")):
+        return True
+    table = source / "participants.tsv"
+    if not table.is_file():
+        return False
+    rows = csv.DictReader(read_bids_text(table).splitlines(), delimiter="\t")
+    names = {row.get("participant_id") for row in rows}
+    return any(child.name in names and child.is_dir() for child in source.iterdir())
 
 
 def _indexed_participants(source: Path) -> list[str]:
