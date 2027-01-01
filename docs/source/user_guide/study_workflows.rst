@@ -534,16 +534,20 @@ default) uses one mask for the selected factor across all panels.
 within each condition. The same choice controls the white outlines when
 ``maskdata="off"``.
 
-When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
-still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
-If you request a condition or group comparison, they warn once with
-``No statistics possible for single subject STUDY``. If you select one subject
-explicitly, for example with ``subject="C01"``, the warning is
+When each design cell contains at most one subject, ``std_erspplot`` and
+``std_itcplot`` draw images and scalp maps of subject averages without
+significance masks. With ``return_stats=True``, ``pgroup``, ``pcond`` and
+``pinter`` are empty lists. The saved statistics settings stay in effect
+for later plots.
+
+For images, a condition or group comparison triggers one warning,
+``No statistics possible for single subject STUDY``. This also applies with
+``plotsubjects="on"`` or ``mode="apart"``. If you explicitly select one
+subject, for example with ``subject="C01"``, the warning changes to
 ``No statistics for single subject/component``.
 
-The images have no significance masks. With ``return_stats=True``, ``pgroup``,
-``pcond`` and ``pinter`` are empty lists. The saved statistics settings stay
-in effect for later plots.
+For scalp maps, a comparison triggers a warning only when you explicitly
+select one subject. The message is ``No statistics for single subject/component``.
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``

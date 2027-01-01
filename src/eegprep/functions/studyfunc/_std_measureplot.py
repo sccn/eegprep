@@ -154,7 +154,7 @@ def std_measureplot(
     if effect not in {"main", "marginal"}:
         raise ValueError("effect must be 'main' or 'marginal'")
     topography = _topography_requested(parameters, datatype)
-    averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
+    averaged_tf = datatype in {"ersp", "itc"} and not is_on(stats_config.get("singletrials"))
     statistics = []
     warned = False
     for item in grouped:
@@ -165,7 +165,7 @@ def std_measureplot(
             if not warned:
                 if len(_subject_values(subject)) == 1:
                     logger.warning("No statistics for single subject/component")
-                else:
+                elif not topography:
                     logger.warning("No statistics possible for single subject STUDY")
                 warned = True
             result = std_stat(item.cells, stats_config, condstats="off", groupstats="off", return_result=True)

@@ -1118,15 +1118,16 @@ def test_maskdata_matches_std_plottf(case, datatype, cond, group, effect, alpha,
         plt.close(figure)
 
 
+_MAP_OPTIONS = {"channels": [1, 2, 3, 4, 5, 6], "topotime": [0, 200], "topofreq": [8, 20], "return_stats": True}
 _SINGLE_SUBJECT_MESSAGE = "No statistics possible for single subject STUDY"
 
 
-def _tf_study(*, single_subject=True):
+def _tf_study(*, channels=(1,), single_subject=True):
     study, alleeg = _factorial_study()
     if single_subject:
         study, alleeg = pop_study(None, [eeg for eeg in alleeg if eeg["subject"] == "C01"])
     params = {"cycles": 0, "padratio": 4, "freqs": [8, 28], "nfreqs": 6, "freqscale": "linear", "timesout": 10}
-    return std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=params)
+    return std_precomp(study, alleeg, channels, ersp="on", itc="on", erspparams=params)
 
 
 @pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
@@ -1320,6 +1321,49 @@ def test_single_subject_tf_draws_both_unmasked_images(plot, maskdata, plotsubjec
                 assert not axis.lines
                 assert not np.ma.is_masked(mesh.get_array())
                 np.testing.assert_array_equal(mesh.get_array(), baseline.collections[0].get_array())
+        finally:
+            plt.close(figure)
+    finally:
+        plt.close(reference)
+
+
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+@pytest.mark.parametrize(
+    "single_subject, subject", [(True, None), (True, "C01"), (False, "C01"), (False, ["C01", "P01"])]
+)
+def test_tf_map_single_case_statistics(plot, single_subject, subject, caplog):
+    study, alleeg = _tf_study(channels=_MAP_OPTIONS["channels"], single_subject=single_subject)
+    options = dict(_MAP_OPTIONS, subject=subject, noplot="on")
+    expected = plot(study, alleeg, **options, condstats="off", groupstats="off")
+    caplog.clear()
+    comparison = {"groupstats": "on"} if isinstance(subject, list) else {"condstats": "on"}
+    result = plot(study, alleeg, **options, **comparison)
+
+    assert result[4:7] == ([], [], [])
+    assert caplog.messages == (["No statistics for single subject/component"] if subject == "C01" else [])
+    for actual_row, expected_row in zip(result[1], expected[1], strict=True):
+        for actual_cell, expected_cell in zip(actual_row, expected_row, strict=True):
+            np.testing.assert_array_equal(actual_cell, expected_cell)
+    np.testing.assert_array_equal(result[2], expected[2])
+    np.testing.assert_array_equal(result[3], expected[3])
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("plot", [std_erspplot, std_itcplot])
+def test_tf_map_single_case_panels(plot):
+    study, alleeg = _tf_study(channels=_MAP_OPTIONS["channels"])
+    reference = plot(study, alleeg, **_MAP_OPTIONS, condstats="off")[-1]
+    try:
+        figure = plot(study, alleeg, **_MAP_OPTIONS, condstats="on")[-1]
+        try:
+            images = [image for axis in figure.axes for image in axis.images]
+            expected = [image for axis in reference.axes for image in axis.images]
+            assert len(images) == 2
+            for actual, baseline in zip(images, expected, strict=True):
+                np.testing.assert_array_equal(actual.get_array(), baseline.get_array())
+            stats = figure.eegprep_plot_metadata["statistics"]
+            assert stats.pgroup == stats.pcond == stats.pinter == []
+            assert stats.groupmask == stats.condmask == stats.intermask == []
         finally:
             plt.close(figure)
     finally:
