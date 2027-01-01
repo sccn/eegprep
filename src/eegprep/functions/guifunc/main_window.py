@@ -36,6 +36,7 @@ from eegprep.functions.guifunc.theme import (
     set_window_stylesheet,
 )
 from eegprep.functions.guifunc.warndlg2 import warndlg2
+from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 
 try:  # pragma: no cover - optional GUI dependency
     from PySide6 import QtCore, QtGui, QtWidgets
@@ -495,9 +496,9 @@ def _summary_for_session(session: EEGPrepSession) -> tuple[str, str, list[tuple[
             [
                 ("Study task name", str(study.get("task", ""))),
                 ("Nb of subjects", str(max(1, len(study.get("subject", []) or [])))),
-                ("Nb of conditions", _per_subject_count(study.get("condition", []) or [])),
-                ("Nb of sessions", _per_subject_count(study.get("session", []) or [])),
-                ("Nb of groups", _per_subject_count(study.get("group", []) or [])),
+                ("Nb of conditions", _per_subject_count(study, "condition")),
+                ("Nb of sessions", _per_subject_count(study, "session")),
+                ("Nb of groups", _per_subject_count(study, "group")),
                 ("Epoch consistency", _epoch_consistency(datasets)),
                 ("Channels per frame", _unique_values(datasets, "nbchan")),
                 ("Channel locations", _study_channel_locations(datasets)),
@@ -888,8 +889,10 @@ def _format_scalar(value: Any) -> str:
     return str(value)
 
 
-def _per_subject_count(values: Any) -> str:
-    return f"{max(1, len(values))} per subject"
+def _per_subject_count(study: dict[str, Any], field: str) -> str:
+    values = study.get(field) or []
+    suffix = " per subject" if std_checkconsist(study, "uniform", field) else " (some missing)"
+    return f"{max(1, len(values))}{suffix}"
 
 
 def _epoch_consistency(eeg_list: list[dict[str, Any]]) -> str:

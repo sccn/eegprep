@@ -55,6 +55,10 @@ Create a STUDY from loaded datasets:
 
    STUDY, ALLEEG, com = pop_study(None, ALLEEG, name="My study", return_com=True)
 
+For conditions, sessions, and groups, the main window shows ``per subject`` when
+each value has the same number of distinct subjects. It shows ``(some missing)``
+when those subject counts differ.
+
 In the ``pop_study`` dialog (``File > Create study > Using all loaded datasets``
 and ``Study > Edit study info``), browsing for a ``.set`` file loads its header
 and populates subject, session, run, condition, and group immediately. Use

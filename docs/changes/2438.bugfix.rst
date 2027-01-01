@@ -1,0 +1,2 @@
+The STUDY main window now shows ``(some missing)`` when conditions, sessions,
+or groups have unequal subject counts.
