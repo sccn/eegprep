@@ -263,12 +263,14 @@ def pop_load_frombids(
             query = query_for_adjacent_fpath(source, suffix=suffix, extension=extension)
             run = query.get('run')
             missing = bids.layout.Query.NONE
+            if suffix == 'coordsystem':
+                # EEG-BIDS electrodeUnits requires the same space, including an absent label.
+                query.setdefault('space', missing)
             strict = query.copy()
             for key in ('recording', 'task', 'run'):
                 strict[key] = [query[key], missing] if key in query else missing
 
-            space = ('space',) if suffix == 'coordsystem' else ()
-            files = layout_get_lenient(layout, **strict, return_type='object', tolerate_missing=('desc', *space))
+            files = layout_get_lenient(layout, **strict, return_type='object', tolerate_missing=('desc',))
 
             def priority(candidate):
                 entities = candidate.entities
@@ -283,21 +285,23 @@ def pop_load_frombids(
                 best = max(map(priority, files))
                 matches = [file for file in files if priority(file) == best]
             else:
-                # EEGLAB takes the first available file. Even for a shared table,
-                # keep the EEG recording constraint when looking up its units.
-                if eeg_recording is None:
-                    query.pop('recording', None)
-                else:
-                    query['recording'] = [eeg_recording, missing]
+                # Keep the table's recording when relaxing task and run. A shared
+                # table inherits the EEG recording constraint for its units.
+                recording = query.get('recording', eeg_recording)
+                if recording is not None:
+                    query['recording'] = [recording, missing]
                 matches = layout_get_lenient(
                     layout,
                     **query,
                     return_type='object',
-                    tolerate_missing=('desc', 'task', 'run', *space),
+                    tolerate_missing=('desc', 'task', 'run'),
                     expect_one=True,
                 )
                 if not matches:
                     return None
+                if recording is not None:
+                    labeled = [file for file in matches if 'recording' in file.entities]
+                    matches = labeled or matches
                 warning(
                     f"Falling back to {matches[0].filename} because no {suffix} file matches "
                     f"the recording, task and run labels of {os.path.basename(source)}."

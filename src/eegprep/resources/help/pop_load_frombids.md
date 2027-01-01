@@ -33,13 +33,16 @@ With `bidschanloc=True`, a `recording-head` file uses its own
 `electrodes.tsv` if available, then a shared table. The selected table
 determines which `coordsystem.json` applies. A head table prefers a head
 JSON file, then a shared one. A shared table prefers a shared JSON file.
-In each search, a matching recording label takes priority, followed by
-the most matching task and run labels.
+The table and JSON file must have the same `space` label or both omit it.
+The importer prefers a matching recording label, then the most matching
+task and run labels.
 
 If no match or shared file exists, the importer can use a file for a
 different task or run. It can also use a labeled file when the source
-has no recording label. A warning names the file it uses. A head recording
-never takes positions or units from a file labeled `recording-arm`.
+has no recording label. Among fallback files, a matching recording still
+takes priority over a shared file. A warning names the file used.
+A head recording never takes positions or units from a file labeled
+`recording-arm`. A labeled table never takes units from another recording.
 
 If no compatible table exists or `bidschanloc=False`, the recording keeps
 its embedded positions. Without a compatible JSON file, the importer warns

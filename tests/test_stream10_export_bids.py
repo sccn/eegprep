@@ -453,6 +453,41 @@ def test_bids_import_prefers_the_value_column(tmp_path):
         ("plain_run", {"_run-01": 60}, ["_run-01"], "_run-01", "_run-01", 60),
         ("plain_task_json", {"": 60}, ["_task-rest"], "", "_task-rest", 60),
         ("run_json", {"": 60}, ["_run-01"], "", "_run-01", 60),
+        (
+            "plain_space",
+            {"_space-A": 60},
+            ["_task-rest_space-A", "_space-B"],
+            "_space-A",
+            "_task-rest_space-A",
+            60,
+        ),
+        (
+            "run_space",
+            {"_space-A": 60},
+            ["_run-01_space-A", "_space-B"],
+            "_space-A",
+            "_run-01_space-A",
+            60,
+        ),
+        (
+            "head_space",
+            {"_space-A": 60},
+            ["_recording-head_space-A", "_space-B"],
+            "_space-A",
+            "_recording-head_space-A",
+            60,
+        ),
+        ("plain_wrong_space", {"_space-A": 60}, ["_space-B"], "_space-A", None, 60),
+        ("plain_no_space", {"": 60}, ["_space-B"], "", None, 60),
+        (
+            "fallback_head",
+            {"_run-01": 60, "_run-01_recording-head": 70},
+            [""],
+            "_run-01_recording-head",
+            "",
+            70,
+        ),
+        ("plain_arm", {"_recording-arm": 90}, ["_recording-head"], "_recording-arm", None, 90),
         ("desc", {"": 60}, [""], "", "", 60),
         ("desc_json", {"_desc-cleaned": 60}, [""], "_desc-cleaned", "", 60),
         ("head_json", {"": 60}, ["_recording-head"], "", "_recording-head", 60),
@@ -479,9 +514,13 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
         metadata.update(DatasetType="derivative", GeneratedBy=[{"Name": "eegprep"}])
         description.write_text(json.dumps(metadata), encoding="utf-8")
     if not case.startswith("plain"):
-        tag = {"run": "_run-01_recording-head", "different_run": "_run-02", "run_json": "_run-01"}.get(
-            case, "_recording-head"
-        )
+        tag = {
+            "run": "_run-01_recording-head",
+            "different_run": "_run-02",
+            "run_json": "_run-01",
+            "run_space": "_run-01",
+            "fallback_head": "_run-02_recording-head",
+        }.get(case, "_recording-head")
         if case.startswith("desc"):
             tag += "_desc-cleaned"
         for path in folder.glob("*_task-rest_*"):
@@ -496,7 +535,8 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
             f"name\tx\ty\tz\nFz\t10\t20\t30\nCz\t40\t50\t{height}\n", encoding="utf-8"
         )
     for tag in systems:
-        units = "cm" if tag == "_recording-arm" and case.endswith("_json") else "mm"
+        wrong_frame = tag == "_space-B" or case == "plain_arm" or (tag == "_recording-arm" and case.endswith("_json"))
+        units = "cm" if wrong_frame else "mm"
         (folder / f"sub-01{tag}_coordsystem.json").write_text(
             json.dumps({"EEGCoordinateSystem": "CTF", "EEGCoordinateUnits": units}), encoding="utf-8"
         )
@@ -516,9 +556,9 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
             assert Path(report[key]) == folder.relative_to(root) / f"sub-01{tag}_{suffix}"
     assert not any("Found multiple BIDS" in message for message in report["Warnings"])
     fallbacks = [message for message in report["Warnings"] if "Falling back" in message]
-    if case in ("plain_foreign", "plain_task", "different_run", "plain_run"):
+    if case in ("plain_foreign", "plain_task", "different_run", "plain_run", "fallback_head", "plain_arm"):
         assert len(fallbacks) == 1 and Path(report["ElectrodesFrom"]).name in fallbacks[0]
-    elif case in ("plain_task_json", "run_json", "head_json"):
+    elif case in ("plain_task_json", "run_json", "head_json", "plain_space", "run_space", "head_space"):
         assert len(fallbacks) == 1 and Path(report["CoordsystemFrom"]).name in fallbacks[0]
     else:
         assert not fallbacks

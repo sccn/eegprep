@@ -1,5 +1,5 @@
 ``pop_load_frombids`` and ``pop_importbids`` now prefer the recording's
 electrode table, then a shared table, even without ``channels.tsv``.
-They warn when they use an electrode or coordinate system file with
-unmatched labels. They never use a file whose recording label conflicts
-with the EEG recording.
+They warn when they fall back to a file with unmatched labels.
+The coordinate system must match the table's space. Recording labels
+cannot conflict with the EEG file or the selected table.

@@ -240,6 +240,10 @@ With ``bidschanloc=True``, a file named
 a head JSON file, then a shared one. A shared table prefers a shared
 JSON file. Neither lookup needs a ``channels.tsv`` file.
 
+The JSON file must have the same ``space`` label as the electrode table.
+If the table has no space label, the JSON file must also have none.
+This prevents units or axes from another space from changing the positions.
+
 The importer first looks for files whose recording, task and run labels
 match the source or are absent. The source is the EEG file for the table
 and the table for the JSON file. A matching recording takes priority,
@@ -247,6 +251,9 @@ followed by the greatest number of matching task and run labels.
 
 If that search fails, the importer relaxes the task and run filters.
 It can also use a labeled file when the source lacks a recording label.
+Among fallback files, a matching recording still takes priority over a
+shared file. The JSON file cannot contradict the recording label of the
+selected table, even if the EEG filename has no recording label.
 A warning names the file it uses. For example, a shared electrode table
 can use the only ``task-rest_coordsystem.json`` file in the folder.
 A ``recording-head`` EEG never takes positions or units from
