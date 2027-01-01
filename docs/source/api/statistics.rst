@@ -15,9 +15,10 @@ Condition Tests
 In a one-way unpaired ANOVA, the F statistic is undefined at any point where
 all observations across all groups are identical, because both sums of squares
 are zero. Both ``anova1_cell`` and ``statcond`` return ``NaN`` for F at that
-point. ``statcond`` also returns ``NaN`` for the p-value and marks the point as
-nonsignificant when you specify ``alpha``. Other points in the same arrays are
-unaffected.
+point. ``statcond`` also returns ``NaN`` for the p-value, except in permutation
+and bootstrap tests with ``cluster="on"``, where the p-value is 1 as in EEGLAB.
+It marks the point as nonsignificant when you specify ``alpha``. Other points in
+the same arrays are unaffected.
 
 ``statcond(..., return_resampling_array=True)`` returns a
 ``SurrogateDistribution``. With ``arraycomp="on"`` (the default), it contains
