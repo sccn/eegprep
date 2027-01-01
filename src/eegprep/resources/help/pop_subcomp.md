@@ -27,6 +27,8 @@ Behavior:
   from all components.
 - After reconstruction, EEGPrep appends " pruned with ICA" to the set name
   and clears ICA activations and all rejection marks.
+- A direct call to `pop_subcomp` on two or more datasets marks every returned
+  dataset as unsaved, even when no components were removed from it.
 - With `plotag=1`, EEGPrep opens a before/after scrolling browser: black traces
   show the original channel data and red `data2` traces show the data after
   removing the selected components.

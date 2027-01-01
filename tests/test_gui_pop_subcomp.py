@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc.spec import controls_by_tag
@@ -35,6 +36,24 @@ def _eeg():
             }
         },
     }
+
+
+@pytest.mark.parametrize(
+    ("flags", "components", "keepcomp", "saved"),
+    [
+        pytest.param([[0, 0, 0], [1, 0, 0]], [], 0, "no", id="one-dataset-flagged"),
+        pytest.param([[], [1, 0, 0]], [], 0, "no", id="one-dataset-without-flags"),
+        pytest.param([[0, 0, 0], [0, 0, 0]], [1, 2, 3], 1, "no", id="retain-all"),
+        pytest.param([[1, 0, 0]], [], 0, "yes", id="list-of-one"),
+    ],
+)
+def test_group_results_are_marked_unsaved(flags, components, keepcomp, saved):
+    group = [dict(_eeg(), saved="yes", reject={"gcompreject": np.array(flag, dtype=bool)}) for flag in flags]
+
+    outputs = pop_subcomp(group, components, 0, keepcomp)
+
+    assert [output["saved"] for output in outputs] == [saved] * len(group)
+    assert [item["saved"] for item in group] == ["yes"] * len(group)
 
 
 class PopSubcompGuiTests(unittest.TestCase):

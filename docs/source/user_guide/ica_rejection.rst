@@ -191,6 +191,9 @@ components were retained, leaves the data unchanged, and returns an empty
 history command when ``return_com=True``. The development version of EEGLAB
 does the same since December 27, 2026. Earlier versions raise an error.
 
+A direct call to ``pop_subcomp`` on two or more datasets marks every returned
+dataset as unsaved, even when no components were removed from it.
+
 ``pop_iclabel`` stores class probabilities in
 ``EEG["etc"]["ic_classification"]["ICLabel"]["classifications"]``. The class
 order is Brain, Muscle, Eye, Heart, Line Noise, Channel Noise, and Other.
