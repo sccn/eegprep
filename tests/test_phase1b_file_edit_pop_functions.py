@@ -18,7 +18,7 @@ from eegprep.functions.guifunc.file_dialogs import native_file_dialog_override
 from eegprep.functions.guifunc.select_multiple_datasets import select_multiple_datasets
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
-from eegprep.functions.popfunc.pop_chanedit import pop_chanedit, pop_chanedit_dialog_spec
+from eegprep.functions.popfunc.pop_chanedit import _apply_chanedit, pop_chanedit, pop_chanedit_dialog_spec
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
@@ -565,6 +565,47 @@ def test_pop_chanedit_rplurchanloc_backs_up_only_data_channels():
     assert not any(loc["labels"].startswith("Fid") for loc in backup)
     assert backup[0]["X"] == pytest.approx(8.884820317)
     assert backup[0]["Y"] == pytest.approx(2.695405558)
+
+
+def test_pop_chanedit_rplurchanloc_list_backs_up_only_data_channels():
+    montage = Path(__file__).resolve().parents[1] / "src/eegprep/resources/montages/egi-gsn-hydrocell-32.sfp"
+    _, _, backup = _apply_chanedit([], [("load", montage), ("rplurchanloc", 1)], is_eeg=False)
+
+    assert len(backup) == 33
+    assert backup[0]["labels"] == "E1"
+
+
+def test_pop_chanedit_rplurchanloc_mixed_coordinates(tmp_path):
+    eeg = _eeg()
+    eeg["chanlocs"] = [{"labels": "Cz", "X": 1, "Y": 2, "Z": 3}, {"labels": "Pz", "theta": 40, "radius": 0.3}]
+    edited = pop_chanedit(eeg, "rplurchanloc", 1)
+    path = tmp_path / "mixed.set"
+    pop_saveset(edited, str(path))
+
+    for cz, pz in (edited["urchanlocs"], pop_loadset(str(path))["urchanlocs"]):
+        assert cz["theta"] == pytest.approx(-63.43494882)
+        assert cz["sph_radius"] == pytest.approx(np.sqrt(14))
+        assert (pz["theta"], pz["radius"]) == pytest.approx((40, 0.3))
+        for field in ("X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius"):
+            assert np.size(pz[field]) == 0
+
+
+@pytest.mark.parametrize("present", [False, True])
+def test_pop_chanedit_rplurchanloc_preserves_empty_or_absent_urchan(tmp_path, present):
+    eeg = _eeg()
+    eeg["urchanlocs"] = deepcopy(eeg["chanlocs"])
+    if present:
+        for loc in eeg["chanlocs"]:
+            loc["urchan"] = np.array([])
+    edited = pop_chanedit(eeg, "rplurchanloc", 1)
+    path = tmp_path / "indices.set"
+    pop_saveset(edited, str(path))
+
+    for backup in (edited["urchanlocs"], pop_loadset(str(path))["urchanlocs"]):
+        for loc in backup:
+            assert ("urchan" in loc) == present
+            if present:
+                assert np.size(loc["urchan"]) == 0
 
 
 def test_pop_chanedit_rplurchanloc_saves_blank_coordinates(tmp_path):

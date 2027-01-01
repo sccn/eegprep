@@ -844,10 +844,20 @@ def _edit_locations(chanlocs, chaninfo, urchans, options):
 def _backup_data_locations(chanlocs, chaninfo):
     # eeg_checkchanlocs.m rotates datasets only, not lists of locations.
     info = {key: value for key, value in chaninfo.items() if key != "nosedir"}
+    # eeg_checkchanlocs.m chooses one conversion for the entire montage.
+    if any(
+        (not _is_blank(loc.get("X")) and (_is_blank(loc.get("theta")) or _is_blank(loc.get("sph_theta"))))
+        or (not _is_blank(loc.get("sph_theta")) and _is_blank(loc.get("theta")))
+        for loc in chanlocs
+    ):
+        chanlocs = convertlocs(chanlocs, "auto")
+    has_urchan = any("urchan" in loc for loc in chanlocs)
     backup, _, _ = eeg_checkchanlocs(chanlocs, info)
     for loc in backup:
-        if loc["urchan"] is None:
+        if not has_urchan:
             del loc["urchan"]
+        elif loc["urchan"] is None:
+            loc["urchan"] = np.array([])
         # pop_saveset would write missing coordinates as the text "None".
         loc.update({field: np.array([]) for field in _LOCATION_FIELDS if loc[field] is None})
     return backup
