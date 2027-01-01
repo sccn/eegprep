@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import asyncio
 from contextlib import redirect_stderr
+from copy import deepcopy
 import gc
 import io
 import importlib
@@ -62,6 +63,7 @@ from eegprep.functions.popfunc import pop_erpimage as pop_erpimage_module
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 from eegprep.functions.studyfunc.std_checkset import std_checkset
@@ -69,6 +71,7 @@ from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.plugins.ICLabel.iclabel import iclabel
 from tests.fixtures import SAMPLE_DATASET_PATH, create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
 from tests.test_cnt_eeglab_tests import _write_cnt
+from tests.test_gui_pop_subcomp import _eeg as _subcomp_eeg
 from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -648,6 +651,30 @@ def _delset_console_session(selected):
 def _run_console(workspace, source):
     exec(source, workspace.namespace)  # noqa: S102 - exercising the console execution path
     workspace.after_execute(source)
+
+
+def test_console_subcomp_replays_group_history_with_flagged_rejection_note():
+    session = EEGPrepSession()
+    for flags in ([0, 0, 0], [1, 0, 0]):
+        eeg = dict(_subcomp_eeg(), xmin=0, xmax=0.07)
+        eeg["icaact"] = eeg["data"].copy()
+        eeg["reject"]["gcompreject"] = np.array(flags, dtype=bool)
+        session.store_current(eeg, new=True)
+    session.retrieve([1, 2])
+
+    expected, com = pop_subcomp(deepcopy(session.EEG), [], 0, 0, return_com=True)
+    source = console_module._console_python_command(com)
+    workspace = EEGPrepConsoleWorkspace(session, exports={"pop_subcomp": pop_subcomp})
+    try:
+        _run_console(workspace, source)
+    finally:
+        workspace.close()
+
+    assert session.LASTCOM == com
+    assert [eeg["icaweights"].shape[0] for eeg in session.ALLEEG] == [3, 2]
+    for eeg, expected_eeg in zip(session.ALLEEG, expected, strict=True):
+        np.testing.assert_array_equal(eeg["data"], expected_eeg["data"])
+    assert source.endswith("# [] or ' means removing components flagged for rejection")
 
 
 def test_console_pop_loadset_records_explicit_defaults():

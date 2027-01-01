@@ -19,6 +19,9 @@ from eegprep.functions.sigprocfunc.eegplot import eegplot
 
 logger = logging.getLogger(__name__)
 
+# pop_subcomp.m group branch: MATLAB reads the doubled quote in its source as one.
+_GROUP_FLAGGED_NOTE = " % [] or ' means removing components flagged for rejection"
+
 
 def pop_subcomp(
     EEG: dict | list[dict],
@@ -53,6 +56,8 @@ def pop_subcomp(
         results = [pop_subcomp(item, components, plotag, keepcomp, gui=False, return_com=True) for item in EEG]
         outputs = [result[0] for result in results]
         command = _history_command(components, plotag, keepcomp) if any(result[1] for result in results) else ""
+        if command and len(EEG) > 1 and not _normalize_components(components):
+            command += _GROUP_FLAGGED_NOTE
         return (outputs, command) if return_com else outputs
 
     output, removed = _remove_components(EEG, components, keepcomp)

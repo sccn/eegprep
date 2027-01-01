@@ -74,6 +74,27 @@ class PopSubcompGuiTests(unittest.TestCase):
         np.testing.assert_array_equal(out["icaweights"], np.eye(3)[1:2])
         self.assertEqual(_console_python_command(com), "EEG = pop_subcomp(EEG, components=[2], plotag=0, keepcomp=1)")
 
+    def test_empty_group_component_list_explains_flagged_rejection(self):
+        group = [_eeg(), _eeg()]
+        for eeg, flags in zip(group, ([0, 0, 0], [1, 0, 0]), strict=True):
+            eeg["icaact"] = eeg["data"].copy()
+            eeg["reject"]["gcompreject"] = np.array(flags, dtype=bool)
+
+        out, com = pop_subcomp(group, [], 0, 0, return_com=True)
+
+        self.assertEqual(
+            com, "EEG = pop_subcomp(EEG, [], 0, 0); % [] or ' means removing components flagged for rejection"
+        )
+        self.assertEqual([eeg["icaweights"].shape[0] for eeg in out], [3, 2])
+        np.testing.assert_array_equal(out[0]["data"], group[0]["data"])
+        np.testing.assert_array_equal(out[1]["data"][0], np.zeros(8))
+        np.testing.assert_array_equal(out[1]["data"][1:], group[1]["data"][1:])
+
+        _, explicit_com = pop_subcomp(group, [1], 0, 0, return_com=True)
+        _, single_com = pop_subcomp(group[1:], [], 0, 0, return_com=True)
+        self.assertEqual(explicit_com, "EEG = pop_subcomp(EEG, [1], 0, 0);")
+        self.assertEqual(single_com, "EEG = pop_subcomp(EEG, [], 0, 0);")
+
     def test_component_removal_projects_cached_single_activations(self):
         eeg = _eeg()
         eeg["data"] = np.arange(24, dtype=np.float64).reshape(3, 8)
