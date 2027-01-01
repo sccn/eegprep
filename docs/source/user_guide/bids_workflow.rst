@@ -240,6 +240,13 @@ Common loading options:
      - Choose the event sidecar column to use as the EEG event type.
        ``value`` is the default. ``trial_type`` is the next fallback when
        ``value`` is absent, and you can name either column explicitly.
+       In a text column such as ``trial_type``, EEGPrep keeps labels such as
+       ``NA``, ``None``, ``null``, ``NaN`` and ``n/a`` in both ``event`` and ``urevent``.
+       A word such as ``NA`` or ``NaN`` makes the entire column text.
+       Both ``1, NaN, 3`` and ``1.0, NaN, 3.0`` give the labels
+       ``"1"``, ``"NaN"`` and ``"3"``. BIDS uses ``n/a`` for missing values.
+       In an otherwise numeric column, a blank cell or ``n/a`` gives an empty
+       type and leaves the other codes numeric in ``urevent``.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.

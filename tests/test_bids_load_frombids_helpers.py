@@ -378,6 +378,114 @@ def test_pop_load_frombids_merge_matches_set_events_with_roundoff(tmp_path: Path
     assert report["NumEventsFromBids"] == 1
 
 
+def test_pop_load_frombids_preserves_na_in_text_event_types(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\tsample\ttrial_type\tvalue\n"
+        "0\t0\t0\tstimulus\t1\n"
+        "0.5\tn/a\t50\tn/a\t2\n"
+        "1\t0\t100\tresponse\t3\n"
+        "1.5\t0\t150\t\t4\n"
+    )
+
+    labels = pop_load_frombids(str(edf_path), bidsevent="replace", eventtype="trial_type", verbose=False)
+    codes = pop_load_frombids(str(edf_path), verbose=False)
+
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in codes[key]] == [1, 2, 3, 4]
+        assert [event["latency"] for event in labels[key]] == [1, 51, 101, 151]
+        assert np.isnan(labels[key][1]["duration"])
+        assert [event["type"] for event in labels[key]] == ["stimulus", "n/a", "response", ""]
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected"),
+    [
+        (["go", "None", "null"], ["go", "None", "null"]),
+        (["None", "null", "NA"], ["None", "null", "NA"]),
+        (["go", "NA", "", "n/a", "NaN", "N/A"], ["go", "NA", "", "n/a", "NaN", "N/A"]),
+        (["1", "NA", "3"], ["1", "NA", "3"]),
+        (["1", "n/a", "3"], [1, "", 3]),
+        (["1", "NaN", "3"], ["1", "NaN", "3"]),
+        (["nan", "nan", "nan"], ["nan", "nan", "nan"]),
+        (["1.0", "NaN", "3.0"], ["1", "NaN", "3"]),
+    ],
+)
+def test_pop_load_frombids_literal_event_labels(tmp_path: Path, labels: list[str], expected: list) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n" + "".join(f"{i / 2}\t0\t{label}\n" for i, label in enumerate(labels))
+    )
+    eeg = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent="replace", verbose=False)
+    if labels == ["1", "n/a", "3"]:
+        assert [event["type"] for event in eeg["urevent"]] == expected
+        return
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in eeg[key]] == expected
+
+
+def test_pop_load_frombids_labels_after_missing_onset(tmp_path: Path) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\nn/a\t0\tskip\n0\t0\tgo\n0.5\t0\tn/a\n1\t0\tx\n"
+    )
+    eeg = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent="replace", verbose=False)
+    for key in ("event", "urevent"):
+        assert [(event["type"], event["latency"]) for event in eeg[key]] == [("go", 1), ("n/a", 51), ("x", 101)]
+
+
+def test_pop_load_frombids_merge_numeric_codes_with_nan(tmp_path: Path) -> None:
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    eeg["event"] = np.array([{"type": 1, "latency": 1}, {"type": 3, "latency": 129}], dtype=object)
+    recording, events = _save_bids_recording(tmp_path, eeg, 128)
+    events.write_text("onset\tduration\ttrial_type\n0\t0\t1\n0.5\t0\tNaN\n1\t0\t3\n")
+
+    merged, report = pop_load_frombids(str(recording), bidsevent="merge", verbose=False, return_report=True)
+
+    assert report["NumEventsFromBids"] == 1
+    assert [(e["type"], e["latency"]) for e in merged["event"]] == [("1", 1), ("NaN", 65), ("3", 129)]
+
+
+@pytest.mark.parametrize("labels", [["go", "None", "null"], ["1", "NaN", "3"], ["1.0", "NaN", "3.0"], ["nan"] * 3])
+def test_pop_load_frombids_labels_match_matlab(tmp_path: Path, eeglab_matlab_engine, labels: list[str]) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    recording, events = _save_bids_recording(tmp_path, pop_loadset(SAMPLE_DATASET_PATH), 128)
+    events.write_text(
+        "onset\tduration\ttrial_type\n" + "".join(f"{i / 2}\t0\t{label}\n" for i, label in enumerate(labels))
+    )
+    eeg = pop_load_frombids(str(recording), eventtype="trial_type", bidsevent="replace", verbose=False)
+    output = tmp_path / "labels.mat"
+    file, tsv, mat = (path.as_posix().replace("'", "''") for path in (recording, events, output))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); "
+        f"EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type'); "
+        "event = {EEG.event.type}; urevent = {EEG.urevent.type}; "
+        "timing = [[EEG.event.latency]; [EEG.event.duration]]; "
+        f"save('{mat}', 'event', 'urevent', 'timing', '-v7'); "
+        "clear EEG event urevent timing;",
+        nargout=0,
+    )
+    reference = scipy.io.loadmat(output, squeeze_me=True)
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in eeg[key]] == _saved_strings(reference[key])
+        np.testing.assert_array_equal(
+            [[e[field] for e in eeg[key]] for field in ("latency", "duration")], reference["timing"]
+        )
+
+
+def test_pop_load_frombids_keeps_na_labels_next_to_a_row_without_onset(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n0\t0\tgo\nn/a\t0\tno onset\n0.5\t0\tn/a\n1\t0\tstop\n"
+    )
+
+    eeg = pop_load_frombids(str(edf_path), bidsevent="replace", eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        rows = [(event["type"], event["latency"]) for event in eeg[key] if event["type"] != "no onset"]
+        assert rows == [("go", 1), ("n/a", 51), ("stop", 101)]
+
+
 @pytest.mark.parametrize(
     ("embedded", "rows", "expected", "added"),
     [

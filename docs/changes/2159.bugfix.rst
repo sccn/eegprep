@@ -1,0 +1,3 @@
+``pop_load_frombids`` now keeps ``NaN`` and ``nan`` event labels that were
+previously empty. It imports all codes in such a column as text in both
+``event`` and ``urevent``.

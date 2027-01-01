@@ -30,6 +30,10 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+A word such as `NA` or `NaN` makes the entire event code column text, so
+`1.0, NaN, 3.0` gives the labels `"1"`, `"NaN"` and `"3"` in both `event` and
+`urevent`. Use `n/a` for a missing BIDS value.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

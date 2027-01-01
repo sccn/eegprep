@@ -2,9 +2,11 @@
 
 import os
 import copy
+from io import StringIO
 from typing import Dict, Any, Tuple, Union, Optional
 import logging
 import warnings
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
 from eegprep.plugins.EEG_BIDS.bids import (
     layout_for_fpath,
     layout_get_lenient,
@@ -23,7 +25,7 @@ from eegprep.plugins.EEG_BIDS.coords import (
 )
 from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
-from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table, read_bids_text
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
@@ -39,8 +41,6 @@ event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code'
 def _event_type_text(value: Any) -> Any:
     if value is None:
         return ""
-    if isinstance(value, (str, np.str_)):
-        return "" if str(value).strip().lower() == "nan" else value
     try:
         if np.isnan(value):
             return ""
@@ -53,6 +53,7 @@ def _event_type_text(value: Any) -> Any:
 event_timing_columns = ['onset', 'duration', 'sample']
 
 _MERGE_TOLERANCE_SAMPLES = 0.5
+_NUMERIC_MISSING = ("", "n/a")
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
 
@@ -163,8 +164,6 @@ def pop_load_frombids(
     Report : dict, optional
         optionally the import report to return, if desired.
     """
-    from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
-
     report = {
         'Warnings': [],
         'Errors': [],
@@ -502,7 +501,30 @@ def pop_load_frombids(
                 for candidate_column in probe_columns:
                     try:
                         # preferred column for the event type
-                        ev_types = events[candidate_column].to_numpy()
+                        types = events[candidate_column]
+                        ev_types = types.to_numpy()
+                        if types.hasnans:
+                            import pandas as pd
+
+                            raw = pd.read_csv(
+                                StringIO(read_bids_text(fo.path)),
+                                sep="\t",
+                                usecols=[candidate_column],
+                                dtype=str,
+                                na_filter=False,
+                            )[candidate_column].loc[types.index]
+                            # Like bids_loadfile.m, keep the whole column as text if it contains a word.
+                            missing = raw.str.strip().str.lower().isin(_NUMERIC_MISSING)
+                            if any(isinstance(value, str) for value in ev_types) or (types.isna() & ~missing).any():
+                                # bids_loadfile.m applies num2str to numbers in a mixed column.
+                                numbers = pd.to_numeric(raw, errors="coerce")
+                                ev_types = np.array(
+                                    [
+                                        text if np.isnan(number) else _matlab_num2str(number)
+                                        for text, number in zip(raw, numbers)
+                                    ],
+                                    dtype=object,
+                                )
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
                         used_columns.append(candidate_column)
@@ -562,7 +584,10 @@ def pop_load_frombids(
                             starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
                             stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
                             keep = [
-                                not any(event['type'] == kind for event in orig_events[start:stop])
+                                not any(
+                                    _matlab_num2str(event['type']) == _matlab_num2str(kind)
+                                    for event in orig_events[start:stop]
+                                )
                                 for start, stop, kind in zip(starts, stops, ev_types)
                             ]
                         else:
