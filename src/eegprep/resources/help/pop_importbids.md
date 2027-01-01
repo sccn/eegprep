@@ -15,8 +15,10 @@ When importing a study, EEGPrep looks for `sub-*` folders directly under
 the study root. Put each EEG recording directly in the `eeg` folder of
 its subject or session, such as `sub-01/eeg` or `sub-01/ses-1/eeg`.
 EEGPrep ignores copies in folders such as `old/sub-01` and `sub-01/old`
-along with their events. Shared sidecars at the study, subject and session
-levels still apply.
+along with their events. Shared EEG JSON files (`*_eeg.json`) at the study,
+subject and session levels still apply. Keep the events, channels and
+electrodes files next to the recording: EEGPrep does not read them from the
+levels above and gives no warning.
 
 A single file returns that dataset. A directory returns `(STUDY, ALLEEG)`:
 EEGPrep scans for supported EEG files, copies each dataset into
