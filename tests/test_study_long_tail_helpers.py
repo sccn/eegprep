@@ -6,7 +6,9 @@ import numpy as np
 import pytest
 
 from eegprep import (
+    pop_select,
     std_checkconsist,
+    std_checkset,
     std_checkdesign,
     std_combtrialinfo,
     std_findsameica,
@@ -47,6 +49,125 @@ def _long_tail_study():
         {"type": "rare", "latency": 25, "epoch": 2, "rt": 360.0},
     ]
     return pop_study(None, [first, second, third], name="Long tail")
+
+
+def test_time_locking_events_must_cover_every_epoch(trialinfo_case):
+    datasets, expected_count, early = trialinfo_case
+    study, alleeg = pop_study(None, datasets)
+    initial = [info.get("trialinfo", []) for info in study["datasetinfo"]]
+    assert [len(rows) for rows in initial] == [17, expected_count]
+    if expected_count == 2:
+        assert initial[1] == [
+            {"type": "square", "position": 1, "rt": 100},
+            {"type": "square", "position": 2, "rt": 152},
+        ]
+        assert alleeg[1]["event"][0]["rt"] == []
+    elif expected_count:
+        assert initial[1][0] == {"type": "square", "position": 1}
+        assert initial[1][1]["type"] == ("early" if early else "square")
+
+    updated, rows = std_maketrialinfo(study, alleeg)
+    assert rows == initial
+    assert [info.get("trialinfo", []) for info in updated["datasetinfo"]] == initial
+
+
+def test_trialinfo_keeps_stimulus_value_and_fills_from_last_response(epochs):
+    eeg = pop_select(epochs, trial=[1, 2])
+    for event, rt in zip(eeg["event"], [0, [], 100, 90, [], 152], strict=True):
+        event["rt"] = rt
+    study, _ = pop_study(None, [eeg])
+    assert [row["rt"] for row in study["datasetinfo"][0]["trialinfo"]] == [0, 152]
+
+
+def test_rejected_events_clear_saved_labels_with_custom_epoch_fields(epochs):
+    eeg = pop_select(epochs, trial=[1, 2])
+    study, alleeg = pop_study(None, [eeg])
+    study, saved = std_maketrialinfo(study, alleeg)
+    assert saved == [[{"type": "square", "position": 2}] * 2]
+    for block, epoch in enumerate(alleeg[0]["epoch"], 1):
+        epoch["block"] = block
+    alleeg[0]["event"][0]["latency"] += 13
+
+    with pytest.warns(UserWarning, match="trial info ignored"):
+        updated, rows = std_maketrialinfo(study, alleeg)
+    assert rows == [[]]
+    assert updated["datasetinfo"][0]["trialinfo"] == []
+    assert "trialinfo" not in alleeg[0]
+
+    with pytest.warns(UserWarning, match="trial info ignored"):
+        fresh, _ = pop_study(None, alleeg)
+    assert "trialinfo" not in fresh["datasetinfo"][0]
+
+
+def test_failed_rebuild_clears_only_the_unmatched_dataset():
+    first = {
+        "trials": 2,
+        "srate": 250,
+        "xmin": -0.2,
+        "xmax": 0.2,
+        "pnts": 101,
+        "nbchan": 1,
+        "setname": "x",
+        "epoch": [{"event": [1]}, {"event": [2]}],
+        "event": [
+            {"epoch": 1, "latency": 51, "type": "left"},
+            {"epoch": 2, "latency": 152, "type": "right"},
+        ],
+    }
+    alleeg = [first, deepcopy(first)]
+    study = {"datasetinfo": [{"subject": "S1", "index": 1}, {"subject": "S2", "index": 2}]}
+    labels = [{"type": "left"}, {"type": "right"}]
+    study, saved = std_maketrialinfo(study, alleeg)
+    assert saved == [labels, labels]
+
+    first["event"][0].update(latency=76, type="response")
+    first["event"][1]["type"] = "left"
+    first["event"].append({"epoch": 2, "latency": 152, "type": "right"})
+    first["epoch"][1]["event"] = [2, 3]
+    with pytest.warns(UserWarning, match="trial info ignored"):
+        updated, rows = std_maketrialinfo(study, alleeg)
+    assert rows == [[], labels]
+    assert [info["trialinfo"] for info in updated["datasetinfo"]] == rows
+    assert "trialinfo" not in first
+    assert alleeg[1]["trialinfo"] == labels
+
+    checked, _ = std_checkset(updated, alleeg)
+    assert [info["trialinfo"] for info in checked["datasetinfo"]] == rows
+
+
+def test_epoch_fields_supply_trialinfo_without_events(epochs):
+    eeg = pop_select(epochs, trial=[1, 2])
+    eeg["event"] = []
+    for block, epoch in enumerate(eeg["epoch"], 1):
+        epoch["block"] = block
+    study, rows = std_maketrialinfo(None, [eeg])
+    assert rows == [[{"block": 1}, {"block": 2}]]
+    assert study["datasetinfo"][0]["trialinfo"] == rows[0]
+
+
+def test_matlab_array_latencies_match_scalar_trialinfo(epochs):
+    eeg = pop_select(epochs, trial=[1, 2])
+    scalar, _ = pop_study(None, [eeg])
+    expected = scalar["datasetinfo"][0]["trialinfo"]
+    for event in eeg["event"]:
+        for field in ("epoch", "latency"):
+            event[field] = np.array([[event[field]]])
+
+    study, alleeg = pop_study(None, [eeg])
+    assert study["datasetinfo"][0]["trialinfo"] == expected
+    _, rows = std_maketrialinfo(study, alleeg)
+    assert rows == [expected]
+
+
+def test_duplicate_events_cannot_label_a_missing_epoch(recwarn):
+    eeg = _long_tail_study()[1][0]
+    eeg["event"][1] = dict(eeg["event"][0])
+    study, rows = std_maketrialinfo(None, [eeg])
+    assert rows == [[]]
+    assert "trialinfo" not in study["datasetinfo"][0]
+    assert len(recwarn) == 1
+    assert "s01_target" in str(recwarn[0].message)
+    assert "at least one epoch lacks a matching event, trial info ignored" in str(recwarn[0].message)
 
 
 def test_independent_variable_selection_and_trialinfo_queries_are_1_based():

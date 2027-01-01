@@ -1016,9 +1016,7 @@ def test_pop_studydesign_new_variable_lists_and_stores_continuous_rt():
     assert "rt" in callback.params["varlist"]["factors"]
     rt_index = callback.params["varlist"]["factors"].index("rt")
     assert callback.params["varlist"]["numerical"][rt_index] is True
-    assert "trialinfo" not in study["datasetinfo"][0] or not any(
-        "rt" in row for row in study["datasetinfo"][0].get("trialinfo") or []
-    )
+    assert [row.get("rt") for row in study["datasetinfo"][0]["trialinfo"] if "rt" in row] == [300.0, 450.0]
 
     renderer = _Renderer(
         {
@@ -1027,7 +1025,7 @@ def test_pop_studydesign_new_variable_lists_and_stores_continuous_rt():
             "variable_summary": [{"label": "rt", "value": [], "vartype": "continuous"}],
         }
     )
-    edited, edited_alleeg, command = pop_studydesign(study, alleeg, gui=True, renderer=renderer, return_com=True)
+    edited, _edited_alleeg, command = pop_studydesign(study, alleeg, gui=True, renderer=renderer, return_com=True)
 
     rt_variable = edited["design"][0]["variable"][0]
     assert rt_variable["label"] == "rt"
@@ -1038,8 +1036,7 @@ def test_pop_studydesign_new_variable_lists_and_stores_continuous_rt():
     trialinfo = edited["datasetinfo"][0]["trialinfo"]
     assert len(trialinfo) == 3
     assert [row.get("rt") for row in trialinfo if "rt" in row] == [300.0, 450.0]
-    assert [row.get("rt") for row in edited_alleeg[0]["trialinfo"] if "rt" in row] == [300.0, 450.0]
-    assert "std_maketrialinfo" in command
+    assert "std_maketrialinfo" not in command
     assert "variable1='rt'" in command
     assert "vartype1='continuous'" in command
     ast.parse(command)

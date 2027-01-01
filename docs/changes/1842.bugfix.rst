@@ -1,0 +1,1 @@
+When ``pop_study`` or ``std_maketrialinfo`` ignores trial labels, the warning now says that at least one epoch lacks a matching event.
