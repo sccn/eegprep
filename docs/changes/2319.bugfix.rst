@@ -1,0 +1,3 @@
+``pop_importbids`` now keeps participant names and separate output folders
+for IDs such as ``S01`` listed in ``participants.tsv`` without a ``sub-`` prefix.
+Selecting these participants by row number also works.

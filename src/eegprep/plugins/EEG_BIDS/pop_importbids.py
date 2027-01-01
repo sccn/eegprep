@@ -91,11 +91,30 @@ def pop_importbids(
     if output_dir:
         history_options["outputdir"] = output_dir
     study_name = str(study_name or source.name)
-    if source.is_dir() and list_filters.get("subjects"):
-        list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
+    folder_subjects: dict[str, str] = {}
     if source.is_dir():
+        participant_ids = _participant_ids(source)
+        unprefixed = _unprefixed_participants(source, participant_ids)
+        query = list_filters.copy()
+        selected: set[str] = set()
+        if "subjects" in query:
+            labels, indexed = _resolve_subject_query(source, query["subjects"], participant_ids)
+            if unprefixed and indexed:
+                selected = set(labels)
+                del query["subjects"]
+            else:
+                query["subjects"] = labels
         import_optional_dependency("bids", feature="pop_importbids")
-        files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
+        files = bids_list_eeg_files(str(source), **query, ignore_missing_entities=False)
+        if unprefixed:
+            for filename in files:
+                folder = Path(filename).absolute().relative_to(source.absolute()).parts[0]
+                if folder not in unprefixed and not folder.startswith("sub-"):
+                    continue
+                if selected and _participant_label(folder) not in selected:
+                    continue
+                folder_subjects[filename] = folder
+            files = list(folder_subjects)
     else:
         files = [str(source)]
     if not files and list_filters:
@@ -117,6 +136,8 @@ def pop_importbids(
         history_options["sessions"] = [f"ses-{label}" for label in list_filters["sessions"]]
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
+        if filename in folder_subjects and not folder_subjects[filename].startswith("sub-"):
+            eeg["subject"] = folder_subjects[filename]
         _set_session_and_run(eeg, Path(filename).absolute())
     if source.is_dir():
         eegs = _save_derivatives(eegs, source, output_dir)
@@ -469,15 +490,22 @@ def _participant_indices(text: str) -> list[int]:
     return indices
 
 
-def _indexed_participants(source: Path) -> list[str]:
+def _participant_ids(source: Path) -> list[str]:
     table = source / "participants.tsv"
     if table.is_file():
-        rows = read_bids_table(table)
+        rows = read_bids_table(table, text_columns=("participant_id",))
         if "participant_id" in rows.columns:
-            labels = [_participant_label(value) for value in rows["participant_id"].tolist()]
-            labels = [label for label in labels if label]
-            if labels:
-                return labels
+            return [value.strip() for value in rows["participant_id"] if _participant_label(value)]
+    return []
+
+
+def _unprefixed_participants(source: Path, participant_ids: list[str]) -> set[str]:
+    return {name for name in participant_ids if not name.startswith("sub-") and (source / name).is_dir()}
+
+
+def _indexed_participants(source: Path, participant_ids: list[str]) -> list[str]:
+    if participant_ids:
+        return [_participant_label(value) for value in participant_ids]
     return sorted(path.name[4:] for path in source.iterdir() if path.is_dir() and path.name.startswith("sub-"))
 
 
@@ -492,21 +520,21 @@ def _participant_label(value: Any) -> str:
     return text
 
 
-def _resolve_subject_query(source: Path, subjects: Any) -> list[str]:
+def _resolve_subject_query(source: Path, subjects: Any, participant_ids: list[str]) -> tuple[list[str], bool]:
     values = [subjects] if _is_subject_index(subjects) or isinstance(subjects, str) else list(subjects)
     if values and all(_is_subject_index(item) for item in values):
         indices = [int(item) for item in values]
-        labels = _indexed_participants(source)
+        labels = _indexed_participants(source, participant_ids)
         _check_participant_indices(indices, labels)
         # pop_importbids.m:281 adds 1 because participants.tsv row 1 is the header.
-        return [labels[index - 1] for index in indices]
+        return [labels[index - 1] for index in indices], True
     if any(_is_subject_index(item) for item in values):
         raise ValueError(
             "pop_importbids: subjects mixes participant indices and labels. "
             "Pass 1-based indices such as [1, 2], or labels such as ['001', '002']."
         )
     labels = [_participant_label(item) for item in values]
-    return [label for label in labels if label]
+    return [label for label in labels if label], False
 
 
 def _is_subject_index(value: Any) -> bool:
@@ -607,9 +635,11 @@ def _save_derivatives(eegs: list[dict[str, Any]], source: Path, output_dir: Any)
     root = Path(output_dir) if output_dir else source / "derivatives" / "eeglab"
     saved = []
     for eeg in eegs:
-        subject = _entity_id(_field_text(eeg.get("subject"), "01"))
-        session = _session_folder(Path(eeg.get("filepath") or ""))
-        folder = root / f"sub-{subject}"
+        subject = _field_text(eeg.get("subject"), "01")
+        eeg_folder = Path(eeg.get("filepath") or "")
+        session = _session_folder(eeg_folder)
+        participant = (session or eeg_folder).parent.name
+        folder = root / (participant if participant == subject else f"sub-{_entity_id(subject)}")
         if session is not None:
             folder = folder / session.name
         folder = folder / "eeg"
