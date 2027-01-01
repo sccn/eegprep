@@ -1,0 +1,9 @@
+ICA channel indices in ``chaninfo`` now match ``icachansind`` after loading,
+channel selection, reordering and saving. The first channel is 0 in memory
+and 1 in a ``.set`` file. If ICA excluded the first channel, rebuild component
+map ``.spl`` files with ``recompute=True`` in the ``pop_headplot`` setup options.
+
+``headplot_setup`` now reads hand-written ``chaninfo["icachansind"]`` lists
+as zero-based. Subtract 1 from one-based lists before passing them in.
+Otherwise the last channel raises ``ValueError``, and lists that omit it
+silently select channels one position higher. ``plotchans`` still starts at 1.

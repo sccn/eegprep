@@ -1,0 +1,10 @@
+``pop_load_frombids`` now returns ``Cz`` for ``Cz-REF`` during standard
+lookup of missing channel positions, so ``pop_select`` can select ``Cz``.
+The suffix stays when positions already exist, lookup is disabled, or
+the loaded BIDS metadata identifies EGI equipment.
+
+In ``bids_preproc``, ``OnlyModalities`` now selects each row by its own
+channel type. ``WithInterp`` skips interpolation and warns if original
+labels repeat or a cleaned channel label is missing from the original
+recording. To rebuild files saved with older labels, rerun with
+``SkipIfPresent=False``.

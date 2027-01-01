@@ -21,6 +21,19 @@ from tests.eeglab_tests.matlab_output_transport import present_compared_output
 # test_parity_custom_time_range	        2.49e-04	2.02e-03 (0.20%)	Custom time range, 3 channels
 
 
+def test_ica_channel_copy_after_reorder(subset_ica):
+    locations = subset_ica["chanlocs"]
+    labels = [locations[i]["labels"] for i in subset_ica["icachansind"]]
+    order = [*range(30), 31, 30]
+    result = eeg_interp(subset_ica, [copy.deepcopy(locations[i]) for i in order], "spherical")
+    indices = result["icachansind"]
+    assert [result["chanlocs"][i]["labels"] for i in indices] == labels
+    copied = result["chaninfo"]["icachansind"]
+    np.testing.assert_array_equal(copied, indices)
+    assert isinstance(indices, np.ndarray) and isinstance(copied, np.ndarray)
+    assert not np.shares_memory(indices, copied)
+
+
 def test_spherical_interpolation_computes_in_double_and_keeps_the_input_dtype():
     coords = np.array(
         [
@@ -80,6 +93,8 @@ def test_current_suite_checkinterp_preserves_existing_channels_when_restoring_mo
     [
         # EEGLAB 4ef2319ec, MATLAB R2025b: pop_interp(EEG, [3 11 28], method), EEG.data(3, 1:3, 1) and (28, end-2:end, 80)
         ("spherical", [3.7650812, 20.935234, 12.156916], [-4.3911514, 3.4472926, -2.9878838]),
+        # EEGLAB 'spherical' values: 'sphericalfast' uses the same spline and parameters.
+        ("sphericalfast", [3.7650812, 20.935234, 12.156916], [-4.3911514, 3.4472926, -2.9878838]),
         ("sphericalKang", [3.6159534, 20.69146, 12.006569], [-4.4803, 3.3543127, -3.0622766]),
     ],
 )
