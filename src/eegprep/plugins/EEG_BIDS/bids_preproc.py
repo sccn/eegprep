@@ -522,7 +522,8 @@ def bids_preproc(
         AmicaArgs, and the options of the later stages, so changing them reuses the
         cleaned file.
     ReturnData : bool
-        Whether to return the final EEG data objects as a list. Note that this can use
+        Whether to return the final EEG data objects as a list. A failed recording
+        gives None in the list or as the result of a single-file call. This can use
         quite a lot of memory for large studies and it may be better to iterate over
         the preprocessed files in downstream analyses.
 
@@ -931,19 +932,19 @@ def bids_preproc(
         EEG = None
         last_file = needed_files[-1]
         last_file_readable = True
-        if SkipIfPresent and ReturnData and all(os.path.exists(fn) for fn in needed_files):
-            try:
-                with eeg_checkset_strict_mode(False):
-                    EEG = pop_loadset(last_file)
-            except PermissionError:
-                # the files may be intact, so do not overwrite them
-                raise
-            except (OSError, ValueError) as e:
-                _check_read_access(last_file)
-                logger.error(f"Failed to load existing file {last_file}: {e}. Recomputing.")
-                last_file_readable = False
-
         try:
+            if SkipIfPresent and ReturnData and all(os.path.exists(fn) for fn in needed_files):
+                try:
+                    with eeg_checkset_strict_mode(False):
+                        EEG = pop_loadset(last_file)
+                except PermissionError:
+                    # the files may be intact, so do not overwrite them
+                    raise
+                except (OSError, ValueError) as e:
+                    _check_read_access(last_file)
+                    logger.error(f"Failed to load existing file {last_file}: {e}. Recomputing.")
+                    last_file_readable = False
+
             reuse_cleaned = SkipIfPresent and _stage_file_complete(fpath_cln)
             others_complete = reuse_cleaned and all(
                 _stage_file_complete(fn) for fn in needed_files[:-1] if fn != fpath_cln

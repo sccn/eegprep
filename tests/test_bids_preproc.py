@@ -2159,6 +2159,7 @@ def _dataset_with_final_file(tmp_path, **options):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
 @pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
 def test_final_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
     root, final = _dataset_with_final_file(tmp_path)
@@ -2168,12 +2169,15 @@ def test_final_file_without_read_access_is_kept(tmp_path, suffix, halve_set):
     protected = final.with_suffix(suffix)
     protected.chmod(0)
 
-    with pytest.raises(PermissionError):
-        bids_preproc(str(root), NumJobs=1, ReturnData=True)
-
-    assert protected.stat().st_mode & 0o777 == 0
-    protected.chmod(0o600)
+    try:
+        (result,) = bids_preproc(str(root), NumJobs=1, ReturnData=True)
+        assert result is None
+        assert protected.stat().st_mode & 0o777 == 0
+    finally:
+        protected.chmod(0o600)
     assert {path: path.read_bytes() for path in contents} == contents
+    (report,) = final.parent.glob("*desc-report*.json")
+    assert protected.name in json.loads(report.read_text(encoding="utf-8"))["Errors"][-1]["Message"]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
@@ -2190,18 +2194,61 @@ def test_unused_fdt_without_read_access_does_not_block_the_final_file(tmp_path):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
 def test_final_file_open_in_another_process_is_kept(tmp_path):
     root, final = _dataset_with_final_file(tmp_path)
     pop_saveset(pop_loadset(str(final)), str(final), version="7.3")
     samples_id = final.with_suffix(".fdt").stat().st_ino
 
     with dataset_open_in_another_process(final):
-        with pytest.raises(PermissionError):
-            bids_preproc(str(root), NumJobs=1, ReturnData=True)
+        (result,) = bids_preproc(str(root), NumJobs=1, ReturnData=True)
 
+    assert result is None
     with h5py.File(final) as file:
         assert file.attrs["edited"] == 1
     assert final.with_suffix(".fdt").stat().st_ino == samples_id
+    (report,) = final.parent.glob("*desc-report*.json")
+    message = json.loads(report.read_text(encoding="utf-8"))["Errors"][-1]["Message"]
+    assert final.name in message
+    assert "open in another program" in message
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
+def test_locked_final_file_does_not_stop_other_recordings(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    root.mkdir()
+    (root / "README").write_text("Sample EEG recording")
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), time=[0, 60])
+    for subject in ("sub-01", "sub-02"):
+        folder = root / subject / "eeg"
+        folder.mkdir(parents=True)
+        pop_saveset(eeg, str(folder / f"{subject}_task-rest_eeg.set"))
+
+    bids_preproc(str(root), NumJobs=1)
+    final_1, final_2 = sorted((root / "derivatives").rglob("*desc-final*.set"))
+    pop_saveset(pop_loadset(str(final_1)), str(final_1), version="7.3")
+    inodes = {path: path.stat().st_ino for path in (final_1, final_1.with_suffix(".fdt"))}
+    expected = pop_loadset(str(final_2))["data"]
+    final_2.unlink()
+
+    with dataset_open_in_another_process(final_1):
+        failed, rebuilt = bids_preproc(str(root), NumJobs=1, ReturnData=True)
+
+    assert failed is None
+    assert rebuilt is not None
+    np.testing.assert_array_equal(rebuilt["data"], expected)
+    np.testing.assert_array_equal(rebuilt["data"], pop_loadset(str(final_2))["data"])
+    assert {path: path.stat().st_ino for path in inodes} == inodes
+    (report,) = final_1.parent.glob("*desc-report*.json")
+    report_contents = json.loads(report.read_text(encoding="utf-8"))
+    assert report_contents["Import"]["Applied"] == "Error"
+    message = report_contents["Errors"][-1]["Message"]
+    assert final_1.name in message
+    assert "open in another program" in message
 
 
 @pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
