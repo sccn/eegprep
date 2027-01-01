@@ -95,6 +95,8 @@ Practical rules:
   means it removed one of the two events that reached this check. The count
   excludes events already removed for a NaN latency or a leading boundary
   with a duration shorter than one sample.
+* ``eeg_checkset(EEG, "eventconsistency")`` also warns once with the number of
+  events it removed because their epoch number was below 1 or above ``EEG["trials"]``.
 * Use Python zero-based indexing when slicing ``EEG["data"]``.
 * Most ``pop_*`` command strings print user-facing values so history can be
   read and reused later.

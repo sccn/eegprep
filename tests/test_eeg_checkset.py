@@ -410,6 +410,43 @@ def test_eventconsistency_warns_for_out_of_bounds_events(caplog, latencies, kept
     assert warnings == ([] if count is None else [(CHECKSET_LOGGER, logging.WARNING, message)])
 
 
+@pytest.mark.parametrize(
+    "trials, epochs, latencies, kept, removed, out_of_bounds",
+    [
+        (1, [2], [10], [], 1, None),
+        (3, [1, 9], [10, 20], [10], 1, None),
+        (3, [0, 1, 4], [10, 20, 30], [20], 2, None),
+        (3, [1, 3], [10, 210], [10, 210], 0, None),
+        (3, [1, 9], [500, 20], [], 1, "1/2"),
+        (1, ["1", 2], [10, 20], [], 2, None),
+    ],
+)
+def test_eventconsistency_warns_for_invalid_epochs(caplog, trials, epochs, latencies, kept, removed, out_of_bounds):
+    eeg = eeg_emptyset()
+    eeg.update(
+        nbchan=1,
+        pnts=100,
+        trials=trials,
+        srate=100,
+        xmin=0,
+        xmax=0.99,
+        data=np.zeros((1, 100, trials) if trials > 1 else (1, 100), np.float32),
+    )
+    eeg["event"] = [{"type": "stim", "latency": latency, "epoch": epoch} for epoch, latency in zip(epochs, latencies)]
+
+    with caplog.at_level(logging.WARNING, logger=CHECKSET_LOGGER):
+        result = eeg_checkset(eeg, "eventconsistency")
+
+    assert [event["latency"] for event in result["event"]] == kept
+    messages = []
+    if out_of_bounds:
+        messages.append(f"eeg_checkset warning: {out_of_bounds} events had out-of-bounds latencies and were removed")
+    if removed:
+        messages.append(f"eeg_checkset warning: {removed} event had invalid epoch numbers and were removed")
+    warnings = [entry for entry in caplog.record_tuples if "invalid epoch" in entry[2] or "out-of-bounds" in entry[2]]
+    assert warnings == [(CHECKSET_LOGGER, logging.WARNING, message) for message in messages]
+
+
 def _field_warnings(caplog):
     return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Field '")]
 
