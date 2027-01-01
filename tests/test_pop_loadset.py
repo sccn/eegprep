@@ -1,5 +1,6 @@
 import copy
 import logging
+from pathlib import Path
 import sys
 
 import h5py
@@ -1081,9 +1082,13 @@ def test_matlab_renamed_pair(eeglab_matlab_engine, tmp_path, caplog, layout, fil
     path, _ = _renamed_pair(tmp_path, layout, files)
     engine = eeglab_matlab_engine
     engine.workspace["pair_folder"] = str(tmp_path)
-    previous = engine.pwd()
+    previous, previous_path = engine.pwd(), engine.path()
     engine.cd(str(tmp_path), nargout=0)
     try:
+        # MATLAB's fopen can find EEGLAB's bundled original even outside the test folder.
+        if files == "renamed" and (original := engine.which("eeglab_data.fdt")):
+            engine.rmpath(str(Path(original).parent), nargout=0)
+            assert not engine.which("eeglab_data.fdt")
         modes = ["info", "all", 10] if layout == "struct" else ["all", 10]
         for mode in modes:
             engine.workspace["pair_mode"] = float(mode) if isinstance(mode, int) else mode
@@ -1099,7 +1104,8 @@ def test_matlab_renamed_pair(eeglab_matlab_engine, tmp_path, caplog, layout, fil
             eeg = pop_loadset(path, loadmode=mode)
             assert caplog.messages.count(_RENAME_WARNING) == output.count(_RENAME_WARNING)
             for field in ("datfile", "saved"):
-                assert eeg[field] == engine.eval(f"ML.{field}")
-            np.testing.assert_array_equal(eeg["data"], np.asarray(engine.eval("ML.data")))
+                assert eeg[field] == engine.eval(f"ML.{field}", nargout=1)
+            np.testing.assert_array_equal(eeg["data"], np.asarray(engine.eval("ML.data", nargout=1)))
     finally:
         engine.cd(previous, nargout=0)
+        engine.path(previous_path, nargout=0)
