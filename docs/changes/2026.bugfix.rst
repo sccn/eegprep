@@ -1,0 +1,3 @@
+``statcond`` now checks supplied surrogates against the data, restores feature
+dimensions for flat draws, and accepts three effects for two factor tests.
+Empty surrogates use the selected method.

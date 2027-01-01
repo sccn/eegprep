@@ -1225,8 +1225,7 @@ def test_reference_statcond_supplied_arrays_keep_their_class(eeglab_backend, sta
     _assert_numeric_dtype(output["ci"], surrog_dtype)
 
 
-def _supplied_statcond(stats, surrog):
-    feature_shape = surrog.shape[:-1]
+def _supplied_statcond(stats, surrog, feature_shape=(3, 4)):
     data = _matlab_cells([[np.ones(feature_shape + (4,)), np.ones(feature_shape + (4,))]])
     return statcond(
         data,
@@ -1247,16 +1246,149 @@ def test_statcond_supplied_trailing_singleton_matches_the_aligned_statistic():
     np.testing.assert_array_equal(accepted.pvalue, reference.pvalue)
 
 
-@pytest.mark.parametrize("stats_shape", [(4, 3), (12, 1), (1, 12)])
+@pytest.fixture
+def replay_grid(epochs):
+    groups = np.split(epochs["data"][:4, 100:105, :48], 4, axis=-1)
+    return _matlab_cells([[groups[0], groups[2]], [groups[1], groups[3]]])
+
+
+@pytest.mark.parametrize("stats_shape", [(4, 3), (1, 12), (12,)])
 def test_statcond_supplied_stats_reject_reordered_shapes(stats_shape):
-    surrog = np.zeros((3, 4, 6))
-    with pytest.raises(ValueError, match="shape"):
-        _supplied_statcond(np.zeros(stats_shape), surrog)
+    with pytest.raises(ValueError, match="statcond:statsSize"):
+        _supplied_statcond(np.zeros(stats_shape), np.zeros((3, 4, 6)))
 
 
-def test_statcond_supplied_stats_reject_a_row_against_a_column_axis():
-    with pytest.raises(ValueError, match="shape"):
-        _supplied_statcond(np.zeros((1, 5)), np.zeros((5, 6)))
+def test_statcond_supplied_vector_and_single_draw():
+    values = np.arange(5.0)
+    for stats in (values, values[None, :], values[:, None]):
+        result = _supplied_statcond(stats, values[:, None], (5,))
+        np.testing.assert_array_equal(result.stat, values)
+    shaped = np.arange(12.0).reshape(3, 4)
+    column = shaped.reshape(12, 1, order="F")
+    for draws in (shaped, column, column[..., None]):
+        result = _supplied_statcond(column, draws)
+        np.testing.assert_array_equal(result.stat, shaped)
+        np.testing.assert_array_equal(result.surrogate, shaped[..., None])
+
+
+@pytest.mark.parametrize("cluster", ["on", "off"])
+def test_statcond_supplied_flat_replay(replay_grid, cluster):
+    data = list(replay_grid[:, 0])
+    opts = dict(method="perm", cluster=cluster, alpha=0.05, structoutput="on", verbose="off")
+    original = statcond(data, **opts, rng=3, naccu=199)
+    s, t = original.surrogate, original.stat
+    original = statcond(data, **opts, surrog=s, stats=t)
+    moved = [np.moveaxis(a, -1, 0) for a in data]
+    for draws in (s, s.reshape(20, 199, order="F"), s[..., None]):
+        for stats in (t, t.reshape(20, 1, order="F"), t[..., None]):
+            result = statcond(moved, **opts, axis=0, surrog=draws, stats=stats, naccu=200)
+            assert result.df is None and result.matlab_df.size == 0
+            for field in ("stat", "surrogate", "pvalue", "ci", "mask"):
+                np.testing.assert_array_equal(getattr(result, field), getattr(original, field))
+            for field in ("stat", "surrog", "pval", "ci", "mask"):
+                np.testing.assert_array_equal(result.matlab_primary[field], original.matlab_primary[field])
+
+
+def test_statcond_cluster_single_supplied_effect(replay_grid):
+    # EEGLAB applies the column design's cutoff to a single array, even on a two-way grid.
+    draws = np.zeros((20, 99))
+    draws[:2, :10] = 10
+    draws[2, 10:50] = 10
+    observed = np.zeros((20, 1))
+    observed[:2] = 2.25
+    observed[3] = 5
+    opts = dict(method="perm", cluster="on", tail="one", alpha=0.05, surrog=draws, stats=observed)
+    with pytest.raises(ValueError, match="MATLAB:innerdim"):
+        statcond(replay_grid, paired="off", **opts)
+    result = statcond(replay_grid, paired="on", **opts)
+    expected = np.ones((4, 5))
+    expected[:, 0] = [0.11, 0.11, 1, 0.51]
+    np.testing.assert_array_equal(result.pvalue, expected)
+
+
+@pytest.mark.parametrize("method", ["param", "perm"])
+def test_statcond_empty_surrogates(replay_grid, method):
+    data = list(replay_grid[:, 0])
+    opts = dict(method=method, rng=3, naccu=19, verbose="off")
+    expected = statcond(data, **opts)
+    for empty in ([], (), np.empty((4, 0))):
+        result = statcond(data, **opts, surrog=empty, stats=[42])
+        for field in ("stat", "df", "pvalue", "surrogate"):
+            np.testing.assert_equal(getattr(result, field), getattr(expected, field))
+
+
+@pytest.mark.parametrize("paired", ["on", "off"])
+def test_statcond_supplied_effects(replay_grid, paired):
+    opts = dict(method="perm", paired=paired, tail="one", alpha=0.05, structoutput="on", verbose="off")
+    original = statcond(replay_grid, **opts, rng=3, naccu=39)
+    assert not np.array_equal(original.stat.rows, original.stat.columns)
+    cells = original.matlab_primary
+    cells["surrog"][0, 1] = cells["surrog"][0, 1].astype(np.float32)
+    cells["stat"][0, 0] = cells["stat"][0, 0].astype(np.float32)
+    s, t = cells["surrog"], cells["stat"]
+    singles = [statcond(replay_grid, **opts, surrog=a, stats=b) for a, b in zip(s.flat, t.flat, strict=True)]
+    for convert in (
+        lambda x: x,
+        lambda x: x.ravel(),
+        lambda x: list(x.flat),
+        lambda x: tuple(x.flat),
+        lambda x: TwoWayEffects(*x[0]),
+    ):
+        result = statcond(replay_grid, **opts, surrog=convert(s), stats=convert(t))
+        assert result.df is None and result.matlab_df.size == 0
+        for field, key in (
+            ("stat", "stat"),
+            ("surrogate", "surrog"),
+            ("pvalue", "pval"),
+            ("ci", "ci"),
+            ("mask", "mask"),
+        ):
+            actual = result.matlab_primary[key]
+            assert actual.shape == (1, 3)
+            for i, value in enumerate(getattr(result, field)):
+                single = singles[i]
+                np.testing.assert_array_equal(value, getattr(single, field), strict=True)
+                np.testing.assert_array_equal(actual[0, i], single.matlab_primary[key], strict=True)
+    for i, single in enumerate(singles):
+        assert single.ci.dtype == s[0, i].dtype
+        assert single.stat.dtype == t[0, i].dtype
+
+
+def test_statcond_invalid_supplied_arrays(replay_grid):
+    # EEGLAB check_statcond_cluster.m, including the error category for each case.
+    pair = list(replay_grid[:, 0])
+    s = np.zeros((4, 5, 200))
+    t = np.zeros((4, 5))
+    channels = s[:, 0, :]
+    effects = [s, s, s]
+    stats = [t, t, t]
+    bad_draws = [
+        (pair, s.transpose(1, 0, 2), t.T),
+        (pair, s.reshape(20, 200).T, t),
+        (pair, s[:, :2], t),
+        (pair, channels, t),
+        (pair, s.reshape(4, 5, 2, 100), t),
+        ([a[0, :1] for a in pair], channels, t[0, 0]),
+        (pair, effects, stats),
+        (replay_grid, [[], s, s], stats),
+        (replay_grid, [s, s.reshape(20, 200).T, s], stats),
+        (replay_grid, [s, s[:, :, :-1], s], stats),
+        (replay_grid, effects[:2], stats[:2]),
+        (pair, s.astype(str), t),
+    ]
+    bad_stats = [
+        (pair, s, t.T),
+        (pair, s, [t]),
+        (pair, s, []),
+        (pair, s, None),
+        (pair, s, t.astype(str)),
+        (replay_grid, effects, [t, t, t.T]),
+        (replay_grid, effects, stats[:2]),
+    ]
+    for name, cases in (("surrogSize", bad_draws), ("statsSize", bad_stats)):
+        for data, draws, observed in cases:
+            with pytest.raises(ValueError, match=f"statcond:{name}"):
+                statcond(data, method="perm", surrog=draws, stats=observed)
 
 
 def _assert_class_same(actual, expected):

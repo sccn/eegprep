@@ -60,6 +60,24 @@ For example, ``matlab_stat[0, 0]`` holds the row effect.
 When comparing unpaired results with older EEGLAB versions, swap cells 1
 and 2 of the older output because it lists columns first.
 
+To replay a test, supply ``surrog`` with the feature dimensions followed by
+the draw count, or a matrix of shape ``(points, draws)``. Here ``points`` is
+the product of the dimensions left after removing the case axis. Supply
+``stats`` with those feature dimensions or as a ``(points, 1)`` column.
+Flatten both arrays in column order (``order="F"``). A single feature axis
+also accepts a row or vector of statistics. The draw count overrides
+``naccu``. Empty ``surrog`` uses the selected method and ignores ``stats``.
+
+For two factors, replay one effect at a time or supply all three with equal
+draw counts. Use ``TwoWayEffects`` for named effects. Lists, tuples of arrays
+and NumPy object cells follow the MATLAB output order above for both
+``surrog`` and ``stats``. Replay returns no degrees of freedom.
+
+With ``cluster="on"``, replaying one effect on a paired two-factor grid
+uses the number of columns as the condition count for the cutoff.
+An unpaired grid rejects this call. Replaying all three effects together
+always gives pointwise p values.
+
 ``statcond`` accepts the same options as keywords or as positional name/value
 pairs. ``mode`` selects the method when it is non-empty.
 

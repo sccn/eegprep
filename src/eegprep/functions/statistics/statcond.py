@@ -124,8 +124,13 @@ def statcond(
             below ``alpha``. Parametric tests omit the confidence interval
             (``ci``). Resampling or supplied surrogates provide both ``mask``
             and ``ci``. ``threshold`` is the legacy alias. ``NaN`` means unset.
-        surrog: Precomputed surrogate statistic array.
-        stats: Observed statistic to pair with ``surrog``.
+        surrog: Draws shaped ``(*features, draws)`` or ``(points, draws)`` in
+            column order. The draw count overrides ``naccu``. Empty input uses
+            the selected method and ignores ``stats``. For two factors, supply
+            one effect or three as ``TwoWayEffects``, a sequence of arrays or
+            object cells in the MATLAB output order described below.
+        stats: Matching observed statistics shaped like the features or
+            ``(points, 1)``. One feature axis also accepts a row or vector.
         return_resampling_array: Return surrogate condition grids instead of
             computing statistics. ``returnresamplingarray`` is the EEGLAB name.
         arraycomp: ``True``/``"on"`` batches all resamples. ``False``/``"off"``
@@ -135,8 +140,9 @@ def statcond(
             output. Set ``"off"`` to silence these messages.
         structoutput: Accepted for EEGLAB calls. The Python return is still a
             :class:`StatcondResult`; a single MATLAB output is the struct.
-        cluster: For one-way resampling tests, ``"on"`` groups consecutive
-            absolute statistics above a fixed t or F cutoff. For k conditions,
+        cluster: For one-way tests or a single supplied effect on a paired
+            two-way grid, ``"on"`` groups consecutive absolute statistics above
+            a fixed t or F cutoff. Three effects use pointwise tests. For k conditions,
             F has k - 1 numerator degrees of freedom. The denominator uses
             ``(k - 1) * (cases per condition - 1)`` for paired data and total
             cases minus k for unpaired data. The t cutoff is the square root
@@ -197,18 +203,16 @@ def statcond(
     feature_shape = grid[0][0].shape[:-1]
     statistic_kind = None
     pvalue_tail = tail
-    if surrog is not None:
-        if stats is None:
-            raise ValueError("stats must be supplied when surrog is supplied")
+    empty = (isinstance(surrog, (list, tuple)) and not surrog) or (isinstance(surrog, np.ndarray) and not surrog.size)
+    if surrog is not None and not empty:
         for condition in flatten_grid(grid):
             if condition.shape[:-1] != feature_shape:
                 raise ValueError(
                     f"statcond received feature shapes {feature_shape} and {condition.shape[:-1]}. "
                     "Match all condition dimensions except the case axis."
                 )
-        observed_stat = _align_supplied_statistic(stats, surrog)
+        surrogate_stat, observed_stat = _normalize_supplied(surrog, stats, feature_shape, two_way=len(grid) > 1)
         observed_df = None
-        surrogate_stat = surrog
         pvalue = _surrogate_pvalues(surrogate_stat, observed_stat, tail)
     else:
         if verbose:
@@ -245,10 +249,14 @@ def statcond(
             pvalue_tail = "one" if statistic_kind.startswith("f") else tail
             pvalue = _surrogate_pvalues(surrogate_stat, observed_stat, pvalue_tail)
 
-    if cluster and method_name != "param" and len(grid) == 1:
+    if cluster and method_name != "param" and not isinstance(surrogate_stat, TwoWayEffects):
         if alpha is None:
             alpha = 0.05
             logger.warning("Alpha value set to 0.05 automatically")
+        # statcond.m uses the column count for one supplied effect. With unpaired
+        # rows, sum(nCases) gives a vector and the cutoff calculation fails.
+        if len(grid) > 1 and not paired_flag_value:
+            raise ValueError("MATLAB:innerdim: Cannot cluster a single supplied effect on an unpaired two-way grid.")
         cutoff = _cluster_cutoff(grid[0], paired=paired_flag_value, forceanova=forceanova, alpha=alpha)
         pvalue = _cluster_pvalues(observed_stat, surrogate_stat, cutoff)
 
@@ -256,7 +264,7 @@ def statcond(
     mask = None
     if alpha is not None:
         if surrogate_stat is not None:
-            ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
+            ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail), supplied=statistic_kind is None)
         mask = effect_map(pvalue, lambda value: value < alpha)
 
     n_conditions = sum(len(row) for row in grid)
@@ -433,25 +441,52 @@ def _shape_without_trailing_ones(shape: tuple[int, ...]) -> tuple[int, ...]:
     return shape[:end]
 
 
-def _align_supplied_statistic(stats: Any, surrog: Any) -> Any:
-    if isinstance(stats, TwoWayEffects) or isinstance(surrog, TwoWayEffects):
-        return stats
-    observed = np.asarray(stats)
+def _supplied_effects(value: Any) -> tuple | None:
+    if isinstance(value, TwoWayEffects):
+        return tuple(value)
+    if isinstance(value, np.ndarray) and value.dtype == object:
+        return tuple(value.ravel(order="F"))
+    if isinstance(value, (list, tuple)) and any(isinstance(item, np.ndarray) for item in value):
+        return tuple(value)
+    return None
+
+
+def _normalize_supplied(surrog: Any, stats: Any, feature_shape: tuple[int, ...], two_way: bool):
+    draws = _supplied_effects(surrog)
+    observed = _supplied_effects(stats)
+    if draws is not None and (not two_way or len(draws) != 3):
+        raise ValueError(
+            "statcond:surrogSize: Supply a single array or three cells for all effects of a two-way ANOVA."
+        )
+    if (draws is None) != (observed is None) or (observed is not None and len(observed) != 3):
+        raise ValueError("statcond:statsSize: Supply one statistics array for each surrogate array.")
+    if draws is None or observed is None:
+        return _normalize_supplied_pair(surrog, stats, feature_shape)
+    pairs = [_normalize_supplied_pair(s, t, feature_shape) for s, t in zip(draws, observed, strict=True)]
+    if len({s.shape[-1] for s, _ in pairs}) != 1:
+        raise ValueError("statcond:surrogSize: All ANOVA effects must have the same number of draws.")
+    return TwoWayEffects(*(s for s, _ in pairs)), TwoWayEffects(*(t for _, t in pairs))
+
+
+def _normalize_supplied_pair(surrog: Any, stats: Any, feature_shape: tuple[int, ...]) -> tuple[np.ndarray, np.ndarray]:
+    points = int(np.prod(feature_shape))
     distribution = np.asarray(surrog)
-    if not np.issubdtype(observed.dtype, np.number) or not np.issubdtype(distribution.dtype, np.number):
-        return stats
-    if distribution.ndim < 1:
-        raise ValueError("resampling array must have a surrogate axis")
-    target = distribution.shape[:-1]
-    # stat_surrogate_pvals.m:63 sums bsxfun(@ge, distribution, observed) along
-    # the surrogate axis. A trailing length-1 dimension is the singleton that
-    # axis expands, so an [n 1] column or a [d1 d2 1] slab matches. A transpose
-    # or a flattened column does not: reshaping either one would reorder values.
-    if _shape_without_trailing_ones(observed.shape) != _shape_without_trailing_ones(target):
-        raise ValueError("stats shape must match the resampling array without its last axis")
-    if observed.shape == target:
-        return observed
-    return np.reshape(observed, target, order="F")
+    shape = _shape_without_trailing_ones(distribution.shape)
+    # MATLAB omits trailing singleton dimensions, including a single draw.
+    flat = distribution.ndim >= 2 and distribution.shape[0] == points and len(shape) <= 2
+    shaped = shape[:-1] == feature_shape and len(shape) == len(feature_shape) + 1
+    single = shape == _shape_without_trailing_ones(feature_shape)
+    if not distribution.size or not np.issubdtype(distribution.dtype, np.number) or not (flat or shaped or single):
+        raise ValueError(f"statcond:surrogSize: Surrogates must match the data or have {points} rows, with draws last.")
+
+    observed = np.asarray(stats)
+    shape = _shape_without_trailing_ones(observed.shape)
+    column = observed.ndim >= 2 and observed.shape[0] == points and observed.size == points
+    row = len(feature_shape) == 1 and shape == (1, points)
+    aligned = shape == _shape_without_trailing_ones(feature_shape) and (observed.ndim != 1 or len(feature_shape) <= 1)
+    if not observed.size or not np.issubdtype(observed.dtype, np.number) or not (column or row or aligned):
+        raise ValueError(f"statcond:statsSize: Statistics must match the data or be a column of {points} values.")
+    return distribution.reshape((*feature_shape, -1), order="F"), observed.reshape(feature_shape, order="F")
 
 
 def _surrogate_pvalues(surrogate: Any, observed: Any, tail: str) -> Any:
@@ -464,14 +499,12 @@ def _surrogate_pvalues(surrogate: Any, observed: Any, tail: str) -> Any:
     return stat_surrogate_pvals(surrogate, observed, tail)
 
 
-def _surrogate_ci(surrogate: Any, alpha: float, tail: str) -> Any:
-    if isinstance(surrogate, TwoWayEffects):
-        return TwoWayEffects(
-            stat_surrogate_ci(surrogate.rows, alpha, tail),
-            stat_surrogate_ci(surrogate.columns, alpha, tail),
-            stat_surrogate_ci(surrogate.interaction, alpha, tail),
-        )
-    return stat_surrogate_ci(surrogate, alpha, tail)
+def _surrogate_ci(surrogate: Any, alpha: float, tail: str, *, supplied: bool) -> Any:
+    def interval(draws):
+        bounds = stat_surrogate_ci(draws, alpha, tail)
+        return bounds.astype(draws.dtype, copy=False) if supplied else bounds
+
+    return effect_map(surrogate, interval)
 
 
 def _ci_tail(tail: str) -> str:
@@ -601,7 +634,7 @@ def _matlab_df_value(df: Any) -> np.ndarray:
     return np.asarray([[df]], dtype=np.float64)
 
 
-def _matlab_surrogate_value(value: Any, feature_shape: tuple[int, ...], dtype: np.dtype) -> np.ndarray:
+def _matlab_surrogate_value(value: Any, feature_shape: tuple[int, ...], dtype: np.dtype | None) -> np.ndarray:
     if value is None:
         return np.empty((0, 0), dtype=np.float64)
     if isinstance(value, TwoWayEffects):
@@ -656,10 +689,8 @@ def _package_result(
     f_statistic = statistic_kind is not None and statistic_kind.startswith("f")
     surrogate_dtype = np.dtype(np.float64 if f_statistic and arraycomp else np.float32)
     if statistic_kind is None:
-        if not isinstance(observed_stat, TwoWayEffects):
-            stat_dtype = np.asarray(observed_stat).dtype
-        if not isinstance(surrogate_stat, TwoWayEffects):
-            surrogate_dtype = np.dtype(np.asarray(surrogate_stat).dtype)
+        stat_dtype = None
+        surrogate_dtype = None
     ci_dtype = surrogate_dtype
     matlab_stat = _matlab_statistic_value(observed_stat, feature_shape, stat_dtype)
     matlab_df = _matlab_df_value(observed_df)
@@ -698,7 +729,7 @@ def _package_result(
     )
 
 
-def _matlab_ci(ci: Any, feature_shape: tuple[int, ...], dtype: np.dtype) -> np.ndarray:
+def _matlab_ci(ci: Any, feature_shape: tuple[int, ...], dtype: np.dtype | None) -> np.ndarray:
     if isinstance(ci, TwoWayEffects):
         return _effect_cells(ci, lambda item: _matlab_ci(item, feature_shape, dtype))
     array = np.asarray(ci)
