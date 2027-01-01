@@ -547,27 +547,36 @@ def _plot_grouped_images(
     **_options: Any,
 ) -> Any:
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
+    masked = False
     if maskdata and statistics.pcond and statistics.pgroup:
         logger.warning("Cannot use 'maskdata' option with both condition stat. and group stat. on")
     elif maskdata and statistics.alpha is not None and (statistics.condmask or statistics.groupmask):
         # std_plottf masks every subject before averaging channels or subjects.
         cells = []
-        peak = 0.0
         for condition_index, row in enumerate(grouped.cells):
             masked_row = []
             for group_index, cell in enumerate(row):
                 (mask,) = _image_masks(statistics, condition_index, group_index, effect)
-                masked = np.where(mask[..., None] != 0, cell, 0.0)
-                masked_row.append(masked)
-                if not limits.size:
-                    # std_plottf averages a component cluster before it looks for the largest value.
-                    shown = _mean_image(masked, averagemode) if components and not plotsubjects else masked
-                    peak = max(peak, np.max(np.abs(shown), where=np.isfinite(shown), initial=0.0))
+                masked_row.append(np.where(mask[..., None] != 0, cell, 0.0))
             cells.append(masked_row)
         grouped = replace(grouped, cells=cells)
-        if not limits.size:
-            peak = peak or 1.0
-            limits = np.array([-peak, peak])
+        masked = True
+    if not limits.size:
+        # std_plottf.m lines 245 to 342: every panel gets plus and minus the largest subject value.
+        peak = 0.0
+        for row in grouped.cells:
+            for cell in row:
+                if components and not plotsubjects:
+                    # std_plottf averages a component cluster before it looks for the largest value.
+                    shown = _mean_image(cell, averagemode)
+                elif cell.ndim == 4 and not masked:
+                    # std_erspplot.m lines 307 to 318 average the channels of each subject first.
+                    shown = _average(cell, 2, averagemode)
+                else:
+                    shown = cell
+                peak = max(peak, np.max(np.abs(shown), where=np.isfinite(shown), initial=0.0))
+        peak = peak or 1.0
+        limits = np.array([-peak, peak])
 
     panels = _image_panels(grouped, plotsubjects=plotsubjects, averagemode=averagemode)
     columns = int(np.ceil(np.sqrt(len(panels))))

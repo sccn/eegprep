@@ -1052,6 +1052,111 @@ def _factorial_study(*, n_channels: int = 6, n_components: int = 2) -> tuple[dic
 
 
 @pytest.mark.gui
+@pytest.mark.parametrize("datatype, peak", [("ersp", 5.9205845018010743), ("itc", 0.89205845018010732)])
+@pytest.mark.parametrize("subjects", [False, True])
+def test_shared_clim(datatype, peak, subjects):
+    # Unmasked std_plottf CLim from EEGLAB a34ef4e4b, MATLAB R2025b.
+    fixture = load_matlab_test_fixture(Path(__file__).parent / "matlab" / "std_plottf_maskdata_reference.mat")
+    cells = fixture[datatype].tolist()
+    cases = [["S1", "S2", "S3"], ["S4", "S5", "S6"]]
+    grouped = GroupedMeasure(cells, ["C1", "C2"], ["G1", "G2"], [cases, cases])
+    figure = _plot_grouped_images(
+        grouped,
+        datatype,
+        fixture["times"].ravel(),
+        fixture["freqs"].ravel(),
+        std_stat(cells, {}, return_result=True),
+        title="Cz",
+        caxis=None,
+        plotsubjects=subjects,
+        averagemode="ave",
+        maskdata=False,
+    )
+    try:
+        labels = [
+            f"{condition} / {group}" + (f" — {case}" if subjects else "")
+            for condition in grouped.conditions
+            for index, group in enumerate(grouped.groups)
+            for case in (cases[index] if subjects else [""])
+        ]
+        axes = [axis for axis in figure.axes if axis.get_title()]
+        assert [axis.get_title() for axis in axes] == labels
+        for axis in axes:
+            np.testing.assert_allclose(axis.collections[0].get_clim(), (-peak, peak), rtol=0, atol=1e-12)
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    "values, components, averagemode, peak",
+    [
+        ([-8, 2], False, "ave", 8),
+        ([0, 0], False, "ave", 1),
+        ([[2], [6]], False, "ave", 4),
+        ([[2], [6]], False, "rms", np.sqrt(20)),
+        ([2, 6], True, "ave", 4),
+    ],
+)
+def test_shared_clim_reductions(values, components, averagemode, peak):
+    cell = np.broadcast_to(np.array(values, dtype=float), (2, 2, *np.shape(values)))
+    grouped = GroupedMeasure([[cell]], ["All"], ["All"], [])
+    figure = _plot_grouped_images(
+        grouped,
+        "ersp",
+        np.arange(2),
+        np.arange(2),
+        std_stat(grouped.cells, {}, return_result=True),
+        title="All",
+        caxis=None,
+        plotsubjects=False,
+        averagemode=averagemode,
+        components=components,
+    )
+    try:
+        np.testing.assert_allclose(figure.axes[0].collections[0].get_clim(), (-peak, peak), rtol=0, atol=1e-12)
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize(
+    "plot, options, expected",
+    [(std_erspplot, {"ersplim": [-2, 5]}, (-2, 5)), (std_itcplot, {"itclim": [0, 0.5]}, (-0.5, 0.5))],
+)
+def test_shared_clim_public_overrides(plot, options, expected):
+    study, alleeg = _factorial_study()
+    grid = {"freqs": [8, 30], "nfreqs": 4, "timesout": 10, "cycles": 0}
+    study, alleeg = std_precomp(study, alleeg, [1], ersp="on", itc="on", erspparams=grid)
+
+    def draw(**kwargs):
+        _, cells, times, freqs, cond, group, inter, figure = plot(
+            study, alleeg, channels=[1], groupstats="on", return_stats=True, **kwargs
+        )
+        try:
+            meshes = [axis.collections[0] for axis in figure.axes[:4]]
+            return [mesh.get_clim() for mesh in meshes], (
+                cells,
+                times,
+                freqs,
+                cond,
+                group,
+                inter,
+                np.stack([mesh.get_array() for mesh in meshes]),
+            )
+        finally:
+            plt.close(figure)
+
+    limits, reference = draw()
+    peak = np.max(np.abs(reference[0]))
+    np.testing.assert_allclose(limits, [(-peak, peak)] * 4)
+    for (actual, result), pair in ((draw(**options), expected), (draw(**options, caxis=[-1, 3]), (-1, 3))):
+        assert actual == [pair] * 4
+        for before, after in zip(reference, result, strict=True):
+            np.testing.assert_array_equal(before, after)
+
+
+@pytest.mark.gui
 @pytest.mark.parametrize(
     "case, datatype, cond, group, effect, alpha, limits",
     [

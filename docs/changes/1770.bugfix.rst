@@ -1,0 +1,3 @@
+``std_erspplot`` and ``std_itcplot`` now share symmetric color limits across
+unmasked condition, group and subject panels so the same color represents
+the same value throughout the figure.
