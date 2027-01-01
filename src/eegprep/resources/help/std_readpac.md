@@ -9,9 +9,10 @@ interpret external PAC or LIMO sidecar files as native cache data. Use
 PAC results.
 
 After you remove or reorder datasets, `std_readpac` returns the stored rows
-in the current STUDY order. If you add or replace a dataset, or remove one
-of several datasets with the same identity, `std_readpac` raises an error.
-Run `std_pac` again in those cases.
+in the current STUDY order. It raises an error if you add or replace a
+dataset. It also stops if you remove one of several datasets with the same
+identity or if two datasets still share an identity after a removal or
+reordering. Run `std_pac` again in those cases.
 
 Channels whose PAC was computed with different options also raise an error
 when read together. Read them separately or run `std_pac` again on all of

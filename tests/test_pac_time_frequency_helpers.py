@@ -245,6 +245,19 @@ def test_std_readpac_reads_remaining_datasets_after_removal(study_subjects, remo
     assert study["changrp"][0]["pacdata"] == stored["pacdata"]
 
 
+def test_std_readpac_matches_fresh_pac_after_reordering(study_subjects):
+    s1, s2, s3 = study_subjects
+    study, alleeg = pop_study(None, [s3, s1, s2], name="Original")
+    study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
+    order = [1, 2, 0]
+    study["datasetinfo"] = [study["datasetinfo"][i] for i in order]
+    study, alleeg = std_checkset(study, [alleeg[i] for i in order])
+
+    _, pacdata, _, _ = std_readpac(study, alleeg, channels=[1])
+
+    np.testing.assert_array_equal(pacdata[0], _fresh_pacdata(alleeg, [1])[0])
+
+
 @pytest.mark.parametrize("change", ["replaced", "added"])
 def test_std_readpac_refuses_replaced_or_added_dataset(study_subjects, change):
     study, alleeg = pop_study(None, study_subjects[:2], name="Original")
@@ -262,12 +275,13 @@ def test_std_readpac_refuses_replaced_or_added_dataset(study_subjects, change):
         std_readpac(study, alleeg, channels=[1])
 
 
-def test_std_readpac_refuses_ambiguous_identical_datasets(study_subjects):
+@pytest.mark.parametrize("removed", [1, 3])
+def test_std_readpac_refuses_ambiguous_identical_datasets(study_subjects, removed):
     study_subjects[1].update({field: study_subjects[0][field] for field in ("setname", "subject", "session", "run")})
     study, alleeg = pop_study(None, study_subjects, name="Original")
     study, alleeg = std_pac(study, alleeg, channels1=[1], **_PAC_OPTIONS)
     assert std_readpac(study, alleeg, channels=[1])[1][0].shape[0] == 3
-    alleeg, _ = pop_delset(alleeg, 1)
+    alleeg, _ = pop_delset(alleeg, removed)
     study, alleeg = std_checkset(study, alleeg)
 
     with pytest.raises(ValueError, match="run std_pac again"):

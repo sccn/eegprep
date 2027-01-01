@@ -745,12 +745,16 @@ A later ``timerange`` selection can contain fewer than 10 points.
 A second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,
 or reorder datasets, it computes the PAC again and drops the old PAC of the
-other channels. After you remove or reorder datasets, ``std_readpac`` and
-``std_pacplot`` use the remaining rows in the current STUDY order. Both raise
-an error if you add or replace a dataset or remove one of several datasets
-with the same identity. Run ``std_pac`` again in those cases. A dataset changed in
-memory under the same set name, file, subject, and design values looks the
-same, so use ``recompute='on'`` in that case.
+other channels.
+
+After you remove or reorder datasets, ``std_readpac`` and ``std_pacplot`` use
+the stored rows in the current STUDY order. Both raise an error if you add
+or replace a dataset. They also stop if you remove one of several datasets
+with the same identity or if two datasets still share an identity after a
+removal or reordering. Run ``std_pac`` again in those cases.
+
+A dataset changed in memory under the same set name, file, subject, and
+design values looks the same, so use ``recompute='on'`` in that case.
 
 The stored PAC is also reused only for the same options, phase channels, and
 time and frequency ranges. A change of any of them computes the PAC of the
