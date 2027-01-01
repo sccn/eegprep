@@ -303,6 +303,39 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         std_selectdesign(study, alleeg, 3)
 
 
+@pytest.mark.parametrize(
+    ("conditions", "trials", "expected"),
+    [
+        (("pre", "pre"), ("a", "b"), ["a", "b"]),
+        (("pre", "pre"), ("a", "a"), []),
+        (("pre", "post"), ("a", "b"), ["post", "pre"]),
+        (("pre", "pre"), ("a", ""), ["a"]),
+    ],
+)
+def test_std_makedesign_separates_dataset_and_trial_conditions(conditions, trials, expected):
+    study, alleeg = pop_study(
+        None, [_eeg(name, subject="S1", condition=c) for name, c in zip(("one", "two"), conditions, strict=True)]
+    )
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"condition": value} for value in trials]
+
+    study = std_makedesign(study, alleeg, 1, variable1="condition", variable2="none")
+    for result in (study, std_rebuilddesign(study, alleeg)):
+        variables = result["design"][0]["variable"]
+        assert [(v["label"], v["value"]) for v in variables] == ([("condition", expected)] if expected else [])
+
+
+def test_std_makedesign_rejects_invalid_vartype_for_constant_condition():
+    study, alleeg = pop_study(None, [_eeg(str(i), subject="S1", condition="pre", session=i) for i in (1, 2)])
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"condition": "a"}, {"condition": "a"}]
+    study = std_makedesign(study, alleeg, 1, variable1="session", variable2="none")
+
+    with pytest.raises(ValueError, match="vartype"):
+        std_makedesign(study, [], 1, variable1="condition", variable2="none", vartype1="catgorical")
+    assert study["design"][0]["variable"][0]["value"] == [1, 2]
+
+
 @pytest.mark.parametrize("designind", [1, 2])
 @pytest.mark.parametrize("variable2", [None, "none", ""])
 def test_std_makedesign_group_default_and_history(designind, variable2):

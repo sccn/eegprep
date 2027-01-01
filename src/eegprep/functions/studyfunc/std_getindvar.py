@@ -40,6 +40,26 @@ def std_getindvar(
     return factors, factorvals, subjects, paired
 
 
+def design_levels(study: dict[str, Any], label: str) -> list[Any]:
+    """Return levels from the first varying source, checking datasets before trials."""
+    infos = study["datasetinfo"]
+    datasets = [info.get(label) for info in infos] if label not in DATASETINFO_EXCLUDE else []
+    trials = []
+    for info in infos:
+        rows = trialinfo_rows(info.get("trialinfo"))
+        if any(label in row for row in rows):
+            trials.extend(row.get(label) for row in rows)
+
+    for values in (datasets, trials):
+        levels = _unique_values(values)
+        if len(levels) > 1:
+            return levels
+        # EEGLAB counts a blank alongside text, but not an empty numeric entry.
+        if levels and isinstance(levels[0], str) and any(_empty_value(value) for value in values):
+            return levels
+    return []
+
+
 def _append_dataset_factors(
     infos: list[dict[str, Any]],
     factors: list[str],

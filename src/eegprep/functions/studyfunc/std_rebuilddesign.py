@@ -12,11 +12,10 @@ from eegprep.functions.studyfunc._study_utils import (
     build_python_call,
     ensure_study,
     sync_study_datasets,
-    trialinfo_rows,
     value_matches,
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
-from eegprep.functions.studyfunc.std_getindvar import DATASETINFO_EXCLUDE, std_getindvar
+from eegprep.functions.studyfunc.std_getindvar import design_levels
 
 
 def std_rebuilddesign(
@@ -35,8 +34,6 @@ def std_rebuilddesign(
     Remove constant factors and those with no selected levels left.
     """
     study, _ = sync_study_datasets(deepcopy(ensure_study(STUDY)), ALLEEG)
-    labels, values, _, _ = std_getindvar(study)
-    observed = dict(zip(labels, values, strict=True))
     designs = list(study.get("design") or [])
     indices = range(1, len(designs) + 1) if designind is None else [int(designind)]
     for index in indices:
@@ -56,16 +53,15 @@ def std_rebuilddesign(
             if not isinstance(variable, dict) or not variable.get("label"):
                 continue
             label = variable["label"]
-            if label not in observed:
-                observed[label] = _partial_text_levels(study["datasetinfo"], label)
-            if not observed[label]:
+            observed = design_levels(study, label)
+            if not observed:
                 continue
             stored = variable.get("value")
             # Imported continuous regressors use the data directly, without explicit levels.
             if _empty_value(stored) and str(variable.get("vartype")).lower() == "continuous":
                 variables.append(variable)
                 continue
-            levels = _intersect_levels(stored, observed[label])
+            levels = _intersect_levels(stored, observed)
             if levels:
                 variable["value"] = levels
                 variable["levelindex"] = list(range(1, len(levels) + 1))
@@ -77,24 +73,6 @@ def std_rebuilddesign(
     kwargs = {"designind": designind} if designind is not None else {}
     command = build_python_call(("STUDY",), "std_rebuilddesign", "STUDY", "ALLEEG", **kwargs)
     return (study, command) if return_com else study
-
-
-def _partial_text_levels(infos: list[dict[str, Any]], label: str) -> list[str]:
-    # std_getindvar omits singletons. EEGLAB counts a blank alongside text,
-    # but an empty numeric entry adds no level.
-    values = [info.get(label) for info in infos] if label not in DATASETINFO_EXCLUDE else []
-    if all(_empty_value(value) for value in values):
-        values = []
-        for info in infos:
-            rows = trialinfo_rows(info.get("trialinfo"))
-            if any(label in row for row in rows):
-                values.extend(row.get(label) for row in rows)
-    if not any(_empty_value(value) for value in values):
-        return []
-    for value in values:
-        if isinstance(value, str) and value:
-            return [value]
-    return []
 
 
 def _intersect_levels(stored: Any, observed: list[Any]) -> list[Any]:

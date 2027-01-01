@@ -101,11 +101,17 @@ Build and inspect design variables:
        expanding=True,
    )
 
+When a field such as ``condition`` appears in both datasets and trials,
+``std_makedesign`` and ``std_rebuilddesign`` use the dataset levels if they
+vary. Otherwise they check the trial levels. They never combine the two
+sources. For example, if all datasets are labeled ``pre`` and trials are
+labeled ``a`` or ``b``, the design levels are ``a`` and ``b``.
+
 After editing metadata, call ``STUDY = std_rebuilddesign(STUDY, ALLEEG)`` to
 keep only the selected levels that still exist. For example, a design restricted
 to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.
-If every dataset is now ``pre``, the rebuild removes the constant condition
-variable. If one dataset has condition ``pre`` and another has a blank condition,
+If every dataset is now ``pre`` and no trial conditions vary, the rebuild
+removes the constant condition variable. If one dataset has condition ``pre`` and another has a blank condition,
 the rebuild keeps ``pre``. Empty numeric entries do not count as distinct levels.
 The rebuild removes a variable if none of its selected levels remain.
 It also drops subjects who are no longer in the STUDY. It selects all current
