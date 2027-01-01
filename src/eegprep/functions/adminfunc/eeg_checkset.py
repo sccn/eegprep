@@ -701,6 +701,11 @@ def eeg_checkset(EEG, *checks):
         logger.error("Error checking ICA channel indices: " + str(e))
         EEG['icachansind'] = np.array([], dtype=int)
 
+    # eeg_checkset.m:1091-1095
+    if _array_is_empty(EEG.get('icasphere')):
+        for field in ('icaweights', 'icawinv', 'icaact'):
+            EEG[field] = np.array([])
+
     # eeg_checkset.m:996, 1013
     if not data_on_disk:
         icaact = EEG.get('icaact')

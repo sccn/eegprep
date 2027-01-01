@@ -611,6 +611,16 @@ def test_checkset_fills_electrode_marks_preserves_custom_colors_and_copies_dicts
     assert set(eeg['stats'].keys()) == {'jp'}
 
 
+def test_empty_sphere_clears_ica_weights_inverse_and_activations():
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    eeg['icasphere'] = np.array([])
+
+    checked = eeg_checkset(eeg)
+
+    for field in ('icaweights', 'icawinv', 'icaact'):
+        assert checked[field].size == 0, field
+
+
 def test_second_checkset_call_keeps_ica_weights_and_rms_backup():
     eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
     icaweights = eeg['icaweights'].copy()

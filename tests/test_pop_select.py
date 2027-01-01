@@ -958,6 +958,36 @@ def test_notime_inside_an_epoch_names_the_fix():
         pop_select(eeg, notime=[[-0.02, 0.01]])
 
 
+def test_remove_all_channels_clears_ica():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+
+    out = pop_select(eeg, rmchannel=list(range(32)))
+
+    assert out["nbchan"] == 0
+    for field in ("data", "icaact", "icaweights", "icawinv", "icasphere", "icachansind"):
+        assert out[field].size == 0, field
+    assert eeg["icaact"].shape == (32, 384, 80)
+
+
+def test_remove_all_channels_matches_matlab(eeglab_matlab_engine, tmp_path):
+    set_path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    mat_path = tmp_path / "selected.mat"
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('filename', '{_matlab_literal(set_path)}'); "
+        "EEG = pop_select(EEG, 'rmchannel', 1:32); "
+        f"save('{_matlab_literal(mat_path)}', '-struct', 'EEG', 'nbchan', 'icaact', "
+        "'icaweights', 'icawinv', 'icasphere', 'icachansind', '-v7'); "
+        "clear EEG;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(mat_path)
+    out = pop_select(pop_loadset(str(set_path)), rmchannel=list(range(32)))
+
+    assert out["nbchan"] == saved["nbchan"].item()
+    for field in ("icaact", "icaweights", "icawinv", "icasphere", "icachansind"):
+        assert out[field].size == saved[field].size, field
+
+
 def test_tutorial_epoch_crop_matches_epoch_half_open_window():
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
 
