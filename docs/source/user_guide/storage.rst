@@ -27,6 +27,8 @@ After a successful one-file save, EEGPrep deletes the matching old ``.fdt``
 beside the ``.set`` unless a copy still shares its memory map.
 If the ``.fdt`` is a link to a file, EEGPrep removes only the link.
 ``savemode="resave"`` never deletes the ``.fdt``.
+If the header describes samples but none are loaded, a one-file save
+raises ``ValueError`` before changing either file.
 
 The ``.fdt`` sidecar uses EEGLAB's channel-fast float32 layout. Continuous data
 round-trips as ``(nbchan, pnts)`` and epoched data round-trips as

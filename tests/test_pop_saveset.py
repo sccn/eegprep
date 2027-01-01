@@ -123,11 +123,16 @@ def test_onefile_keeps_fdt_only_for_shared_mapping(tmp_path, linked_eeg, shared)
 
 
 @pytest.mark.parametrize("version", ["6", "7.3"])
-def test_onefile_refuses_header_only_and_keeps_fdt(tmp_path, linked_eeg, version):
+@pytest.mark.parametrize("data", ["info", "empty", "missing"])
+def test_onefile_refuses_header_only_and_keeps_fdt(tmp_path, linked_eeg, version, data):
     target = tmp_path / "s.set"
     pop_saveset(linked_eeg, target, savemode="twofiles", version=version)
     original = {path: path.read_bytes() for path in (target, target.with_suffix(".fdt"))}
     header = pop_loadset(str(target), loadmode="info")
+    if data == "empty":
+        header["data"] = np.array([])
+    elif data == "missing":
+        del header["data"]
 
     with pytest.raises(ValueError):
         pop_saveset(header, target, savemode="onefile", version=version)

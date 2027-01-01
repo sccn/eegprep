@@ -22,6 +22,7 @@ from eegprep.functions.adminfunc.storage import (
     OffloadedData,
     dataset_datfile_path,
     dataset_set_path,
+    eeg_data_shape,
     memmap_fdt,
     write_fdt,
 )
@@ -563,8 +564,6 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     data_value = EEG.get('data', default_empty)
     if isinstance(data_value, OffloadedData):
         raise RuntimeError("Cannot save offloaded EEG data; retrieve the dataset before saving it.")
-    if not save_two_files and isinstance(data_value, str):
-        raise ValueError("Load the samples before saving a one-file dataset.")
     if save_two_files:
         mat_data = datfile_name
     elif isinstance(data_value, MemmapData):
@@ -572,6 +571,8 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         mat_data = np.asarray(data_value).copy()
     else:
         mat_data = np.asarray(data_value)
+        if isinstance(data_value, str) or (mat_data.size == 0 and all(eeg_data_shape(EEG))):
+            raise ValueError("Load the samples before saving a one-file dataset.")
     eeglab_dict = {
         'setname': _string_field(EEG.get('setname', '')),
         'filename': save_name,

@@ -25,6 +25,7 @@ float32 sidecar. `EEG_OPTIONS["option_savetwofiles"]` is not read.
 After a successful one-file save, EEGPrep deletes the matching old `.fdt`
 unless a copy still shares its memory map. For a link to a file, only the
 link is removed. `savemode="resave"` never deletes the `.fdt`.
+If you loaded only the header, load the samples before saving as one file.
 
 Use `savemode="resave"` to keep an existing two-file dataset in its `.fdt`
 sidecar. Resave only writes a dataset that already has a `.set` filename.
