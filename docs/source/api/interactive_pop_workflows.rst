@@ -25,6 +25,8 @@ pass the file name instead: ``EEG = pop_loadset("data.set")``.
 
 ``pop_loadset`` records ``loadmode`` and ``verbose`` in history when you supply
 them, even if you choose the defaults ``loadmode="all"`` and ``verbose="on"``.
+History shows a single channel as a number, such as ``2``. It groups consecutive
+channels into ranges, so channels 1, 2, 3 and 7 appear as ``[1:3 7]``.
 If you pass only a file name, history contains just the file name and path.
 
 File > Import data > Using the MNE-IO interface opens ``pop_mneio`` for

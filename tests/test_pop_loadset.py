@@ -76,6 +76,8 @@ def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, paylo
         (("verbose", "off"), ", 'verbose', 'off'"),
         (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
         (("loadmode", "info"), ", 'loadmode', 'info'"),
+        (("loadmode", 2), ", 'loadmode', 2"),
+        (("loadmode", [1, 2, 3, 7]), ", 'loadmode', [1:3 7] "),
         (("loadmode", None), ""),
         (("loadmode", ""), ""),
     ],

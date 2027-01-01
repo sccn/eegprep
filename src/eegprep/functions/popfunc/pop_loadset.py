@@ -10,6 +10,7 @@ import scipy.io
 from scipy.io.matlab import MatReadError
 
 from eegprep.functions.adminfunc.storage import memmap_fdt, read_fdt
+from eegprep.functions.adminfunc.vararg2str import matlab_array2str
 from eegprep.functions.guifunc.file_dialogs import choose_input_file
 from eegprep.functions.popfunc._file_io import ur_indices_to_zero_based
 from eegprep.functions.popfunc._matlab_fields import dataset_from_mat, normalize_icachansind
@@ -186,7 +187,9 @@ def _history_command(filename: str, filepath: str, loadmode, verbose, use_memmap
     # pop_loadset.m line 304 writes the 'filename' and 'filepath' options it loaded.
     options = ["'filename'", format_history_value(filename), "'filepath'", format_history_value(filepath)]
     if loadmode is not None:
-        options += ["'loadmode'", format_history_value(loadmode)]
+        # vararg2str.m writes one channel without brackets and runs as first:last.
+        value = matlab_array2str(loadmode) if isinstance(loadmode, list) else format_history_value(loadmode)
+        options += ["'loadmode'", value]
     if verbose is not None:
         options += ["'verbose'", format_history_value(verbose)]
     if use_memmap:
