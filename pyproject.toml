@@ -238,6 +238,11 @@ constraint-dependencies = [
   "pyzmq<27",
   "scipy<1.17",
 ]
+override-dependencies = [
+  # Sphinx 9.1 caps docutils below 0.23, but the fix for GHSA-c3cf-rq9c-2hg9 is in 0.23.1.
+  # Remove once a Sphinx release for Python 3.12 accepts docutils 0.23.
+  "docutils>=0.23.1",
+]
 required-environments = [
   "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
