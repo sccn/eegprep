@@ -420,10 +420,17 @@ def _sort_events(events: list[dict[str, Any]], value: Any) -> list[dict[str, Any
     dir1 = int(value[1]) if len(value) > 1 and value[1] not in {None, ""} else 0
     field2 = str(value[2]) if len(value) > 2 and value[2] not in {None, ""} else ""
     dir2 = int(value[3]) if len(value) > 3 and value[3] not in {None, ""} else 0
-    sorted_events = events
+    descending = dir1 == 1
     if field2:
-        sorted_events = sorted(sorted_events, key=lambda event: _sort_value(event.get(field2)), reverse=bool(dir2))
-    return sorted(sorted_events, key=lambda event: _sort_value(event.get(field1)), reverse=bool(dir1))
+        # Reversing field1 also reverses field2 within ties, so compensate here.
+        events = _sort_by_field(events, field2, (dir2 == 1) != descending)
+    return _sort_by_field(events, field1, descending)
+
+
+def _sort_by_field(events: list[dict[str, Any]], field: str, descending: bool) -> list[dict[str, Any]]:
+    # EEGLAB reverses the ascending permutation, including ties.
+    ordered = sorted(events, key=lambda event: _sort_value(event.get(field)))
+    return ordered[::-1] if descending else ordered
 
 
 def _sort_value(value: Any) -> Any:

@@ -1,0 +1,1 @@
+When sorting on one or two fields in decreasing order, ``pop_editeventvals`` now returns tied events in the same order as EEGLAB.

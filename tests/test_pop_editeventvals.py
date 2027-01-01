@@ -406,3 +406,27 @@ def test_field_buttons_and_values_share_columns_with_a_long_field_name():
     assert len({(rect.x(), rect.width()) for rect in buttons}) == 1
     assert len({(rect.x(), rect.width()) for rect in values}) == 1
     assert widgets["desc_latency"].text() == "Latency (ms)"
+
+
+@pytest.mark.parametrize(
+    ("options", "expected_ids"),
+    [
+        (["condition", 0], [3, 6, 2, 4, 5, 1]),
+        (["condition", 1], [1, 5, 4, 2, 6, 3]),
+        (["condition", 2], [3, 6, 2, 4, 5, 1]),
+        (["condition", 0, "grp", 0], [3, 6, 4, 2, 5, 1]),
+        (["condition", 0, "grp", 1], [6, 3, 5, 2, 4, 1]),
+        (["condition", 1, "grp", 0], [1, 4, 2, 5, 3, 6]),
+        (["condition", 1, "grp", 1], [1, 5, 2, 4, 6, 3]),
+    ],
+)
+def test_sort_ties_match_eeglab(options, expected_ids):
+    eeg = _continuous_events(6)
+    conditions = [3, 2, 1, 2, 2, 1]
+    groups = [1, 2, 1, 1, 2, 1]
+    for index, event in enumerate(eeg["event"]):
+        event.update(latency=10.0, condition=conditions[index], grp=groups[index], id=index + 1)
+
+    result = pop_editeventvals(eeg, "sort", options)
+
+    assert [event["id"] for event in result["event"]] == expected_ids
