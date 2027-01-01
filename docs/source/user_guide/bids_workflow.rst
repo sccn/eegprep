@@ -293,7 +293,8 @@ With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
 a table event unless an existing event has the same type and a latency
 within 0.5 sample. This absorbs rounded ``onset`` values in seconds without
 rounding the stored latencies, though millisecond onsets above 1000 Hz can
-exceed 0.5 sample and still be doubled.
+exceed 0.5 sample and still be doubled. A number and the same number stored
+as text count as the same type.
 
 When you import BIDS events, ``EEG["urevent"]`` keeps the imported rows in
 ``events.tsv`` order, after the recording's events in ``"merge"`` and

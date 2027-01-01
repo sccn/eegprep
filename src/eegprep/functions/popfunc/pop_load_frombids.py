@@ -25,6 +25,7 @@ from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
 from eegprep.extras import import_optional_dependency
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
 import numpy as np
@@ -566,9 +567,10 @@ def pop_load_frombids(
                             # Converting seconds back to samples can put a duplicate on either side of its latency.
                             starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
                             stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
+                            # eeg_checkset turns mixed event types into this same text.
                             keep = [
-                                not any(event['type'] == kind for event in orig_events[start:stop])
-                                for start, stop, kind in zip(starts, stops, ev_types)
+                                not any(_matlab_num2str(event['type']) == kind for event in orig_events[start:stop])
+                                for start, stop, kind in zip(starts, stops, map(_matlab_num2str, ev_types))
                             ]
                         else:
                             keep = np.ones_like(ev_types, dtype=bool)
