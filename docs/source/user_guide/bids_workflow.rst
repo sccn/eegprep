@@ -112,6 +112,8 @@ are. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
 ``(STUDY, ALLEEG)``. A single file still returns that dataset.
+With BIDS metadata enabled, ``EEG["subject"]`` holds the BIDS folder name,
+such as ``sub-02``, and ``EEG["etc"]["BIDS"]["subject"]`` holds the label ``02``.
 
 When you import a study folder, ``pop_importbids`` reads recordings only from
 ``sub-*`` folders directly inside it and uses shared sidecars at the study root.
@@ -243,9 +245,14 @@ Common loading options:
      - Replace file events with events from the BIDS sidecar. Use ``"merge"``,
        ``"append"``, or ``False`` when your dataset needs a different policy.
    * - ``eventtype="value"``
-     - Choose the event sidecar column to use as the EEG event type.
-       ``value`` is the default. ``trial_type`` is the next fallback when
-       ``value`` is absent, and you can name either column explicitly.
+     - Choose the column in ``events.tsv`` that supplies event labels.
+       If you omit ``eventtype``, the importer looks for ``value`` first,
+       then ``trial_type``. If you request a column other than ``type``
+       and the table lacks ``trial_type``, the importer first renames
+       ``type`` to ``trial_type``. This lets ``eventtype="trial_type"`` use
+       those values as labels. If the requested column is still missing,
+       labels come from ``type`` when the table contains both ``type`` and
+       ``trial_type``. Otherwise the labels are empty.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
@@ -578,6 +585,13 @@ requested. For example, if you delete the ``desc-cleaned`` files, the next run
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set ``SkipIfPresent=False``.
+
+If one of these later ``.set`` files or its ``.fdt`` file cannot be read, for
+example because of its access rights, ``bids_preproc`` removes none of the later
+files and stops that recording with an error in its report. An unreadable
+``.fdt`` file is also kept when no ``.set`` file uses it, but the other later
+files are removed. The recording then stops only if a stage you requested would
+replace that ``.fdt`` file.
 
 With either setting, if another program holds a write lock on a later
 MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
