@@ -495,6 +495,9 @@ def pop_load_frombids(
                 if eventtype:
                     # restrict to the specified event type only
                     probe_columns = [eventtype]
+                    # bids_importeventfile.m:55 renames a lone type column before it looks for eventtype.
+                    if eventtype != 'type' and 'type' in events and 'trial_type' not in events:
+                        events = events.rename(columns={'type': 'trial_type'})
                 else:
                     probe_columns = event_type_columns
 
@@ -512,8 +515,8 @@ def pop_load_frombids(
                 else:
                     warning(
                         f"Your BIDS file {fo.filename} does not appear to contain "
-                        f"a column coding for the event type ({','.join(event_type_columns)}), "
-                        f"importing as ''. To avoid importing these dummy events and use only"
+                        f"a column coding for the event type ({','.join(probe_columns)}), "
+                        f"so no event label is read from it. To avoid importing these dummy events and use only "
                         f"the events in the EEG file itself (if any), pass the "
                         f"bidsevent=False option when using pop_load_frombids, "
                         f"or equivalently ApplyEvents=False when using bids_preproc()."
