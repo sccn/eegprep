@@ -23,6 +23,11 @@ dataset as a new one, and records the same history command as the menu.
 Cancel leaves ``EEG`` as it was. Without a display, for example over SSH,
 pass the file name instead: ``EEG = pop_loadset("data.set")``.
 
+If a version 6 or 7 ``.set`` file stores each field separately and includes
+``times``, ``pop_loadset`` raises ``ValueError`` if ``chanlocs`` or ``event`` is
+missing. Empty fields are valid. If the file is incomplete, restore an intact
+copy or save it again from the source.
+
 ``pop_loadset`` records ``loadmode`` and ``verbose`` in history when you supply
 them, even if you choose the defaults ``loadmode="all"`` and ``verbose="on"``.
 If you pass only a file name, history contains just the file name and path.

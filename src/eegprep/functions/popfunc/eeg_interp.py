@@ -469,11 +469,8 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
                         new_pos = old_to_new_idx[old_ica_idx]
                         updated_icachansind.append(new_pos)
 
-                EEG['icachansind'] = updated_icachansind
-
-                if 'chaninfo' not in EEG:
-                    EEG['chaninfo'] = {}
-                EEG['chaninfo']['icachansind'] = updated_icachansind
+                EEG['icachansind'] = np.asarray(updated_icachansind, dtype=int)
+                EEG.setdefault('chaninfo', {})['icachansind'] = EEG['icachansind'].copy()
 
         # Bad indices are all positions that don't have existing data
         existing_new_indices = set(old_to_new_idx.values())
