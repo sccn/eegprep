@@ -7,7 +7,22 @@ from copy import deepcopy
 import numpy as np
 import pytest
 
-from eegprep import pop_study, std_erpplot, std_erspplot, std_itcplot, std_precomp, std_specplot
+from tests.test_study_measures import (
+    _memory_sample,
+    _prepare_double_ica,
+    _singleton_study,
+    _SINGLETON_GRID,
+    _SAMPLE_EPOCHS,
+)
+from eegprep import (
+    pop_select,
+    pop_study,
+    std_erpplot,
+    std_erspplot,
+    std_itcplot,
+    std_precomp,
+    std_specplot,
+)
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
 
@@ -219,6 +234,67 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
                 np.testing.assert_array_equal(actual, expected_values)
 
 
+def _pooled_study(split, factor, savetrials, **params):
+    eeg = _memory_sample(_SAMPLE_EPOCHS)
+    datasets = []
+    for start, stop in [(1, 5), (5, 10)] if split else [(1, 10)]:
+        part = pop_select(eeg, trial=list(range(start, stop)))
+        part.update(subject="S01", run=len(datasets) + 1)
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Pooled trials")
+    study = std_makedesign(study, alleeg, 1, variable1=factor)
+    return std_precomp(
+        study,
+        alleeg,
+        ["Cz"],
+        ersp="on",
+        savetrials=savetrials,
+        erspparams={"cycles": 0, "nfreqs": 4, "timesout": 12, **params},
+    )
+
+
+@pytest.mark.parametrize("savetrials", ["on", "off"])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"baseline": np.nan},
+        {"scale": "abs"},
+        {"basenorm": "on"},
+        {"trialbase": "on"},
+        {"trialbase": "full"},
+        {"trialbase": "full", "basenorm": "on"},
+        {"trialbase": "on", "basenorm": "on"},
+    ],
+)
+def test_pooled_channel_cells_match_unsplit_recording(double_precision, savetrials, params):
+    whole = _pooled_study(False, "", savetrials, **params)
+    study, alleeg = _pooled_study(True, "", savetrials, **params)
+    expected = std_erspplot(*whole, channels=["Cz"], noplot="on")[1]
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on")
+    study["datasetinfo"].reverse()
+    actual = std_erspplot(study, alleeg[::-1], channels=["Cz"], noplot="on")[1]
+    assert len(actual) == 1
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("field", ["ntrials", "erspparams", "erspmean"])
+def test_pooled_ersp_requires_current_cache(field):
+    study, alleeg = _pooled_study(True, "", "off", basenorm="on")
+    cache = study["changrp"][0]
+    (cache if field == "erspmean" else cache["measureinfo"]).pop(field, None)
+    with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
+        std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+
+
+def test_pooled_ersp_omits_missing_power_and_its_baseline():
+    study, alleeg = _pooled_study(True, "", "off")
+    cache = study["changrp"][0]
+    cache["erspdata"][0][0][0] = np.nan
+    cells = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")[1]
+    np.testing.assert_allclose(cells[0][0, 0, 0], cache["erspdata"][1][0][0], rtol=0, atol=1e-12)
+
+
 @pytest.mark.parametrize("component", [False, True], ids=["channel", "cluster"])
 @pytest.mark.parametrize(
     ("specparams", "logtrials"),
@@ -256,3 +332,36 @@ def test_trial_factor_spectrum_requires_matching_cached_logtrials():
     del study["changrp"][0]["speclogtrials"]
     with pytest.raises(ValueError, match="rerun std_precomp.*savetrials='on'.*recompute='on'"):
         std_specplot(study, alleeg, channels=[1], noplot="on")
+
+
+@pytest.mark.parametrize("trialbase", ["off", "on"])
+def test_component_singleton_trial_cells_match_selected_epochs(double_precision, trialbase):
+    study, datasets = _singleton_study()
+    _prepare_double_ica(datasets)
+    for dataset, indices in zip(datasets, ([1], range(2, 14)), strict=True):
+        dataset["trialinfo"] = [{"parity": i % 2} for i in indices]
+    for info, dataset in zip(study["datasetinfo"], datasets, strict=True):
+        info["trialinfo"] = dataset["trialinfo"]
+    study = std_makedesign(study, datasets, 1, variable1="parity", values1=[1, 0])
+    params = {**_SINGLETON_GRID, "trialbase": trialbase}
+    options = dict(ersp="on", itc="on", savetrials="on")
+    result = std_precomp(study, datasets, "components", erspparams=params, **options)
+    eeg = _memory_sample(_SAMPLE_EPOCHS)
+    for index, start in enumerate([1, 2]):
+        part = pop_select(eeg, trial=list(range(start, 14, 2)))
+        part.update(subject="S01", condition="c1")
+        control_study, selected = pop_study(None, [part], name="Selected")
+        control_study = std_makedesign(control_study, selected, 1, variable1="condition", values1=["c1"])
+        _prepare_double_ica(selected)
+        control = std_precomp(control_study, selected, "components", erspparams=_SINGLETON_GRID, **options)
+        for plotter in (std_erspplot, std_itcplot):
+            actual = plotter(*result, clusters=1, noplot="on")[1][index]
+            if trialbase == "on" and plotter is std_erspplot:
+                cache = control[0]["cluster"][0]
+                power = np.asarray(cache["erspdatatrials"][0])
+                # Each trial's ratio cancels the control dataset's shared baseline.
+                baseline = power[:, :, np.asarray(cache["ersptimes"]) < 0, :].mean(axis=2, keepdims=True)
+                expected = 10 * np.log10((power / baseline).mean(axis=-1)).transpose(1, 2, 0)
+            else:
+                expected = plotter(*control, clusters=1, noplot="on")[1][0]
+            np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-10)

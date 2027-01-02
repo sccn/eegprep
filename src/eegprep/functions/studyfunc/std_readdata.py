@@ -176,7 +176,7 @@ def std_readtopo(
 ):
     """Read electrode maps or, with grid=True, saved grids and both coordinate axes."""
     study = ensure_study(STUDY)
-    field = "topogrid" if grid else "topo"
+    field = "topogrid" if grid else "topodata"
     if field not in (study.get("cluster") or [{}])[0]:
         restore_measure(study, ALLEEG, "scalp", True)
     clusters_list = cluster_list(study)

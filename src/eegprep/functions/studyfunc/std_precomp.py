@@ -12,6 +12,7 @@ from scipy.signal import detrend
 
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.miscfunc.matlab_inputs import matlab_ints
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._rejection import component_rejection_flags
@@ -38,6 +39,7 @@ from eegprep.functions.studyfunc._study_utils import (
     STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
+    channel_row_lookups,
     dataset_identities,
     ensure_study,
     measures_match_datasets,
@@ -49,7 +51,8 @@ from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_readfile import Measure, measure_paths, read_measures, save_measures
 from eegprep.functions.timefreqfunc.newtimefitc import newtimefitc
 from eegprep.functions.studyfunc.std_checkset import std_checkset
-from eegprep.functions.timefreqfunc.newtimef import newtimef
+from eegprep.functions.studyfunc.std_findsameica import std_findsameica
+from eegprep.functions.timefreqfunc.newtimef import _power_to_output, newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
 from eegprep.functions.timefreqfunc.timefreq import _padratio
@@ -58,6 +61,7 @@ from eegprep.functions.timefreqfunc.timefreq import _padratio
 MEASURE_NAMES = ("erp", "spec", "ersp", "itc", "erpim")
 logger = logging.getLogger(__name__)
 
+_EPOCH_LIMIT_ATOL_S = 1e-9
 # std_ersp.m lines 186-194 and 255, applied before calling newtimef.
 _ERSP_CYCLES = [3, 0.5]
 _ERSP_PADRATIO = 1
@@ -134,7 +138,7 @@ def std_precomp(
     ``'fft'``) or their power (``'off'``). A dataset with one trial (continuous
     data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
     computed, and these epochs are its trials. ``savetrials='on'`` also
-    retains baseline-corrected ERP trials, linear spectral/ERSP trial power,
+    retains baseline-corrected ERP trials, linear spectra, ERSP trial values,
     and ITC phase in memory. Files retain trials regardless of this option.
 
     Omitted ``erspparams`` keys default to ``cycles=[3, 0.5]``, ``padratio=1``,
@@ -144,8 +148,16 @@ def std_precomp(
     epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
     higher lower limit. ``newtimef`` also chooses the frequency count unless
     ``nfreqs`` is set.
-    ERSP and ITC require epochs and raise ``ValueError`` if any dataset has
-    only one trial, including continuous data.
+    Component ERSP and ITC can pool a leading single epoch with later
+    epochs from the same subject and session with matching timing, ICA
+    and selected components. A lone or trailing single epoch raises
+    ``ValueError``. Channel ERSP and ITC require multiple epochs per dataset.
+
+    ERSPs default to dB. In ``erspparams``, ``scale="abs"`` keeps linear power
+    ratios and ``basenorm="on"`` gives signed z scores. ``trialbase="on"``
+    corrects each trial first. With ``"full"`` the whole trial is normalized
+    before correcting the average. With ``baseline=np.nan`` and trialbase off,
+    raw power keeps the requested scale.
     """
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
@@ -190,8 +202,11 @@ def std_precomp(
         computed.append("scalp")
     if not computed:
         raise ValueError("std_precomp requires at least one measure enabled")
-    if ("ersp" in computed or "itc" in computed) and any(eeg["trials"] == 1 for eeg in datasets):
-        raise ValueError(_NO_TRIALS_ERSP_ERROR)
+    epoch_limits = {}
+    if "ersp" in computed or "itc" in computed:
+        epoch_limits = _validate_ersp_trials(
+            study, datasets, is_components=kind == "components", allcomps=is_on(allcomps)
+        )
     force = is_on(recompute)
     components = kind == "components"
     bids = is_on(bids)
@@ -260,6 +275,9 @@ def std_precomp(
             if not batch:
                 for i in indices:
                     eeg = datasets[i]
+                    if filetype == "timef" and i in epoch_limits:
+                        xmin, xmax = epoch_limits[i]
+                        eeg = {**eeg, "xmin": xmin, "xmax": xmax}
                     if components:
                         _log_component_dataset(measures[0], i, datasets)
                     if filetype != "topo" and i not in sources:
@@ -329,6 +347,63 @@ def std_precomp(
         savetrials=savetrials,
     )
     return (study, datasets, command) if return_com else (study, datasets)
+
+
+def _session_key(info: dict[str, Any]) -> str:
+    session = 1 if is_empty_value(info.get("session")) else info["session"]
+    numbers = matlab_ints(session)
+    return str(numbers[0] if numbers and len(numbers) == 1 else session)
+
+
+def _validate_ersp_trials(
+    study: dict[str, Any], datasets: list[dict[str, Any]], *, is_components: bool, allcomps: bool
+) -> dict[int, tuple[float, float]]:
+    """Return the epoch limits to use for leading single trials reset by eeg_checkset."""
+    if not any(eeg["trials"] == 1 for eeg in datasets):
+        return {}
+    if not is_components:
+        raise ValueError(_NO_TRIALS_ERSP_ERROR)
+
+    # std_precomp.m pools in ALLEEG order across conditions and runs within each subject and session.
+    groups: dict[tuple[str, str], list[int]] = {}
+    for index, info in enumerate(study["datasetinfo"]):
+        key = (info["subject"], _session_key(info))
+        groups.setdefault(key, []).append(index)
+
+    limits = {}
+    for group in groups.values():
+        if all(datasets[i]["trials"] == 1 for i in group):
+            raise ValueError(_NO_TRIALS_ERSP_ERROR)
+        # eeg_getdatact.m treats a singleton appended to epochs as continuous.
+        if any(datasets[i]["trials"] == 1 for i in group[1:]):
+            raise ValueError("Trying to concatenate continuous and epoched datasets")
+        first = datasets[group[0]]
+        if first["trials"] != 1:
+            continue
+        following = [datasets[i] for i in group[1:]]
+        if any(eeg["pnts"] != first["pnts"] or eeg["srate"] != first["srate"] for eeg in following):
+            raise ValueError("Trying to concatenate continuous and epoched datasets")
+
+        if len(std_findsameica([datasets[i] for i in group])[0]) != 1:
+            raise ValueError("Component ERSP/ITC requires a shared ICA decomposition")
+        if not allcomps:
+            count = len(first["icaweights"])
+            selected = _dataset_component_values(study, group[0] + 1, count)
+            if any(not np.array_equal(selected, _dataset_component_values(study, i + 1, count)) for i in group[1:]):
+                raise ValueError("Component ERSP/ITC requires matching selected components")
+
+        xmin, xmax = first["xmin"], first["xmax"]
+        # eeg_checkset resets a lone epoch to zero. Adding the offset back can round differently from pop_epoch.
+        if xmin == 0:
+            reference = following[0]
+            durations = ((first["pnts"] - 1) / first["srate"], reference["xmax"] - reference["xmin"])
+            if np.allclose(durations, xmax, rtol=0, atol=_EPOCH_LIMIT_ATOL_S):
+                xmin, xmax = reference["xmin"], reference["xmax"]
+                limits[group[0]] = (xmin, xmax)
+        for eeg in following:
+            if not np.allclose((eeg["xmin"], eeg["xmax"]), (xmin, xmax), rtol=0, atol=_EPOCH_LIMIT_ATOL_S):
+                raise ValueError("Component ERSP/ITC requires matching epoch limits")
+    return limits
 
 
 def _removed_components(
@@ -453,7 +528,7 @@ def _memory_hit(study, components, selected, measures, signature, ids, savetrial
         if not measures_match_datasets(group, ids):
             return False
         for name in measures:
-            if ("topo" if name == "scalp" else name + "data") not in group:
+            if ("topodata" if name == "scalp" else name + "data") not in group:
                 return False
             if group["measureinfo"].get("options", {}).get(name) != signature:
                 return False
@@ -560,7 +635,7 @@ def _reduce(record, key, measure, index, eeg, savetrials):
     params = record.params
     fields = {}
     if measure == "scalp":
-        fields["topo"] = np.asarray(eeg["icawinv"])[:, key - 1]
+        fields["topodata"] = np.asarray(eeg["icawinv"])[:, key - 1]
         if record.axes:
             fields["topogrid"] = data
         return fields
@@ -588,32 +663,41 @@ def _reduce(record, key, measure, index, eeg, savetrials):
         return fields
     elif measure == "itc":
         if data.dtype == np.complex64:
-            average = np.abs(np.mean(data / np.maximum(np.abs(data), np.finfo(np.float32).tiny), axis=-1))
+            itc = np.mean(data / np.maximum(np.abs(data), np.finfo(np.float32).tiny), axis=-1)
         else:
-            average = np.abs(newtimefitc(data))
+            itc = newtimefitc(data)
+        average = np.abs(itc)
+        if isinstance(key, int):
+            fields["itcangle"] = np.angle(itc)
         trials = np.angle(data)
     else:
         power = (data * data.conj()).real
         fields["ersppower"] = np.mean(power, axis=-1)
         times = record.axes["times"]
-        baseline = params.get("baseline", 0)
+        settings = _ersp_settings(params)
+        baseline = settings["baseline"]
         corrected = newtimeftrialbaseln(
             np.abs(data) ** 2,
             times,
             baseline=baseline,
-            trialbase=params.get("trialbase", "off"),
-            basenorm=params.get("basenorm", "off"),
+            trialbase=settings["trialbase"],
+            basenorm=settings["basenorm"],
         )
         trials, _, base = newtimefbaseln(
-            corrected,
-            times,
-            baseline=baseline,
-            trialbase=params.get("trialbase", "off"),
-            basenorm=params.get("basenorm", "off"),
-            singletrials="on",
+            corrected, times, baseline=baseline, basenorm=settings["basenorm"], singletrials="on"
         )
-        average = _power_to_db(np.nanmean(trials, axis=-1))
-        fields["erspbase"] = _power_to_db(np.asarray(base).reshape(1, -1))
+        if settings["trialbase"] == "on":
+            trials = corrected
+        if needs_ersp_mean(settings):
+            mean = np.nanmean(corrected, axis=-1)
+            average = ersp_average(mean, times, settings)
+            if isinstance(key, str):
+                fields["erspmean"] = mean
+        else:
+            average = _power_to_db(np.nanmean(trials, axis=-1))
+        if _ersp_scale(settings) == "log" and settings["trialbase"] == "off" and not _raw_power(settings):
+            base = _power_to_db(base)
+        fields["erspbase"] = np.asarray(base).reshape(1, -1)
     fields[measure + "data"] = average
     if savetrials:
         fields[measure + "datatrials"] = trials
@@ -680,8 +764,15 @@ def _store_records(
             computed=_unique_preserving_order([*info.get("computed", []), *measures]),
         )
         info[info["kind"]] = keys
+        if components and ("ersp" in measures or "itc" in measures):
+            info["ica_groups"] = std_findsameica(datasets)[1]
+        if "ersp" in measures:
+            info["erspparams"] = _ersp_settings(records[0].params)
+            group.pop("erspmean", None)
         for measure in measures:
             info.setdefault("options", {})[measure] = signature
+            if measure in ("ersp", "itc"):
+                info.setdefault("ntrials", {})[measure] = [eeg["trials"] for eeg in datasets]
             if not components:
                 info.setdefault("file_rows", {})[measure] = len(records[0].labels)
             for field in _TRIAL_FIELDS.get(measure, ()):
@@ -714,7 +805,7 @@ def _store_records(
                 units = {
                     "erp": "baseline-corrected amplitude",
                     "spec": _spec_trial_unit(records[0].params),
-                    "ersp": "linear baseline-corrected power",
+                    "ersp": ersp_trial_unit(info.get("erspparams", {})),
                     "itc": "phase radians",
                 }
                 info.setdefault("trial_cache", {})[measure + "datatrials"] = units[measure]
@@ -739,26 +830,7 @@ def _store_records(
 
 def _channel_selection(datasets, chanorcomp, interp):
     dataset_labels = [channel_labels(eeg) for eeg in datasets]
-    lookups: list[dict[str, int]] = []
-    duplicates: dict[str, tuple[str, list[str]]] = {}
-    for dataset_num, ds_labels in enumerate(dataset_labels, start=1):
-        lookup: dict[str, int] = {}
-        seen_duplicates: set[str] = set()
-        for row, label in enumerate(ds_labels):
-            key = label.lower()
-            if key not in lookup:
-                lookup[key] = row
-            elif key not in seen_duplicates:
-                seen_duplicates.add(key)
-                _, sets = duplicates.setdefault(key, (ds_labels[lookup[key]], []))
-                sets.append(str(dataset_num))
-        lookups.append(lookup)
-    if duplicates:
-        duplicate_items = [
-            f"{label} ({'dataset' if len(sets) == 1 else 'datasets'} {', '.join(sets)})"
-            for label, sets in duplicates.values()
-        ]
-        raise ValueError(f"Duplicate channel label(s) in STUDY datasets: {', '.join(duplicate_items)}.")
+    lookups = channel_row_lookups(dataset_labels)
     montages = []
     for eeg, ds_labels in zip(datasets, dataset_labels):
         locs = chanlocs_as_list(eeg.get("chanlocs")) if interp else []
@@ -946,6 +1018,53 @@ def _component_scale(maps: np.ndarray, component_index: int) -> float:
     return float(np.sqrt(np.nanmean(maps[:, component_index] ** 2)))
 
 
+def _ersp_settings(params: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "baseline": params.get("baseline", 0),
+        "scale": str(params.get("scale", "log")).lower(),
+        "basenorm": str(params.get("basenorm", "off")).lower(),
+        "trialbase": str(params.get("trialbase", "off")).lower(),
+    }
+
+
+def _raw_power(params: dict[str, Any]) -> bool:
+    # std_erspplot.m zscorescale leaves raw power in the requested units.
+    baseline = np.asarray(params.get("baseline", 0), dtype=float).ravel()
+    disabled = baseline.size and np.isnan(baseline[0])
+    return bool(disabled and params.get("trialbase", "off") == "off")
+
+
+def ersp_trial_unit(params: dict[str, Any]) -> str:
+    """Report the units of saved trials before any logarithmic conversion."""
+    if _raw_power(params):
+        return "linear power"
+    return "signed z scores" if params.get("basenorm") == "on" else "linear baseline-corrected power"
+
+
+def _ersp_scale(params: dict[str, Any]) -> str:
+    if params.get("basenorm") == "on" and not _raw_power(params):
+        return "abs"
+    return params.get("scale", "log")
+
+
+def ersp_average(power: np.ndarray, times: Any, params: dict[str, Any]) -> np.ndarray:
+    """Apply the STUDY baseline to a frequency by time mean, then convert units."""
+    corrected, _, _ = newtimefbaseln(
+        power[..., None],
+        times,
+        singletrials="off",
+        baseline=params["baseline"],
+        basenorm=params["basenorm"],
+        trialbase=params["trialbase"],
+    )
+    return _power_to_output(corrected[..., 0], _ersp_scale(params))
+
+
+def needs_ersp_mean(params: dict[str, Any]) -> bool:
+    """Keep power before cell correction for nondefault channel ERSPs."""
+    return params["scale"] != "log" or params["basenorm"] != "off" or params["trialbase"] != "off"
+
+
 def _ersp_freqs(freqs: Any, cycles: Any, padratio: float, srate: float, limits: list[float]) -> np.ndarray:
     """Apply the 3 Hz lower limit of std_ersp.m when the nominal window of compute_ersp_times.m fits."""
     freqs = np.array([0, srate / 2]) if freqs is None else numeric_vector(freqs)
@@ -976,8 +1095,8 @@ def _newtimef(data: np.ndarray, eeg: dict[str, Any], params: dict[str, Any]):
         timesout=params.get("timesout"),
         ntimesout=params.get("ntimesout"),
         padratio=padratio,
-        baseline=params.get("baseline", 0),
         plot="off",
+        **_ersp_settings(params),
     )
 
 

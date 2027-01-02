@@ -56,6 +56,14 @@ Values proposed by the dialog:
 | ERSPs and ITCs | `nfreqs` | Number of frequencies | `100` |
 | ERSPs and ITCs | `ntimesout` | Number of time points | `200` |
 
+ERSP averages use decibels by default. In the ERSP parameters, use
+`'scale', 'abs'` for a linear power ratio or `'basenorm', 'on'` for signed
+z scores. Use `'trialbase', 'on'` to correct each trial separately, or
+`'trialbase', 'full'` to normalize each whole trial before applying the
+baseline to the average. With trial correction off, `'baseline', NaN`
+keeps raw power on the requested scale. Recompute after changing options
+(`recompute="on"` in `std_precomp`).
+
 If you omit ERSP or ITC parameters, `std_precomp` uses `cycles=[3, 0.5]`,
 `padratio=1`, 200 time points and logarithmic spacing from 3 Hz to the
 Nyquist frequency (half the sampling rate). A lower limit of 0 also becomes
@@ -79,11 +87,13 @@ Ok keeps the dialog open and says why when EEGPrep cannot do what is checked:
 - the spectral method is not `'fft'` or `'psd'` (not available yet). "Test"
   refuses it as well.
 - the parameter text of a checked measure cannot be read
-- ERPs, ERSPs or ITCs are checked and a dataset has only one trial
+- ERPs are checked and a dataset has only one trial
+- ERSP or ITC is checked and a single epoch cannot be pooled
 
-If any dataset has only one trial, a scripted call to `std_precomp` with
-`ersp="on"` or `itc="on"` also stops with the message
-"The data is continuous for one of the dataset. ERSP can only be computed when data trials are present".
+For component ERSP and ITC, put a single epoch first, followed by multiple
+epochs for the same subject and session. Match the sampling rate, epoch
+limits, ICA decomposition and selected components. Cluster plots pool
+trials within each design cell. Select Recompute for older caches.
 
 The power spectrum of a dataset with only one trial (continuous data) is
 computed on 1 s epochs, one every 0.5 s, as in EEGLAB. For such a STUDY the
