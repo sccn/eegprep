@@ -3683,6 +3683,25 @@ def test_matlab_std_measureplot_singletrials(eeglab_matlab_engine, double_precis
             np.testing.assert_allclose(result[-3][0].squeeze(), probabilities.flat[index].squeeze(), rtol=0, atol=1e-5)
             index += 1
 
+    reference, probabilities = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_measureplot_singletrials", str(_SAMPLE_EPOCHS), True, nargout=2
+    )
+    # Unequal counts per subject make the paired test sensitive to cluster column order.
+    runs = [pop_select(eeg, trial=list(trials)) for trials in (range(1, 18), range(18, 81))]
+    for index, run in enumerate(runs, 1):
+        run.update(subject=f"S{index:02d}", session=1)
+    study, alleeg = pop_study(None, runs, name="Position")
+    study, _ = eegprep.std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    study["design"][0]["variable"][0]["pairing"] = "on"
+    study, alleeg = std_precomp(study, alleeg, "components", ersp="on", savetrials="on", erspparams=params)
+    study["cluster"].append(dict(sets=[[1, 1, 2, 2]], comps=[5, 3, 4, 2], name="Reordered"))
+    study = eegprep.pop_statparams(study, condstats="on", singletrials="on", method="param")
+    result = std_erspplot(study, alleeg, clusters=2, noplot="on", return_stats=True)
+    for actual, expected in zip(result[1], reference.flat, strict=True):
+        np.testing.assert_allclose(actual.squeeze(), expected.squeeze(), rtol=0, atol=1e-5)
+    np.testing.assert_allclose(result[-3][0].squeeze(), probabilities.squeeze(), rtol=0, atol=1e-5)
+
 
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}
 

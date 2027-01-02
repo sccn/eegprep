@@ -1583,6 +1583,10 @@ def test_singletrials_targets_and_cache(trial_study):
         study["cluster"].append(dict(sets=[[1], [2], [1], [np.nan]], comps=[1], name="Shared"))
         result = std_erpplot(study, alleeg, clusters=[2], noplot="on")
         assert [cell.shape[-1] for cell in result[1]] == [4, 4]
+        study["cluster"].append(dict(sets=[[1, 1], [2, 2]], comps=[2, 1], name="Reordered"))
+        result = std_erpplot(study, alleeg, clusters=[3], noplot="on")
+        for cell, trials in zip(result[1], study["cluster"][0]["erpdatatrials"][:2], strict=True):
+            np.testing.assert_array_equal(cell, np.concatenate(trials[::-1], axis=-1))
         options = dict(clusters=[1, 2])
     else:
         options = dict(channels=["Ch1", "Ch2"])

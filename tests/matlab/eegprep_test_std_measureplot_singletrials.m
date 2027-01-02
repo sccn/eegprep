@@ -1,10 +1,17 @@
-function [data, probabilities, amplitudes] = eegprep_test_std_measureplot_singletrials(filename)
+function [data, probabilities, amplitudes] = eegprep_test_std_measureplot_singletrials(filename, cluster)
 folder = tempname;
 mkdir(folder);
 cleanup = onCleanup(@() rmdir(folder, 's'));
-EEG = pop_select(pop_loadset(filename), 'channel', {'Cz'});
+if nargin < 2, cluster = false; end
+EEG = pop_loadset(filename);
+if cluster
+    epochs = {1:17, 18:80};
+else
+    EEG = pop_select(EEG, 'channel', {'Cz'});
+    epochs = {1:40, 41:80};
+end
 for k = 1:2
-    part = pop_select(EEG, 'trial', (1:40)+40*(k-1));
+    part = pop_select(EEG, 'trial', epochs{k});
     part.subject = sprintf('S%02d', k);
     ALLEEG(k) = pop_saveset(part, 'filename', [part.subject '.set'], 'filepath', folder);
 end
@@ -15,6 +22,19 @@ for k = 1:2
     ALLEEG(k).data = double(ALLEEG(k).data);
 end
 tf = {'cycles', 0, 'nfreqs', 8, 'freqs', [5 20], 'timesout', 20};
+if cluster
+    STUDY.design(1).variable(1).pairing = 'on';
+    [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, 'components', 'ersp', 'on', ...
+        'erspparams', tf, 'savetrials', 'on', 'recompute', 'on');
+    STUDY.cluster(2).sets = [1 1 2 2];
+    STUDY.cluster(2).comps = [5 3 4 2];
+    STUDY.cluster(2).name = 'Reordered';
+    STUDY = pop_statparams(STUDY, 'condstats', 'on', 'singletrials', 'on', 'method', 'param');
+    [~, cells, ~, ~, ~, pc] = std_erspplot(STUDY, ALLEEG, 'clusters', 2, 'noplot', 'on');
+    data = cellfun(@double, cells, 'UniformOutput', false);
+    probabilities = double(pc{1});
+    return
+end
 [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, {'Cz'}, 'erp', 'on', 'spec', 'on', ...
     'specparams', {'specmode', 'fft'}, 'ersp', 'on', 'erspparams', tf, 'savetrials', 'on', 'recompute', 'on');
 STUDY = pop_statparams(STUDY, 'condstats', 'on', 'singletrials', 'on', 'method', 'param');

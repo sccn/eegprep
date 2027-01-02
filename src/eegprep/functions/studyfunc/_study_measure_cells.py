@@ -114,6 +114,7 @@ def group_component_measures(
             comp,
         )
 
+    member_columns = None
     if cluster_index == 1:
         selection = _component_positions(components, component_axis)
         pairs = [
@@ -128,12 +129,14 @@ def group_component_measures(
         comps = cluster["comps"]
         selection = _cluster_member_positions(components, len(comps))
         if singletrials:
-            pairs = [
-                (int(dataset), comps[index])
-                for index in selection
-                for dataset in dict.fromkeys(sets[:, index])
-                if np.isfinite(dataset)
-            ]
+            # std_readdata builds compList in cluster column order, even for unsorted IC numbers.
+            member_columns = []
+            pairs = []
+            for index in selection:
+                for dataset in dict.fromkeys(sets[:, index]):
+                    if np.isfinite(dataset):
+                        member_columns.append(int(index))
+                        pairs.append((int(dataset), comps[index]))
         elif pool:
             present = set(zip(aligned.pair_sets, aligned.pair_comps, strict=True))
             columns = [
@@ -180,6 +183,7 @@ def group_component_measures(
         caches=[cache],
         singletrials=singletrials,
         common_baseline=common_baseline,
+        member_columns=member_columns,
         cache_positions=positions,
         case_keys=[case_key(*pair) for pair in pairs] if pool else None,
         trial_values=trial_values,
@@ -201,6 +205,7 @@ def _group_cases(
     common_baseline: bool,
     trial_values: list[np.ndarray | None],
     trialinfo: list[list[dict[str, Any]]],
+    member_columns: list[int] | None = None,
     cache_positions: list[tuple[int, int]] | None = None,
     case_keys: list[tuple[str, str, int | None, int]] | None = None,
 ) -> GroupedMeasure:
@@ -219,8 +224,8 @@ def _group_cases(
         def trial_order(item):
             pos, dataset = item
             name = str(datasetinfo[dataset - 1].get("subject") or f"S{dataset}")
-            component = component_ids[pos] if component_ids else 0
-            return allowed_cases.get(name, 0), component, dataset
+            order = member_columns if member_columns is not None else component_ids
+            return allowed_cases.get(name, 0), order[pos] if order else 0, dataset
 
         positions.sort(key=trial_order)
 
