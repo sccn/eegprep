@@ -9,6 +9,8 @@ from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import _study_for_mat, _write_study_v73, pop_savestudy
@@ -439,6 +441,20 @@ def test_pop_savestudy_resave_uses_existing_study_path(tmp_path):
     assert Path(resaved["filepath"]) == tmp_path
     assert reloaded["name"] == "Resaved study"
     assert "'savemode', 'resave'" in command
+
+
+def test_pop_savestudy_resaves_event_edits_after_loading(tmp_path):
+    path = tmp_path / "s1.set"
+    eeg = _eeg("s1", subject="S01")
+    eeg["event"] = [{"type": "square", "latency": 10}]
+    pop_saveset(eeg, path)
+    edited = pop_editeventvals(pop_loadset(path), "changefield", [1, "type", "zz"])
+    study, alleeg = pop_study(None, [edited], name="Event edits")
+
+    _, datasets, _ = pop_savestudy(study, alleeg, filename=tmp_path / "saved.study", resavedatasets="on")
+
+    assert pop_loadset(path)["event"][0]["type"] == "zz"
+    assert datasets[0]["saved"] == "justloaded"
 
 
 def test_pop_savestudy_resavedatasets_writes_loaded_dataset_files(tmp_path):

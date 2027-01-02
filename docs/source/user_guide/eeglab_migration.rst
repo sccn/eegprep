@@ -86,6 +86,9 @@ the last event when the typed event number, including 999, is past the end.
 Field buttons show the field name; clicking one shows the description. Delete,
 insert, and append edit the event list. Sort stays a command-line action and
 keeps the other edits. EEGLAB's sort-from-the-GUI path discards the edits.
+Command line edits preserve ``EEG["saved"]``. If you edit a dataset marked
+``justloaded`` before storing it, ``eeg_store`` marks it as saved even though
+the file does not include your edits.
 
 ``pop_selectcomps`` asks which components to plot, then opens a scalp map and a
 button for each one, 35 per window. Clicking a button opens ``pop_prop`` with
