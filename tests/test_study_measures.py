@@ -3597,7 +3597,7 @@ def _singleton_study(split_at=1, folder=None, eeg=None):
         part = pop_select(eeg, trial=list(trials))
         part.update(subject="S01", session=1, run=k, condition=f"c{k}", filename=f"c{k}.set")
         if folder is None:
-            part.update(filepath="", filename="", xmin=eeg["xmin"], xmax=eeg["xmax"], times=eeg["times"])
+            part.update(filepath="", xmin=eeg["xmin"], xmax=eeg["xmax"], times=eeg["times"])
         else:
             path = str(folder / part["filename"])
             pop_saveset(part, path)
