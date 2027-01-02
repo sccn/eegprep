@@ -9,11 +9,11 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.adminfunc.vararg2str import matlab_array2str
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import parse_text_tokens

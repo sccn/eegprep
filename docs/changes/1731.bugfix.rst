@@ -1,0 +1,1 @@
+``pop_load_frombids`` now keeps numeric event codes when the column contains ``n/a`` and stores each missing code as ``NaN`` in both ``event`` and ``urevent``.

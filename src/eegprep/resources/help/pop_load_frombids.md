@@ -40,6 +40,10 @@ the importer first renames `type` to `trial_type`. This lets
 is still missing, labels come from `type` when the table contains both
 `type` and `trial_type`. Otherwise the labels are empty.
 
+In a numeric event type column such as `value`, `n/a` becomes a numeric
+`NaN` in both `event` and `urevent`. The other codes stay numeric.
+Event lists show whole numbers without a decimal point and one `NaN` per missing code.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

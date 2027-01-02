@@ -10,10 +10,10 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.macos import activate_application
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc._file_io import channel_labels, events_to_records, write_json
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_saveset import pop_saveset

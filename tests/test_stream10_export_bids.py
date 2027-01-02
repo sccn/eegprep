@@ -243,6 +243,7 @@ def test_pop_expevents_matches_eeg_eventtable_columns(tmp_path):
         events=[
             {"type": "square", "latency": 11.0, "urevent": 0, "position": 3},
             {"type": "rt", "latency": 20.0, "urevent": 1},
+            {"type": np.nan, "latency": 31.0, "urevent": 2},
         ]
     )
     path = tmp_path / "events.txt"
@@ -253,6 +254,7 @@ def test_pop_expevents_matches_eeg_eventtable_columns(tmp_path):
     assert rows[1][0] == "1.000000"
     assert rows[1][rows[0].index("urevent")] == "1.000000"
     assert rows[2][rows[0].index("position")] == ""
+    assert rows[3][rows[0].index("type")] == "NaN"
     assert "'samples'" in command
 
     seconds = tmp_path / "seconds.txt"

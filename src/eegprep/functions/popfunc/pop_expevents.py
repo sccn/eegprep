@@ -55,6 +55,8 @@ def _field_order(events: list[dict[str, Any]]) -> list[str]:
 
 
 def _format_cell(value: Any) -> str:
+    if isinstance(value, (float, np.floating)) and np.isnan(value):
+        return "NaN"
     if _is_number(value):
         return f"{float(value):.6f}"
     return "" if value is None else str(value)

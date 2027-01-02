@@ -23,6 +23,8 @@ from eegprep.functions.popfunc.pop_chanedit import pop_chanedit, pop_chanedit_di
 from eegprep.functions.popfunc.pop_copyset import pop_copyset
 from eegprep.functions.popfunc.pop_editeventfield import pop_editeventfield
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
+from eegprep.functions.popfunc.pop_epoch import pop_epoch_dialog_spec
+from eegprep.functions.popfunc.pop_erpimage import pop_erpimage_dialog_spec
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
@@ -484,6 +486,23 @@ def test_pop_rmdat_time_limits_sit_directly_below_event_types(qt_dialogs):
     qt_dialogs.qt.QtWidgets.QApplication.processEvents()
     gap = limits.mapTo(dialog, limits.rect().topLeft()).y() - events.mapTo(dialog, events.rect().bottomLeft()).y() - 1
     assert 0 <= gap <= events.height() // 2
+
+
+@pytest.mark.parametrize(
+    ("dialog", "button"),
+    [
+        (pop_epoch_dialog_spec, "eventtypes_button"),
+        (pop_erpimage_dialog_spec, "type_button"),
+        (pop_selectevent_dialog_spec, "type_button"),
+        (pop_rmdat_dialog_spec, "events_button"),
+    ],
+)
+def test_numeric_event_type_lists(dialog, button):
+    eeg = _eeg()
+    eeg["event"] = [{"latency": i, "type": code} for i, code in enumerate((10.0, np.nan, 2.0, 0.0, float("nan")), 1)]
+    picker = controls_by_tag(dialog(eeg))[button]
+    assert picker.callback is not None
+    assert tuple(picker.callback.params["event_types"]) == ("0", "2", "10", "NaN", "NaN")
 
 
 def test_pop_rmdat_removes_or_keeps_continuous_windows_around_events():

@@ -15,13 +15,14 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_chancenter import pop_chancenter

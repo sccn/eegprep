@@ -253,6 +253,13 @@ def test_pipeline_rejects_invalid_overwrite(tmp_path, value):
     assert [error["path"] for error in result["error"]["details"]["errors"]] == ["output.overwrite"]
 
 
+def test_qc_lists_numeric_event_labels_once_including_missing_codes():
+    events = [{"type": code, "latency": i} for i, code in enumerate([1.0, np.nan, 2.0, 1.0, 0.0], 1)]
+    metrics = compute_qc_metrics({"data": np.zeros((1, 5)), "event": events})
+
+    assert metrics["events"]["unique_types"] == ["0", "1", "2", "NaN"]
+
+
 def test_qc_metrics_include_agent_recommendation_codes_for_bad_events():
     eeg = {
         "data": np.zeros((2, 10)),

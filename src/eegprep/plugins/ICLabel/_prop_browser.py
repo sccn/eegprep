@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from eegprep.functions.guifunc.pophelp import pophelp
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc._property_browser import property_activity_browser
 from eegprep.functions.popfunc._rejection import (
     component_rejection_flags,
@@ -667,7 +668,7 @@ def _plot_event_markers(
             continue
         x_value = latency
         if first <= x_value <= last:
-            label = str(_event_scalar(event.get("type", "")))
+            label = _matlab_num2str(_event_scalar(event.get("type", "")))
             axis.axvline(x_value, color=colors[label], linestyle="--", linewidth=0.75)
             axis.text(
                 x_value,
@@ -757,7 +758,7 @@ def _event_scalar(value: Any) -> Any:
 def _event_color_map(event_items: list[dict[str, Any]]) -> dict[str, str]:
     labels: list[str] = []
     for event in event_items:
-        label = str(_event_scalar(event.get("type", "")))
+        label = _matlab_num2str(_event_scalar(event.get("type", "")))
         if label not in labels:
             labels.append(label)
     return {label: _EVENT_COLORS[index % len(_EVENT_COLORS)] for index, label in enumerate(labels)}

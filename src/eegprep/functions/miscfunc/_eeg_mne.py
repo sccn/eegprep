@@ -12,7 +12,7 @@ from eegprep.extras import import_optional_dependency
 from ..adminfunc.eeg_checkset import eeg_checkset
 from ..adminfunc.eeg_options import EEG_OPTIONS
 from ..popfunc._chanutils import chanlocs_as_list
-from ..popfunc._file_io import _mne_chanloc
+from ..popfunc._file_io import _mne_chanloc, annotation_description
 from ..popfunc._ica_utils import flatten_ica_data, reshape_ica_activations, scale_ica_to_rms_microvolt
 from ..popfunc._matlab_fields import normalize_icachansind
 from ..sigprocfunc.convertlocs import convertlocs, _has_coordinate
@@ -344,7 +344,7 @@ def _eeg_continuous_events_to_annotations(EEG, srate, first_samp, mne):
             extra['_eegprep_sample'] = latency - 1.0 + first_samp
         onsets.append(onset)
         durations.append(_annotation_duration_seconds(event, srate))
-        descriptions.append(str(event.get('type', '')))
+        descriptions.append(annotation_description(event.get('type', '')))
         extras.append(extra)
     return mne.Annotations(onsets, durations, descriptions, extras=extras)
 
@@ -514,7 +514,7 @@ def _epoch_events_and_ids(EEG):
     events = []
     for index, group in enumerate(_events_by_epoch(EEG)):
         locking = min(group, key=lambda event: abs(_relative_seconds(event, index, pnts, srate, xmin)))
-        code = event_id.setdefault(str(locking['type']), len(event_id) + 1)
+        code = event_id.setdefault(annotation_description(locking['type']), len(event_id) + 1)
         events.append((index * pnts, 0, code))
     return np.asarray(events, dtype=np.int64), event_id
 
@@ -535,7 +535,7 @@ def _apply_eeg_events_to_mne(epochs, EEG):
             extra['epoch'] = epoch_index + 1
             onsets.append(epoch_index * pnts / srate + relative)
             durations.append(_annotation_duration_seconds(event, srate))
-            descriptions.append(str(event.get('type', '')))
+            descriptions.append(annotation_description(event.get('type', '')))
             extras.append(extra)
 
     if onsets:

@@ -3,6 +3,8 @@ import unittest
 import numpy as np
 
 from eegprep import pop_adjustevents
+from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc.pop_adjustevents import pop_adjustevents_dialog_spec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 
 
@@ -31,6 +33,12 @@ def events(eeg):
 
 
 class PopAdjustEventsTests(unittest.TestCase):
+    def test_numeric_event_picker_labels(self):
+        spec = pop_adjustevents_dialog_spec(100, [1.0, np.nan, 2.0])
+        picker = controls_by_tag(spec)["events_button"]
+        assert picker.callback is not None
+        self.assertEqual(picker.callback.params["event_types"], ("1", "2", "NaN"))
+
     def test_addsamples_shifts_all_events(self):
         eeg = demo_eeg()
 

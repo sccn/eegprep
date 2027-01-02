@@ -6,6 +6,7 @@ import os
 import types
 from typing import Any
 
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 
 _EEGPREP_FUNCTION_MODULE_PREFIXES = (
@@ -216,7 +217,8 @@ class EEGobj:
                                 t = t.decode('utf-8')
                             except Exception:
                                 pass
-                        ev_types[t] = ev_types.get(t, 0) + 1
+                        label = _matlab_num2str(t)
+                        ev_types[label] = ev_types.get(label, 0) + 1
         except Exception:
             pass
         top_ev = ', '.join(f"{k}:{v}" for k, v in list(ev_types.items())[:3]) if ev_types else '—'

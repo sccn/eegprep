@@ -14,7 +14,7 @@ from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
-from eegprep.functions.popfunc._file_io import channel_labels, events_to_records
+from eegprep.functions.popfunc._file_io import annotation_description, channel_labels, events_to_records
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args
 from eegprep.functions.sigprocfunc.writegdf import writegdf
 
@@ -209,7 +209,7 @@ def _write_edf_family(
         for event in events:
             onset = (float(event.get("latency", 1)) - 1) / srate
             event_duration = float(event.get("duration", 0) or 0) / srate
-            writer.writeAnnotation(onset, event_duration, str(event.get("type", "event")))
+            writer.writeAnnotation(onset, event_duration, annotation_description(event.get("type", "event")))
     finally:
         writer.close()
 

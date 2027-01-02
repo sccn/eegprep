@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 from eegprep.functions.miscfunc.misc import round_mat
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc.plot_utils import component_activations
@@ -583,7 +584,7 @@ def normalize_events(events: Any) -> list[BrowserEvent]:
     for event in event_items:
         if "latency" not in event:
             continue
-        label = str(_scalar(event.get("type", "")))
+        label = _matlab_num2str(_scalar(event.get("type", "")))
         duration = event.get("duration")
         event_rows.append(
             (

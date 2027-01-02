@@ -9,14 +9,14 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _num2str_significant_digits
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.matlab_num2str import _num2str_significant_digits
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, is_on, parse_text_tokens
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
-from eegprep.functions.popfunc._event_utils import events_as_list
+from eegprep.functions.popfunc._event_utils import event_type_labels, events_as_list
 from eegprep.functions.popfunc.eeg_decodechan import eeg_decodechan
 from eegprep.functions.popfunc.eeg_getepochevent import eeg_getepochevent, event_type_text
 from eegprep.functions.popfunc.plot_utils import (
@@ -552,7 +552,7 @@ def pop_erpimage_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
     labels = channel_labels(EEG)
     events = events_as_list(EEG.get("event", []))
     field_names = list(dict.fromkeys(name for event in events for name in event))
-    event_types = _unique_types(event["type"] for event in events if "type" in event)
+    event_types = list(event_type_labels((event.get("type") for event in events), sort_text=True))
     controls: list[ControlSpec] = [
         ControlSpec("text", "Channel" if is_channel else "Component(s)", font_weight="bold"),
         ControlSpec("edit", tag="chan", value="1"),
@@ -808,15 +808,6 @@ def pop_erpimage_dialog_spec(EEG: dict[str, Any], *, typeplot: int = 1) -> Dialo
             "The scalp map carries no chaninfo, and the figure keeps Matplotlib's window name and colors.",
         ),
     )
-
-
-def _unique_types(types: Any) -> list[str]:
-    """Event types sorted like EEGLAB's unique(): numerically for numeric types, else as text."""
-    values = list(types)
-    numeric = all(isinstance(value, (int, float, np.number)) and not isinstance(value, bool) for value in values)
-    if numeric:
-        return [event_type_text(value) for value in sorted(set(values), key=float)]
-    return sorted({event_type_text(value) for value in values})
 
 
 def _channel_button(tag: str, target: str, labels: list[str], *, enabled: bool) -> ControlSpec:
