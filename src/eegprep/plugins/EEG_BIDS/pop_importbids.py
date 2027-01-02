@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ from eegprep.functions.studyfunc._study_utils import ensure_study
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
+_LABEL_COLUMNS = {"type", "trial_type"}
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
 _FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
 _DIALOG_KEYS = {
@@ -107,8 +109,9 @@ def pop_importbids(
         import_optional_dependency("bids", feature="pop_importbids")
         files = bids_list_eeg_files(str(source), **query, ignore_missing_entities=False)
         if unprefixed:
+            root = os.path.abspath(source)
             for filename in files:
-                folder = Path(filename).absolute().relative_to(source.absolute()).parts[0]
+                folder = Path(filename).relative_to(root).parts[0]
                 if folder not in unprefixed and not folder.startswith("sub-"):
                     continue
                 if selected and _participant_label(folder) not in selected:
@@ -403,6 +406,7 @@ def _event_columns(source: Path) -> tuple[str, ...]:
 
     Unquote header names and exclude empty names and timing columns. List
     ``value`` first when present, followed by the other names in sorted order.
+    List all spellings of ``type`` and ``trial_type`` once as ``trial_type``.
     Return an empty tuple when no event type columns remain.
     """
     found: set[str] = set()
@@ -414,7 +418,8 @@ def _event_columns(source: Path) -> tuple[str, ...]:
                 header = decode_bids_text(stream.readline(), suffix=".tsv")
         except OSError:
             continue
-        found.update(next(csv.reader([header], delimiter="\t")))
+        columns = next(csv.reader([header], delimiter="\t"))
+        found.update("trial_type" if column.lower() in _LABEL_COLUMNS else column for column in columns)
     fields = sorted(found - _TIMING_COLUMNS - {""})
     if "value" in fields:
         fields.remove("value")

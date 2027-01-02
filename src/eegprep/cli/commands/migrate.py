@@ -168,7 +168,17 @@ def convert_script(
         raise EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "Only --to eegprep-yaml is supported.", exit_code=2)
     if not source.exists():
         raise EEGPrepCLIError("INPUT_FILE_NOT_FOUND", f"Script not found: {source}", path=source, exit_code=2)
-    lines = [line.strip() for line in source.read_text(encoding="utf-8").splitlines() if line.strip()]
+    try:
+        text = source.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise EEGPrepCLIError(
+            "UNSUPPORTED_FORMAT",
+            f"Script {source} must be saved as UTF-8.",
+            path=source,
+            suggestion="Save the script as UTF-8 and rerun.",
+            exit_code=2,
+        ) from exc
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
     converted_steps = []
     unsupported = []
     input_path = ""
