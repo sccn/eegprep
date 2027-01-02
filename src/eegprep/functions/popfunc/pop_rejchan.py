@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import _num2str_row
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.adminfunc.vararg2str import _matlab_history_value
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -97,7 +97,7 @@ def pop_rejchan_dialog_spec(EEG: dict[str, Any]) -> DialogSpec:
             ControlSpec(
                 "edit",
                 tag="freqrange",
-                value=_num2str_row([1.0, float(EEG.get("srate", 1)) / 2]),
+                value=_matlab_num2str([1.0, float(EEG.get("srate", 1)) / 2]),
                 enabled=False,
             ),
         ),

@@ -906,6 +906,9 @@ _EVENT_CASES = [
     (["a", 2.5, "b"], "{'a',2.5,'b'}", ["a", "2.5", "b"]),
     (["a", np.array([1, 2]), "b"], "{'a',[1 2],'b'}", ["a", "1  2", "b"]),
     (["a", np.array([1, np.nan, np.inf]), "b"], "{'a',[1 NaN Inf],'b'}", ["a", "1  NaN  Inf", "b"]),
+    (["a", np.array([1, 2.5, np.nan]), "b"], "{'a',[1 2.5 NaN],'b'}", ["a", "1           2.5           NaN", "b"]),
+    (["a", np.array([[1], [2]]), "b"], "{'a',[1;2],'b'}", ["a", np.array(["1", "2"]), "b"]),
+    (["a", np.array([[1, 2], [3, 4]]), "b"], "{'a',[1 2;3 4],'b'}", ["a", np.array(["1  2", "3  4"]), "b"]),
     (["a", [0, -12, 3], "b"], "{'a',[0 -12 3],'b'}", ["a", "0 -12   3", "b"]),
     ([1, True, 3], "{1,true,3}", [1, True, 3]),
     (["a", None, "b"], "{'a',[],'b'}", ["a", "", "b"]),
@@ -960,6 +963,8 @@ def test_save_event_classes(tmp_path, version, extra, mixed, check, values, matl
             if isinstance(value, str):
                 assert actual.dtype.kind == "U"
                 assert "".join(actual.flat) == value
+            elif isinstance(value, np.ndarray) and value.dtype.kind == "U":
+                np.testing.assert_array_equal(actual, value)
             elif uniform is None and isinstance(value, np.ndarray):
                 if version == "6":
                     assert actual.dtype == object
@@ -968,7 +973,7 @@ def test_save_event_classes(tmp_path, version, extra, mixed, check, values, matl
                 assert actual.item() == 1
             else:
                 assert actual.dtype == (bool if isinstance(value, bool) else np.float64)
-                np.testing.assert_equal(actual.ravel(), np.atleast_1d([] if value is None else value))
+                np.testing.assert_equal(actual.ravel(), np.ravel([] if value is None else value))
 
 
 def test_invalid_check_precedes_save(tmp_path):

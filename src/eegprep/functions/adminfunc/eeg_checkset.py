@@ -306,7 +306,7 @@ def _event_dict_rows(events):
 
 
 def _event_type_is_text(value) -> bool:
-    return isinstance(value, (str, bytes))
+    return isinstance(value, (str, bytes)) or (isinstance(value, np.ndarray) and value.dtype.kind == "U")
 
 
 def _event_type_is_number(value) -> bool:
@@ -317,22 +317,30 @@ def _epoch_is_text(epoch) -> bool:
     return isinstance(epoch, (str, bytes)) and len(epoch) > 0
 
 
-def _num2str_row(values) -> str:
-    finite = [abs(float(value)) for value in values if math.isfinite(value)]
-    largest = max(finite, default=0.0)
-    if all(value.is_integer() for value in finite):
-        # MATLAB reserves at least three columns for NaN and Inf.
-        width = max(len(str(int(largest))), 3 if len(finite) < len(values) else 0) + 2
-        return "".join(f"{_matlab_num2str(value):>{width}}" for value in values).strip()
-    digits = _num2str_significant_digits(largest) if largest else 5
-    text = "".join(f"{value:{digits + 7}.{digits}g}" for value in values)
-    return text.strip().replace("nan", "NaN").replace("inf", "Inf")
+def _num2str_array(array: np.ndarray) -> str | np.ndarray:
+    finite = np.abs(array[np.isfinite(array)].astype(float))
+    largest = finite.max(initial=0.0)
+    # MATLAB reserves at least three digits when the array contains NaN or Inf.
+    min_digits = 3 if finite.size < array.size else 1
+    rows = np.atleast_2d(array)
+    if np.all(finite == np.trunc(finite)):
+        width = max(len(str(int(largest))), min_digits) + 2
+        lines = ["".join(f"{_matlab_num2str(x):>{width}}" for x in row) for row in rows]
+    else:
+        digits = max(_num2str_significant_digits(largest), min_digits + 4)
+        lines = ["".join(f"{x:{digits + 7}.{digits}g}" for x in row) for row in rows]
+        lines = [line.replace("nan", "NaN").replace("inf", "Inf") for line in lines]
+    if len(lines) == 1:
+        return lines[0].strip()
+    # num2str removes only columns of padding shared by every row.
+    padding = min(len(line) - len(line.lstrip()) for line in lines)
+    return np.array([line[padding:] for line in lines])
 
 
-def _matlab_num2str(value, field="type") -> str:
+def _matlab_num2str(value, field="type") -> str | np.ndarray:
     if isinstance(value, bytes):
         return value.decode("latin-1")
-    if isinstance(value, str):
+    if _event_type_is_text(value):
         return value
     if value is None:
         return ""
@@ -342,7 +350,7 @@ def _matlab_num2str(value, field="type") -> str:
     if not array.size:
         return ""
     if array.size > 1:
-        return _num2str_row(array.ravel())
+        return _num2str_array(array)
     number = float(array.item())
     if math.isnan(number):
         return "NaN"
