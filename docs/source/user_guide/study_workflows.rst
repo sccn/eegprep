@@ -106,7 +106,9 @@ keep only the selected levels that still exist. For example, a design restricted
 to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post``.
 If every dataset is now ``pre``, the rebuild removes the constant condition
 variable. If one dataset has condition ``pre`` and another has a blank condition,
-the rebuild keeps ``pre``. Empty numeric entries do not count as distinct levels.
+the rebuild keeps a selected ``pre`` level. It drops a plain blank (``""``) but
+keeps a blank selected as a category (``[""]``). Empty numeric entries do not
+count as distinct levels.
 The rebuild removes a variable if none of its selected levels remain.
 It also drops subjects who are no longer in the STUDY. It selects all current
 subjects if the selection is empty, the first entry is blank, or none of the
@@ -122,6 +124,8 @@ path with ``savemode='resave'`` writes MATLAB. In both formats,
 component clusters on disk. The returned ``STUDY`` keeps those measures.
 ``pop_loadstudy`` reads MATLAB and JSON, decodes MATLAB character arrays as
 Latin-1, and rebases dataset paths when the STUDY directory has moved.
+When you reopen a MATLAB STUDY, a blank text level stays blank and a blank
+selected as a category stays nested in its own list.
 
 .. code-block:: python
 
@@ -643,8 +647,23 @@ before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
 and later STUDY synchronization preserves those derived rows.
 
+When some datasets lack a text label, ``std_getindvar`` groups their subjects
+under a blank level (``""``). Pairing is ``on`` only if every level has the same
+subjects, even when the design selects only the named levels. Empty numeric
+entries do not add a level. To select only the unlabelled datasets, choose
+the blank level in **Add variable** or pass ``values1=[""]`` for that factor.
+If a session field mixes numbers and text, numeric sessions keep their type
+when you rebuild the design.
+
+To plot separate ERPs for unlabelled and ``pre`` datasets, pass
+``values1=[[""], "pre"]`` to ``std_makedesign``. The inner list marks the blank
+as a category. With ``values1=["", "pre"]``, the plot treats the blank as a
+numeric query and raises a type error for a text condition.
+
 When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
-creates a separate cell for each combination of condition and group.
+includes every group, even a blank group. If the groups are ``patient`` and
+blank, the default blank causes the same type error at plot time. To plot
+both groups, pass ``variable2="group", values2=[[""], "patient"]``.
 To pool groups within each condition, pass ``variable2="none"`` or
 ``variable2=""``. If you remove group in the editor, replaying the recorded
 command keeps it removed.

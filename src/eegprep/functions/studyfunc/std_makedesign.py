@@ -145,7 +145,8 @@ def _design_variables(
     defaultdesign: str,
 ) -> list[dict[str, Any]]:
     labels = available_variables(study)
-    factors, _factor_values, _subjects, paired = std_getindvar(study)
+    factors, factor_values, _subjects, paired = std_getindvar(study)
+    levels_by_label = dict(zip(factors, factor_values, strict=True))
     first = specs[0][0]
     if defaultdesign != "forceoff" and all(label is None for label, _, _ in specs[1:]):
         if first is None:
@@ -163,9 +164,10 @@ def _design_variables(
             continue
         if label not in labels:
             raise ValueError(f"Unknown STUDY design variable: {label}")
-        parsed_values = parse_design_values(values)
+        keep_blank = any(isinstance(level, str) and not level for level in levels_by_label.get(label, []))
+        parsed_values = parse_design_values(values, keep_blank=keep_blank)
         if not parsed_values:
-            parsed_values = variable_values(study, label)
+            parsed_values = list(levels_by_label.get(label) or variable_values(study, label))
         vartype_text = _vartype(vartype)
         variable = {
             "label": label,

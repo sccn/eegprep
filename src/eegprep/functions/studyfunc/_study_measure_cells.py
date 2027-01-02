@@ -9,7 +9,7 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
-from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
+from eegprep.functions.studyfunc._study_utils import _empty_value, align_component_cache, stored_dataset_positions
 from eegprep.functions.studyfunc.std_precomp import (
     _ersp_scale,
     _power_to_db,
@@ -198,6 +198,10 @@ def _group_cases(
     conditions = _levels(variables[0]) if variables else [("All conditions", None)]
     groups = _levels(variables[1]) if len(variables) > 1 else [("All groups", None)]
     datasetinfo = study.get("datasetinfo") or []
+    labels_in_design = [str(variable.get("label") or "") for variable in variables]
+    dataset_labels = {
+        label for label in labels_in_design if any(not _empty_value(info.get(label)) for info in datasetinfo)
+    }
     selected_subjects = _subject_values(subject)
     allowed_cases = {str(value) for value in (design_info.get("cases") or {}).get("value", [])}
 
@@ -223,7 +227,9 @@ def _group_cases(
                 trial_rows = trialinfo[position] if trialinfo else []
                 if not trial_rows:
                     trial_rows = [row for row in info.get("trialinfo") or [] if isinstance(row, dict)]
-                matches, trial_mask = _case_selection(info, variables, levels, trial_rows, trial_value)
+                matches, trial_mask = _case_selection(
+                    info, labels_in_design, dataset_labels, levels, trial_rows, trial_value
+                )
                 if not matches:
                     continue
                 if case_keys is not None:
@@ -332,16 +338,16 @@ def _component_tf_mean(
 
 def _case_selection(
     info: dict[str, Any],
-    variables: list[dict[str, Any]],
+    labels: list[str],
+    dataset_labels: set[str],
     levels: list[Any],
     trialinfo: list[dict[str, Any]],
     trial_values: np.ndarray | None,
 ) -> tuple[bool, np.ndarray | None]:
     trial_mask = None
-    for variable, level in zip(variables, levels):
-        label = str(variable.get("label") or "")
-        if label in info and _has_dataset_value(info[label]):
-            if not _matches(info[label], level):
+    for label, level in zip(labels, levels):
+        if label in dataset_labels:
+            if not _matches(info.get(label), level):
                 return False, None
             continue
         if not any(label in row for row in trialinfo):
@@ -355,10 +361,6 @@ def _case_selection(
     if trial_mask is not None and not np.any(trial_mask):
         return False, None
     return True, trial_mask
-
-
-def _has_dataset_value(value: Any) -> bool:
-    return value is not None and not (isinstance(value, str) and value == "")
 
 
 def _aggregate_trials(values: np.ndarray, datatype: str, caches: list[dict[str, Any]]) -> np.ndarray:
@@ -542,7 +544,7 @@ def _matches(actual: Any, level: Any) -> bool:
         return True
     if isinstance(level, (list, tuple)):
         return any(_matches(actual, item) for item in level)
-    return _equal(actual, level)
+    return _equal("" if _empty_value(actual) else actual, level)
 
 
 def _equal(left: Any, right: Any) -> bool:
