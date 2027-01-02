@@ -1,0 +1,1 @@
+STUDY cluster plots now raise ``ValueError`` if a requested cluster has no component from the selected subjects, and the migration guide explains why EEGPrep honors ``subject`` where EEGLAB ignores it.

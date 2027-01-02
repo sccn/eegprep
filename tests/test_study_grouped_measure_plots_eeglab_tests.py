@@ -1499,6 +1499,40 @@ def test_std_erpplot_groups_design_cells_and_returns_statistics_and_masks():
     plt.close(together)
 
 
+@pytest.fixture(scope="module")
+def child_cluster_study():
+    grid = {"cycles": 0, "padratio": 4, "freqs": [8, 28], "nfreqs": 6, "freqscale": "linear", "timesout": 10}
+    study, alleeg = std_precomp(
+        *_factorial_study(), "components", erp="on", spec="on", ersp="on", itc="on", erspparams=grid
+    )
+    # Datasets 3 to 6 belong to C02 and P01, so C01 has no component in this cluster.
+    study["cluster"].append(
+        {
+            "name": "Cls 2",
+            "sets": np.array([[3, 4, 5, 6]]),
+            "comps": np.array([1, 1, 1, 1]),
+            "parent": ["Parentcluster 1"],
+            "child": [],
+        }
+    )
+    return study, alleeg
+
+
+@pytest.mark.parametrize("plot", [std_erpplot, std_specplot, std_erspplot, std_itcplot])
+def test_cluster_subject_keeps_only_that_subject(child_cluster_study, plot):
+    options = dict(condstats="off", groupstats="off", noplot="on")
+    everyone = plot(*child_cluster_study, clusters=[1], **options)[1]
+    selected = plot(*child_cluster_study, clusters=[1], subject="C01", **options)[1]
+    for all_row, row in zip(everyone, selected, strict=True):
+        assert [cell.shape[-1] for cell in all_row] == [4, 4]
+        assert row[1].shape[-1] == 0
+        np.testing.assert_array_equal(row[0], all_row[0][..., :2])
+    child = plot(*child_cluster_study, clusters=[2], subject=["C01", "C02"], **options)[1]
+    assert [[cell.shape[-1] for cell in row] for row in child] == [[1, 0], [1, 0]]
+    with pytest.raises(ValueError, match="'C01'.*'Cls 2'"):
+        plot(*child_cluster_study, clusters=[2], subject="C01", **options)
+
+
 @_reference("std_topoplot", "test_test_std_topoplot")
 @pytest.mark.gui
 def test_reference_std_topoplot(eeglab_backend, eeglab_writable_study, request):
