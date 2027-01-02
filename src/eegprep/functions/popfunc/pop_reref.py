@@ -380,7 +380,10 @@ def _resolve_channels(EEG: dict, channels: Any) -> list[int]:
             indices.extend(matches)
             continue
         indices.append(_channel_index(value, nchan))
-    return sorted(set(indices))
+    # EEGLAB sorts text selections through eeg_chaninds, but passes numeric references through.
+    if isinstance(channels, (str, bytes)) or any(isinstance(value, (str, bytes)) for value in values):
+        return sorted(set(indices))
+    return list(dict.fromkeys(indices))
 
 
 def _channel_index(value: Any, length: int) -> int:
@@ -699,7 +702,7 @@ def _run_gui(EEG: dict, renderer: Any | None = None) -> dict[str, Any] | None:
         if not str(ref_text).strip():
             logger.info("Aborting: you must enter one or more reference channels")
             return None
-        options["ref"] = _parse_gui_channel_text(ref_text)
+        options["ref"] = _normalise_channel_values(ref_text)
     else:
         options["ref"] = []
 
@@ -752,7 +755,13 @@ def _current_reference(EEG: dict) -> str:
 
 
 def _history_command(ref: Any, options: dict[str, Any]) -> str:
-    parts = [_format_channel_history_value([] if ref is _UNSET or ref is None else ref)]
+    if ref is _UNSET or ref is None:
+        ref = []
+    values = _normalise_channel_values(ref)
+    # A numeric vector replays in the order recorded, while text resolves in channel order.
+    if len(values) > 1 and any(isinstance(v, str) for v in values) and all(_is_channel_number(v) for v in values):
+        ref = sorted({int(v) for v in values})
+    parts = [_format_channel_history_value(ref)]
     for key, value in options.items():
         parts.append(_format_reref_history_value(key))
         if key in {"exclude", "interpchan"}:

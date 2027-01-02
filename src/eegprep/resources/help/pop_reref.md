@@ -21,6 +21,8 @@ Channel index note:
 
 Numeric channel numbers are 1-based in the GUI, Python API, and command history. Type `1` for the first channel. For example, `exclude=[2, 6]` (or `2 6` in the dialog) excludes the second and sixth channels. Convert NumPy row indices by adding 1 when passing them to `pop_reref`. Empty reference metadata is displayed as `unknown`.
 
+Typing `2 1` in the dialog records `[1 2]` in history. To list channel 2 first in the reference text, call `pop_reref(EEG, [2, 1])` directly. Both orders give the same samples.
+
 Inputs:
 
 - `EEG`: input EEG dataset.

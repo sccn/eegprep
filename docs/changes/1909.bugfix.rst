@@ -1,0 +1,2 @@
+Keep numeric reference channels in the supplied order in each channel’s ``ref`` field
+and in ``chaninfo["nodatchans"]`` without changing the samples.

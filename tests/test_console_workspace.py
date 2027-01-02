@@ -62,6 +62,7 @@ from eegprep.functions.popfunc import pop_erpimage as pop_erpimage_module
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
+from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 from eegprep.functions.studyfunc.std_checkset import std_checkset
@@ -1068,6 +1069,45 @@ def test_console_eegh_positive_index_replays_command_through_workspace():
     assert session.LASTCOM == "EEG = pop_reref(EEG, []);"
     assert session.ALLCOM == ["EEG = pop_reref(EEG, []);"]
     workspace.close()
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_console_replays_typed_reference_channels_in_dialog_order():
+    qt_core = pytest.importorskip("PySide6.QtCore")
+    widgets = pytest.importorskip("PySide6.QtWidgets")
+    app = widgets.QApplication.instance() or widgets.QApplication([])
+    timer = qt_core.QTimer()
+
+    def submit():
+        dialog = app.activeModalWidget()
+        if dialog is None:
+            return
+        timer.stop()
+        try:
+            dialog.findChild(widgets.QCheckBox, "rerefstr").click()
+            dialog.findChild(widgets.QLineEdit, "reref").setText("2 1")
+        finally:
+            dialog.accept()
+
+    eeg = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), channel=list(range(6)))
+    timer.timeout.connect(submit)
+    timer.start(10)
+    result, command = pop_reref(eeg, return_com=True)
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    try:
+        session.add_history(command)
+        workspace.namespace["eegh"](1)
+        assert [c["ref"] for c in session.EEG["chanlocs"]] == [c["ref"] for c in result["chanlocs"]]
+        assert [c["labels"] for c in session.EEG["chaninfo"]["nodatchans"]] == [
+            c["labels"] for c in result["chaninfo"]["nodatchans"]
+        ]
+        np.testing.assert_array_equal(session.EEG["data"], result["data"])
+        assert command == "EEG = pop_reref( EEG, [1 2]);"
+    finally:
+        workspace.close()
 
 
 @pytest.mark.parametrize("action, edit", [("load", False), ("load", True), ("lookup", False)])
