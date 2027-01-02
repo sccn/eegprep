@@ -140,7 +140,10 @@ and keeps the link. The target folder must exist. If the linked file
 already exists, it must be writable. MATLAB's ``eeg_options.m`` stays unchanged.
 Cancel leaves both the current options and the file unchanged. Scripted
 changes stay in the current process unless you pass ``persist=True`` to
-``pop_editoptions``.
+``pop_editoptions``. When opening or saving an existing writable options file,
+``pop_editoptions`` prints ``Using option file in directory <folder>``. When a
+completed call changes no option value, it prints
+``pop_editoptions: Options were not modified``.
 Importing ``pop_editoptions`` does not load preferences or change
 ``EEG_OPTIONS``. A fresh ``eeglab()``/``gui()`` launch or ``eegprep-console``
 loads the file. Constructing windows or workspaces directly, or opening a GUI

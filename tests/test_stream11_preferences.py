@@ -271,6 +271,93 @@ def test_f89_preferences_history_records_replayable_values(options):
     assert command == "pop_editoptions('option_allmenus', 1, 'option_cachesize', 128);"
 
 
+@pytest.mark.parametrize(
+    ("existing", "value", "persist", "expected_folder", "expected_unchanged", "expected_com", "expected_saved"),
+    [
+        (True, 1, True, True, True, "", 1),
+        (True, 0, True, True, False, "pop_editoptions('option_single', 0);", 0),
+        (False, 1, True, False, True, "", 1),
+        (True, 1, False, False, True, "", 1),
+    ],
+)
+def test_pop_editoptions_prints_folder_and_unchanged_messages(
+    tmp_path, capsys, existing, value, persist, expected_folder, expected_unchanged, expected_com, expected_saved
+):
+    path = tmp_path / "options.json"
+    if existing:
+        path.write_text('{"option_single": 1}', encoding="utf-8")
+    opts = {"option_single": 1}
+
+    com = pop_editoptions(opts, "option_single", value, persist=persist, options_path=path, gui=False)
+
+    expected_lines = []
+    if expected_folder:
+        expected_lines.append(f"Using option file in directory {tmp_path}\n")
+    if expected_unchanged:
+        expected_lines.append("pop_editoptions: Options were not modified\n")
+    assert capsys.readouterr() == ("".join(expected_lines), "")
+    assert com == expected_com
+    assert opts["option_single"] == value
+    assert json.loads(path.read_text(encoding="utf-8"))["option_single"] == expected_saved
+
+
+def test_pop_editoptions_unknown_option_prints_folder_before_error(tmp_path, capsys):
+    path = tmp_path / "options.json"
+    original = '{"option_single": 1}'
+    path.write_text(original, encoding="utf-8")
+
+    with pytest.raises(KeyError):
+        pop_editoptions({"option_single": 1}, "option_unknown", 1, persist=True, options_path=path, gui=False)
+
+    assert capsys.readouterr() == (f"Using option file in directory {tmp_path}\n", "")
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_pop_editoptions_native_dialogs_change_omits_unchanged_message(tmp_path, capsys):
+    path = tmp_path / "options.json"
+    path.write_text('{"option_native_dialogs": 1}', encoding="utf-8")
+    opts = {"option_native_dialogs": 1}
+
+    com = pop_editoptions(opts, "option_native_dialogs", 0, persist=True, options_path=path, gui=False)
+
+    assert capsys.readouterr() == (f"Using option file in directory {tmp_path}\n", "")
+    assert com == ""
+    assert json.loads(path.read_text(encoding="utf-8"))["option_native_dialogs"] == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Creating symbolic links may require extra privileges on Windows")
+def test_pop_editoptions_prints_symlink_folder(tmp_path, capsys):
+    store = tmp_path / "store"
+    store.mkdir()
+    target = store / "opt.json"
+    target.write_text('{"option_single": 1}', encoding="utf-8")
+    link = tmp_path / "opt.json"
+    link.symlink_to(Path("store") / "opt.json")
+
+    com = pop_editoptions({"option_single": 1}, "option_single", 0, options_path=link, persist=True, gui=False)
+
+    assert capsys.readouterr() == (f"Using option file in directory {tmp_path}\n", "")
+    assert com == "pop_editoptions('option_single', 0);"
+
+
+def test_preferences_cancel_with_existing_file_prints_folder_only(options, qapp, dialogs, capsys):
+    options.parent.mkdir(parents=True, exist_ok=True)
+    options.write_text('{"option_single": 1}', encoding="utf-8")
+    previous = dict(EEG_OPTIONS)
+    window = build_main_window(include_plugins=False)
+    pending, _ = dialogs
+    pending.append(lambda dialog: dialog.reject())
+    capsys.readouterr()
+    try:
+        window.dispatcher.dispatch("pop_editoptions", window.window)
+        assert capsys.readouterr() == (f"Using option file in directory {options.parent}\n", "")
+        assert EEG_OPTIONS == previous
+        assert options.read_text(encoding="utf-8") == '{"option_single": 1}'
+        assert not window.session.ALLCOM
+    finally:
+        window.window.close()
+
+
 @pytest.mark.parametrize("long_path", [False, True])
 def test_f89_default_options_are_visible_without_scrolling(qapp, options, long_path):
     values = dict(EEG_OPTIONS)
