@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
 from typing import Any
 
@@ -96,7 +97,8 @@ def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     locations = {index: _ica_locations(datasets[index]) for index in np.unique(dataset_indices)}
-    aligned, polarity = _align_polarity(maps, [locations[index] for index in dataset_indices])
+    polarity = _map_polarity(maps, [locations[index] for index in dataset_indices])
+    aligned = maps * polarity[:, None]
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     name = str(cluster.get("name") or f"Cluster {cluster_index}")
     title = None if len(aligned) != sets.shape[1] else f"{name} ({np.unique(sets[0]).size} Ss, {comps.size} ICs)"
@@ -125,7 +127,7 @@ def _ica_locations(dataset: dict[str, Any]) -> list[dict[str, Any]]:
     return [locations[index] for index in indices] if indices.size else locations
 
 
-def _align_polarity(maps: np.ndarray, locations: list[list[dict[str, Any]]]) -> tuple[np.ndarray, np.ndarray]:
+def _map_polarity(maps: Sequence[np.ndarray], locations: list[list[dict[str, Any]]]) -> np.ndarray:
     samples = []
     for values, locs in zip(maps, locations, strict=True):
         grid = topoplot(values, locs, noplot="on", plotrad=_POLARITY_RADIUS, intrad=_POLARITY_RADIUS)[1]
@@ -142,7 +144,7 @@ def _align_polarity(maps: np.ndarray, locations: list[list[dict[str, Any]]]) -> 
             if np.ptp(grid) and np.corrcoef(reference, grid)[0, 1] < 0:
                 grid *= -1
                 polarity[index] *= -1
-    return maps * polarity[:, None], polarity
+    return polarity
 
 
 def _cache_cluster_maps(study: dict[str, Any], records: list[dict[str, Any]]) -> None:

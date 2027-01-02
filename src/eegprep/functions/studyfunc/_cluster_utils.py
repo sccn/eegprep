@@ -161,9 +161,7 @@ def normalize_cluster(cluster: dict[str, Any]) -> dict[str, Any]:
     output.setdefault("comps", [])
     output.setdefault("parent", [])
     output.setdefault("child", [])
-    # EEGLAB pads child columns of unequal length with NaN.
-    sets = sets_array(output.get("sets"))
-    output["sets"] = sets.astype(int).tolist() if np.isfinite(sets).all() else sets.tolist()
+    output["sets"] = sets_list(sets_array(output.get("sets")))
     comps = output.get("comps")
     if isinstance(comps, np.ndarray):
         comps = [] if comps.size == 0 else comps
@@ -202,6 +200,12 @@ def sets_array(value: Any) -> np.ndarray:
     elif array.ndim == 1:
         array = array.reshape(1, -1)
     return array
+
+
+def sets_list(sets: np.ndarray) -> list[list[Any]]:
+    """Return cluster sets as nested lists of whole numbers."""
+    # EEGLAB pads columns with NaN when ICA groups contain different numbers of datasets.
+    return sets.astype(int).tolist() if np.isfinite(sets).all() else sets.tolist()
 
 
 def shared_cluster_components(

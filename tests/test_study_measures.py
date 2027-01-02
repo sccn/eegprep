@@ -50,6 +50,8 @@ from eegprep.functions.studyfunc.std_itcplot import std_itcplot
 from eegprep.functions.studyfunc.std_limodesign import std_limodesign
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
+from eegprep.functions.studyfunc.std_mergeclust import std_mergeclust
+from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_specplot import std_specplot
@@ -259,14 +261,30 @@ def test_loadstudy_numeric_and_text_levels_without_datasets(position_study, tmp_
     assert second["value"] == ["square"]
 
 
-@pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
-@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
-def test_std_precomp_reuses_saved_dataset_identities(study_subjects, tmp_path, filename, target, field):
+@pytest.fixture
+def saved_study(study_subjects, tmp_path):
     datasets = deepcopy(study_subjects[:2])
     for eeg in datasets:
         eeg.update(filename=f"{eeg['subject']}.set", filepath=str(tmp_path))
         pop_saveset(eeg, str(tmp_path / eeg["filename"]))
-    study, alleeg = pop_study(None, datasets, name="Saved")
+    return pop_study(None, datasets, name="Saved")
+
+
+@pytest.mark.parametrize("savetrials", ["off", "on"])
+def test_std_precomp_after_erpim_reload(saved_study, tmp_path, savetrials):
+    study, alleeg = saved_study
+    expected, _ = std_precomp(study, alleeg, [1], erp="on")
+    images, alleeg = std_precomp(study, alleeg, [1], erpim="on", savetrials=savetrials)
+    pop_savestudy(images, alleeg, filename="images.study", filepath=tmp_path)
+    loaded, alleeg = pop_loadstudy("images.study", filepath=tmp_path)
+    result, _ = std_precomp(loaded, alleeg, [1], erp="on")
+    np.testing.assert_array_equal(result["changrp"][0]["erpdata"], expected["changrp"][0]["erpdata"])
+
+
+@pytest.mark.parametrize("filename", ["cache.study", "cache.json"])
+@pytest.mark.parametrize(("target", "field"), [([1], "changrp"), ("components", "cluster")])
+def test_std_precomp_reuses_saved_dataset_identities(saved_study, tmp_path, filename, target, field):
+    study, alleeg = saved_study
     study, alleeg = std_precomp(study, alleeg, target, erp="on", allcomps="on")
     sentinel = (np.asarray(study[field][0]["erpdata"]) + 1000).tolist()
     study[field][0]["erpdata"] = sentinel
@@ -1231,6 +1249,66 @@ def test_matlab_std_erspplot_options(eeglab_matlab_engine, double_precision):
             )
 
 
+@pytest.mark.parametrize(
+    ("factor", "specmode", "logtrials", "baseline"),
+    [
+        ("position", "psd", "off", "off"),
+        ("position", "psd", "on", "off"),
+        ("position", "fft", "on", "off"),
+        ("position", "fft", "off", "off"),
+        ("condition", "psd", "off", "off"),
+        ("condition", "fft", "on", "off"),
+        ("condition", "psd", "off", "default"),
+    ],
+)
+def test_matlab_std_readdata_pooled(
+    eeglab_matlab_engine, eeglab_options_directory, double_precision, factor, specmode, logtrials, baseline
+):
+    # Single precision FFT averaging alone can exceed the dB tolerance.
+    call_matlab(eeglab_matlab_engine, "pop_editoptions", option_single=0.0, nargout=0)
+    specparams = {"specmode": specmode, "logtrials": logtrials}
+    reference = call_matlab(
+        eeglab_matlab_engine,
+        "eegprep_test_std_readdata_pooled",
+        str(_SAMPLE_EPOCHS),
+        factor,
+        baseline,
+        nargout=4,
+        **specparams,
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index, trials in enumerate((range(1, 18), range(18, 38)), start=1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(subject="S01", session=1, condition=f"c{index}")
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Pooled trials")
+    study, _ = eegprep.std_maketrialinfo(study, alleeg)
+    levels = [1, 2] if factor == "position" else [["c1", "c2"]]
+    study = eegprep.std_makedesign(study, alleeg, 1, variable1=factor, values1=levels)
+    erspparams = {"cycles": 0, "nfreqs": 8, "freqs": [5, 20], "timesout": 10}
+    if baseline == "off":
+        erspparams["baseline"] = np.nan
+    study, alleeg = std_precomp(
+        study,
+        alleeg,
+        ["Cz"],
+        erp="on",
+        spec="on",
+        ersp="on",
+        itc="on",
+        savetrials="on" if factor == "position" else "off",
+        specparams=specparams,
+        erspparams=erspparams,
+    )
+    plotters = (eegprep.std_erpplot, eegprep.std_specplot, std_erspplot, std_itcplot)
+    for plotter, cells, atol in zip(plotters, reference, (1e-5, 1e-5, 1e-5, 1e-6), strict=True):
+        actual = plotter(study, alleeg, channels=["Cz"], noplot="on")[1]
+        assert len(actual) == len(levels) == cells.size
+        for values, expected in zip(actual, cells.flat, strict=True):
+            np.testing.assert_allclose(values[..., 0], expected.squeeze(), rtol=0, atol=atol)
+
+
 def test_matlab_std_precomp_two_channel_calls(eeglab_matlab_engine):
     params = _SMALL_GRID
     erp, spectra, specfreqs, ersp, itc, times, freqs = call_matlab(
@@ -2156,6 +2234,7 @@ def test_std_precomp_leaves_out_the_one_second_epochs_that_hold_a_boundary_event
 
     assert [event["latency"] for event in eeg["event"] if event["type"] == "boundary"] == [12800.5]
     assert np.asarray(group["specdatatrials"][0]).shape[-1] == 453
+    assert group["measureinfo"]["ntrials"]["spec"] == [453]
     spectrum = np.asarray(group["specdata"])[0, bins]
     assert np.all(np.abs(spectrum - expected) <= np.spacing(np.abs(np.float32(expected))))
 
@@ -2287,6 +2366,130 @@ def test_std_precomp_progress_reaches_stderr_after_import(run):
 
     assert "std_precomp: channel 1/2" in result.stderr
     assert "std_precomp: done" in result.stderr
+
+
+def _pooled_erp_study(split=True):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    epochs = (range(1, 18), range(18, 38)) if split else (range(1, 38),)
+    for index, trials in enumerate(epochs, start=1):
+        part = pop_select(eeg, trial=list(trials))
+        part.update(subject="S01", session=1, condition=f"c{index}")
+        datasets.append(part)
+    study, alleeg = pop_study(None, datasets, name="Shared ICA")
+    if split:
+        study = std_makedesign(study, alleeg, 1, variable1="condition", values1=[["c1", "c2"]])
+    else:
+        study = std_makedesign(study, alleeg, 1, variable1="none")
+    return std_precomp(study, alleeg, "components", erp="on", recompute="on")
+
+
+def test_matlab_std_erpplot_pooled(eeglab_matlab_engine):
+    # MATLAB R2025b: maximum absolute error 1.97e-6 µV, relative error 0.0222 near zero.
+    split, times, comps, control = call_matlab(eeglab_matlab_engine, "eegprep_test_std_erpplot_pooled", nargout=4)
+    np.testing.assert_array_equal(split, control)
+    for divided, expected in ((False, control), (True, split)):
+        study, alleeg = _pooled_erp_study(divided)
+        _, cells, actual_times, _ = std_erpplot(study, alleeg, clusters=1, noplot="on")
+        assert len(cells) == 1
+        assert cells[0].shape == expected.shape == (384, 32)
+        assert np.isfinite(cells[0]).all()
+        np.testing.assert_allclose(actual_times, times.ravel(), rtol=0, atol=1e-5)
+        np.testing.assert_array_equal(study["cluster"][0]["measureinfo"]["components"], comps.ravel())
+        np.testing.assert_allclose(cells[0], expected, rtol=0, atol=1e-5)
+
+
+def test_pooled_erp_parent_and_child_polarity():
+    study, alleeg = _pooled_erp_study()
+    parent = study["cluster"][0]
+    raw = np.asarray(parent["erpdata"])
+    pooled = np.average(raw, axis=0, weights=[17, 20]).T
+    selected = std_erpplot(study, alleeg, clusters=1, components=[14], noplot="on")[1]
+    np.testing.assert_allclose(selected[0], -pooled[:, [13]])
+
+    for sets, comps in (([[1, 1], [2, 2]], [14, 1]), ([[1, 1, 2, 2, 1]], [14, 1, 14, 1, 14])):
+        study["cluster"][1:] = [{"name": "Child", "sets": sets, "comps": comps}]
+        result, cells, _, figure = std_erpplot(study, alleeg, clusters=2, noplot="on")
+        assert figure is None
+        np.testing.assert_allclose(cells[0], pooled[:, [13, 0]] * [1, -1])
+        selected = std_erpplot(study, alleeg, clusters=2, components=[1], noplot="on")[1]
+        np.testing.assert_allclose(selected[0], pooled[:, [13]])
+        reordered = std_erpplot(study, alleeg, clusters=2, components=[2, 1], noplot="on")[1]
+        np.testing.assert_allclose(reordered[0], pooled[:, [0, 13]] * [-1, 1])
+        np.testing.assert_array_equal(result["cluster"][0]["erpdata"], raw)
+        assert result["cluster"][1]["sets"] == sets
+        assert "topo" not in result["cluster"][0]
+    separate = std_makedesign(study, alleeg, 1, variable1="condition", values1=["c1", "c2"], delfiles="off")
+    reordered = std_erpplot(separate, alleeg, clusters=2, components=[2, 1], noplot="on")[1]
+    np.testing.assert_allclose(reordered, raw[:, [0, 13]].transpose(0, 2, 1) * [-1, 1])
+
+    study["cluster"][1] = {"name": "Child", "sets": [[1, 1], [2, np.nan]], "comps": [14, 1]}
+    selected = std_erpplot(study, alleeg, clusters=2, components=[2], noplot="on")[1]
+    np.testing.assert_allclose(selected[0], -raw[0, [0]].T)
+
+
+@pytest.mark.parametrize(
+    ("dataset", "component", "missing"),
+    [(1, 20, "component 20"), (1, 16, "component 16"), (3, 14, "dataset 3")],
+)
+def test_pooled_erp_rejects_missing_child_members(dataset, component, missing):
+    study, alleeg = _pooled_erp_study()
+    study["cluster"].append({"name": "Child", "sets": [[1, 2, dataset]], "comps": [14, 14, component]})
+    study["datasetinfo"][0]["comps"] = list(range(1, 16))
+    study["datasetinfo"][1]["comps"] = list(range(1, 17))
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", recompute="on")
+    with pytest.raises(ValueError, match=f"Component measure cache is missing {missing}"):
+        std_erpplot(study, alleeg, clusters=2, noplot="on")
+
+
+def test_pooled_erp_after_moving_and_merging_padded_clusters():
+    study, alleeg = _pooled_erp_study()
+    raw = np.abs(np.asarray(study["cluster"][0]["erpdata"]))
+    study["cluster"] += [
+        {"name": "Child", "sets": [[1, 1], [2, np.nan]], "comps": [14, 1]},
+        {"name": "Other", "sets": [[2], [np.nan]], "comps": [7]},
+    ]
+    moved = std_movecomp(study, alleeg, 2, 3, [2])
+    np.testing.assert_equal(moved["cluster"][2]["sets"], [[1, 2], [np.nan, np.nan]])
+    cells = std_erpplot(moved, alleeg, clusters=3, noplot="on")[1]
+    np.testing.assert_allclose(np.abs(cells[0]), raw[[0, 1], [0, 6]].T)
+    merged = std_mergeclust(study, alleeg, [2, 3])
+    np.testing.assert_equal(merged["cluster"][3]["sets"], [[1, 1, 2], [np.nan, 2, np.nan]])
+    cells = std_erpplot(merged, alleeg, clusters=4, noplot="on")[1]
+    np.testing.assert_allclose(np.abs(cells[0][:, [0, 2]]), raw[[0, 1], [0, 6]].T)
+
+
+def test_pooled_erp_reordered_and_retained():
+    study, alleeg = _pooled_erp_study()
+    study, alleeg = std_precomp(study, alleeg, "components", spec="on")
+    study["datasetinfo"].reverse()
+    study, alleeg = std_checkset(study, alleeg[::-1])
+    raw = std_readerp(study, alleeg, clusters=1)[1][0]
+    separate = std_makedesign(study, alleeg, 1, variable1="condition", values1=["c1", "c2"], delfiles="off")
+    cells = std_erpplot(separate, alleeg, clusters=1, components=[14], noplot="on")[1]
+    np.testing.assert_allclose(cells, -raw[::-1, 13, :, None])
+    pooled = std_erpplot(study, alleeg, clusters=1, components=[14], noplot="on")[1]
+    np.testing.assert_allclose(pooled[0], -np.average(raw[:, 13], axis=0, weights=[20, 17])[:, None])
+    del study["cluster"][0]["measureinfo"]["ntrials"]
+    with pytest.raises(ValueError, match="std_precomp"):
+        std_erpplot(study, alleeg, clusters=1, noplot="on")
+
+
+def test_pooled_erp_keeps_different_subjects_and_decompositions():
+    _, datasets = _pooled_erp_study()
+    other = deepcopy(datasets[0])
+    other.update(subject="S02")
+    distinct = _rotate_distinct_ica(datasets[1], 1, 0, 0)
+    distinct.update(session=2)
+    study, alleeg = pop_study(None, [*datasets, other, distinct], name="Separate decompositions")
+    study = std_makedesign(study, alleeg, 1, variable1="none")
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on")
+    raw = np.asarray(study["cluster"][0]["erpdata"])
+    expected = np.stack([np.average(raw[:2, 0], axis=0, weights=[17, 20]), raw[2, 0], raw[3, 0]], axis=1)
+    cells = std_erpplot(study, alleeg, clusters=1, components=[1], noplot="on")[1]
+    np.testing.assert_allclose(np.abs(cells[0]), np.abs(expected))
+    filtered = std_erpplot(study, alleeg, clusters=1, components=[1], subject="S01", noplot="on")[1]
+    np.testing.assert_allclose(filtered[0], cells[0][:, [0, 2]])
 
 
 def test_component_measure_reads_map_requested_component_ids_to_cached_axis():

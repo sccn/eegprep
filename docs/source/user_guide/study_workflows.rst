@@ -179,6 +179,24 @@ cells are ``times x cases`` and ERSP cells are ``frequencies x times x cases``.
 This matches the cell organization used by EEGLAB while keeping the arrays
 directly usable from NumPy.
 
+For cluster ERPs, each case is one component of one ICA decomposition for
+one subject. If two recordings share an ICA and contribute 17 and 20 trials
+to a design cell, ``std_erpplot`` and its statistics use one mean over all
+37 trials. Separate conditions still get separate means. For trial factors,
+use ``savetrials="on"`` so only trials in the cell contribute. If an older
+cache lacks trial counts, rerun ``std_precomp`` with ``erp="on"`` and
+``recompute="on"``.
+
+With ICA maps and channel locations in ``ALLEEG``, the full cluster determines
+the sign of each ERP before component selection, even with ``scalp="off"``.
+Without that geometry the original signs are kept. Parent selections use
+component numbers and child selections use member positions, both starting
+at 1. Selecting a child member includes all recordings in that cluster
+that share its subject, ICA and component within the design cell. If a
+listed dataset or component is missing from the stored ERPs, check the
+cluster membership and rerun ``std_precomp`` for those components.
+The arrays returned by ``std_readdata`` keep their original signs and dataset rows.
+
 Channel measures are stored in ``STUDY.changrp``. Component measures are stored
 on the parent ``STUDY.cluster[0]`` entry so preclustering can read the same
 cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,
@@ -528,6 +546,17 @@ at least 2,840 permutations.
 The same masks are attached to ``fig.eegprep_plot_metadata["statistics"]`` so
 downstream reporting code can inspect exactly what the plot highlighted.
 
+STUDY channel plots pool the trials of all datasets that a subject contributes
+to one design cell. For example, a recording with 20 trials contributes twice
+as much as one with 10. Each subject still contributes one value to the cell.
+When the design selects whole datasets, this works with or without saved
+trials. ``std_precomp`` stores the trial counts, the spectrum averaging rule
+and the phase of the mean ITC vector in ``itcangle``. If an older cache lacks
+these values, rerun ``std_precomp`` with ``recompute="on"``.
+
+For whole datasets, ERSP plots correct the pooled power with the pooled
+baseline before converting it to the units set in ``erspparams``.
+
 For ``std_erspplot`` and ``std_itcplot``, set ``maskdata="on"`` to show
 nonsignificant pixels as zero. Set a finite ``threshold`` and turn on either
 ``condstats`` or ``groupstats``. With both on, EEGPrep warns and draws the
@@ -554,7 +583,8 @@ in effect for later plots.
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
-cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
+cells, pooling the selected trials across a subject's datasets on channel plots.
+As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
 each trial's power to decibels before averaging. With ``logtrials="off"``
 (the default for ``'psd'``), EEGPrep averages power before converting it to
 decibels. In both cases, ``specdatatrials`` stores linear power (spectral
@@ -563,7 +593,8 @@ density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 ``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials``
 stores power ratios, signed z scores or raw power, depending on the baseline
 settings. EEGPrep averages these values before any conversion to decibels.
-ITC uses circular averaging of the phases in ``itcdatatrials``,
+When a design selects individual trials, ERSP still uses the baseline of each
+full dataset. ITC uses circular averaging of the phases in ``itcdatatrials``,
 stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``

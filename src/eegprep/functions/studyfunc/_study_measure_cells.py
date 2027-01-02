@@ -7,9 +7,15 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.popfunc._chanutils import channel_has_coordinates
 from eegprep.functions.popfunc.plot_utils import numeric_vector
-from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
-from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
+from eegprep.functions.studyfunc._cluster_utils import cluster_list, dataset_for_study_set, sets_array
+from eegprep.functions.studyfunc._study_utils import (
+    AlignedComponentCache,
+    align_component_cache,
+    stored_dataset_positions,
+)
+from eegprep.functions.studyfunc.std_findsameica import std_findsameica
 from eegprep.functions.studyfunc.std_precomp import (
     _ersp_scale,
     _power_to_db,
@@ -19,8 +25,11 @@ from eegprep.functions.studyfunc.std_precomp import (
     ersp_average,
     needs_ersp_mean,
 )
+from eegprep.functions.studyfunc.std_topoplot import _ica_locations, _map_polarity
 from eegprep.functions.timefreqfunc.newtimef import _power_to_output
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
+
+_POOLING_ERROR = 'Pooling datasets requires current channel measures. Rerun std_precomp with recompute="on".'
 
 
 @dataclass(frozen=True)
@@ -79,6 +88,7 @@ def group_component_measures(
     data: np.ndarray,
     datatype: str,
     *,
+    alleeg: list[dict[str, Any]] | None,
     cluster_index: int,
     components: Any,
     design: int,
@@ -95,7 +105,9 @@ def group_component_measures(
     dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
     component_axis = aligned.component_axis
     values = np.asarray(data)
-    pool = datatype in {"ersp", "itc"}
+    pairs = list(zip(aligned.pair_sets, aligned.pair_comps, strict=True))
+    present = set(pairs)
+    pool = datatype in {"erp", "ersp", "itc"}
     ica = cache["measureinfo"].get("ica_groups", [])
 
     def case_key(dataset: int, comp: int) -> tuple[str, str, int | None, int]:
@@ -110,42 +122,57 @@ def group_component_measures(
 
     if cluster_index == 1:
         selection = _component_positions(components, component_axis)
-        pairs = [
-            (int(dataset), int(component_axis[col]))
-            for dataset in dataset_axis
+        selected = [
+            (dataset, int(component_axis[col]))
+            for dataset in dataset_axis.tolist()
             for col in selection
-            if not np.isnan(values[dataset - 1, col]).all()
+            if (dataset, int(component_axis[col])) in present
+            and (datatype == "erp" or not np.isnan(values[dataset - 1, col]).all())
         ]
     else:
         cluster = clusters[cluster_index - 1]
         sets = sets_array(cluster.get("sets"))
         comps = cluster["comps"]
+        if sets.shape[1] != len(comps):
+            raise ValueError("STUDY.cluster sets and comps lengths do not match")
         selection = _cluster_member_positions(components, len(comps))
         if pool:
-            present = set(zip(aligned.pair_sets, aligned.pair_comps, strict=True))
             columns = [
                 [(int(dataset), comp) for dataset in column if np.isfinite(dataset)]
                 for column, comp in zip(sets.T, comps, strict=True)
             ]
-            if any(pair not in present for column in columns for pair in column):
-                raise ValueError("Component measure cache is missing a cluster member. Rerun std_precomp.")
+            pairs = [pair for column in columns for pair in column]
+            for dataset, comp in pairs:
+                if not 1 <= dataset <= len(dataset_axis):
+                    raise ValueError(f"Component measure cache is missing dataset {dataset}")
+                if (dataset, comp) not in present:
+                    raise ValueError(f"Component measure cache is missing component {comp} for dataset {dataset}")
+            selected = [pair for index in selection for pair in columns[index]]
+        else:
+            selected = [(int(sets[0, index]), comps[index]) for index in selection]
+
+    erp_members = _erp_members(study, alleeg, cache, aligned, pairs) if datatype == "erp" else {}
+    case_keys = None
+    if pool:
+        keys = {pair: erp_members[pair].case if erp_members else case_key(*pair) for pair in dict.fromkeys(pairs)}
+        if cluster_index == 1:
+            selected = list(dict.fromkeys(selected))
+        else:
             # A flat child can list the same IC once per run. Select cases in
             # requested order, then keep all their rows for design filtering.
-            cases = {case_key(*pair): [] for index in selection for pair in columns[index]}
-            for pair in dict.fromkeys(pair for column in columns for pair in column):
-                key = case_key(*pair)
+            cases = {keys[pair]: [] for pair in selected}
+            for pair, key in keys.items():
                 if key in cases:
                     cases[key].append(pair)
-            pairs = [pair for members in cases.values() for pair in members]
-        else:
-            pairs = [(int(sets[0, index]), comps[index]) for index in selection]
+            selected = [pair for members in cases.values() for pair in members]
+        case_keys = [keys[pair] for pair in selected]
     rows = []
     dataset_ids = []
     case_labels = []
     trial_values = []
     trialinfo = []
     positions = []
-    for index, (dataset, comp) in enumerate(pairs):
+    for index, (dataset, comp) in enumerate(selected):
         col = _axis_position(component_axis, comp, "component")
         row = _axis_position(dataset_axis, dataset, "dataset")
         rows.append(values[row, col] if cluster_index == 1 or pool else values[selection[index]])
@@ -168,11 +195,73 @@ def group_component_measures(
         component_cases=True,
         caches=[cache],
         case_labels=case_labels,
+        erp_rows=[erp_members[pair] for pair in selected] if erp_members else None,
         positions=positions,
-        case_keys=[case_key(*pair) for pair in pairs] if pool else None,
+        case_keys=case_keys,
         trial_values=trial_values,
         trialinfo=trialinfo,
     )
+
+
+@dataclass(frozen=True)
+class _ERPRow:
+    case: int
+    sign: int
+    ntrials: int
+
+
+def _erp_members(
+    study: dict[str, Any],
+    alleeg: list[dict[str, Any]] | None,
+    cache: dict[str, Any],
+    aligned: AlignedComponentCache,
+    pairs: list[tuple[int, int]],
+) -> dict[tuple[int, int], _ERPRow]:
+    info = cache["measureinfo"]
+    counts = info.get("ntrials", {}).get("erp", [])
+    groups = info.get("ica_groups")
+    if groups is None and alleeg:
+        datasets = [dataset_for_study_set(study, alleeg, i + 1) for i in range(len(aligned.dataset_positions))]
+        groups = std_findsameica(datasets)[1]
+    elif groups is not None:
+        groups = [groups[i] for i in aligned.dataset_positions]
+
+    cases = {}
+    for dataset, comp in dict.fromkeys(pairs):
+        subject = study["datasetinfo"][dataset - 1].get("subject") or f"S{dataset}"
+        group = groups[dataset - 1] if groups is not None else None
+        cases.setdefault((subject, group, comp), []).append((dataset, comp))
+
+    # std_readtopoclust determines signs on the whole cluster, before IC selection.
+    representatives = [members[0] for members in cases.values()]
+    signs = _erp_polarity(study, alleeg, representatives)
+    rows = {}
+    for case, members in enumerate(cases.values()):
+        for dataset, comp in members:
+            stored = aligned.dataset_positions[dataset - 1]
+            rows[dataset, comp] = _ERPRow(case, int(signs[case]), counts[stored] if stored < len(counts) else 0)
+    return rows
+
+
+def _erp_polarity(
+    study: dict[str, Any], alleeg: list[dict[str, Any]] | None, representatives: list[tuple[int, int]]
+) -> np.ndarray:
+    unsigned = np.ones(len(representatives), dtype=int)
+    if not alleeg or len(representatives) < 2:
+        return unsigned
+    maps = []
+    locations = []
+    for dataset, comp in representatives:
+        eeg = dataset_for_study_set(study, alleeg, dataset)
+        inverse = np.asarray(eeg.get("icawinv", []), dtype=float)
+        if inverse.ndim != 2 or comp > inverse.shape[1] or not np.size(eeg.get("chanlocs", [])):
+            return unsigned
+        locs = _ica_locations(eeg)
+        if len(locs) != inverse.shape[0] or sum(map(channel_has_coordinates, locs)) < 2:
+            return unsigned
+        locations.append(locs)
+        maps.append(inverse[:, comp - 1])
+    return _map_polarity(maps, locations)
 
 
 def _group_cases(
@@ -186,8 +275,9 @@ def _group_cases(
     component_cases: bool,
     caches: list[dict[str, Any]],
     case_labels: list[str] | None = None,
+    erp_rows: list[_ERPRow] | None = None,
     positions: list[tuple[int, int]] | None = None,
-    case_keys: list[tuple[str, str, int | None, int]] | None = None,
+    case_keys: list[Any] | None = None,
     trial_values: list[np.ndarray | None] | None = None,
     trialinfo: list[list[dict[str, Any]]] | None = None,
 ) -> GroupedMeasure:
@@ -200,6 +290,7 @@ def _group_cases(
     datasetinfo = study.get("datasetinfo") or []
     selected_subjects = _subject_values(subject)
     allowed_cases = {str(value) for value in (design_info.get("cases") or {}).get("value", [])}
+    aligned: dict[int, np.ndarray] = {}
 
     cells: list[list[np.ndarray]] = []
     labels: list[list[list[str]]] = []
@@ -207,7 +298,7 @@ def _group_cases(
         row = []
         row_labels = []
         for group_label, group_value in groups:
-            pooled = {}
+            pooled: dict[Any, list[tuple[int, np.ndarray | None]]] = {}
             by_subject: dict[str, list[tuple[int, np.ndarray | None]]] = {}
             selected_values = []
             labels_for_cell = []
@@ -241,10 +332,15 @@ def _group_cases(
                 else:
                     by_subject.setdefault(subject_name, []).append((position, trial_mask))
             for name, selections in by_subject.items():
-                selected_values.append(_subject_mean(study, raw, selections, datatype, trial_values, caches))
+                selected_values.append(_subject_mean(study, raw, selections, datatype, trial_values, caches, aligned))
                 labels_for_cell.append(name)
             for members in pooled.values():
-                selected_values.append(_component_tf_mean(caches[0], datatype, raw, positions, members, trial_values))
+                if erp_rows:
+                    selected_values.append(_component_erp_mean(raw, erp_rows, members, trial_values, caches))
+                else:
+                    selected_values.append(
+                        _component_tf_mean(caches[0], datatype, raw, positions, members, trial_values)
+                    )
             selected = np.asarray(selected_values) if selected_values else raw[:0, ...]
             row.append(_case_last(selected, datatype))
             row_labels.append(labels_for_cell)
@@ -256,6 +352,21 @@ def _group_cases(
         [label for label, _value in groups],
         labels,
     )
+
+
+def _component_erp_mean(
+    raw: np.ndarray,
+    erp_rows: list[_ERPRow],
+    members: list[tuple[int, np.ndarray | None]],
+    trials: list[np.ndarray | None],
+    caches: list[dict[str, Any]],
+) -> np.ndarray:
+    means = [raw[i] if mask is None else _aggregate_trials(trials[i][..., mask], "erp", caches) for i, mask in members]
+    weights = [erp_rows[i].ntrials if mask is None else int(mask.sum()) for i, mask in members]
+    if len(means) > 1 and not all(weights):
+        raise ValueError('Pooling component ERPs requires trial counts. Rerun std_precomp with recompute="on".')
+    mean = means[0] if len(means) == 1 else _weighted_mean(np.asarray(means), weights)
+    return erp_rows[members[0][0]].sign * mean
 
 
 def _component_tf_mean(
@@ -387,48 +498,85 @@ def _subject_mean(
     raw: np.ndarray,
     selections: list[tuple[int, np.ndarray | None]],
     datatype: str,
-    trial_values: list[np.ndarray | None],
+    trial_values: list[np.ndarray | None] | None,
     caches: list[dict[str, Any]],
+    aligned: dict[int, np.ndarray],
 ) -> np.ndarray:
-    if datatype != "ersp" or any(mask is not None for _, mask in selections):
-        values = [
-            raw[position] if mask is None else _aggregate_trials(trial_values[position][..., mask], datatype, caches)
-            for position, mask in selections
-        ]
-        return values[0] if len(values) == 1 else np.nanmean(values, axis=0)
+    if any(mask is not None for _, mask in selections):
+        selected_trials = []
+        for position, mask in selections:
+            trials = trial_values[position] if trial_values else None
+            if trials is None:
+                raise ValueError("Pooling a trial-level design requires std_precomp with savetrials='on'")
+            selected_trials.append(trials if mask is None else trials[..., mask])
+        pooled = selected_trials[0] if len(selected_trials) == 1 else np.concatenate(selected_trials, axis=-1)
+        return _aggregate_trials(pooled, datatype, caches)
+
     if len(selections) == 1:
         return raw[selections[0][0]]
     positions = [position for position, _ in selections]
-    if not caches:
-        raise ValueError('Pooling ERSP requires current channel measures. Rerun std_precomp with recompute="on".')
-    if len(caches) == 1:
-        return _pool_stored(study, raw[positions], positions, caches[0])
+    if len(caches) <= 1:
+        return _pool_stored(study, raw[positions], positions, datatype, caches[0] if caches else {}, aligned)
     return np.stack(
-        [_pool_stored(study, raw[positions, channel], positions, cache) for channel, cache in enumerate(caches)]
+        [
+            _pool_stored(study, raw[positions, channel], positions, datatype, cache, aligned)
+            for channel, cache in enumerate(caches)
+        ]
     )
 
 
-def _pool_stored(study: dict[str, Any], values: np.ndarray, positions: list[int], cache: dict[str, Any]) -> np.ndarray:
-    info = cache["measureinfo"]
-    counts = info.get("ntrials", {}).get("ersp", [])
-    params = info.get("erspparams")
-    stored = stored_dataset_positions(study, cache, "ERSP")[positions]
-    error = 'Pooling ERSP requires current channel measures. Rerun std_precomp with recompute="on".'
+def _pool_stored(
+    study: dict[str, Any],
+    values: np.ndarray,
+    positions: list[int],
+    datatype: str,
+    cache: dict[str, Any],
+    aligned: dict[int, np.ndarray],
+) -> np.ndarray:
+    # std_readdata averages trials before taking the magnitude or converting power to dB.
+    info = cache.get("measureinfo", {})
+    if isinstance(info, dict) and "dataset_ids" in info and len(study.get("datasetinfo") or []) > max(positions):
+        # Matching all datasets is slow, so each channel cache is matched once for all subjects and cells.
+        if id(cache) not in aligned:
+            aligned[id(cache)] = stored_dataset_positions(study, cache, datatype.upper())
+        stored_positions = [int(aligned[id(cache)][i]) for i in positions]
+    else:
+        stored_positions = positions
+    counts = info.get("ntrials", {}).get(datatype, [])
+    if any(i >= len(counts) or not counts[i] for i in stored_positions):
+        raise ValueError(_POOLING_ERROR)
+    weights = [counts[i] for i in stored_positions]
+    if datatype == "ersp":
+        return _pool_ersp(values, stored_positions, weights, cache)
+    if datatype == "spec":
+        if "logtrials" not in info:
+            raise ValueError(_POOLING_ERROR)
+        if info["logtrials"]:
+            return _weighted_mean(values, weights)
+        return _power_to_output(_weighted_mean(10.0 ** (values / 10.0), weights), "log")
+    if datatype == "itc":
+        angles = cache.get("itcangle", [])
+        if max(stored_positions) >= len(angles):
+            raise ValueError(_POOLING_ERROR)
+        vectors = values * np.exp(1j * np.asarray([angles[i] for i in stored_positions]))
+        return np.abs(_weighted_mean(vectors, weights))
+    return _weighted_mean(values, weights)
+
+
+def _pool_ersp(values: np.ndarray, stored: list[int], weights: list[int], cache: dict[str, Any]) -> np.ndarray:
+    params = cache["measureinfo"].get("erspparams")
     if not params or not {"baseline", "scale", "basenorm", "trialbase"}.issubset(params):
-        raise ValueError(error)
-    if any(i >= len(counts) or not counts[i] for i in stored):
-        raise ValueError(error)
-    weights = [counts[i] for i in stored]
+        raise ValueError(_POOLING_ERROR)
     if needs_ersp_mean(params):
         if max(stored) >= len(cache.get("erspmean", [])):
-            raise ValueError(error)
+            raise ValueError(_POOLING_ERROR)
         power = np.asarray([cache["erspmean"][i] for i in stored])
         power[np.isnan(values)] = np.nan
         return ersp_average(_weighted_mean(power, weights), cache["ersptimes"], params)
 
     # Recover default power and omit each missing bin from its baseline as well.
     if max(stored) >= len(cache.get("erspbase", [])):
-        raise ValueError(error)
+        raise ValueError(_POOLING_ERROR)
     if _raw_power(params):
         return _power_to_output(_weighted_mean(10.0 ** (values / 10.0), weights), "log")
     base = np.asarray([cache["erspbase"][i] for i in stored]).reshape(len(stored), -1, 1)
