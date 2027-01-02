@@ -1,0 +1,3 @@
+BIDS import now ignores extra tabs at the end of table rows. These tabs could
+shift participant labels, event onsets, channel names and electrode positions
+into the wrong columns or stop the import.

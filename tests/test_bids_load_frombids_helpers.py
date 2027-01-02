@@ -1378,6 +1378,44 @@ def test_bids_edf_reader_repeats_slower_channels_up_to_the_common_rate(tmp_path:
     np.testing.assert_allclose(eeg["data"][1, 0::2], slow, atol=0.005)
 
 
+@pytest.mark.parametrize("every_row", [True, False], ids=["all", "last"])
+def test_pop_load_frombids_ignores_trailing_tabs(tmp_path: Path, every_row: bool) -> None:
+    tables = {
+        "channels": ("name\ttype\tunits", "Cz\tEOG\tuV", "Pz\tEEG\tuV"),
+        "electrodes": ("name\tx\ty\tz", "Cz\t1\t2\t3", "Pz\t4\t5\t6"),
+        "events": ("onset\tduration\ttrial_type", "0.25\t0.1\tA", "0.5\t0.2\tB"),
+    }
+    imports = []
+    for folder, tab in (("clean", ""), ("tabs", "\t")):
+        root = tmp_path / folder
+        eeg_dir = root / "sub-01" / "eeg"
+        eeg_dir.mkdir(parents=True)
+        (root / "dataset_description.json").write_text('{"Name": "tabs", "BIDSVersion": "1.8.0"}')
+        edf = eeg_dir / "sub-01_task-x_eeg.edf"
+        _write_edf_family(
+            edf,
+            [np.zeros(EDF_SRATE), np.zeros(EDF_SRATE)],
+            labels=["Cz", "Pz"],
+            srate=EDF_SRATE,
+            file_type=pyedflib.FILETYPE_EDF,
+            digital_min=-32768,
+            digital_max=32767,
+        )
+        (eeg_dir / "sub-01_task-x_coordsystem.json").write_text(
+            '{"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"}'
+        )
+        for name, (header, first, last) in tables.items():
+            rows = f"{header}\n{first}{tab if every_row else ''}\n{last}{tab}\n"
+            (eeg_dir / f"sub-01_task-x_{name}.tsv").write_text(rows)
+        imports.append(pop_load_frombids(str(edf), infer_locations=False, verbose=False))
+
+    clean, imported = imports
+    np.testing.assert_equal(imported["event"], clean["event"])
+    np.testing.assert_equal(imported["chanlocs"], clean["chanlocs"])
+    assert [(ev["type"], ev["latency"]) for ev in imported["event"]] == [("A", 26), ("B", 51)]
+    assert [(ch["labels"], ch["type"], ch["X"]) for ch in imported["chanlocs"]] == [("Cz", "EOG", 1), ("Pz", "EEG", 4)]
+
+
 def test_pop_load_frombids_decodes_latin1_and_bom_sidecars(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
     from eegprep.plugins.EEG_BIDS.sidecar import read_bids_table
