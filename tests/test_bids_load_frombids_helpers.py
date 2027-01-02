@@ -567,6 +567,127 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
     _assert_urevent_links(appended)
 
 
+def _write_derivative_description(root: Path) -> None:
+    (root / "dataset_description.json").write_text(
+        json.dumps(
+            {
+                "Name": "export",
+                "BIDSVersion": "1.9.0",
+                "DatasetType": "derivative",
+                "GeneratedBy": [{"Name": "eegprep"}],
+            }
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("recording", "sidecars", "derivative", "expected"),
+    [
+        ("_desc-final", [""], True, ""),
+        ("_desc-final", ["", "_desc-final"], True, "_desc-final"),
+        ("_desc-final", ["", "_desc-final"], False, "_desc-final"),
+        ("_desc-final", ["_desc-cleaned"], True, None),
+        ("_desc-final", ["_desc-cleaned"], False, None),
+        ("_desc-final", ["", "_desc-cleaned"], True, ""),
+        ("_desc-final", ["", "_desc-cleaned"], False, ""),
+        ("", ["", "_desc-cleaned"], False, ""),
+        ("_desc-final#1a2b3c", ["", "_desc-cleaned#99"], True, ""),
+        ("_desc-final#1a2b3c", ["_desc-final#ffff"], True, None),
+        ("_desc-final#1a2b3c", ["", "_desc-final#1a2b3c", "_desc-final#ffff"], True, "_desc-final#1a2b3c"),
+    ],
+)
+def test_pop_load_frombids_matches_sidecar_labels(
+    tmp_path: Path, recording: str, sidecars: list[str], derivative: bool, expected: str | None
+) -> None:
+    path = _write_edf_bids_dataset(tmp_path)
+    if derivative:
+        _write_derivative_description(tmp_path)
+    stem = "sub-01_task-x"
+    if recording:
+        path = path.rename(path.with_name(f"{stem}{recording}_eeg.edf"))
+    for tsv in path.parent.glob("*.tsv"):
+        tsv.unlink()
+    for label in sidecars:
+        path.with_name(f"{stem}{label}_events.tsv").write_text(
+            f"onset\tduration\ttrial_type\n5\t0\t{label or 'shared'}\n"
+        )
+        path.with_name(f"{stem}{label}_channels.tsv").write_text(
+            f"name\ttype\tunits\nC0\t{'ECG' if label else 'EOG'}\tuV\nC1\tEEG\tuV\n"
+        )
+
+    mode = "replace" if recording else "append"
+    eeg, report = pop_load_frombids(str(path), bidsevent=mode, infer_locations=False, return_report=True)
+
+    types = [event["type"] for event in eeg["event"]]
+    if expected is None:
+        assert types == ["A", "B", "C"]
+        assert eeg["chanlocs"][0]["type"] == "EEG"
+        assert report["EventsFrom"] == report["ChanlocsFrom"] == str(path.relative_to(tmp_path))
+    else:
+        assert types == ([expected or "shared"] if recording else ["A", "B", "shared", "C"])
+        assert eeg["chanlocs"][0]["type"] == ("ECG" if expected else "EOG")
+        assert Path(report["EventsFrom"]).name == f"{stem}{expected}_events.tsv"
+        assert Path(report["ChanlocsFrom"]).name == f"{stem}{expected}_channels.tsv"
+    assert not any("Found multiple" in message for message in report["Warnings"])
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_pop_load_frombids_checks_labels_before_relaxing_channels_query(tmp_path: Path, shared: bool) -> None:
+    path = _write_edf_bids_dataset(tmp_path)
+    path = path.rename(path.with_name("sub-01_task-x_run-1_desc-final_eeg.edf"))
+    channels = path.with_name("sub-01_task-x_channels.tsv")
+    channels.rename(path.with_name("sub-01_task-x_run-1_desc-cleaned_channels.tsv"))
+    general = path.with_name("sub-01_desc-final_channels.tsv")
+    general.write_text("name\ttype\tunits\nC0\tECG\tuV\nC1\tEEG\tuV\n")
+    specific = path.with_name("sub-01_task-x_run-1_channels.tsv")
+    if shared:
+        specific.write_text("name\ttype\tunits\nC0\tEOG\tuV\nC1\tEEG\tuV\n")
+
+    eeg, report = pop_load_frombids(str(path), infer_locations=False, return_report=True)
+
+    assert eeg["chanlocs"][0]["type"] == ("EOG" if shared else "ECG")
+    assert Path(report["ChanlocsFrom"]).name == (specific if shared else general).name
+    assert report["EventsFrom"] == str(path.relative_to(tmp_path))
+    assert not any("Found multiple" in message for message in report["Warnings"])
+
+
+@pytest.fixture(params=["", "_desc-final"])
+def edited_epoched_recording(tmp_path: Path, epochs: dict, request):
+    _write_derivative_description(tmp_path)
+    folder = tmp_path / "sub-01" / "eeg"
+    folder.mkdir(parents=True)
+    path = folder / "sub-01_task-rest_desc-final_eeg.set"
+    pop_saveset(epochs, str(path))
+    events = folder / f"sub-01_task-rest{request.param}_events.tsv"
+    events.write_text("onset\tduration\ttrial_type\n0\t0\tfirst\n4.00390625\t0\tlater\n")
+    return path, events
+
+
+def test_pop_load_frombids_applies_edited_epoched_events(edited_epoched_recording, tmp_path: Path) -> None:
+    path, events = edited_epoched_recording
+    eeg, report = pop_load_frombids(str(path), return_report=True)
+
+    assert [e["type"] for e in eeg["event"]] == ["first", "later"]
+    assert [e["latency"] for e in eeg["event"]] == [1, 4.00390625 * eeg["srate"] + 1]
+    assert report["EventsFrom"] == str(events.relative_to(tmp_path))
+    assert not report["Warnings"]
+
+
+def test_pop_load_frombids_epoched_events_match_matlab(edited_epoched_recording, eeglab_matlab_engine) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    path, events = edited_epoched_recording
+    eeg = pop_load_frombids(str(path))
+    file, tsv = (p.as_posix().replace("'", "''") for p in (path, events))
+    eeglab_matlab_engine.eval(
+        f"EEG = pop_loadset('{file}'); EEG = bids_importeventfile(EEG, '{tsv}', 'eventtype', 'trial_type');",
+        nargout=0,
+    )
+    reference = eeglab_matlab_engine.eval("jsonencode(EEG.event)", nargout=1)
+    assert [(e["type"], e["latency"]) for e in eeg["event"]] == [
+        (e["type"], e["latency"]) for e in json.loads(reference)
+    ]
+
+
 def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 

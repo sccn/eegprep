@@ -107,6 +107,11 @@ def pop_load_frombids(
     ``common``; a BIDS ``EEGReference`` value is stored with the rest of the
     sidecar in ``EEG["etc"]["BIDS"]``.
 
+    For events and channels, prefer a TSV with the recording's exact
+    ``desc-`` label, including any hash, then a shared TSV without a label.
+    Recordings without a label use only shared TSVs. Set ``bidsevent=False``
+    to keep the recording's events.
+
     Parameters
     ----------
     filename : str
@@ -234,8 +239,9 @@ def pop_load_frombids(
         channel_file_list = layout_get_lenient(
             layout,
             **query_entities,
+            sidecar_for=filename,
             return_type='object',
-            tolerate_missing=('desc', 'task', 'run'),
+            tolerate_missing=('task', 'run'),
             expect_one=True,
         )
         if len(channel_file_list) > 1:
@@ -452,9 +458,8 @@ def pop_load_frombids(
 
         query_entities = query_for_adjacent_fpath(filename, suffix='events', extension='.tsv')
         try:
-            # retrieve the list of all such files
             events_file_list = layout_get_lenient(
-                layout, **query_entities, return_type='object', tolerate_missing=('desc',)
+                layout, **query_entities, sidecar_for=filename, return_type='object', tolerate_missing=()
             )
             for fo in events_file_list:
                 if verbose:

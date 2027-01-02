@@ -33,6 +33,15 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+For events and channels, EEGPrep first looks for a TSV with the same
+`desc-` label as the recording, including any hash. If none matches, it
+uses a shared TSV without a label. A recording without a label uses only
+shared TSVs.
+
+By default, a matching events file replaces the recording's events.
+Onsets retain fractional sample latencies. Set `bidsevent=False` to keep
+the stored events.
+
 `eventtype` selects the column in `events.tsv` that supplies event labels.
 If you request a column other than `type` and the table lacks `trial_type`,
 the importer first renames `type` to `trial_type`. This lets
@@ -52,8 +61,7 @@ When the loader looks up missing positions, it searches the shortened label
 described below, so `Fp1-EOG1` stays `EEG`.
 
 On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
-derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers
-sidecars with the same `desc` before falling back to shared sidecars.
+derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]`.
 
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.
