@@ -35,8 +35,6 @@ def pop_erpimparams(STUDY: dict[str, Any], *args: Any, return_com: bool = False,
         "pop_erpimparams",
         args,
         kwargs,
-        invalidate_on=("timerange",),
-        invalidated_fields=ERPIMAGE_FIELDS,
         return_com=return_com,
     )
 

@@ -28,8 +28,6 @@ def pop_erpparams(STUDY: dict[str, Any], *args: Any, return_com: bool = False, *
         "pop_erpparams",
         args,
         kwargs,
-        invalidate_on=("timerange",),
-        invalidated_fields=("erpdata", "erptimes"),
         return_com=return_com,
     )
 

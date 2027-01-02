@@ -21,12 +21,13 @@ from eegprep.functions.popfunc.plot_utils import (
     python_literal,
     show_figures,
 )
-from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
+from eegprep.functions.studyfunc._std_measureplot import PARAMETER_SECTIONS, plot_measure_data
 from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
     align_component_cache,
     all_channels_requested,
     channel_groups_holding,
+    range_mask,
 )
 from eegprep.functions.studyfunc.std_readdata import component_measure_axis, component_measure_selection, std_readdata
 
@@ -226,6 +227,13 @@ def pop_chanplot_dialog_spec(
     )
 
 
+def _saved_ranges(study: dict[str, Any], measure: str) -> dict[str, Any]:
+    saved = (study.get("etc") or {}).get(PARAMETER_SECTIONS[measure])
+    if not isinstance(saved, dict):
+        return {}
+    return {name: saved[name] for name in ("timerange", "freqrange") if name in saved}
+
+
 def _plot_channel_measure(
     study: dict[str, Any], datasets: list[dict[str, Any]], channels: Any, measure: str
 ) -> tuple[Any, list[int]]:
@@ -235,7 +243,9 @@ def _plot_channel_measure(
             channels = "channels"
         else:
             groups = _cached_channel_groups(study, channels)
-        _study, data, x_axis, y_axis = std_readdata(study, datasets, datatype=measure, channels=channels)
+        _study, data, x_axis, y_axis = std_readdata(
+            study, datasets, datatype=measure, channels=channels, **_saved_ranges(study, measure)
+        )
         labels = [str(group.get("name") or "channel") for group in groups]
         fig = plot_measure_data(
             data,
@@ -263,7 +273,9 @@ def _plot_component_measure(study: dict[str, Any], components: Any, measure: str
         component_axis = component_measure_axis(parent, 0)
     positions = component_measure_selection(components, component_axis)
     selected = component_axis[positions].astype(int).tolist()
-    _study, data, x_axis, y_axis = std_readdata(study, datatype=measure, clusters=1, components=components)
+    _study, data, x_axis, y_axis = std_readdata(
+        study, datatype=measure, clusters=1, components=components, **_saved_ranges(study, measure)
+    )
     fig = plot_measure_data(
         data,
         measure,
@@ -307,6 +319,7 @@ def _plot_loaded_erp(study: dict[str, Any], datasets: list[dict[str, Any]], chan
     _validate_time_grid(datasets)
     selected = _selected_channels(channels, int(datasets[0].get("nbchan", 0) or 0))
     times = eeg_times_ms(datasets[0])
+    shown = range_mask(times, _saved_ranges(study, "erp").get("timerange"))
     fig, ax = plt.subplots(figsize=(8, 4.5))
     labels = channel_labels(datasets[0])
     for channel in selected:
@@ -315,7 +328,7 @@ def _plot_loaded_erp(study: dict[str, Any], datasets: list[dict[str, Any]], chan
             if int(eeg.get("trials", 1) or 1) <= 1:
                 raise ValueError("pop_chanplot ERP measure plotting requires epoched datasets")
             erps.append(np.nanmean(eeg_epoch_data(eeg)[channel, :, :], axis=1))
-        ax.plot(times, np.nanmean(np.stack(erps, axis=0), axis=0), label=labels[channel])
+        ax.plot(times[shown], np.nanmean(np.stack(erps, axis=0), axis=0)[shown], label=labels[channel])
     ax.axhline(0, color="0.7", linewidth=0.6)
     ax.set_xlabel("Time (ms)")
     ax.set_ylabel("uV")
