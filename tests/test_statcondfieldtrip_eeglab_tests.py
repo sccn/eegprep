@@ -14,7 +14,7 @@ from scipy.cluster import vq
 import eegprep
 from eegprep.functions.statistics import StatcondFieldtripResult, statcondfieldtrip
 from tests.eeglab_tests import eeglab_test
-from tests.test_statcond_eeglab_tests import _legacy_assertsame, _matlab_cells
+from tests.test_statcond_eeglab_tests import _legacy_assertsame, _matlab_cells, _unequal_conditions
 
 # Cluster-policy oracle: fieldtrip/fieldtrip@1dc3bf1d56f7641564e4dc2e9427fd2fd3140c80,
 # ft_statistics_montecarlo.m and private/clusterstat.m. The exhaustive fixtures
@@ -147,6 +147,26 @@ def _reference_conditions() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     second = rng.normal(loc=0.5, size=10)
     third = rng.normal(loc=0.2, size=10)
     return first, second, third
+
+
+@pytest.mark.parametrize(("n_conditions", "df"), [(2, 6), (3, (2, 9))])
+def test_statcondfieldtrip_unequal_counts_use_unpaired_test(n_conditions, df, caplog):
+    a, b = _unequal_conditions()
+    data = [a, b, a[:, :4]][:n_conditions]
+    expected = statcondfieldtrip(data, paired="off")
+    result = statcondfieldtrip(data, paired="on")
+
+    assert result.paired is False
+    assert result.df == expected.df == df
+    np.testing.assert_array_equal(result.stat, expected.stat)
+    np.testing.assert_array_equal(result.pvalue, expected.pvalue)
+    assert len(caplog.records) == 1
+    assert "using unpaired statistics" in caplog.messages[0]
+
+
+def test_statcondfieldtrip_equal_counts_still_reject_paired_anova():
+    with pytest.raises(NotImplementedError, match="paired one-way ANOVA"):
+        statcondfieldtrip(_reference_conditions(), paired="on")
 
 
 def _assert_active_vector_calls() -> None:
@@ -338,6 +358,23 @@ def test_statcondfieldtrip_montecarlo_max_correction_is_seeded_and_familywise():
     left = np.sum(result.surrogate <= observed, axis=-1)
     pointwise_expected = np.minimum(1.0, 2 * (np.minimum(right, left) + 1) / 129)
     np.testing.assert_array_equal(result.raw_pvalue, pointwise_expected)
+
+
+def test_statcondfieldtrip_exact_max_ignores_undefined_f_tests():
+    rng = np.random.default_rng(1656)
+    rng.standard_normal(126)
+    shift = np.array([1.5, 1.2, 0.0, -1.4, -1.1, 0.3])[:, None]
+    fa = rng.standard_normal((6, 2))
+    fb = rng.standard_normal((6, 2)) + shift
+    fc = rng.standard_normal((6, 3)) - shift
+    for group in (fa, fb, fc):
+        group[2] = 0.0
+
+    result = statcondfieldtrip([fa, fb, fc], paired=False, method="montecarlo", naccu="all", mcorrect="max", alpha=0.05)
+
+    expected = np.array([4, 180, np.nan, 38, 120, 140]) / 210
+    np.testing.assert_allclose(result.pvalue, expected, rtol=0, atol=1e-12, equal_nan=True)
+    np.testing.assert_array_equal(result.mask, [True, False, False, False, False, False])
 
 
 @pytest.mark.parametrize("mcorrect", ["none", "max", "cluster"])

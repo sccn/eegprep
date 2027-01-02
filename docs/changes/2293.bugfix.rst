@@ -1,0 +1,1 @@
+``pop_editeventvals`` now preserves the requested event order when a command includes ``sort``, even when it also edits events.

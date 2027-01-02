@@ -37,6 +37,10 @@ A missing parent folder is created. If the path still cannot be written,
 On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 `.fdt` inherits the permissions of the existing `.set`.
+You need read and write access to an existing `.set` file and write access
+to any `.fdt` file you replace. These checks apply to regular files and
+the targets of symbolic links. If either check fails, `pop_saveset`
+raises `ValueError` and leaves both files unchanged.
 
 If either `.set` or `.fdt` is a symbolic link, the save keeps the link and
 writes to its target. The dataset keeps the name you gave it. For example,
