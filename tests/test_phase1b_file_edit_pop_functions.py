@@ -576,8 +576,12 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
 @pytest.mark.parametrize("explicit_type", [False, True])
 def test_pop_chanedit_load_replaces_source_and_survives_save(tmp_path, explicit_type):
     eeg = _eeg()
+    eeg["icachansind"] = np.array([1, 0])
     eeg["chaninfo"] = {
         "filename": "old.ced",
+        "icachansind": np.array([2, 1]),
+        "shrink": 0.2,
+        "nosedir": "-X",
         "filecontent": np.array(["old"], dtype=object),
         "plotrad": 0.7,
         "originalnosedir": "+Y",
@@ -591,13 +595,18 @@ def test_pop_chanedit_load_replaces_source_and_survives_save(tmp_path, explicit_
     assert info["filename"] == filename
     assert list(info["filecontent"]) == ["FidNz 0 1 0 ", "FidT9 -1 0 0", "FidT10 1 0 0", "Cz 0 0 1    ", "Pz 0 -1 0   "]
     assert "originalnosedir" not in info
-    assert info.get("plotrad") != 0.7
+    assert info["plotrad"].shape == info["shrink"].shape == (0, 0)
+    assert info["nosedir"] == "+X"
+    np.testing.assert_array_equal(info["icachansind"], [2, 1])
 
     saved = str(tmp_path / "loaded.set")
     pop_saveset(loaded, saved)
-    stored = loadmat(saved, struct_as_record=False)["chaninfo"][0, 0].filecontent
-    assert stored.dtype.kind == "U"
-    np.testing.assert_array_equal(stored, info["filecontent"])
+    stored = loadmat(saved, struct_as_record=False)["chaninfo"][0, 0]
+    assert stored.filecontent.dtype.kind == "U"
+    np.testing.assert_array_equal(stored.filecontent, info["filecontent"])
+    assert stored.plotrad.shape == stored.shrink.shape == (0, 0)
+    assert stored.nosedir.item() == "+X"
+    np.testing.assert_array_equal(stored.icachansind, [[2, 1]])
     reloaded = pop_loadset(saved)["chaninfo"]
     assert reloaded["filename"] == filename
     np.testing.assert_array_equal(reloaded["filecontent"], info["filecontent"])
@@ -1214,8 +1223,9 @@ def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
     np.testing.assert_allclose(python_values, matlab_values, rtol=0, atol=1e-12)
 
 
-def test_matlab_chanedit_load_source_matches_eeglab(eeglab_matlab_engine, tmp_path):
-    sample_path = str(SAMPLE_DATASET_PATH.with_name("eeglab_data.set"))
+@pytest.mark.parametrize("filename", ["eeglab_data.set", "eeglab_data_epochs_ica.set"])
+def test_matlab_chanedit_load_source_matches_eeglab(eeglab_matlab_engine, tmp_path, filename):
+    sample_path = str(SAMPLE_DATASET_PATH.with_name(filename))
     eeg = pop_loadset(sample_path)
     loc_file = tmp_path / "cap.sfp"
     loc_file.write_text("".join(f"{loc['labels']} {i} 1 2\n" for i, loc in enumerate(eeg["chanlocs"])))
@@ -1224,6 +1234,9 @@ def test_matlab_chanedit_load_source_matches_eeglab(eeglab_matlab_engine, tmp_pa
     actual = pop_chanedit(eeg, "load", str(loc_file))["chaninfo"]
 
     assert actual["filename"] == expected["filename"] == str(loc_file)
+    for field in ("plotrad", "shrink", "nosedir"):
+        np.testing.assert_array_equal(actual[field], expected[field])
+    np.testing.assert_array_equal(np.ravel(actual["icachansind"]), np.ravel(expected["icachansind"]))
     assert len(actual["filecontent"]) == 32
     np.testing.assert_array_equal(actual["filecontent"], np.ravel(expected["filecontent"]))
 

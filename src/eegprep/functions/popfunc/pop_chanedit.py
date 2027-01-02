@@ -780,7 +780,15 @@ def _apply_chanedit(
     eeg["chaninfo"] = chaninfo
     eeg["nbchan"] = len(chanlocs)
     eeg["saved"] = "no"
-    return eeg_checkset(eeg), chaninfo, urchans
+    eeg = eeg_checkset(eeg)
+    if any(key == "load" for key, _ in options):
+        chaninfo.setdefault("plotrad", np.empty((0, 0)))
+        chaninfo.setdefault("shrink", np.empty((0, 0)))
+        chaninfo.setdefault("nosedir", "+X")
+        # eeg_checkset.m copies the ICA indices. Only the top-level Python field is zero-based.
+        indices = eeg["icachansind"]
+        chaninfo["icachansind"] = indices + 1 if indices.size else np.empty((0, 0))
+    return eeg, chaninfo, urchans
 
 
 def _mark_data_channels(chanlocs):
