@@ -8,6 +8,7 @@ import os
 import sys
 import shutil
 import subprocess
+from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
@@ -558,6 +559,86 @@ def test_reference_pop_exportbids_sample_column(eeglab_matlab_engine, tmp_path):
 
     assert len(python_samples) == 154
     assert python_samples == matlab_samples
+
+
+@pytest.mark.parametrize(
+    "tasks, descriptions, expected",
+    [
+        (("test", "test"), ("mine", None), {"test": "mine"}),
+        (("test", "test"), (None, "second"), {"test": "second"}),
+        (("test", "test"), ("mine", "second"), {"test": "mine"}),
+        (("t1", "t2"), ("mine", "second"), {"t1": "mine", "t2": "second"}),
+    ],
+)
+def test_pop_exportbids_event_descriptions_per_task(tmp_path, tasks, descriptions, expected):
+    first = pop_loadset(SAMPLE_DATASET_PATH)
+    datasets = [first, deepcopy(first)]
+    for subject, eeg, task, description in zip(("01", "02"), datasets, tasks, descriptions):
+        eeg.update(subject=subject, task=task)
+        if description:
+            pop_eventinfo(eeg, event_fields=[{"bids_field": "onset", "Description": description}])
+
+    root = Path(pop_exportbids(datasets, tmp_path / "out"))
+    for task, description in expected.items():
+        sidecar = json.loads((root / f"task-{task}_events.json").read_text())
+        assert sidecar["onset"]["Description"] == description
+    for eeg in datasets:
+        subject = f"sub-{eeg['subject']}"
+        saved = pop_loadset(root / subject / "eeg" / f"{subject}_task-{eeg['task']}_eeg.set")
+        assert (saved["nbchan"], saved["pnts"]) == (eeg["nbchan"], eeg["pnts"])
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+def test_pop_exportbids_edits_all_recordings(tmp_path):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QTableWidget
+
+    app = QApplication.instance() or QApplication([])
+    first = pop_loadset(SAMPLE_DATASET_PATH)
+    data = first["data"].copy()
+    second = deepcopy(first)
+    first["subject"], second["subject"] = "01", "02"
+    pop_taskinfo(second, PowerLineFrequency=60)
+    participants = []
+
+    def advance():
+        editor = app.activeModalWidget()
+        if editor is not None and (table := editor.findChild(QTableWidget, "bids-table")) is not None:
+            if "participant" in editor.windowTitle():
+                participants.extend(table.item(row, 0).text() for row in range(table.rowCount()))
+                editor.reject()
+            else:
+                for row in range(table.rowCount()):
+                    if table.item(row, 0).text() == "onset":
+                        table.item(row, 4).setText("mine")
+                editor.accept()
+            return
+        for dialog in app.topLevelWidgets():
+            folder = dialog.findChild(QLineEdit, "outputfolder")
+            if dialog.isVisible() and folder is not None:
+                folder.setText(str(tmp_path / "out"))
+                button = next(buttons, None)
+                if button:
+                    QTimer.singleShot(0, dialog.findChild(QPushButton, button).click)
+                else:
+                    dialog.accept()
+                return
+
+    buttons = iter(("participants", "events"))
+    timer = QTimer()
+    timer.timeout.connect(advance)
+    timer.start(20)
+    try:
+        root = Path(pop_exportbids([first, second], gui=True, task="test"))
+    finally:
+        timer.stop()
+    for eeg in (first, second):
+        np.testing.assert_array_equal(eeg["data"], data)
+        assert eeg["etc"]["bids"]["event"]["onset"]["Description"] == "mine"
+    assert participants == ["sub-01", "sub-02"]
+    assert json.loads((root / "task-test_events.json").read_text())["onset"]["Description"] == "mine"
 
 
 def test_pop_exportbids_uses_each_dataset_subject(tmp_path):

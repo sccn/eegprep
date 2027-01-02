@@ -285,14 +285,9 @@ def _run_qt_export_dialog(spec: DialogSpec, datasets: list[dict[str, Any]]) -> d
     from eegprep.plugins.EEG_BIDS.bids_tools import pop_eventinfo, pop_participantinfo, pop_taskinfo
 
     _app, dialog, widgets = inputgui(spec, mode="plot")
-    holder = {"datasets": datasets}
 
     def _edit(editor) -> None:
-        current = holder["datasets"]
-        updated, command = editor(current[0], gui=True)
-        if command:
-            current[0].clear()
-            current[0].update(updated)
+        editor(datasets[0], gui=True, datasets=datasets)
 
     for tag, editor in (
         ("task", pop_taskinfo),
@@ -509,6 +504,7 @@ def _write_recordings(
     # bids_export.m:759-773 decides each label for the whole export from per-subject counts.
     mult_session = any(len(values) > 1 for values in sessions_by_subject.values())
     mult_run = any(len(values) > 1 for values in runs_by_subject.values())
+    event_sources: dict[str, dict[str, Any]] = {}
     for eeg, info, subject_label, (session, run) in zip(datasets, infos, exported, entities):
         eeg_dir = root / f"sub-{subject_label}"
         if mult_session:
@@ -532,14 +528,16 @@ def _write_recordings(
         pop_saveset(deepcopy(eeg), str(target))
         _write_channels(eeg_dir / f"{prefix}_channels.tsv", eeg)
         _write_events(eeg_dir / f"{prefix}_events.tsv", eeg)
-        # bids_export.m writes one task events sidecar at the dataset root.
-        _write_events_json(root / f"task-{file_task}_events.json", eeg)
+        if not _section(event_sources.get(file_task, {}), "event"):
+            event_sources[file_task] = eeg
         file_info = dict(task_info)
         file_info["TaskName"] = file_task
         _write_eeg_json(eeg_dir / f"{prefix}_eeg.json", eeg, file_info)
         electrode_stem = _electrode_basename(prefix)
         _write_electrodes(eeg_dir / f"{electrode_stem}_electrodes.tsv", eeg)
         _write_coordsystem(eeg_dir / f"{electrode_stem}_coordsystem.json", eeg)
+    for file_task, source in event_sources.items():
+        _write_events_json(root / f"task-{file_task}_events.json", source)
     return exported
 
 

@@ -97,6 +97,11 @@ the way MATLAB ``num2str`` does, so a numeric type ``1`` stays ``1``. A
 field. The electrodes and coordinate-system file names omit ``task-`` and
 ``desc-``.
 
+The export dialog’s edit buttons apply to all recordings in the export.
+Accepting the event table replaces any differences between tasks.
+For each task, ``task-<task>_events.json`` uses the first recording
+with event metadata, or the defaults if none has any.
+
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
 memory. The File menu imports BIDS but does not export it. From a script or
 ``eegprep-console``, ``pop_exportbids(EEG, gui=True)`` opens the output-folder
