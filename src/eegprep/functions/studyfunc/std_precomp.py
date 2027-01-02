@@ -131,7 +131,7 @@ def std_precomp(
     ``'fft'``) or their power (``'off'``). A dataset with one trial (continuous
     data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
     computed, and these epochs are its trials. ``savetrials='on'`` also
-    retains baseline-corrected ERP trials, linear spectra, ERSP trial values,
+    retains baseline-corrected ERP trials, linear spectral power, ERSP values before the cell baseline,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
 
@@ -250,6 +250,7 @@ def std_precomp(
         kept = {key: value for key, value in parent.items() if key not in stale}
         clusters = list(study.get("cluster") or [parent])
         clusters[0] = {**kept, **cluster}
+        _merge_trial_metadata(clusters[0], parent.get("measureinfo", {}))
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
         "kind": kind,
@@ -392,13 +393,22 @@ def _merge_channel_groups(
         current = group["measureinfo"]
         info = {**prior, **current}
         info["computed"] = _unique_preserving_order([*prior.get("computed", []), *computed])
-        trials = {**prior.get("trial_cache", {}), **current.get("trial_cache", {})}
-        info["trial_cache"] = {key: value for key, value in trials.items() if key in entry}
-        if not info["trial_cache"]:
-            del info["trial_cache"]
         entry["measureinfo"] = info
+        _merge_trial_metadata(entry, prior)
         merged[name] = entry
     return list(merged.values())
+
+
+def _merge_trial_metadata(entry: dict[str, Any], prior: dict[str, Any]) -> None:
+    info = entry["measureinfo"]
+    if "erspdata" not in entry:
+        info.pop("erspparams", None)
+    elif "erspparams" in prior:
+        info.setdefault("erspparams", prior["erspparams"])
+    units = {**prior.get("trial_cache", {}), **info.get("trial_cache", {})}
+    info["trial_cache"] = {key: unit for key, unit in units.items() if key in entry}
+    if not info["trial_cache"]:
+        del info["trial_cache"]
 
 
 def _precompute_channels(
@@ -737,8 +747,8 @@ def _precompute_components(
             trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
         if "spec" in computed:
             trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
-        if "ersp" in computed:
-            trial_cache["erspdatatrials"] = ersp_trial_unit(info.get("erspparams", {}))
+        if "ersp" in computed and not ersp_cached:
+            trial_cache["erspdatatrials"] = ersp_trial_unit(info["erspparams"])
         if "itc" in computed:
             trial_cache["itcdatatrials"] = "phase radians"
     if trial_cache:
@@ -1151,9 +1161,12 @@ def _component_time_frequency(
 
 
 def _ersp_settings(params: dict[str, Any]) -> dict[str, Any]:
+    scale = str(params.get("scale", "log")).lower()
+    if scale not in {"log", "abs"}:
+        raise ValueError("scale must be 'log' or 'abs'")
     return {
         "baseline": params.get("baseline", 0),
-        "scale": str(params.get("scale", "log")).lower(),
+        "scale": scale,
         "basenorm": str(params.get("basenorm", "off")).lower(),
         "trialbase": str(params.get("trialbase", "off")).lower(),
     }
@@ -1166,11 +1179,11 @@ def _raw_power(params: dict[str, Any]) -> bool:
     return bool(disabled and params.get("trialbase", "off") == "off")
 
 
-def ersp_trial_unit(params: dict[str, Any]) -> str:
-    """Report the units of saved trials before any logarithmic conversion."""
-    if _raw_power(params):
+def ersp_trial_unit(settings: dict[str, Any]) -> str:
+    """Describe trials before the design cell baseline."""
+    if settings["trialbase"] == "off":
         return "linear power"
-    return "signed z scores" if params.get("basenorm") == "on" else "linear baseline-corrected power"
+    return "signed z scores" if settings["basenorm"] == "on" else "linear trial-normalized power"
 
 
 def _ersp_scale(params: dict[str, Any]) -> str:
@@ -1213,9 +1226,6 @@ def _ersp_power(
     )
     mean = np.nanmean(trials, axis=-1) if keep_mean else None
     average = result.ersp if mean is None else ersp_average(mean, result.times, settings)
-    if savetrials and trialbase != "on":
-        # Even for full, the second baseline is shared by all trials in this recording.
-        trials, _, _ = newtimefbaseln(trials, result.times, baseline=baseline, basenorm=basenorm, singletrials="on")
     return average, mean, trials
 
 

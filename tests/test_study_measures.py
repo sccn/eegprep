@@ -1185,6 +1185,7 @@ def test_ersp_options(double_precision, target, options):
     if mode != "off":
         reference = trials if mode == "full" else trials[:, mask]
         trials = trials / reference.mean(axis=1, keepdims=True)
+    saved_trials = trials
     base = trials.mean(axis=2)[:, mask]
     mean = base.mean(axis=1, keepdims=True)
     zscore = options.get("basenorm") == "on" and not disabled
@@ -1205,7 +1206,7 @@ def test_ersp_options(double_precision, target, options):
     cache = updated[field][0]
     np.testing.assert_array_equal(cache["itcdata"], original["itcdata"])
     np.testing.assert_allclose(np.squeeze(cache["erspbase"]), mean.ravel(), rtol=0, atol=1e-10)
-    np.testing.assert_allclose(np.squeeze(cache["erspdatatrials"]), trials, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(np.squeeze(cache["erspdatatrials"]), saved_trials, rtol=0, atol=1e-10)
     np.testing.assert_allclose(np.squeeze(cache["erspdata"]), expected, rtol=0, atol=1e-10)
 
 
@@ -3570,6 +3571,47 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
             assert axis.collections[0].get_clim() == limits
     finally:
         plt.close(figure)
+
+
+@pytest.mark.parity
+@pytest.mark.parametrize("split", [False, True])
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"trialbase": "on"},
+        {"trialbase": "full"},
+        {"scale": "abs"},
+        {"basenorm": "on"},
+        {"trialbase": "full", "basenorm": "on"},
+    ],
+)
+def test_matlab_std_erspplot_position(eeglab_matlab_engine, double_precision, split, options):
+    reference, times, freqs, labels = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_erspplot_position", str(_SAMPLE_EPOCHS), split, nargout=4, **options
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    runs = [pop_select(eeg, trial=list(indices)) for indices in (range(1, 18), range(18, 38))] if split else [eeg]
+    for index, run in enumerate(runs, 1):
+        run.update(subject="S01", session=1, condition=f"run{index}")
+    study, alleeg = pop_study(None, runs, name="Position")
+    study, info = eegprep.std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    levels = study["design"][0]["variable"][0]["value"]
+    np.testing.assert_array_equal(levels, np.ravel(labels))
+    counts = [[sum(trial["position"] == level for trial in rows) for level in levels] for rows in info]
+    assert counts == ([[7, 10], [10, 10]] if split else [[40, 40]])
+    params = dict(cycles=0, nfreqs=8, freqs=[5, 20], timesout=20, **options)
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], ersp="on", savetrials="on", recompute="on", erspparams=params)
+    _, cells, actual_times, actual_freqs, _ = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+    np.testing.assert_array_equal(actual_times, np.ravel(times))
+    np.testing.assert_array_equal(actual_freqs, np.ravel(freqs))
+    assert len(cells) == reference.size == 2
+    for actual, expected in zip(cells, reference.flat, strict=True):
+        assert actual.shape == (8, 20, 1)
+        assert np.isrealobj(actual) and np.isrealobj(expected)
+        assert np.isfinite(actual).all() and np.isfinite(expected).all()
+        np.testing.assert_allclose(actual[..., 0], expected.squeeze(), rtol=0, atol=1e-5)
 
 
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}
