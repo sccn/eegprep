@@ -1,0 +1,4 @@
+When a ``.set`` stores one EEG structure, ``pop_loadset`` now reads the renamed
+``.fdt`` or raises an error if it is missing, even when the original file
+is present. For separate fields, it tries the renamed file only if the
+recorded file is missing.

@@ -25,7 +25,7 @@ def test_saveset_default_ica_channels(epochs_without_ica_indices, tmp_path, vers
     eeg, expected = epochs_without_ica_indices
     path = tmp_path / "default.set"
     pop_saveset(eeg, str(path), version=version)
-    saved = scipy.io.loadmat(path, simplify_cells=True) if version == "6" else _read_set_h5(path)
+    saved = scipy.io.loadmat(path, simplify_cells=True) if version == "6" else _read_set_h5(path)[0]
     np.testing.assert_array_equal(saved["icachansind"].ravel(), expected + 1)
     np.testing.assert_array_equal(saved["chaninfo"]["icachansind"].ravel(), expected + 1)
     assert np.size(eeg.get("icachansind", [])) == 0
@@ -42,7 +42,7 @@ def test_saveset_non_dict_chaninfo(subset_ica, tmp_path, version, chaninfo):
     subset_ica["chaninfo"] = info
     path = tmp_path / "subset.set"
     pop_saveset(subset_ica, str(path), version=version)
-    saved = scipy.io.loadmat(path, simplify_cells=True) if version == "6" else _read_set_h5(path)
+    saved = scipy.io.loadmat(path, simplify_cells=True) if version == "6" else _read_set_h5(path)[0]
     np.testing.assert_array_equal(saved["icachansind"].ravel(), indices + 1)
     np.testing.assert_array_equal(saved["chaninfo"]["icachansind"].ravel(), indices + 1)
     if chaninfo == "structured":
@@ -131,7 +131,7 @@ def test_saveset_writes_through_symbolic_links(tmp_path, linked_eeg, version, sa
     saved = pop_saveset(linked_eeg, link, version=version, savemode=savemode)
 
     assert link.readlink() == Path("store/real.set")
-    header = _read_set_h5(str(target)) if version == "7.3" else scipy.io.loadmat(target, simplify_cells=True)
+    header = _read_set_h5(str(target))[0] if version == "7.3" else scipy.io.loadmat(target, simplify_cells=True)
     assert header["setname"] == "Second"
     for dataset in (saved, header):
         assert dataset["filename"] == "s.set"

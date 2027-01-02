@@ -20,7 +20,8 @@ def _read_set_h5(file_name):
     with h5py.File(file_name, 'r') as file:
         group = file.get('EEG', file)
         # Direct lookup raises KeyError for an unreadable object. items() yields None instead.
-        return {key: _read_value(group[key], key) for key in group if not key.startswith('#')}
+        dataset = {key: _read_value(group[key], key) for key in group if not key.startswith('#')}
+        return dataset, 'EEG' in file
 
 
 def _class_bytes(value) -> bytes:

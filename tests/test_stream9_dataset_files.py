@@ -180,5 +180,5 @@ def test_f34_missing_sidecar_names_file_and_recovery(tmp_path):
     eeg = _singleton_eeg(np.zeros((1, 4)))
     eeg['data'] = 'missing.fdt'
     scipy.io.savemat(tmp_path / 'missing.set', eeg)
-    with pytest.raises(FileNotFoundError, match=r'pop_loadset.*missing.fdt.*[Rr]estore'):
+    with pytest.raises(FileNotFoundError, match=r'pop_loadset.*missing.fdt.*Put the .fdt beside the .set'):
         pop_loadset(tmp_path / 'missing.set')

@@ -433,7 +433,10 @@ What's the difference between .set and .fdt files?
 - **.set**: EEGLAB header file (contains metadata)
 - **.fdt**: EEGLAB data file (contains actual EEG data)
 
-Both are needed for complete EEGLAB datasets.
+For a two-file dataset, rename both files together. A header with one EEG
+structure requires the matching ``.fdt`` file to load samples. A header with
+separate fields uses the recorded name first, even after a rename, and tries
+the matching name only if the recorded file is missing.
 
 Can I use EEGPrep with other data formats?
 ------------------------------------------
