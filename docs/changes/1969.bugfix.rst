@@ -1,0 +1,3 @@
+When the first event type is numeric, ``pop_rmbase`` now subtracts one baseline
+mean from every sample of each selected continuous channel, even across cuts.
+A NaN in the baseline makes the entire channel NaN.

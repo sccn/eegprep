@@ -469,20 +469,14 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        points 1 to 20 for a request of 21 to 40. EEGPrep and EEGLAB revision
        ``311d2fede`` use points 21 to 40.
 
-       With a numeric first event type and ``option_boundary99`` enabled,
-       a cut can leave a ``-99`` boundary. If all boundaries are at the
-       edges, both programs subtract the baseline mean from the whole
-       recording. With an interior numeric boundary, EEGPrep still
-       corrects only the selected samples, while EEGLAB shifts the whole
-       recording.
+       When the first event type is numeric, both programs subtract one
+       baseline mean from every sample of each selected continuous channel,
+       even across a cut marked by ``-99``. A NaN in the baseline makes
+       that whole channel NaN.
 
-       EEGLAB uses ``nan_mean`` and boundary
-       segments only on continuous data whose first event type is text
-       (``pop_rmbase.m`` lines 176-198, ``rmbase.m`` lines 108-110).
-       Otherwise (a numeric first type, no events, or epoched data) it uses
-       plain ``mean()`` at ``pop_rmbase.m`` line 202, so one baseline NaN
-       turns the channel NaN and boundaries are ignored. EEGPrep ignores
-       NaNs when computing the baseline mean.
+       With no events or with epoched data, EEGPrep
+       ignores NaNs in a baseline of several points. EEGLAB uses a plain
+       mean, so a NaN spreads through the channel or the affected epoch.
    * - BDF ``bdfeventmode``
      - ``pop_biosig`` decodes modes 1-8 and 99. EEGLAB passes the mode to
        ``sopen`` as ``BDF:[n]``. The ``sopen`` regexp matches ``BDF:n`` only,
