@@ -207,3 +207,5 @@ Migration helpers can inspect EEGLAB command histories and compare datasets
 without making normal EEGPrep CLI usage depend on MATLAB or an EEGLAB checkout.
 Script conversion is intentionally best-effort and reports unsupported commands
 instead of silently inventing behavior.
+Save the script as UTF-8 first, or the command reports
+``UNSUPPORTED_FORMAT`` with the path of the script.

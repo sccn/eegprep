@@ -406,6 +406,114 @@ def test_statcond_unpaired_matlab_cells_list_rows_first():
             npt.assert_array_equal(cells[0, index].squeeze(), value)
 
 
+@pytest.fixture
+def paired_epochs():
+    path = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.fdt"
+    data = np.fromfile(path, dtype="<f4").reshape((32, 384, 80), order="F")
+    return data[:8, :64, :11].astype(float)
+
+
+@pytest.mark.parametrize(
+    ("method", "naccu", "arraycomp"), [("param", 73, "on"), ("perm", 73, "on"), ("perm", 3, "off")]
+)
+def test_paired_anova_identical_conditions(paired_epochs, method, naccu, arraycomp):
+    options = dict(paired="on", method=method, naccu=naccu, arraycomp=arraycomp, rng=613)
+    row = [paired_epochs] * 3
+    one = statcond(row, **options)
+    two = statcond([row, row], **options)
+    assert [one.df, *two.df] == [(2, 20), (1, 10), (2, 20), (2, 20)]
+    for values in (one.stat, *two.stat, one.pvalue, *two.pvalue):
+        assert values.shape == (8, 64)
+        assert np.isnan(values).all()
+    if method == "perm":
+        for draws in (one.surrogate, *two.surrogate):
+            assert draws.shape == (8, 64, naccu)
+            assert np.isnan(draws).all()
+
+
+def test_paired_anova_identical_bootstrap_draw(paired_epochs):
+    row = np.split(paired_epochs[..., :9], 3, axis=-1)
+    options = dict(method="bootstrap", rng=424, naccu=86)
+    a, b, c = surrogdistrib(row, pairing="on", **options).samples[85][0]
+    npt.assert_array_equal(a, b)
+    npt.assert_array_equal(a, c)
+    result = statcond(row, paired="on", **options)
+    assert np.isfinite(result.stat).all()
+    assert np.isnan(result.surrogate[..., 85]).all()
+
+
+def test_paired_anova_duplicate_rows(paired_epochs):
+    row = np.split(paired_epochs[..., :9], 3, axis=-1)
+    one = statcond(row, paired="on", method="param")
+    two = statcond([row, row], paired="on", method="param")
+    assert np.isfinite(one.stat).all()
+    for effects, expected in ((two.stat, one.stat), (two.pvalue, one.pvalue)):
+        assert np.isnan(effects.rows).all()
+        assert np.isnan(effects.interaction).all()
+        npt.assert_allclose(effects.columns, expected, atol=1e-12, rtol=0)
+
+
+@pytest.mark.parametrize("transform", ["original", "offset", "tiny"])
+def test_paired_anova_ranova_reference(transform):
+    # EEGLAB check_statcond_rm.m, fitrm and ranova reference values.
+    grid = np.array(
+        [
+            [[1, 2, 4, 3, 5], [2, 2, 3, 5, 4], [3, 4, 2, 5, 6]],
+            [[2, 3, 1, 4, 5], [4, 2, 5, 3, 6], [5, 6, 3, 7, 4]],
+        ],
+        dtype=float,
+    )
+    if transform == "offset":
+        grid += np.arange(1, 6) * 2**30
+    elif transform == "tiny":
+        grid *= 2**-40
+    cells = [list(row) for row in grid]
+    one = statcond(cells[0], paired="on", method="param")
+    two = statcond(cells, paired="on", method="param")
+    assert [one.df, *two.df] == [(2, 8), (1, 4), (2, 8), (2, 8)]
+    npt.assert_allclose([one.stat, *two.stat], [21 / 16, 162 / 47, 684 / 229, 84 / 229], atol=1e-12, rtol=0)
+    npt.assert_allclose(
+        [one.pvalue, *two.pvalue],
+        [0.321398757198788, 0.136945123345787, 0.107424159414063, 0.704014971136],
+        atol=1e-12,
+        rtol=0,
+    )
+
+
+@pytest.fixture
+def paired_mixed_points():
+    a = np.tile(np.arange(1, 12, dtype=float), (3, 1))
+    b = a.copy()
+    b[1, :2] += [1, -1]
+    b[2] += 1
+    return [a, b, a]
+
+
+def test_paired_anova_zero_effect_and_error(paired_mixed_points):
+    row = paired_mixed_points
+    one = statcond(row, paired="on", method="param")
+    two = statcond([row, row], paired="on", method="param")
+    for stat, pvalue in ((one.stat, one.pvalue), (two.stat.columns, two.pvalue.columns)):
+        npt.assert_array_equal(stat, [np.nan, 0, np.inf])
+        npt.assert_array_equal(pvalue, [np.nan, 1, 0])
+
+
+@pytest.mark.parametrize("count", [3, 2])
+def test_paired_anova_cluster_undefined_point(paired_mixed_points, count):
+    result = statcond(
+        paired_mixed_points[:count],
+        paired="on",
+        method="perm",
+        naccu=19,
+        rng=613,
+        cluster="on",
+        alpha=0.05,
+        forceanova="on" if count == 2 else "off",
+    )
+    npt.assert_array_equal(result.pvalue[:2], [np.nan, 1])
+    npt.assert_array_equal(result.mask[:2], [False, False])
+
+
 def test_statcond_cluster_uses_test_degrees_of_freedom():
     n_features = 4
     n_cases = 11
@@ -445,6 +553,9 @@ def test_statcond_cluster_uses_test_degrees_of_freedom():
 @pytest.mark.parametrize(
     "cases, paired, forceanova, observed, expected, mask",
     [
+        ((9, 9, 9), True, False, [np.nan, 10, 0, 0], [np.nan, 0.51, 1, 1], [False] * 4),
+        ((9, 9), True, True, [np.nan, 10, 0, 0], [np.nan, 0.51, 1, 1], [False] * 4),
+        ((9, 9), True, False, [np.nan, 10, 0, 0], [1, 0.51, 1, 1], [False] * 4),
         ((17, 17), True, False, [0, 10, 0, 0], [1, 0.51, 1, 1], [False] * 4),
         ((17, 17), True, False, [10, 10, 0, 0], [0.11, 0.11, 1, 1], [False] * 4),
         ((17, 17), True, False, [10, 10, 10, 0], [0.01, 0.01, 0.01, 1], [True, True, True, False]),

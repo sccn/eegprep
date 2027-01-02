@@ -21,6 +21,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.pophelp import pophelp_text
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.plugins.EEG_BIDS.pop_importbids import _event_columns, pop_importbids_dialog_spec
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
@@ -36,7 +37,7 @@ from eegprep.functions.popfunc.pop_saveh import pop_saveh
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
-from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
+from eegprep.functions.studyfunc.pop_savestudy import _study_for_mat, _write_study_v73, pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_studywizard import pop_studywizard_dialog_spec
 from eegprep.plugins.EEG_BIDS.bids_tools import (
@@ -1038,9 +1039,34 @@ def test_segmented_mff_splits_categories_without_mocking_mne(tmp_path):
     assert not isinstance(caught.value, AttributeError)
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        ("type",),
+        ("trial_type",),
+        ("type\ttrial_type",),
+        ("",),
+        ("Type",),
+        ("TRIAL_TYPE",),
+        ("type", "trial_type"),
+    ],
+)
+def test_importbids_dialog_label_choices(tmp_path, headers):
+    folder = tmp_path / "sub-01" / "eeg"
+    folder.mkdir(parents=True)
+    for run, header in enumerate(headers, 1):
+        stem = f"sub-01_task-x_run-{run}"
+        (folder / f"{stem}_eeg.set").touch()
+        columns = "onset\tduration\tfeedback\tvalue"
+        if header:
+            columns += "\t" + header
+        (folder / f"{stem}_events.tsv").write_text(columns + "\n")
+    choices = controls_by_tag(pop_importbids_dialog_spec(tmp_path))["typefield"].string.split("|")
+    assert choices == (["value", "feedback", "trial_type"] if any(headers) else ["value", "feedback"])
+
+
 def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qapp, tmp_path):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.plugins.EEG_BIDS.pop_importbids import _event_columns, pop_importbids_dialog_spec
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
     eeg_dir.mkdir(parents=True)
@@ -1063,7 +1089,6 @@ def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qa
 
 def test_importbids_without_visible_event_fields_disables_type_menu(qapp, tmp_path):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids_dialog_spec
 
     cache = tmp_path / ".cache"
     cache.mkdir()
@@ -1140,6 +1165,47 @@ def test_read_only_folder_keeps_the_wrapped_save_messages(tmp_path):
     finally:
         os.chmod(locked, 0o755)
         os.chmod(leaf, 0o755)
+
+
+@pytest.mark.parametrize("version", ["v6", "v7.3", "json"])
+def test_savestudy_refuses_a_read_only_study_file(tmp_path, version):
+    if getattr(os, "geteuid", lambda: 1)() == 0:
+        pytest.skip("root can open a read-only file for writing")
+
+    study, alleeg = pop_study(None, [_continuous()], name="Private")
+    target = tmp_path / ("s.json" if version == "json" else "s.study")
+    if version == "v7.3":
+        _write_study_v73(target, _study_for_mat(study))
+    else:
+        pop_savestudy(study, alleeg, filename=target)
+    before = target.read_bytes()
+    assert before.startswith({"v6": b"MATLAB 5.0", "v7.3": b"MATLAB 7.3", "json": b"{"}[version])
+    study["name"] = "Second"
+    target.chmod(0o400)
+    try:
+        with pytest.raises(ValueError, match="pop_savestudy: could not write") as refused:
+            pop_savestudy(study, alleeg, filename=target)
+    finally:
+        target.chmod(0o600)
+    assert isinstance(refused.value.__cause__, PermissionError)
+    assert "Permission denied" in str(refused.value)
+    assert "Choose a writable .study path" in str(refused.value)
+    assert target.read_bytes() == before
+    assert [path.name for path in tmp_path.iterdir()] == [target.name]
+    assert pop_loadstudy(target, load_datasets="off")[0]["name"] == "Private"
+
+
+def test_savestudy_json_needs_no_read_access_to_the_existing_file(tmp_path):
+    study, alleeg = pop_study(None, [_continuous()], name="Private")
+    target = tmp_path / "s.json"
+    pop_savestudy(study, alleeg, filename=target)
+    study["name"] = "Second"
+    target.chmod(0o200)
+    try:
+        pop_savestudy(study, alleeg, filename=target)
+    finally:
+        target.chmod(0o600)
+    assert pop_loadstudy(target, load_datasets="off")[0]["name"] == "Second"
 
 
 def test_pop_savestudy_strips_measures_resaves_json_as_mat_and_falls_back_to_v73(tmp_path, monkeypatch):
