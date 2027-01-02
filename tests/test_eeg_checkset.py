@@ -13,7 +13,7 @@ import unittest
 import sys
 import numpy as np
 import pytest
-from scipy.io import whosmat
+from scipy.io import savemat, whosmat
 
 # Add src to path for imports
 sys.path.insert(0, 'src')
@@ -127,6 +127,77 @@ def test_first_channel_reference_matches_matlab(reference_case, eeglab_matlab_en
     matlab_eeg.update(eeg)
     matlab = call_matlab(eeglab_matlab_engine, 'eeg_checkset', matlab_eeg)
     assert eeg_checkset(eeg)['ref'] == matlab['ref']
+
+
+def _event_recording(types, latencies, epochs=None, trials=1):
+    data = np.arange(1, 16 * trials + 1, dtype=np.float32).reshape(2, 8, trials, order='F')
+    events = [dict(type=kind, latency=latency) for kind, latency in zip(types, latencies, strict=True)]
+    if epochs is not None:
+        for event, epoch in zip(events, epochs, strict=True):
+            event['epoch'] = epoch
+    return dict(data=data.squeeze(), nbchan=2, pnts=8, trials=trials, srate=100.0, xmin=0.0, xmax=0.07, event=events)
+
+
+@pytest.mark.parametrize(
+    'types, latencies, epochs, trials, expected_types, expected_latencies, expected_epochs',
+    [
+        ([3, 'b'], [6, 5], None, 1, ['b', '3'], [5, 6], None),
+        ([3, 'b', 4], [6, 5, 4], [1, 2, 3], 1, ['4', 'b', '3'], [4, 5, 6], None),
+        ([3, 'b', 4], [6, 50, 0.2], None, 1, ['3'], [6], None),
+        ([3, np.nan, 4], [6, 5, 4], None, 1, [3, np.nan, 4], [6, 5, 4], None),
+        ([3, np.array([]), 4], [6, 5, 4], None, 1, [3, np.array([]), 4], [6, 5, 4], None),
+        ([3, 'b', 4], [20, 5, 12], [3, 1, 2], 3, ['b', '4', '3'], [5, 12, 20], [1, 2, 3]),
+    ],
+)
+def test_fast_event_check(types, latencies, epochs, trials, expected_types, expected_latencies, expected_epochs):
+    events = eeg_checkset(_event_recording(types, latencies, epochs, trials))['event']
+    assert [event['latency'] for event in events] == expected_latencies
+    for event, expected in zip(events, expected_types, strict=True):
+        np.testing.assert_equal(event['type'], expected)
+    if expected_epochs is None:
+        assert all('epoch' not in event for event in events)
+    else:
+        assert [event['epoch'] for event in events] == expected_epochs
+
+
+@pytest.mark.parametrize('linked', [False, True])
+def test_fast_event_check_validates_urevent_before_removal(linked):
+    eeg = _event_recording([3, 'b'], [60, 50])
+    eeg['urevent'] = copy.deepcopy(eeg['event'])
+    if linked:
+        for index, event in enumerate(eeg['event'], start=1):
+            event['urevent'] = index
+    checked = eeg_checkset(eeg)
+    assert len(checked['event']) == 0
+    assert len(checked['urevent']) == (2 if linked else 0)
+
+
+def test_fast_event_check_keeps_events_with_empty_latency():
+    events = eeg_checkset(_event_recording([3, 'b', 4], [6, np.array([]), 4]))['event']
+    assert [event['type'] for event in events] == ['b', '4', '3']
+    assert events[0]['latency'].size == 0
+    assert [event['latency'] for event in events[1:]] == [4, 6]
+
+
+@pytest.fixture
+def mixed_set(tmp_path):
+    path = tmp_path / 'mixed.set'
+    eeg = _event_recording([3, 'b'], [6, 5])
+    eeg['event'] = np.array([(3.0, 6.0), ('b', 5.0)], dtype=[('type', object), ('latency', object)])
+    savemat(str(path), {'EEG': eeg}, appendmat=False)
+    return str(path)
+
+
+def test_loadset_sorts_mixed_events(mixed_set):
+    events = pop_loadset(mixed_set)['event']
+    assert [(event['type'], event['latency']) for event in events] == [('b', 5), ('3', 6)]
+
+
+def test_loadset_mixed_events_match_matlab(mixed_set, eeglab_matlab_engine):
+    events = pop_loadset(mixed_set)['event']
+    reference = call_matlab(eeglab_matlab_engine, 'pop_loadset', mixed_set)['event']
+    assert [event['type'] for event in events] == reference['type'].ravel().tolist()
+    assert [event['latency'] for event in events] == [value.item() for value in reference['latency'].flat]
 
 
 class TestEegChecksetTypeConversion(DebuggableTestCase):

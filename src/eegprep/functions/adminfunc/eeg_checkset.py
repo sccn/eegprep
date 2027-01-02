@@ -236,6 +236,16 @@ def _eventconsistency(EEG):
     return EEG
 
 
+def _check_event_consistency(EEG):
+    had_events = not _array_is_empty(EEG.get('event'))
+    EEG = _eventconsistency(EEG)
+    if had_events and _array_is_empty(EEG['event']):
+        EEG['eventdescription'] = np.array([], dtype=object)
+        if EEG['trials'] > 1:
+            EEG['epoch'] = _epochs_without_events(EEG)
+    return EEG
+
+
 def _epochs_without_events(EEG):
     records = struct_records(EEG.get('epoch'))
     if records is None or len(records) != EEG['trials']:
@@ -245,24 +255,25 @@ def _epochs_without_events(EEG):
     return np.asarray(epochs if any(epochs) else [], dtype=object)
 
 
-def _stringify_mixed_event_types(events, *, limit: int | None):
-    """Turn a mix of text and numeric event types into text.
+def _stringify_mixed_event_types(events, *, limit: int | None) -> bool:
+    """Return whether a mix of text and numeric types triggered conversion to text.
 
-    ``eeg_checkset.m`` line 395 inspects every event. Lines 1236-1242
-    inspect the first 100. Either way, a mix converts every typed event.
+    The fast check samples the first 100 events. The consistency check
+    inspects all events. Either way, a mix converts every typed event.
     """
     rows = _event_dict_rows(events)
     typed = [event for event in rows if "type" in event]
     sample = typed if limit is None else typed[:limit]
     if not sample:
-        return
+        return False
     if all(_event_type_is_text(event["type"]) for event in sample):
-        return
+        return False
     if all(_event_type_is_number(event["type"]) for event in sample):
-        return
+        return False
     logger.warning("eeg_checkset: converting all event types to strings")
     for event in typed:
         event["type"] = _matlab_num2str(event["type"])
+    return True
 
 
 def _event_dict_rows(events):
@@ -289,7 +300,11 @@ def _event_type_is_text(value) -> bool:
 
 
 def _event_type_is_number(value) -> bool:
-    return _real_number(value) is not None
+    return (
+        _real_number(value) is not None
+        or _is_float_nan(value)
+        or (not _event_type_is_text(value) and _array_is_empty(value))
+    )
 
 
 def _epoch_is_text(epoch) -> bool:
@@ -362,7 +377,7 @@ def _latency_in_bounds(event, upper_bound):
 
     A NaN latency is out of bounds. An event with no latency field is kept.
     """
-    if 'latency' not in event:
+    if _array_is_empty(event.get('latency')):
         return True
     if _is_float_nan(event['latency']):
         return False
@@ -782,14 +797,7 @@ def eeg_checkset(EEG, *checks):
     # Handle optional check modes (matches MATLAB's eeg_checkset(EEG, 'mode') API)
     for check in checks:
         if isinstance(check, str) and check.lower() == 'eventconsistency':
-            had_events = not _array_is_empty(EEG.get('event'))
-            EEG = _eventconsistency(EEG)
-            if had_events and _array_is_empty(EEG['event']):
-                EEG['eventdescription'] = np.array([], dtype=object)
-                if EEG['trials'] > 1:
-                    EEG['epoch'] = _epochs_without_events(EEG)
-
-    _stringify_mixed_event_types(EEG.get('event'), limit=100)
+            EEG = _check_event_consistency(EEG)
 
     event = EEG.get('event')
     if isinstance(event, np.ndarray):
@@ -805,6 +813,13 @@ def eeg_checkset(EEG, *checks):
     ):
         logger.warning('Inconsistency between urevent (backup) and event structures, removing urevent structure')
         EEG['urevent'] = np.array([])
+
+    # EEGLAB's "check events (fast)" runs eventconsistency after converting mixed types.
+    if _stringify_mixed_event_types(EEG.get('event'), limit=100):
+        if EEG['trials'] == 1:
+            for event in _event_dict_rows(EEG['event']):
+                event.pop('epoch', None)
+        EEG = _check_event_consistency(EEG)
 
     # Build epoch structure from events (for epoched data)
     # This matches MATLAB's eeg_checkset behavior (lines 611-670 in eeg_checkset.m)
