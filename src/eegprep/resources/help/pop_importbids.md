@@ -37,7 +37,7 @@ records `[STUDY ALLEEG] = pop_importbids(...)` and does not pass
 `return_study`. It includes the selected recordings, task, sessions, and
 runs. Options given as arguments are recorded too, except `dtype`,
 `numeric_null`, `verbose`, and `return_report`. A session, task, or recording
-chosen by number is recorded by name. Running that command again rebuilds the same study. Passing
+chosen by number is recorded by name. Passing
 `subjects=[1, 2]` to `pop_importbids` uses those same 1-based indices, so the
 recorded command imports the same participants. For subjects, sessions, runs,
 tasks and recordings, a NumPy array selects the same files as a list with
@@ -48,6 +48,13 @@ absent. `bidstask` accepts one task name or a list of task names. The study
 task is that name, or those names joined by a comma and a space. `tasks` is
 another name for `bidstask` that selects the same files and sets the same
 study task, and `bidstask` is used when both are given.
+
+`bidstask` selects every file whose name contains any of the supplied strings.
+For example, `"go-nogo"` matches the full hyphenated label, and `"rest"`
+selects both `rest` and `resting`. Use `"task-rest_"` for `rest` alone.
+If only the letter case differs, the file is included with a warning.
+The same rules apply when you replay history. A task selected by number
+is recorded by name, so replaying it can include more files.
 
 Use `sessions="ses-pre"` or `sessions="pre"` for one session and a list such
 as `sessions=["ses-pre", "ses-post"]` for several. Both direct calls and the

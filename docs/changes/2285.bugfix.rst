@@ -1,0 +1,5 @@
+``pop_importbids`` now accepts hyphenated task labels such as ``go-nogo``
+and reads each recording's own events, channels and JSON metadata.
+Task text matches part of the file name, so ``rest`` also selects ``resting``.
+Use ``task-rest_`` for ``rest`` alone. In ``bids_list_eeg_files`` and
+``bids_preproc``, use the full label ``go-nogo`` where ``go`` used to work.

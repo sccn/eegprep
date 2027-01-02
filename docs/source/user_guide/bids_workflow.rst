@@ -133,11 +133,17 @@ A folder import records ``[STUDY ALLEEG] = pop_importbids(...)`` and does not
 pass ``return_study``. Options given as arguments are recorded too, except
 ``dtype``, ``numeric_null``, ``verbose``, and ``return_report``. A session,
 task, or recording chosen by number is recorded by name, as EEGLAB needs.
-Running that command again rebuilds the same study.
 ``bidstask`` accepts one task name or a list of task names. The study task is
 that name, or those names joined by a comma and a space. ``tasks`` is another
 name for ``bidstask`` that selects the same files and sets the same study task,
 and ``bidstask`` is used when both are given.
+
+``bidstask`` selects every file whose name contains any of the supplied strings.
+For example, ``"go-nogo"`` matches the full hyphenated label, and ``"rest"``
+selects both ``rest`` and ``resting``. Use ``"task-rest_"`` for ``rest`` alone.
+If only the letter case differs, the file is included with a warning.
+The same rules apply when you replay history. A task selected by number
+is recorded by name, so replaying it can include more files.
 
 To import a session, use ``pop_importbids(root, sessions="ses-pre")``.
 The short label ``"pre"`` also works. To select several sessions, pass a

@@ -96,7 +96,9 @@ def pop_importbids(
         list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
-        files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
+        files = bids_list_eeg_files(
+            str(source), **list_filters, ignore_missing_entities=False, match_task_in_filename=True
+        )
     else:
         files = [str(source)]
     if not files and list_filters:
