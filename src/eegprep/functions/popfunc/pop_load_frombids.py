@@ -509,7 +509,7 @@ def pop_load_frombids(
 
                 # set of column names that we've already carried over into the
                 # event data structure
-                used_columns = list(event_timing_columns)
+                used_columns = set(event_timing_columns)
 
                 if eventtype:
                     # restrict to the specified event type only
@@ -526,7 +526,10 @@ def pop_load_frombids(
                         ev_types = events[candidate_column].to_numpy()
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
-                        used_columns.append(candidate_column)
+                        # Preserve a spare type as in bids_importeventfile.m, after honoring an explicit type choice.
+                        if candidate_column != 'type' and 'type' in events and 'trial_type' not in events:
+                            events = events.rename(columns={'type': 'trial_type'})
+                        used_columns.update((candidate_column, 'type'))
                         break
                     except KeyError:
                         # not found
@@ -544,16 +547,8 @@ def pop_load_frombids(
 
                 ev_types = [_event_type_text(typ) for typ in ev_types]
 
-                # this does not in
-                extra_columns = sorted(set(events.columns) - set(used_columns))
+                extra_columns = sorted(set(events.columns) - used_columns)
                 ev_extra = {col: events[col].to_numpy() for col in extra_columns}
-
-                for col in list(ev_extra):
-                    try:
-                        if np.all(np.isnan(ev_extra[col])):
-                            del ev_extra[col]
-                    except Exception:
-                        pass
 
                 if report['EventTimingSource'] == 'sample':
                     # bids_importeventfile.m:70-78 keeps one-based samples and leaves missing values empty.

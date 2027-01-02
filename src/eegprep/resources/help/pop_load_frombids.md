@@ -55,6 +55,15 @@ On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
 derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers
 sidecars with the same `desc` before falling back to shared sidecars.
 
+The selected event column supplies the event type even if `events.tsv`
+also has a column named `type`. If the table has no `trial_type` column,
+the importer saves the extra `type` values as `trial_type`.
+
+Extra columns in `events.tsv` filled entirely with `n/a` appear as `NaN`
+on every imported event in `EEG["event"]` and `EEG["urevent"]`. In an
+epoched recording, an `n/a` in the `epoch` column leaves the event
+unassigned to any trial.
+
 Use `pop_importbids` or `bids_preproc` when you need to scan or process a whole
 BIDS dataset.
 

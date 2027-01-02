@@ -250,6 +250,9 @@ Common loading options:
        those values as labels. If the requested column is still missing,
        labels come from ``type`` when the table contains both ``type`` and
        ``trial_type``. Otherwise the labels are empty.
+       When the selected column is present, a separate ``type`` column never
+       replaces its labels. If the table has no ``trial_type`` column, the
+       importer saves the extra ``type`` values as ``trial_type``.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
@@ -326,6 +329,12 @@ On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
 ``"derivative"``, ``pop_load_frombids`` stores derivative entities such as
 ``desc`` in ``EEG["etc"]["BIDS"]`` and prefers sidecars with the same ``desc``
 before falling back to shared sidecars.
+
+``pop_load_frombids`` keeps extra columns from ``events.tsv`` even when
+every entry is ``n/a``. For example, if all response times are ``n/a``,
+each event has a ``response_time`` of ``NaN`` in both ``EEG["event"]``
+and ``EEG["urevent"]``. In an epoched recording, an explicit ``n/a`` in
+the ``epoch`` column leaves that event unassigned to any trial.
 
 Preprocess a BIDS Dataset
 =========================
