@@ -755,18 +755,51 @@ def test_pop_chanedit_preserves_removed_reference_as_nondata_location(gui):
     assert "datachan" not in referenced["chaninfo"]["nodatchans"][0]
 
 
-def test_pop_chanedit_gui_unchanged_submission_does_not_emit_history():
-    class UnchangedRenderer:
-        def run(self, spec, initial_values=None):
-            assert spec.function_name == "pop_chanedit"
-            return opened_dialog_values(spec, initial_values)
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("case", ["coordinates", "labels_only", "multiple_datasets", "cancel"])
+def test_pop_chanedit_gui_unchanged_submission_records_empty_call(case):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog
+
+    _app = QApplication.instance() or QApplication([])
+    editor_title = "Edit channel info -- pop_chanedit()"
+    lookup_title = "Look up channel locations?"
+    seen = []
+
+    def answer_dialog():
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, QDialog):
+            title = dialog.windowTitle()
+            seen.append(title)
+            if title == editor_title and case != "cancel":
+                dialog.accept()
+            else:
+                dialog.reject()
 
     eeg = _eeg()
+    if case == "labels_only":
+        eeg["chanlocs"] = [{"labels": "Cz"}, {"labels": "Pz"}]
+    selection = [eeg, _eeg("second")] if case == "multiple_datasets" else eeg
+    original_locs = deepcopy(eeg["chanlocs"])
+    timer = QTimer()
+    timer.timeout.connect(answer_dialog)
+    timer.start(20)
+    try:
+        output, command = pop_chanedit(selection, return_com=True)
+    finally:
+        timer.stop()
 
-    output, command = pop_chanedit(eeg, gui=True, renderer=UnchangedRenderer(), return_com=True)
-
-    assert output["chanlocs"][0]["labels"] == eeg["chanlocs"][0]["labels"]
-    assert command == ""
+    assert seen == ([lookup_title, editor_title] if case == "labels_only" else [editor_title])
+    assert command == ("" if case == "cancel" else "EEG=pop_chanedit(EEG, []);")
+    if case == "multiple_datasets":
+        assert output[0] is selection[0]
+        assert output[1] is selection[1]
+    else:
+        fields = ("labels", "theta", "radius", "X", "Y", "Z")
+        actual = [tuple(loc.get(field) for field in fields) for loc in output["chanlocs"]]
+        expected = [tuple(loc.get(field) for field in fields) for loc in original_locs]
+        assert actual == expected
 
 
 def test_pop_chanedit_gui_submits_change_for_navigated_channel():

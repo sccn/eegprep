@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 _CHANNEL_FIELDS = ("labels", "theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius", "type", "ref")
 _LOCATION_FIELDS = ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius")
+_UNCHANGED_COMMAND = "EEG=pop_chanedit(EEG, []);"
 # pop_chanedit.m 'lookup' maps these names to DIPFIT template_models(1|2).chanfile.
 _DIPFIT_LOOKUP_ALIASES = {
     "standard-10-5-cap385.elp": "resources/dipfit/standard_BESA/standard-10-5-cap385.elp",
@@ -91,10 +92,16 @@ def pop_chanedit(
         initial, edits = result
         options.extend(edits)
     command = _history_command(options, initial)
+    # pop_chanedit.m lines 1143-1145: Ok without an edit still returns a command.
+    if gui and not command:
+        command = _UNCHANGED_COMMAND
     if initial:
         options.insert(0, (initial[0], initial[1]))
     placeholder = initial is not None
     if is_eeg_list:
+        # pop_chanedit.m lines 213-215: return all datasets before applying edits.
+        if command == _UNCHANGED_COMMAND:
+            return (chans, command) if return_com else chans
         outputs = [_apply_chanedit(dataset, options, is_eeg=True, placeholder=placeholder)[0] for dataset in chans]
         return (outputs, command) if return_com else outputs
     output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg, placeholder=placeholder)
