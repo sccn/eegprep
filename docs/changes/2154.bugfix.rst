@@ -1,0 +1,2 @@
+``pop_writeeeg`` now stores one sample for GDF events without a duration.
+Explicit zero and NaN durations still export as zero.

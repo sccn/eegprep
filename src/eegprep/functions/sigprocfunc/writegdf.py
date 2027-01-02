@@ -181,7 +181,7 @@ def _encoded_events(
         position = int(np.floor(latency + 0.5))
         if position < 1 or position > samples:
             raise ValueError(f"event latency {latency} is outside the 1..{samples} sample range")
-        duration = event.get("duration", 0) or 0
+        duration = event.get("duration", 1) or 0
         # BioSig sclose.m writes a NaN duration as 0.
         if isinstance(duration, (float, np.floating)) and np.isnan(duration):
             duration = 0
