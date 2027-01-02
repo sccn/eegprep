@@ -1,0 +1,4 @@
+``eeg_decodechan`` now treats every word in mixed text such as ``"Cz 1"``
+as a label. If no channel is named ``"1"``, it raises an error or returns
+only Cz when ``ignoremissing=True``. Text such as ``"0 4"`` still selects
+channels by position.

@@ -37,6 +37,19 @@ class TestEEGDecodeChan(unittest.TestCase):
         self.assertEqual(eeg_chaninds({"chanlocs": locs}, ["5"]), [1])
         self.assertEqual(eeg_decodechan(locs, "5 0"), ([0, 5], ["Fz", "Oz"]))
 
+    def test_digit_in_mixed_text_is_a_label(self):
+        for text, digit in (("Cz 1", "1"), ("Cz 5", "5"), ("[Cz 1]", "1")):
+            with self.subTest(text=text):
+                self.assertEqual(eeg_decodechan(self.chanlocs, text, ignoremissing=True), ([1], ["Cz"]))
+                with self.assertRaisesRegex(ValueError, f"^Channel '{digit}' not found$"):
+                    eeg_decodechan(self.chanlocs, text)
+
+        locs = [{"labels": label} for label in ("Fz", "5", "Pz", "Cz", "05", "1")]
+        self.assertEqual(eeg_decodechan(locs, "Cz 1"), ([3, 5], ["Cz", "1"]))
+        self.assertEqual(eeg_decodechan(locs, "Cz 05"), ([3, 4], ["Cz", "05"]))
+        self.assertEqual(eeg_decodechan(locs, "[0 4]"), ([0, 4], ["Fz", "05"]))
+        self.assertEqual(eeg_chaninds({"chanlocs": self.chanlocs}, "Cz 1", errorifnotfound=False), [1])
+
     def test_missing_digit_label_is_not_an_index(self):
         locs = self.chanlocs + [{"labels": "05"}, {"labels": "Oz"}]
         with self.assertRaisesRegex(ValueError, "Channel '5' not found"):
