@@ -1,0 +1,1 @@
+``pop_select`` now keeps the first trial aligned with its events when it crops epochs whose start time gives a time zero just below a whole sample, for example -0.29 s at 100 Hz. A crop that starts at the first sample no longer fails for such epochs.
