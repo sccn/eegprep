@@ -1,0 +1,2 @@
+``bids_preproc`` no longer fails on a recording where only some events have a
+duration. Events without one get a duration of 0 in ``events.tsv``.

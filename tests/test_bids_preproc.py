@@ -3,6 +3,7 @@ Test suite for bids_preproc.py
 """
 
 import contextlib
+import csv
 import importlib
 import json
 import logging
@@ -965,6 +966,29 @@ def test_directory_sidecar_preserves_input_resampling(sidecar_recording, tmp_pat
     assert result["srate"] == 100
     filters = json.loads((out / sidecar).read_text())["SoftwareFilters"]
     assert filters["pop_resample"] == original
+
+
+def test_events_without_duration_are_written_as_zero(tmp_path, sidecar_recording):
+    if is_debug():
+        pytest.skip("bids_preproc propagates errors under a debugger")
+
+    _, src, common = sidecar_recording
+    eeg = pop_loadset(str(src))
+    events = eeg["event"]
+    for event in events:
+        event.pop("duration", None)
+    events[0]["duration"] = 5.0
+    pop_saveset(eeg, str(src))
+
+    out = tmp_path / "out"
+    result = bids_preproc(str(src), OutputDir=str(out), CommonAverageReference=False, **common)
+    assert result is not None
+    (tsv,) = out.rglob("*_events.tsv")
+    with tsv.open() as stream:
+        durations = [float(row["duration"]) for row in csv.DictReader(stream, delimiter="\t")]
+    assert len(durations) == len(events)
+    assert durations[0] == 5.0 / eeg["srate"]
+    assert all(duration == 0 for duration in durations[1:])
 
 
 class TestWriteEventsTsv(unittest.TestCase):
