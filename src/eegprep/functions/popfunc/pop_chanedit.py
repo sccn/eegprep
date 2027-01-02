@@ -37,6 +37,7 @@ from eegprep.functions.sigprocfunc.writelocs import writelocs
 logger = logging.getLogger(__name__)
 
 _CHANNEL_FIELDS = ("labels", "theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius", "type", "ref")
+_NOSE_DIRECTIONS = ("+X", "-X", "+Y", "-Y")
 _LOCATION_FIELDS = ("theta", "radius", "X", "Y", "Z", "sph_theta", "sph_phi", "sph_radius")
 # pop_chanedit.m 'lookup' maps these names to DIPFIT template_models(1|2).chanfile.
 _DIPFIT_LOOKUP_ALIASES = {
@@ -340,7 +341,7 @@ def _store_form_edits(state: dict, values: Mapping[str, Any]) -> int:
                 "pop_chanedit: plot radius must be in 0.2..1. Enter a radius in that range or [] for automatic."
             )
         commands.append(("plotrad", radius))
-    direction = ["+X", "-X", "+Y", "-Y"][int(values.get("nosedir", 1)) - 1]
+    direction = _NOSE_DIRECTIONS[int(values.get("nosedir", 1)) - 1]
     if direction != state["chaninfo"].get("nosedir", "+X"):
         commands.append(("nosedir", direction))
     _apply_editor_commands(state, commands)
@@ -778,9 +779,8 @@ def _channel_side_button(label: str) -> ControlSpec:
 
 
 def _nosedir_index(value: Any) -> int:
-    choices = ["+X", "-X", "+Y", "-Y"]
     try:
-        return choices.index(str(value)) + 1
+        return _NOSE_DIRECTIONS.index(str(value)) + 1
     except ValueError:
         return 1
 
@@ -897,7 +897,11 @@ def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False
             indices, ref = _index_value_args(value, len(chanlocs))
             for index in indices:
                 chanlocs[index]["ref"] = ref
-        elif key in {"plotrad", "nosedir"}:
+        elif key == "plotrad":
+            chaninfo[key] = value
+        elif key == "nosedir":
+            if value not in _NOSE_DIRECTIONS:
+                raise ValueError(f"pop_chanedit: wrong value for nose direction: {value!r}. Use +X, -X, +Y or -Y.")
             chaninfo[key] = value
         elif key == "rplurchanloc":
             if value is True or value == 1 or value == "on":

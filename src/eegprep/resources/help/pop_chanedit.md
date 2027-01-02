@@ -80,5 +80,6 @@ explicitly saved from the editor remains on disk.
 
 Coordinates must be finite numbers or blank. In particular, `theta='abc'` is
 rejected with a field-specific error, unlike the audited EEGLAB behavior.
+`nosedir` accepts only uppercase `+X`, `-X`, `+Y` and `-Y` and raises an error for any other value.
 Polar-only files use an 85 mm head radius when no physical radius is supplied.
 A template lookup with no matching labels preserves existing coordinates.

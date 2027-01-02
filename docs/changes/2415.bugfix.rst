@@ -1,0 +1,1 @@
+``pop_chanedit`` now rejects invalid ``nosedir`` values and lists the four accepted directions (``+X``, ``-X``, ``+Y`` and ``-Y``) in the error message.
