@@ -94,6 +94,7 @@ def group_component_measures(
     values = np.asarray(data)
     if cluster_index == 1:
         selection = _component_positions(components, component_axis)
+        pairs = set(zip(aligned.pair_sets, aligned.pair_comps, strict=True))
         rows = []
         dataset_ids = []
         case_labels = []
@@ -102,10 +103,10 @@ def group_component_measures(
         for dataset_position, dataset_id in enumerate(dataset_axis.tolist()):
             stored_dataset_position = int(aligned.dataset_positions[dataset_position])
             for component_position in selection.tolist():
-                row = values[dataset_position, component_position, ...]
-                if np.isnan(row).all():
-                    continue
                 component_id = int(component_axis[component_position])
+                if (dataset_id, component_id) not in pairs:
+                    continue
+                row = values[dataset_position, component_position, ...]
                 stored_component_position = int(aligned.comp_positions[component_position])
                 rows.append(row)
                 dataset_ids.append(int(dataset_id))
