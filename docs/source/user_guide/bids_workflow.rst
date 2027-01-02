@@ -114,9 +114,20 @@ BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
 ``(STUDY, ALLEEG)``. A single file still returns that dataset.
 With BIDS metadata enabled, ``EEG["subject"]`` holds the BIDS folder name,
 such as ``sub-02``, and ``EEG["etc"]["BIDS"]["subject"]`` holds the label ``02``.
-The import field "Import only the following participant indices" takes 1-based positions in
-``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
-missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
+
+When importing a study, EEGPrep looks for ``sub-*`` folders directly under
+the study root, and for the folders that ``participants.tsv`` names. Put each
+EEG recording directly in the ``eeg`` folder of its subject or session, such as
+``sub-01/eeg`` or ``sub-01/ses-1/eeg``. EEGPrep ignores copies in folders such as
+``old/sub-01`` and ``sub-01/old`` along with their events. Shared EEG JSON files
+(``*_eeg.json``) at the study, subject and session levels still apply. For a
+folder without the ``sub-`` prefix, only those inside that folder apply. Keep the
+events, channels and electrodes files next to the recording: EEGPrep does not
+read them from the levels above and gives no warning.
+
+The import field "Import only the following participant indices" takes
+1-based positions in ``participants.tsv`` (or in the sorted ``sub-*`` folders
+when that file is missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.

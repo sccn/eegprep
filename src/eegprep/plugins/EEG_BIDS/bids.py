@@ -12,7 +12,7 @@ from eegprep.extras import import_optional_dependency
 if TYPE_CHECKING:
     import bids
 
-from .sidecar import read_bids_json
+from .sidecar import read_bids_json, read_bids_table
 
 
 __all__ = [
@@ -25,8 +25,18 @@ __all__ = [
 ]
 
 
-# cache of BIDS layout objects, by root path
+# Cache layouts by root and scope so a folder import cannot narrow other callers.
 layout_cache = {}
+
+# pop_importbids.m reads files directly in [ses*/]eeg, meg, ieeg or emg.
+# Keep shared JSON and TSV sidecars at the subject and session levels.
+_UNREAD_IN_SUBJECT = (
+    r"(?!ses[^/\\]*$)"
+    r"(?!(?:ses[^/\\]*[/\\])?(?:[^/\\]+\.(?:json|tsv)|(?:eeg|meg|ieeg|emg)(?:[/\\][^/\\]+)?)$)"
+)
+# PyBIDS matches paths relative to the layout root, with a leading separator.
+_UNREAD_STUDY_PATHS = re.compile(r"^[/\\][^/\\]+[/\\]" + _UNREAD_IN_SUBJECT)
+_UNREAD_SUBJECT_PATHS = re.compile(r"^[/\\]" + _UNREAD_IN_SUBJECT)
 
 # incomplete list of bids suffixes that may occur in an EEG/multimodal study
 # (should not be used for verification; authoritative list at:
@@ -96,9 +106,10 @@ def checked_root_for_fpath(path: str) -> str:
     return dataset_root
 
 
-def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
+def query_for_adjacent_fpath(fn: str, *, layout: bids.BIDSLayout | None = None, **overrides) -> Dict[str, Any]:
     """Generate a query dictionary (of entities) for a given file path in a BIDS dataset."""
-    layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")
+    if layout is None:
+        layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")
     query_entities = layout.parse_file_entities(os.path.abspath(fn)).copy()
     query_entities.update(overrides)
     return query_entities
@@ -190,24 +201,55 @@ def _root_anchored_config(config_path: str, root: str) -> dict:
 
 def layout_for_fpath(filepath: str, *, feature: str = "layout_for_fpath") -> bids.BIDSLayout:
     """Get the applicable BIDS layout object for a given file path."""
+    return layout_for_root(os.path.abspath(root_for_fpath(filepath)), feature=feature)
+
+
+def layout_for_root(bids_root: str, *, feature: str, scope: str = "all") -> bids.BIDSLayout:
+    """Get the cached layout for an explicit absolute dataset root.
+
+    Scope "study" leaves out the files that pop_importbids.m does not read in a study folder,
+    and scope "subject" those it does not read in the folder of one subject.
+    """
     bids = import_optional_dependency("bids", feature=feature)
-    bids_root = os.path.abspath(root_for_fpath(filepath))
+    key = (bids_root, scope)
     try:
-        return layout_cache[bids_root]
+        return layout_cache[key]
     except KeyError:
         _, description = bids.layout.validation.validate_root(bids_root, validate=False)
         names = ['bids']
         if description and description.get('DatasetType') == 'derivative':
             names.append('derivatives')
         config_paths = bids.config.get_option('config_paths')
+        ignore = None
+        if scope == "subject":
+            ignore = [_UNREAD_SUBJECT_PATHS]
+        elif scope == "study":
+            # Keep shared sidecars at the root.
+            ignore = []
+            listed = _listed_participants(bids_root)
+            for entry in os.scandir(bids_root):
+                if entry.is_dir() and (entry.name.startswith("sub-") or entry.name in listed):
+                    continue
+                if entry.is_file() and entry.name.endswith((".json", ".tsv")):
+                    continue
+                ignore.append(re.compile(r"^[/\\]" + re.escape(entry.name) + "$"))
+            ignore.append(_UNREAD_STUDY_PATHS)
         layout = bids.BIDSLayout(
             bids_root,
             validate=False,
             config=[_root_anchored_config(config_paths[name], bids_root) for name in names],
-            indexer=bids.BIDSLayoutIndexer(index_metadata=False),
+            indexer=bids.BIDSLayoutIndexer(index_metadata=False, ignore=ignore),
         )
-        layout_cache[bids_root] = layout
+        layout_cache[key] = layout
         return layout
+
+
+def _listed_participants(bids_root: str) -> set[str]:
+    # pop_importbids.m:285 opens the folders named in participants.tsv, whatever their prefix.
+    path = os.path.join(bids_root, "participants.tsv")
+    if not os.path.isfile(path):
+        return set()
+    return set(read_bids_table(path, text_columns=("participant_id",)).get("participant_id", ()))
 
 
 def _filename_entity_count(path: str) -> int:
