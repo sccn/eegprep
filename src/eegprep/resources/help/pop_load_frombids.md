@@ -49,6 +49,12 @@ EEGPrep matches channel and electrode names exactly first, then ignores letter c
 for unmatched labels and keeps the recording's spelling. If `_channels.tsv` renames
 a channel, its electrode must match the recording's label exactly.
 
+A recognized type name in a channel label overrides the type in
+`channels.tsv`, regardless of case. For example, `EOG1` is imported as
+`EOG` even when listed as `EEG`. Selecting only EEG channels excludes it.
+When the loader looks up missing positions, it searches the shortened label
+described below, so `Fp1-EOG1` stays `EEG`.
+
 On a dataset whose `DatasetType` is `"derivative"`, `pop_load_frombids` stores
 derivative BIDS entities such as `desc` in `EEG["etc"]["BIDS"]` and prefers
 sidecars with the same `desc` before falling back to shared sidecars.
