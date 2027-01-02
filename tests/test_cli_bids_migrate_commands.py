@@ -243,6 +243,31 @@ def test_migrate_convert_script_reports_best_effort_conversion(tmp_path):
     assert "schema_version: eegprep.pipeline.v1" in output.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ("'filename','sub01.set','filepath','/data/'", "/data/sub01.set"),
+        ("'filepath','/data','filename','sub01.set'", "/data/sub01.set"),
+        ("'sub01.set'", "sub01.set"),
+        ("'sub01.set','/data/'", "/data/sub01.set"),
+        ("'sub01.set','loadmode','info'", "sub01.set"),
+        ("'filepath','','filename','sub01.set'", "sub01.set"),
+        ("'filename',fname,'filepath','/data/'", "input.set"),
+    ],
+)
+def test_migrate_convert_script_loadset_path(tmp_path, arguments, expected):
+    from eegprep.cli.commands import migrate as migrate_cli
+
+    script = tmp_path / "load.m"
+    script.write_text(
+        f"EEG = pop_loadset({arguments}); EEG = eeg_checkset(EEG, 'a'); % load 'raw' data", encoding="utf-8"
+    )
+
+    payload = migrate_cli.convert_script(script)
+
+    assert payload["pipeline"]["input"]["path"] == expected
+
+
 def _eeg() -> dict:
     eeg = eeg_emptyset()
     eeg.update(
