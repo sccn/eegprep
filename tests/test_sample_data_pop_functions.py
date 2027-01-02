@@ -1068,7 +1068,7 @@ def test_pop_editoptions_and_bids_metadata_helpers_are_history_recording(sample_
     assert eeg["etc"]["bids"]["task"]["TaskName"] == "sample-task"
     assert eeg["etc"]["bids"]["participant"]["participant_id"] == "sub-01"
     assert eeg["etc"]["bids"]["event"]["trial_type"] == "square"
-    assert edit_command == "pop_editoptions('option_allmenus', 1);"
+    assert edit_command == "pop_editoptions( 'option_allmenus', 1);"
     assert "pop_taskinfo" in task_command
     assert "pop_participantinfo" in participant_command
     assert "pop_eventinfo" in event_command

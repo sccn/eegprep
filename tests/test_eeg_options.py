@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
@@ -84,12 +86,30 @@ def restore_eeg_options():
         EEG_OPTIONS.update(original)
 
 
+def test_pop_editoptions_history_matches_matlab(eeglab_matlab_engine, eeglab_options_directory, tmp_path):
+    engine = eeglab_matlab_engine
+    matlab_path = eeglab_options_directory / "eeg_options.m"
+    shutil.copyfile(engine.which("eeg_optionsbackup"), matlab_path)
+    opts = {"option_single": 1}
+    path = tmp_path / "options.json"
+    path.write_text(json.dumps(opts))
+
+    for expected in ("pop_editoptions( 'option_single', 0);", ""):
+        reference = engine.pop_editoptions("option_single", 0.0, nargout=1)
+        command = pop_editoptions(opts, "option_single", 0, persist=True, options_path=path, gui=False)
+
+        engine.run(str(matlab_path), nargout=0)
+        assert engine.workspace["option_single"] == 0
+        assert opts["option_single"] == json.loads(path.read_text())["option_single"] == 0
+        assert command == reference == expected
+
+
 def test_pop_editoptions_updates_known_options_and_returns_history_command():
     command = pop_editoptions(option_computeica=0, option_storedisk=1)
 
     assert EEG_OPTIONS["option_computeica"] == 0
     assert EEG_OPTIONS["option_storedisk"] == 1
-    assert command == "pop_editoptions('option_computeica', 0, 'option_storedisk', 1);"
+    assert command == "pop_editoptions( 'option_computeica', 0, 'option_storedisk', 1);"
 
 
 def test_pop_editoptions_accepts_matlab_name_value_pairs():
@@ -97,7 +117,7 @@ def test_pop_editoptions_accepts_matlab_name_value_pairs():
 
     assert EEG_OPTIONS["option_computeica"] == 0
     assert EEG_OPTIONS["option_storedisk"] == 1
-    assert command == "pop_editoptions('option_computeica', 0, 'option_storedisk', 1);"
+    assert command == "pop_editoptions( 'option_computeica', 0, 'option_storedisk', 1);"
 
 
 @pytest.mark.parametrize("option_single", [1, 0])

@@ -150,7 +150,7 @@ def pop_editoptions(
     }
     target.update(validated)
     arguments = ", ".join(f"{format_history_value(key)}, {value}" for key, value in changed.items())
-    return f"pop_editoptions({arguments});" if arguments else ""
+    return f"pop_editoptions( {arguments});" if arguments else ""
 
 
 def load_eegprep_options(options_path: str | Path | None = None) -> None:
