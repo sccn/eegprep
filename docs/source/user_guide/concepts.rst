@@ -175,6 +175,10 @@ Channel Locations
 names so topographic plotting, interpolation, DIPFIT, ICLabel features, and
 STUDY channel measures can share the same metadata.
 
+When reading an ``.elc`` file, ``readlocs`` marks fiducials such as Nz, LPA, and RPA
+as ``FID``. If the number of data channel locations does not match the recording,
+``eeg_checkset`` removes the locations and issues a warning.
+
 Use ``pop_chanedit`` or ``pop_readlocs`` when working through interactive
 channel-location dialogs. Use ``readlocs`` or direct dictionary updates only
 when scripting and you already know the channel table shape you need.

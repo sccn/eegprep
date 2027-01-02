@@ -7,6 +7,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, apply_option_single
 from eegprep.functions.adminfunc.storage import MemmapData, OffloadedData
 from eegprep.functions.miscfunc.linspace import linspace
@@ -524,6 +525,46 @@ def _set_ref_from_first_channel(EEG) -> None:
         EEG['ref'] = ref
 
 
+def _check_channel_count(EEG) -> None:
+    channels = struct_records(EEG['chanlocs'])
+    if not channels:
+        return
+
+    nbchan = EEG['nbchan']
+    data = EEG.get('data')
+    replaced = len(channels) not in (nbchan, nbchan + 1) and (
+        isinstance(data, (str, OffloadedData)) or not _array_is_empty(data)
+    )
+    if replaced:
+        logger.warning(
+            'eeg_checkset warning: number of channels different in data and channel file/struct: '
+            'channel file/struct removed'
+        )
+        # EEGLAB's insertchans creates one unnamed channel from the empty list.
+        logger.warning('channel labels should not be empty, creating unique labels')
+        channels = [{'labels': 'E1'}]
+
+    kept, others = [], []
+    for channel in channels:
+        if str(channel.get('type', '')).lower() in _NO_DATA_TYPES:
+            others.append({**channel, 'datachan': 0})
+        else:
+            kept.append(channel)
+
+    if len(kept) != nbchan:
+        EEG['chanlocs'] = np.empty(0, dtype=object)
+        EEG['chaninfo'] = {}
+        logger.warning(
+            'Warning: the size of the channel location structure does not match with\n'
+            '         number of channels. Channel information have been removed.'
+        )
+    elif others or replaced:
+        EEG['chanlocs'] = np.asarray(kept, dtype=object)
+        (info,) = struct_records(EEG.get('chaninfo')) or [{}]
+        existing = struct_records(info.get('nodatchans')) or []
+        EEG['chaninfo'] = {**info, 'nodatchans': others + existing}
+
+
 def _refresh_icaact(EEG) -> None:
     """Recompute stored activations from the current data array."""
     if (
@@ -699,6 +740,7 @@ def eeg_checkset(EEG, *checks):
             EEG['chanlocs'] = np.asarray(channels, dtype=object)
     _normalize_optional_fields(EEG)
     _set_ref_from_first_channel(EEG)
+    _check_channel_count(EEG)
     # eeg_checkset.m:965-977 keeps icachansind once the weights are empty, and
     # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
     nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']

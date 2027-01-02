@@ -1,0 +1,2 @@
+``readlocs`` now marks fiducials in ``.elc`` files as ``FID``. After a channel lookup,
+``eeg_checkset`` warns and removes locations if the data channel count no longer matches.
