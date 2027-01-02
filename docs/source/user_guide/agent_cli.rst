@@ -188,6 +188,9 @@ QC And Reports
    eegprep report input.set --output report.html --manifest report.manifest.json --json
 
 QC results include stable recommendation codes that an agent can reason over.
+The ``events.unique_types`` list shows each label once. For numeric event codes,
+QC and the ``EEGobj`` summary display whole numbers such as ``0`` and ``1`` without
+a decimal point and missing numeric codes as ``NaN``.
 HTML reports are for human review; the paired JSON and manifests are for
 automation.
 

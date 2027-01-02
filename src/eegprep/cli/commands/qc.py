@@ -22,6 +22,7 @@ from eegprep.cli.core import (
 )
 from eegprep.cli.dataset import load_dataset as load_eeg_dataset
 from eegprep.cli.reporting import write_report_html
+from eegprep.functions.miscfunc.matlab_num2str import _matlab_num2str
 
 
 QC_SCHEMA_VERSION = "eegprep.qc.v1"
@@ -357,10 +358,8 @@ def _invalid_event_latencies(events: list[Any], max_latency: int) -> list[int]:
 
 
 def _unique_event_types(events: list[Any]) -> list[str]:
-    values = sorted(
-        {str(_clean_scalar(_event_value(event, "type"))) for event in events if _event_value(event, "type")}
-    )
-    return values
+    labels = {_matlab_num2str(_clean_scalar(_event_value(event, "type"))) for event in events}
+    return sorted(labels - {""})
 
 
 def _event_value(event: Any, key: str) -> Any:

@@ -67,6 +67,13 @@ def create_test_eeg(n_channels=32, n_samples=1000, srate=250.0, n_trials=1):
 
 
 class TestEEGobj(unittest.TestCase):
+    def test_summary_counts_numeric_and_missing_event_labels(self):
+        eeg = create_test_eeg(n_channels=1, n_samples=5)
+        codes = [1.0, float("nan"), 2.0, 1.0, float("nan")]
+        eeg["event"] = [{"type": code, "latency": i} for i, code in enumerate(codes, 1)]
+
+        self.assertIn("5 (types: 1:2, NaN:2, 2:1)", str(EEGobj(eeg)))
+
     def test_collection_assignment_and_field_mutation_use_python_list_semantics(self):
         first = EEGobj(create_test_eeg(n_channels=2, n_samples=3))
         datasets = [first]

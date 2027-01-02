@@ -36,6 +36,35 @@ from eegprep.utils.testing import DebuggableTestCase
 from tests.eeglab_tests.backend import call_matlab
 
 
+def test_ica_channel_copy_after_load_and_selection(epochs):
+    for eeg in (epochs, pop_select(copy.deepcopy(epochs), nochannel=[0])):
+        indices = eeg["chaninfo"]["icachansind"]
+        np.testing.assert_array_equal(indices, eeg["icachansind"])
+        assert not np.shares_memory(indices, eeg["icachansind"])
+
+
+def test_checkset_default_ica_channels(epochs_without_ica_indices):
+    eeg, expected = epochs_without_ica_indices
+    checked = eeg_checkset(eeg)
+    np.testing.assert_array_equal(checked["icachansind"], expected)
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], expected)
+    assert not np.shares_memory(checked["icachansind"], checked["chaninfo"]["icachansind"])
+
+
+def test_ica_channel_copy_leaves_shared_chaninfo_unchanged(subset_ica):
+    original = subset_ica["chaninfo"]["icachansind"].copy()
+    checked = eeg_checkset(subset_ica.copy())
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], subset_ica["icachansind"])
+    np.testing.assert_array_equal(subset_ica["chaninfo"]["icachansind"], original)
+
+
+def test_ica_channel_copy_preserves_structured_chaninfo(epochs):
+    info = np.array([("+Y",)], dtype=[("nosedir", "U2")])
+    checked = eeg_checkset(dict(epochs, chaninfo=info))
+    assert checked["chaninfo"]["nosedir"] == "+Y"
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], epochs["icachansind"])
+
+
 def create_minimal_eeg():
     """Create a minimal EEG structure with only required fields."""
     return {

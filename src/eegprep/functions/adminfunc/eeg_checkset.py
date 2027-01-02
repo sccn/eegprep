@@ -133,7 +133,7 @@ def _eventconsistency(EEG):
     if len(events) == 0:
         return EEG
 
-    events = [event for event in events if not _nan_latency(event)]
+    events = [event for event in events if not _is_float_nan(event.get('latency'))]
     if not events:
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
@@ -166,6 +166,12 @@ def _eventconsistency(EEG):
             removed,
             total,
         )
+    # EEGLAB checks event.epoch before single-trial cleanup removes the field.
+    if trials == 1:
+        total = len(events)
+        events = [event for event in events if not _epoch_is_text(event.get('epoch'))]
+        if len(events) < total:
+            logger.info(f"eeg_checkset: {total - len(events)} events with invalid epoch removed")
     if not events:
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
@@ -283,6 +289,10 @@ def _event_type_is_text(value) -> bool:
     return isinstance(value, (str, bytes))
 
 
+def _epoch_is_text(epoch) -> bool:
+    return isinstance(epoch, (str, bytes)) and len(epoch) > 0
+
+
 def _is_checkset_boundary(event):
     """Return whether one event matches ``eeg_isboundary`` (exact, case-insensitive)."""
     event_type = event.get('type')
@@ -309,10 +319,8 @@ def _real_number(value):
     return None
 
 
-def _nan_latency(event):
-    """Return whether the event has a floating-point NaN latency."""
-    latency = event.get('latency')
-    return 'latency' in event and isinstance(latency, (float, np.floating)) and np.isnan(latency)
+def _is_float_nan(value):
+    return isinstance(value, (float, np.floating)) and np.isnan(value)
 
 
 def _latency_in_bounds(event, upper_bound):
@@ -322,7 +330,7 @@ def _latency_in_bounds(event, upper_bound):
     """
     if 'latency' not in event:
         return True
-    if _nan_latency(event):
+    if _is_float_nan(event['latency']):
         return False
     latency = event['latency']
     return latency >= 0.5 and latency <= upper_bound
@@ -361,9 +369,10 @@ def _duration_value(event):
 def _event_sort_key(event):
     """Return ``(epoch, latency)`` so events sort by epoch, then latency.
 
-    A missing or non-numeric field sorts as 0.
+    NaN epochs sort last, as in MATLAB ``sort``. Missing or non-numeric fields sort as 0.
     """
-    epoch = _real_number(event.get('epoch', 0))
+    epoch = event.get('epoch')
+    epoch = math.inf if _is_float_nan(epoch) else _real_number(epoch)
     latency = _real_number(event.get('latency', 0))
     return (0 if epoch is None else epoch, 0 if latency is None else latency)
 
@@ -631,9 +640,6 @@ def eeg_checkset(EEG, *checks):
     if isinstance(EEG['chanlocs'], list):
         EEG['chanlocs'] = np.asarray(EEG['chanlocs'], dtype=object)
 
-    if 'chaninfo' not in EEG:
-        EEG['chaninfo'] = {}
-
     _normalise_empty_dipfit_transform(EEG)
 
     load_data = any(isinstance(check, str) and check.lower() == 'loaddata' for check in checks)
@@ -659,14 +665,20 @@ def eeg_checkset(EEG, *checks):
             EEG['chanlocs'] = np.asarray(channels, dtype=object)
     _normalize_optional_fields(EEG)
     _set_ref_from_first_channel(EEG)
-    # eeg_checkset.m:952-963 keeps icachansind once the weights are empty, and
+    # eeg_checkset.m:965-977 keeps icachansind once the weights are empty, and
     # pop_reref.m:431-437 leaves it stale. The range matters at eeg_checkset.m:1024.
     nbchan = None if _array_is_empty(EEG.get('icaweights')) else EEG['nbchan']
     try:
         EEG['icachansind'] = normalize_icachansind(EEG.get('icachansind'), nbchan=nbchan)
+        if nbchan is not None and not EEG['icachansind'].size:
+            EEG['icachansind'] = np.arange(nbchan, dtype=int)
     except exception_type as e:
         logger.error("Error checking ICA channel indices: " + str(e))
         EEG['icachansind'] = np.array([], dtype=int)
+
+    # eeg_checkset.m:1168. A shallow dataset copy may share chaninfo.
+    (chaninfo,) = struct_records(EEG.get('chaninfo')) or [{}]
+    EEG['chaninfo'] = {**chaninfo, 'icachansind': EEG['icachansind'].copy()}
 
     # eeg_checkset.m:996, 1013
     if not data_on_disk:
