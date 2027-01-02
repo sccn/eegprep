@@ -15,6 +15,7 @@ import numpy as np
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
+from eegprep.functions.sigprocfunc.cbar import _rounded_labels
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.studyfunc._cluster_utils import cluster_list
 from eegprep.functions.studyfunc._study_measure_cells import (
@@ -575,11 +576,14 @@ def _plot_grouped_images(
     panels = _image_panels(grouped, plotsubjects=plotsubjects, averagemode=averagemode)
     columns = int(np.ceil(np.sqrt(len(panels))))
     rows = int(np.ceil(len(panels) / columns))
-    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.8 * rows))
+    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.8 * rows), layout="constrained")
+    shared_itc_bar = datatype == "itc" and limits.size == 2 and bool(panels)
+    meshes = []
     for axis, panel in zip(axes.flat, panels):
         condition_index, group_index, label, image = panel
         kwargs = {"vmin": limits[0], "vmax": limits[1]} if limits.size == 2 else {}
         mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
+        meshes.append(mesh)
         masks = [] if maskdata else _image_masks(statistics, condition_index, group_index, effect)
         if masks:
             mask = np.logical_or.reduce(masks)
@@ -592,12 +596,22 @@ def _plot_grouped_images(
         axis.set_title(label)
         axis.set_xlabel("Time (ms)")
         axis.set_ylabel("Frequency (Hz)")
-        fig.colorbar(mesh, ax=axis)
+        if not shared_itc_bar:
+            fig.colorbar(mesh, ax=axis)
     for axis in axes.flat[len(panels) :]:
         axis.set_visible(False)
+    if shared_itc_bar:
+        bar = fig.colorbar(meshes[-1], ax=axes.flat[len(panels) - 1])
+        low, high = meshes[-1].get_clim()
+        if low < high:
+            ticks = np.linspace(low, high, 10)
+            labels = [f"{0.0 if value == 0 else value:g}" for value in _rounded_labels(np.array([low, high]), 10)]
+            bar.set_ticks(ticks, labels=labels)
+            # std_plottf.m crops the bar to its upper half without rescaling the images.
+            bar.ax.set_ylim((low + high) / 2, high)
+        bar.ax.set_title("ITC", fontsize=10)
     fig.suptitle(f"STUDY {datatype.upper()} — {title}")
     _attach_metadata(fig, grouped, statistics)
-    fig.tight_layout()
     return fig
 
 

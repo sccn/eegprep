@@ -1114,6 +1114,11 @@ def test_maskdata_matches_std_plottf(case, datatype, cond, group, effect, alpha,
                 assert mesh.get_clim() == (-1, 1)
             if case == "ersp_both":
                 np.testing.assert_array_equal(image, fixture[datatype][index].mean(axis=-1))
+        if datatype == "itc":
+            (bar,) = figure.axes[ref["images"].size :]
+            assert bar.get_title() == "ITC"
+            low, high = ref["clim"][0, 0].ravel()
+            np.testing.assert_allclose(bar.get_ylim(), ((low + high) / 2, high), rtol=0, atol=1e-12)
     finally:
         plt.close(figure)
 

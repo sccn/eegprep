@@ -399,6 +399,12 @@ value of ``itclim`` to set both ends of the color scale. For example,
 ``itclim=[0, 0.5]`` and ``itclim=0.5`` both give a scale from −0.5 to 0.5,
 with zero in the middle. To start the scale at zero, use ``caxis=[0, 0.5]``.
 
+On time frequency plots, ``std_itcplot`` draws one color bar titled ``ITC``
+beside the last panel when you set ``itclim`` or ``caxis``. You also get one
+bar when ``maskdata="on"`` applies a significance mask. The bar shows the
+upper half of the shared scale. For example, with ``itclim=[0, 0.5]``,
+the bar runs from 0 to 0.5.
+
 ERP images
 ----------
 
