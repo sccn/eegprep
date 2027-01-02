@@ -24,6 +24,8 @@ from eegprep.functions.sigprocfunc.rmbase import rmbase
 _UNSET = object()
 _RANGE_TOKEN = re.compile(r"^(-?\d+(?:\.\d+)?)(?::(-?\d+(?:\.\d+)?))?(?::(-?\d+(?:\.\d+)?))?$")
 logger = logging.getLogger(__name__)
+_REMOVING_BASELINE_MESSAGE = "pop_rmbase(): Removing baseline..."
+_DISCONTINUITY_MESSAGE = "Pop_rmbase(): finding continuous data discontinuities"
 _EMPTY_DATASET_MESSAGE = (
     "pop_rmbase: cannot remove baseline of an empty dataset. "
     "The dataset has no samples or epochs; epoching may have selected no events. "
@@ -207,7 +209,10 @@ def _apply_pop_rmbase_one(
 
     baseline_indices, history_pointrange = _baseline_indices(output, timerange, pointrange, pnts)
     channel_indices, history_chanlist = _resolve_channel_indices(output, chanlist)
+    logger.info(_REMOVING_BASELINE_MESSAGE)
     if data.ndim == 2:
+        if _first_event_type_is_text(output) and eeg_findboundaries(EEG=_event_list(output)):
+            logger.info(_DISCONTINUITY_MESSAGE)
         data = _remove_continuous_baseline(output, data, channel_indices, baseline_indices)
     elif baseline_indices.size == 1:
         # rmbase() reads a single index as its whole-epoch flag (rmbase.m:57).

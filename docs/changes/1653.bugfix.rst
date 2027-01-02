@@ -1,0 +1,4 @@
+``pop_load_frombids`` now gives a recognized type name in a channel label
+precedence over the type in ``channels.tsv``, as EEGLAB does. For example,
+``bids_preproc`` with ``OnlyModalities=["EEG"]`` now excludes ``EOG1`` even
+when the file lists it as ``EEG``.
