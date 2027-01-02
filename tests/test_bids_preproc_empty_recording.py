@@ -159,6 +159,24 @@ def test_forced_exclusion_removes_the_later_files_of_the_earlier_run(short_recor
     assert [p.name for p in derived.iterdir() if p.suffix in (".set", ".fdt")] == []
 
 
+@pytest.mark.parametrize("average_reference", [False, True])
+def test_forced_exclusion_removes_the_labelled_metadata_of_the_earlier_run(
+    short_recording: Path, average_reference: bool
+) -> None:
+    derived = short_recording.parents[2] / "derivatives" / "eegprep" / "sub-01" / "eeg"
+    options = {**REJECT_ALL, "UseHashes": True, "CommonAverageReference": average_reference}
+    shortened = pop_loadset(str(short_recording))
+    # the same options keep a part of the complete recording
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(short_recording))
+    assert _returned_samples(short_recording, options) != []
+    assert len(list(derived.glob("*_events.tsv"))) == 1
+
+    pop_saveset(shortened, str(short_recording))
+    assert _returned_samples(short_recording, options, SkipIfPresent=False) == []
+    (report,) = derived.iterdir()
+    assert "desc-report" in report.name
+
+
 @pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
 @pytest.mark.skipif(os.environ.get("HDF5_USE_FILE_LOCKING", "").upper() == "FALSE", reason="HDF5 locking disabled")
 def test_forced_exclusion_keeps_all_files_when_the_cleaned_file_is_open_elsewhere(short_recording: Path) -> None:
