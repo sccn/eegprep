@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
 from eegprep.functions.studyfunc._study_utils import (
     RESERVED_VARIABLE_FIELDS,
     _empty_value,
@@ -14,6 +16,8 @@ from eegprep.functions.studyfunc._study_utils import (
 
 
 DATASETINFO_EXCLUDE = RESERVED_VARIABLE_FIELDS | {"ncomps", "subject"}
+HASHED_VALUE_TYPES = (str, int, float, np.integer)
+MAX_EXACT_FLOAT_INTEGER = 2**53
 
 
 def std_getindvar(
@@ -73,30 +77,75 @@ def _append_trial_factors(
     subjects: list[list[list[Any]]],
     paired: list[str],
 ) -> None:
+    rows_by_info = [trialinfo_rows(info.get("trialinfo")) for info in infos]
     labels = []
-    for info in infos:
-        for row in trialinfo_rows(info.get("trialinfo")):
+    for rows in rows_by_info:
+        for row in rows:
             for label, value in row.items():
                 if not _empty_value(value) and label not in labels:
                     labels.append(label)
     for label in labels:
-        values = _unique_values(
-            row.get(label) for info in infos for row in trialinfo_rows(info.get("trialinfo")) if label in row
-        )
-        if len(values) <= 1 or label in factors:
+        if label in factors:
+            continue
+        values, value_subjects = _trial_values_and_subjects(infos, rows_by_info, label)
+        if len(values) <= 1:
             continue
         factors.append(label)
         factorvals.append(values)
-        value_subjects = [
-            _unique_values(
-                info.get("subject")
-                for info in infos
-                if any(_equal_value(row.get(label), value) for row in trialinfo_rows(info.get("trialinfo")))
-            )
-            for value in values
-        ]
         subjects.append(value_subjects)
         paired.append("on" if _paired_subject_sets(value_subjects) else "off")
+
+
+def _trial_values_and_subjects(
+    infos: list[dict[str, Any]], rows_by_info: list[list[dict[str, Any]]], label: str
+) -> tuple[list[Any], list[list[Any]]]:
+    """Return the sorted distinct values of a trial variable and the subjects holding each."""
+    values: list[Any] = []
+    holders: list[list[int]] = []
+    hashed: dict[Any, int] = {}
+    has_float = False
+    has_large_integer = False
+    for info_index, rows in enumerate(rows_by_info):
+        for row in rows:
+            value = row.get(label)
+            if _empty_value(value):
+                continue
+            if isinstance(value, float):
+                has_float = True
+            elif isinstance(value, (int, np.integer)) and abs(int(value)) > MAX_EXACT_FLOAT_INTEGER:
+                has_large_integer = True
+            # NumPy can round large integers during float comparisons, so equal
+            # values may hash differently. Mixed precision can also match multiple levels.
+            if not isinstance(value, HASHED_VALUE_TYPES) or (has_float and has_large_integer):
+                observed = [[r[label] for r in trials if not _empty_value(r.get(label))] for trials in rows_by_info]
+                levels = _unique_values(item for items in observed for item in items)
+                if len(levels) <= 1:
+                    return levels, []
+                return levels, [
+                    _unique_values(
+                        info.get("subject")
+                        for info, items in zip(infos, observed, strict=True)
+                        if any(equal_value(item, level) for item in items)
+                    )
+                    for level in levels
+                ]
+            # NaN equals nothing, itself included, so it is a level without subjects.
+            if not equal_value(value, value):
+                values.append(value)
+                holders.append([])
+                continue
+            position = hashed.setdefault(value, len(values))
+            if position == len(values):
+                values.append(value)
+                holders.append([])
+            if not holders[position] or holders[position][-1] != info_index:
+                holders[position].append(info_index)
+    try:
+        order = sorted(range(len(values)), key=values.__getitem__)
+    except TypeError:
+        order = list(range(len(values)))
+    subjects = [_unique_values(infos[i].get("subject") for i in holders[position]) for position in order]
+    return [values[position] for position in order], subjects
 
 
 def _append_design_values(study: dict[str, Any], factors: list[str], factorvals: list[list[Any]]) -> None:

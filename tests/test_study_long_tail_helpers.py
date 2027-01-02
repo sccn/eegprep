@@ -259,3 +259,80 @@ def test_rmdat_can_remove_by_event_counts_and_rmalldatafields_targets():
     assert "topokey" not in both["cluster"][0]
     assert study["cluster"][0]["topo"] == 1
     assert study["cluster"][0]["topokey"] == topokey
+
+
+def test_std_getindvar_distinct_reaction_times_avoid_pairwise_comparisons():
+    class CountingFloat(float):
+        __hash__ = float.__hash__
+        comparisons = 0
+
+        def __eq__(self, other):
+            CountingFloat.comparisons += 1
+            return float.__eq__(self, other)
+
+    study = {
+        "datasetinfo": [
+            {"subject": f"S{i}", "trialinfo": [{"rt": CountingFloat(100 * i + j)} for j in range(100)]}
+            for i in range(4)
+        ]
+    }
+    study["datasetinfo"][0]["trialinfo"].extend([{"rt": []}, {"rt": np.array([])}])
+    CountingFloat.comparisons = 0
+    factors, values, subjects, paired = std_getindvar(study, mode="trialinfo")
+    assert CountingFloat.comparisons < 4000
+    assert factors == ["rt"]
+    assert values == [list(range(400))]
+    assert subjects == [[[f"S{i}"] for i in range(4) for _ in range(100)]]
+    assert paired == ["off"]
+
+
+def test_std_getindvar_mixed_numeric_levels_and_repeated_nan():
+    study = {
+        "datasetinfo": [
+            {"subject": "S02", "trialinfo": [{"rt": x} for x in (1, np.float64(0.5), 2.0)]},
+            {"subject": "S01", "trialinfo": [{"rt": x} for x in (1.0, True, np.int64(2))]},
+            {"subject": "S01", "trialinfo": {"rt": np.array([1.0, 3.0])}},
+        ]
+    }
+    factors, values, subjects, paired = std_getindvar(study, mode="trialinfo")
+    assert factors == ["rt"]
+    assert values == [[0.5, 1, 2.0, 3.0]]
+    assert type(values[0][1]) is int
+    assert type(values[0][2]) is float
+    assert subjects == [[["S02"], ["S01", "S02"], ["S01", "S02"], ["S01"]]]
+    assert paired == ["off"]
+
+    nan = float("nan")
+    study = {"datasetinfo": [{"subject": "S1", "trialinfo": [{"rt": nan}, {"rt": nan}, {"rt": 1.0}]}]}
+    factors, values, subjects, paired = std_getindvar(study, mode="trialinfo")
+    assert factors == ["rt"]
+    assert len(values[0]) == 3
+    assert np.isnan(values[0][:2]).all()
+    assert values[0][2] == 1.0
+    assert subjects == [[[], [], ["S1"]]]
+    assert paired == ["off"]
+
+    # A Python float can match two NumPy levels that differ from each other.
+    study = {
+        "datasetinfo": [
+            {"subject": f"S{i}", "trialinfo": [{"rt": value}]}
+            for i, value in enumerate((np.float32(0.1), np.float64(0.1), 0.1))
+        ]
+    }
+    _, _, subjects, paired = std_getindvar(study, mode="trialinfo")
+    assert subjects == [[["S1", "S2"], ["S0", "S2"]]]
+    assert paired == ["off"]
+
+
+@pytest.mark.parametrize("integer", [2, 2**53 + 1])
+def test_std_getindvar_skips_empty_values_with_numpy_integers(integer):
+    rows = [{"rt": value} for value in (1.0, [], np.int64(integer), 0.5)]
+    study = {"datasetinfo": [{"subject": "S1", "trialinfo": rows}]}
+    assert std_getindvar(study, mode="trialinfo") == (["rt"], [[0.5, 1.0, integer]], [[["S1"], ["S1"], ["S1"]]], ["on"])
+
+
+@pytest.mark.parametrize("stamps", [(np.int64(1700000000000000001), 1.7e18), (np.float64(1.7e18), 1700000000000000001)])
+def test_std_getindvar_equal_timestamps_do_not_form_two_levels(stamps):
+    rows = [{"stamp": stamp} for stamp in stamps]
+    study = {"datasetinfo": [{"subject": "S1", "trialinfo": rows}]}
+    assert std_getindvar(study, mode="trialinfo") == ([], [], [], [])

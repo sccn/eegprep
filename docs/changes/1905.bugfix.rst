@@ -1,0 +1,2 @@
+STUDY designs build and rebuild faster for distinct reaction times, and empty responses mixed with NumPy integers are now ignored without error.
+Variables that mix floats with integers above 2⁵³ in absolute value still use direct comparisons.
