@@ -29,7 +29,7 @@ from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
-from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, zero_bytes
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, null_references, zero_bytes
 
 
 def _eeg(setname="demo", *, subject="", condition="", group="", session=None, run=None, srate=250.0):
@@ -684,6 +684,21 @@ def test_pop_loadstudy_damaged_mat73_names_the_file(tmp_path, start):
     ) as raised:
         pop_loadstudy(path, load_datasets=False)
     assert raised.value.__cause__ is not None
+
+
+@pytest.mark.parametrize("field", ["datasetinfo/filename", "condition"])
+def test_pop_loadstudy_refuses_null_object_references(tmp_path, field):
+    datasets = [_eeg("first", subject="S01", condition="target"), _eeg("second", subject="S02", condition="standard")]
+    study, _alleeg = pop_study(None, datasets, name="Damaged")
+    intact = tmp_path / "intact.study"
+    _write_study_v73(intact, _study_for_mat(study))
+    path = tmp_path / "damaged.study"
+    null_references(intact, path, f"STUDY/{field}")
+    with pytest.raises(
+        ValueError, match=r"pop_loadstudy.*damaged\.study.*not a valid STUDY file.*intact copy"
+    ) as raised:
+        pop_loadstudy(path, load_datasets=False)
+    assert isinstance(raised.value.__cause__, OSError)
 
 
 def test_pop_loadstudy_missing_study_file_stays_file_not_found(tmp_path):
