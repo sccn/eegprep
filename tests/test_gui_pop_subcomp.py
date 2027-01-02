@@ -1,6 +1,9 @@
+import copy
+import importlib
 import unittest
 
 import numpy as np
+import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.guifunc.spec import controls_by_tag
@@ -35,6 +38,55 @@ def _eeg():
             }
         },
     }
+
+
+@pytest.mark.parametrize("answer", ["Cancel", "", "Yes"])
+@pytest.mark.parametrize("both_flagged", [False, True])
+def test_flagged_group_asks_once(epochs, monkeypatch, answer, both_flagged):
+    group = [copy.deepcopy(epochs), copy.deepcopy(epochs)]
+    for item in group:
+        item["reject"]["gcompreject"] = np.zeros(32, dtype=bool)
+    group[0]["reject"]["gcompreject"][1] = both_flagged
+    group[1]["reject"]["gcompreject"][0] = True
+
+    module = importlib.import_module("eegprep.functions.popfunc.pop_subcomp")
+    questions = []
+
+    def question(*args):
+        questions.append(args)
+        return answer
+
+    def unexpected_dialog(*args, **kwargs):
+        pytest.fail("A flagged group should not open the component list")
+
+    monkeypatch.setattr(module, "questdlg2", question)
+    monkeypatch.setattr(module, "inputgui", unexpected_dialog)
+    out, com = pop_subcomp(group, return_com=True)
+
+    assert questions == [
+        (
+            "Components flagged for rejection detected in some datasets.\n"
+            "Do you want to remove these components?\n\n"
+            "Note: we recommend removing components in STUDY instead\n"
+            "(in the STUDY channel pre-computing interface, select\n"
+            '"Remove ICA artifactual components pre-tagged in each dataset")',
+            "Remove components from data",
+            "Cancel",
+            "Yes",
+            "Cancel",
+        )
+    ]
+    if answer != "Yes":
+        assert out is group
+        assert com == ""
+        return
+
+    assert com == "EEG = pop_subcomp(EEG, [], 0, 0);"
+    assert [item["icaweights"].shape[0] for item in out] == [31 if both_flagged else 32, 31]
+    for original, result in zip(group, out, strict=True):
+        expected = pop_subcomp(original, [], gui=False)
+        for field in ("data", "icaweights"):
+            np.testing.assert_array_equal(result[field], expected[field])
 
 
 class PopSubcompGuiTests(unittest.TestCase):
