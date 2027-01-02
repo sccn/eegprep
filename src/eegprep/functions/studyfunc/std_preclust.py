@@ -8,6 +8,7 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import component_maps, python_literal
 from eegprep.functions.popfunc._pop_utils import parse_numeric_sequence
+from eegprep.functions.studyfunc.std_precomp import ersp_average, needs_ersp_mean
 from eegprep.functions.studyfunc._study_utils import (
     axis_position,
     component_measure_axis,
@@ -52,6 +53,16 @@ def std_preclust(
     cluster_index = int(cluster_ind or 1)
     study = ensure_parent_cluster(study, datasets)
     sets, comps = rows_for_cluster(study, datasets, cluster_index)
+    if cluster_index == 1:
+        missing = np.setdiff1d(np.arange(1, len(datasets) + 1), sets)
+        if missing.size:
+            numbers = "  ".join(map(str, missing))
+            raise ValueError(
+                f"Dataset(s) {numbers} have no ICA components in the parent cluster.\n"
+                "Run ICA on them. If ICA was run after the STUDY was created, rebuild the clusters with\n"
+                "STUDY.cluster = []; [STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);\n"
+                "(this removes the existing clusters)."
+            )
     specs = normalize_preclust_specs(preproc)
     clustdata = np.empty((comps.size, 0), dtype=float)
     stored_specs: list[dict[str, Any]] = []
@@ -244,6 +255,14 @@ def _pool_component(
         return np.abs(np.average(values * np.exp(1j * angles), axis=0, weights=weights))
     if measure == "erp" or (measure == "spec" and parent["speclogtrials"] == "on"):
         return np.average(values, axis=0, weights=weights)
+    if measure == "ersp":
+        params = parent["measureinfo"]["erspparams"]
+        if needs_ersp_mean(params):
+            if "erspmean" not in parent:
+                raise ValueError(error)
+            # Ratios and z scores cannot be pooled across recording-specific baselines.
+            means = [parent["erspmean"][row][column] for row in rows]
+            return ersp_average(np.average(means, axis=0, weights=weights), parent["ersptimes"], params)
     power = 10 ** (values / 10)
     if measure == "ersp" and parent["erspbaseline"]:
         # Undo each recording's baseline division before pooling linear power.

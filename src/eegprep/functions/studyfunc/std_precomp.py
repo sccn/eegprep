@@ -11,6 +11,7 @@ from scipy.signal import detrend
 
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
+from eegprep.functions.miscfunc.matlab_inputs import matlab_ints
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._rejection import component_rejection_flags
@@ -40,6 +41,7 @@ from eegprep.functions.studyfunc._study_utils import (
     STUDY_DATA_FIELDS,
     as_alleeg_list,
     build_python_call,
+    channel_row_lookups,
     dataset_identities,
     ensure_study,
     measures_match_datasets,
@@ -47,6 +49,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_findsameica import std_findsameica
 from eegprep.functions.timefreqfunc.newtimef import TimeFrequencyResult, _power_to_output, newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
 from eegprep.functions.timefreqfunc.newtimeftrialbaseln import newtimeftrialbaseln
@@ -56,6 +59,7 @@ from eegprep.functions.timefreqfunc.timefreq import _padratio
 MEASURE_NAMES = ("erp", "spec", "ersp", "itc", "erpim")
 logger = logging.getLogger(__name__)
 
+_EPOCH_LIMIT_ATOL_S = 1e-9
 # std_ersp.m lines 186-194 and 255, applied before calling newtimef.
 _ERSP_CYCLES = [3, 0.5]
 _ERSP_PADRATIO = 1
@@ -143,8 +147,10 @@ def std_precomp(
     epochs between the two lengths raise ``ValueError`` until ``freqs`` sets a
     higher lower limit. ``newtimef`` also chooses the frequency count unless
     ``nfreqs`` is set.
-    ERSP and ITC require epochs and raise ``ValueError`` if any dataset has
-    only one trial, including continuous data.
+    Component ERSP and ITC can pool a leading single epoch with later
+    epochs from the same subject and session with matching timing, ICA
+    and selected components. A lone or trailing single epoch raises
+    ``ValueError``. Channel ERSP and ITC require multiple epochs per dataset.
 
     ERSPs default to dB. In ``erspparams``, ``scale="abs"`` keeps linear power
     ratios and ``basenorm="on"`` gives signed z scores. ``trialbase="on"``
@@ -196,8 +202,11 @@ def std_precomp(
         raise ValueError("std_precomp requires at least one measure enabled")
     force = is_on(recompute)
     image_params = _erpimage_params(datasets, erpimparams) if "erpim" in computed else {}
-    if ("ersp" in computed or "itc" in computed) and any(eeg["trials"] == 1 for eeg in datasets):
-        raise ValueError(_NO_TRIALS_ERSP_ERROR)
+    epoch_limits = {}
+    if "ersp" in computed or "itc" in computed:
+        epoch_limits = _validate_ersp_trials(
+            study, datasets, is_components=kind == "components", allcomps=is_on(allcomps)
+        )
     if kind == "channels":
         cached = {
             name: _current_measures(group, dataset_ids) for name, group in _cached_by_name(study.get("changrp")).items()
@@ -228,6 +237,7 @@ def std_precomp(
             computed,
             int(design),
             cached=parent,
+            epoch_limits=epoch_limits,
             force=force,
             allcomps=is_on(allcomps),
             scalp=is_on(scalp),
@@ -240,6 +250,8 @@ def std_precomp(
         cluster["measureinfo"]["dataset_ids"] = list(dataset_ids)
         # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
         stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
+        if "ersp" in computed:
+            stale.add("erspmean")
         if not _has_component_pairs(parent, cluster):
             stale.update(STUDY_DATA_FIELDS)
         kept = {key: value for key, value in parent.items() if key not in stale}
@@ -286,6 +298,63 @@ def std_precomp(
         savetrials=savetrials,
     )
     return (study, datasets, command) if return_com else (study, datasets)
+
+
+def _session_key(info: dict[str, Any]) -> str:
+    session = 1 if is_empty_value(info.get("session")) else info["session"]
+    numbers = matlab_ints(session)
+    return str(numbers[0] if numbers and len(numbers) == 1 else session)
+
+
+def _validate_ersp_trials(
+    study: dict[str, Any], datasets: list[dict[str, Any]], *, is_components: bool, allcomps: bool
+) -> dict[int, tuple[float, float]]:
+    """Return the epoch limits to use for leading single trials reset by eeg_checkset."""
+    if not any(eeg["trials"] == 1 for eeg in datasets):
+        return {}
+    if not is_components:
+        raise ValueError(_NO_TRIALS_ERSP_ERROR)
+
+    # std_precomp.m pools in ALLEEG order across conditions and runs within each subject and session.
+    groups: dict[tuple[str, str], list[int]] = {}
+    for index, info in enumerate(study["datasetinfo"]):
+        key = (info["subject"], _session_key(info))
+        groups.setdefault(key, []).append(index)
+
+    limits = {}
+    for group in groups.values():
+        if all(datasets[i]["trials"] == 1 for i in group):
+            raise ValueError(_NO_TRIALS_ERSP_ERROR)
+        # eeg_getdatact.m treats a singleton appended to epochs as continuous.
+        if any(datasets[i]["trials"] == 1 for i in group[1:]):
+            raise ValueError("Trying to concatenate continuous and epoched datasets")
+        first = datasets[group[0]]
+        if first["trials"] != 1:
+            continue
+        following = [datasets[i] for i in group[1:]]
+        if any(eeg["pnts"] != first["pnts"] or eeg["srate"] != first["srate"] for eeg in following):
+            raise ValueError("Trying to concatenate continuous and epoched datasets")
+
+        if len(std_findsameica([datasets[i] for i in group])[0]) != 1:
+            raise ValueError("Component ERSP/ITC requires a shared ICA decomposition")
+        if not allcomps:
+            count = len(first["icaweights"])
+            selected = _dataset_component_values(study, group[0] + 1, count)
+            if any(not np.array_equal(selected, _dataset_component_values(study, i + 1, count)) for i in group[1:]):
+                raise ValueError("Component ERSP/ITC requires matching selected components")
+
+        xmin, xmax = first["xmin"], first["xmax"]
+        # eeg_checkset resets a lone epoch to zero. Adding the offset back can round differently from pop_epoch.
+        if xmin == 0:
+            reference = following[0]
+            durations = ((first["pnts"] - 1) / first["srate"], reference["xmax"] - reference["xmin"])
+            if np.allclose(durations, xmax, rtol=0, atol=_EPOCH_LIMIT_ATOL_S):
+                xmin, xmax = reference["xmin"], reference["xmax"]
+                limits[group[0]] = (xmin, xmax)
+        for eeg in following:
+            if not np.allclose((eeg["xmin"], eeg["xmax"]), (xmin, xmax), rtol=0, atol=_EPOCH_LIMIT_ATOL_S):
+                raise ValueError("Component ERSP/ITC requires matching epoch limits")
+    return limits
 
 
 def _removed_components(
@@ -367,26 +436,7 @@ def _precompute_channels(
     savetrials: bool,
 ) -> list[dict[str, Any]]:
     dataset_labels = [channel_labels(eeg) for eeg in datasets]
-    lookups: list[dict[str, int]] = []
-    duplicates: dict[str, tuple[str, list[str]]] = {}
-    for dataset_num, ds_labels in enumerate(dataset_labels, start=1):
-        lookup: dict[str, int] = {}
-        seen_duplicates: set[str] = set()
-        for row, label in enumerate(ds_labels):
-            key = label.lower()
-            if key not in lookup:
-                lookup[key] = row
-            elif key not in seen_duplicates:
-                seen_duplicates.add(key)
-                _, sets = duplicates.setdefault(key, (ds_labels[lookup[key]], []))
-                sets.append(str(dataset_num))
-        lookups.append(lookup)
-    if duplicates:
-        duplicate_items = [
-            f"{label} ({'dataset' if len(sets) == 1 else 'datasets'} {', '.join(sets)})"
-            for label, sets in duplicates.values()
-        ]
-        raise ValueError(f"Duplicate channel label(s) in STUDY datasets: {', '.join(duplicate_items)}.")
+    lookups = channel_row_lookups(dataset_labels)
     montages = []
     for eeg, ds_labels in zip(datasets, dataset_labels):
         locs = chanlocs_as_list(eeg.get("chanlocs")) if interp else []
@@ -562,6 +612,7 @@ def _precompute_components(
     *,
     cached: dict[str, Any],
     force: bool,
+    epoch_limits: dict[int, tuple[float, float]],
     allcomps: bool,
     scalp: bool,
     erpparams: dict[str, Any],
@@ -598,12 +649,13 @@ def _precompute_components(
         len(datasets),
     )
     same_components = _has_component_pairs(cached, cluster)
-    counts = dict(cached["measureinfo"].get("ntrials", {})) if same_components else {}
-    cluster["measureinfo"]["ntrials"] = counts
-    if same_components and "erspdata" in cached:
-        _carry(cluster["measureinfo"], cached["measureinfo"], ("erspparams",))
+    info = cluster["measureinfo"]
+    prior = cached.get("measureinfo", {}) if same_components else {}
+    counts = dict(prior.get("ntrials", {}))
+    trial_cache = dict(prior.get("trial_cache", {}))
+    _carry(info, prior, ("ica_groups", "erspparams"))
     if scalp:
-        cluster["topo"] = _component_topographies(datasets, selected, selection_mask)
+        cluster["topodata"] = _component_topographies(datasets, selected, selection_mask)
     if "erpim" in computed:
         if same_components and _keep_cached(cached, "erpimdata", force):
             _carry(cluster, cached, ERPIMAGE_FIELDS)
@@ -651,9 +703,17 @@ def _precompute_components(
         else True
     )
     if ("ersp" in computed and not ersp_cached) or ("itc" in computed and not itc_cached):
+        tf_datasets = list(datasets)
+        for index, (xmin, xmax) in epoch_limits.items():
+            tf_datasets[index] = {**datasets[index], "xmin": xmin, "xmax": xmax}
         tf = _component_time_frequency(
-            datasets, activations, selected, selection_mask, erspparams, savetrials=savetrials
+            tf_datasets, activations, selected, selection_mask, erspparams, savetrials=savetrials
         )
+        info["ica_groups"] = std_findsameica(datasets)[1]
+        if not ersp_cached:
+            counts["ersp"] = tf["ntrials"]
+        if not itc_cached:
+            counts["itc"] = tf["ntrials"]
     else:
         tf = None
     if "ersp" in computed:
@@ -667,6 +727,7 @@ def _precompute_components(
                     "erspfreqs",
                     "erspbase",
                     "erspbaseline",
+                    "erspmean",
                     "erspdatatrials",
                     "erspsubjinds",
                     "ersptrialinfo",
@@ -677,10 +738,11 @@ def _precompute_components(
             cluster["ersptimes"] = tf["times"]
             cluster["erspfreqs"] = tf["freqs"]
             cluster["erspbase"] = tf["powbase"]
-            counts["ersp"] = [acts.shape[-1] for acts in activations]
+            if "erspmean" in tf:
+                cluster["erspmean"] = tf["erspmean"]
             baseline = np.asarray(erspparams.get("baseline", 0), dtype=float).ravel()
             cluster["erspbaseline"] = not (baseline.size and np.isnan(baseline[0]))
-            cluster["measureinfo"]["erspparams"] = tf["erspparams"]
+            info["erspparams"] = tf["erspparams"]
             if savetrials:
                 cluster["erspdatatrials"] = tf["erspdatatrials"]
                 cluster["erspsubjinds"] = tf["subjinds"]
@@ -695,24 +757,29 @@ def _precompute_components(
         else:
             cluster["itcdata"] = tf["itcdata"]
             cluster["itcangle"] = tf["itcangle"]
-            counts["itc"] = [acts.shape[-1] for acts in activations]
             cluster["itctimes"] = tf["times"]
             cluster["itcfreqs"] = tf["freqs"]
             if savetrials:
                 cluster["itcdatatrials"] = tf["itcdatatrials"]
                 cluster["itcsubjinds"] = tf["subjinds"]
                 cluster["itctrialinfo"] = tf["trialinfo"]
+    if counts:
+        info["ntrials"] = counts
+    for measure in computed:
+        field = f"{measure}datatrials"
+        if field not in cluster:
+            trial_cache.pop(field, None)
     if savetrials:
-        trial_cache = {}
         if "erp" in computed:
             trial_cache["erpdatatrials"] = "baseline-corrected amplitude"
         if "spec" in computed:
             trial_cache["specdatatrials"] = _spec_trial_unit(specparams)
         if "ersp" in computed:
-            trial_cache["erspdatatrials"] = ersp_trial_unit(cluster["measureinfo"].get("erspparams", {}))
+            trial_cache["erspdatatrials"] = ersp_trial_unit(info.get("erspparams", {}))
         if "itc" in computed:
             trial_cache["itcdatatrials"] = "phase radians"
-        cluster["measureinfo"]["trial_cache"] = trial_cache
+    if trial_cache:
+        info["trial_cache"] = trial_cache
     return cluster
 
 
@@ -1060,8 +1127,9 @@ def _component_time_frequency(
 ) -> dict[str, Any]:
     settings = _ersp_settings(params)
     values: list[list[np.ndarray | None]] = []
-    angles = []
+    means: list[list[np.ndarray | None]] = []
     itc_values: list[list[np.ndarray | None]] = []
+    angles: list[list[np.ndarray | None]] = []
     powbase_values: list[list[np.ndarray | None]] = []
     times = None
     freqs = None
@@ -1070,6 +1138,7 @@ def _component_time_frequency(
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
         _log_component_dataset("ersp/itc", dataset_index, datasets)
         dataset_ersp = []
+        dataset_means = []
         dataset_itc = []
         dataset_angles = []
         dataset_powbase = []
@@ -1078,6 +1147,7 @@ def _component_time_frequency(
         for component_position, component_index in enumerate(selected):
             if not selection_mask[dataset_index, component_position]:
                 dataset_ersp.append(None)
+                dataset_means.append(None)
                 dataset_itc.append(None)
                 dataset_angles.append(None)
                 dataset_powbase.append(None)
@@ -1085,10 +1155,11 @@ def _component_time_frequency(
                 dataset_trial_phase.append(None)
                 continue
             result = _newtimef(acts[component_index, :, :], eeg, params, settings)
-            average, _, trials = _ersp_power(result, settings, savetrials)
+            average, mean, trials = _ersp_power(result, settings, savetrials)
             times = _check_axis(times, result.times, "time-frequency times")
             freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
             dataset_ersp.append(average)
+            dataset_means.append(mean)
             dataset_itc.append(np.abs(result.itc))
             dataset_angles.append(np.angle(result.itc))
             dataset_powbase.append(result.powbase)
@@ -1096,6 +1167,7 @@ def _component_time_frequency(
                 dataset_trial_power.append(trials)
                 dataset_trial_phase.append(np.angle(result.tfdata))
         values.append(dataset_ersp)
+        means.append(dataset_means)
         itc_values.append(dataset_itc)
         angles.append(dataset_angles)
         powbase_values.append(dataset_powbase)
@@ -1108,12 +1180,15 @@ def _component_time_frequency(
     output = {
         "erspparams": settings,
         "erspdata": _fill_missing_component_rows(values, tf_shape).tolist(),
+        "ntrials": [acts.shape[-1] for acts in activations],
         "itcangle": _fill_missing_component_rows(angles, tf_shape).tolist(),
         "itcdata": _fill_missing_component_rows(itc_values, tf_shape).tolist(),
         "powbase": _fill_missing_component_rows(powbase_values, (1, len(freqs))).tolist(),
         "times": np.asarray(times, dtype=float).tolist(),
         "freqs": np.asarray(freqs, dtype=float).tolist(),
     }
+    if needs_ersp_mean(settings):
+        output["erspmean"] = _fill_missing_component_rows(means, tf_shape).tolist()
     if savetrials:
         output.update(_component_trial_cache_metadata(datasets, trial_power, trial_phase))
     return output
@@ -1162,7 +1237,7 @@ def ersp_average(power: np.ndarray, times: Any, params: dict[str, Any]) -> np.nd
 
 
 def needs_ersp_mean(params: dict[str, Any]) -> bool:
-    """Keep power before cell correction for nondefault channel ERSPs."""
+    """Keep power before baseline correction for nondefault ERSPs."""
     return params["scale"] != "log" or params["basenorm"] != "off" or params["trialbase"] != "off"
 
 

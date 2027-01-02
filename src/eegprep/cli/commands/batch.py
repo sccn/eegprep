@@ -61,9 +61,10 @@ def run_batch(args: argparse.Namespace) -> dict[str, Any]:
                 input_path,
                 tmpdir,
                 output_root=Path(args.output_dir).expanduser() if args.output_dir else None,
-                overwrite=bool(args.overwrite),
             )
-            result = run_pipeline_config(config_path, dry_run=bool(args.dry_run), overwrite=bool(args.overwrite))
+            result = run_pipeline_config(
+                config_path, dry_run=bool(args.dry_run), overwrite=True if args.overwrite else None
+            )
         item = {
             "input": str(input_path),
             "status": result.get("status"),
@@ -95,7 +96,11 @@ def run_batch(args: argparse.Namespace) -> dict[str, Any]:
 def _resolve_inputs(args: argparse.Namespace) -> list[Path]:
     if args.bids_root:
         subjects = [_strip_prefix(subject, "sub") for subject in (args.subjects or [])]
-        return [Path(path) for path in bids_list_eeg_files(args.bids_root, subjects=subjects)]
+        try:
+            files = bids_list_eeg_files(args.bids_root, subjects=subjects)
+        except ValueError as exc:
+            raise EEGPrepCLIError("BIDS_VALIDATION_FAILED", str(exc), path=args.bids_root) from exc
+        return [Path(path) for path in files]
     return [Path(path).expanduser().resolve() for path in args.inputs]
 
 
@@ -105,7 +110,6 @@ def _write_input_config(
     tmpdir: str | Path,
     *,
     output_root: Path | None,
-    overwrite: bool,
 ) -> Path:
     config_path = Path(source_config).expanduser()
     if not config_path.exists():
@@ -128,7 +132,6 @@ def _write_input_config(
         config["output"]["directory"] = str(output_root / input_path.stem)
     else:
         _resolve_relative_output_paths(config["output"], config_path.parent)
-    config["output"]["overwrite"] = bool(config["output"].get("overwrite", False) or overwrite)
     target = Path(tmpdir) / "pipeline.yaml"
     target.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     return target

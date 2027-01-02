@@ -1,0 +1,3 @@
+STUDY plots now skip statistics for multiple clusters and, when single trial
+statistics are off, for one subject or selected components. ERSP and ITC
+plots always skip statistics for a single component.

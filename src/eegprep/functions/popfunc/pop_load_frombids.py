@@ -36,6 +36,18 @@ logger = logging.getLogger(__name__)
 event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code']
 
 
+def _label_column_as_trial_type(events):
+    for name in ("trial_type", "type"):
+        matches = [column for column in events.columns if column.lower() == name]
+        if matches:
+            source = name if name in matches else matches[0]
+            # A spare type field would overwrite the selected labels when extra fields are added.
+            if source != "type":
+                events = events.drop(columns="type", errors="ignore")
+            return events.rename(columns={source: "trial_type"})
+    return events
+
+
 def _event_type_text(value: Any) -> Any:
     if value is None:
         return ""
@@ -120,7 +132,9 @@ def pop_load_frombids(
           EEG file.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
-        types; if not set, will be inferred heuristically.
+        types. With ``eventtype="trial_type"``, each file uses ``trial_type``
+        first, then ``type`` if absent, ignoring header case. If no column
+        is specified, the importer infers it.
     infer_locations : bool or str or None
         Whether to infer channel locations if necessary from the
         channel labels (if 10-20 labeling system).
@@ -132,6 +146,11 @@ def pop_load_frombids(
         * ``str``: filename of a locations file to infer locations from. See
           files in ``resources/montages``; this can disambiguate alternative
           montages that use the same naming system.
+
+        If lookup runs with no existing positions, labels lose the first
+        hyphen and everything after it (e.g., ``Cz-REF`` becomes ``Cz``).
+        The suffix stays for EGI recordings identified by the loaded
+        metadata and when overriding existing positions.
     dtype : np.dtype
         The data type to use for the EEG data. With ``option_single`` set (the
         default), the returned data are single precision whatever this
@@ -150,6 +169,11 @@ def pop_load_frombids(
     -------
     EEG : dict
         A dictionary containing the EEG data and metadata.
+        After an event import, ``EEG["urevent"]`` keeps the rows in
+        ``events.tsv`` order, after the recording's events in ``"merge"``
+        and ``"append"`` modes. ``EEG["event"]`` is sorted by latency, with
+        ties in their original order. Each ``event["urevent"]`` points to the
+        original row, counting from 0 in EEGPrep and 1 in EEGLAB.
     Report : dict, optional
         optionally the import report to return, if desired.
     """
@@ -186,14 +210,17 @@ def pop_load_frombids(
     report['EEGFileHadEvents'] = len(EEG['event'])
     report['EventsFrom'] = os.path.relpath(filename, root)
 
+    metadata: Dict[str, Any] = {}
     if bidsmetadata:
         if verbose:
             logger.info("  applying BIDS metadata...")
         bids = import_optional_dependency("bids", feature="pop_load_frombids")
         layout: bids.BIDSLayout = layout_for_fpath(filename)
-        metadata: Dict[str, Any] = metadata_for_bids_file(layout, filename, include_entities=True)
+        metadata = metadata_for_bids_file(layout, filename, include_entities=True)
 
-        EEG['subject'] = metadata.get('subject', '')
+        # pop_importbids.m:735 stores the participants.tsv text, which has the sub- prefix.
+        subject = metadata.get('subject')
+        EEG['subject'] = f'sub-{subject}' if subject else ''
         if EEG['ref'] == 'unknown':
             EEG['ref'] = metadata.get('EEGReference', 'unknown')
         EEG['etc']['BIDS'] = metadata
@@ -435,6 +462,8 @@ def pop_load_frombids(
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
                 # Parsing onset text directly avoids rounding below a sample boundary before epoching.
                 events = read_bids_table(fo.path, dtype={'onset': str})
+                if eventtype == 'trial_type':
+                    events = _label_column_as_trial_type(events)
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
@@ -485,6 +514,9 @@ def pop_load_frombids(
                 if eventtype:
                     # restrict to the specified event type only
                     probe_columns = [eventtype]
+                    # bids_importeventfile.m:55 renames a lone type column before it looks for eventtype.
+                    if eventtype != 'type' and 'type' in events and 'trial_type' not in events:
+                        events = events.rename(columns={'type': 'trial_type'})
                 else:
                     probe_columns = event_type_columns
 
@@ -502,8 +534,8 @@ def pop_load_frombids(
                 else:
                     warning(
                         f"Your BIDS file {fo.filename} does not appear to contain "
-                        f"a column coding for the event type ({','.join(event_type_columns)}), "
-                        f"importing as ''. To avoid importing these dummy events and use only"
+                        f"a column coding for the event type ({','.join(probe_columns)}), "
+                        f"so no event label is read from it. To avoid importing these dummy events and use only "
                         f"the events in the EEG file itself (if any), pass the "
                         f"bidsevent=False option when using pop_load_frombids, "
                         f"or equivalently ApplyEvents=False when using bids_preproc()."
@@ -522,6 +554,13 @@ def pop_load_frombids(
                             del ev_extra[col]
                     except Exception:
                         pass
+
+                if report['EventTimingSource'] == 'sample':
+                    # bids_importeventfile.m:70-78 keeps one-based samples and leaves missing values empty.
+                    ev_extra['sample'] = [
+                        _blank_numeric(numeric_null) if np.isnan(value) else value + 1
+                        for value in events['sample'].to_numpy(dtype=float)
+                    ]
 
                 # filter out any events that are already in the EEG data structure itself
                 # noinspection PyBroadException
@@ -582,16 +621,14 @@ def pop_load_frombids(
                         EEG_events = np.asarray(EEG['event'], dtype=object).tolist() + new_events
                         EEG['event'] = np.array(EEG_events, dtype=object)
 
-                        # re-sort events by latency
-                        lats = [ev['latency'] for ev in EEG['event']]
-                        EEG['event'] = EEG['event'][np.argsort(lats)]
-
-                        # rewrite the urevent index since it'll have gotten scrambled
-                        for i, ev in enumerate(EEG['event']):
-                            ev['urevent'] = i
-
-                        # rewrite urevent itself
+                        # bids_importeventfile.m calls makeur before eventconsistency sorts by latency.
                         EEG['urevent'] = copy.deepcopy(EEG['event'])
+                        for i, original in enumerate(EEG['urevent']):
+                            original.pop('urevent', None)
+                            EEG['event'][i]['urevent'] = i
+
+                        lats = [ev['latency'] for ev in EEG['event']]
+                        EEG['event'] = EEG['event'][np.argsort(lats, kind='stable')]
 
                         logger.info(
                             f"Merged {count} events from the BIDS events file {fo.filename} "
@@ -641,6 +678,14 @@ def pop_load_frombids(
         _fill_missing_coordinates(EEG.get("chanlocs"), numeric_null)
     except ImportError:
         logger.info("eeg_checkchanlocs not available, skipping channel location check.")
+
+    # EEG-BIDS runs cleanlabels after eeg_checkchanlocs, except for EGI recordings.
+    if infer_locations and not have_coords:
+        manufacturer = str(metadata.get("Manufacturer", "")).lower()
+        model = str(metadata.get("ManufacturersModelName", "")).lower()
+        if "egi" not in manufacturer and "ges" not in model:
+            for channel in EEG["chanlocs"]:
+                channel["labels"] = channel["labels"].split("-", 1)[0]
 
     # Assign channel types based on channel labels (matching MATLAB's eeg_getchantype behavior)
     # Standard 10-20 channel names that should be classified as EEG
@@ -733,24 +778,17 @@ def pop_load_frombids(
     # Channel type keywords (from BIDS specification)
     type_keywords = ['EEG', 'MEG', 'MEGREF', 'SEEG', 'EMG', 'EOG', 'ECG', 'EKG', 'TRIG', 'GSR', 'PPG', 'MISC']
 
-    for i, ch in enumerate(EEG['chanlocs']):
+    for ch in EEG['chanlocs']:
         label = ch.get('labels', '')
         current_type = ch.get('type')
+        has_type = isinstance(current_type, str) and current_type and current_type.lower() not in ['n/a', 'nan']
 
-        # Skip if type is already properly assigned (not nan, not 'n/a', not empty)
-        if isinstance(current_type, str) and current_type and current_type.lower() not in ['n/a', 'nan']:
-            continue
-
-        assigned = False
-        for keyword in type_keywords:
-            if keyword.lower() in label.lower():
-                EEG['chanlocs'][i]['type'] = keyword
-                assigned = True
-                break
-
-        # If no keyword match, check if it's a standard 10-20 channel name
-        if not assigned and label.upper() in standard_eeg_channels_upper:
-            EEG['chanlocs'][i]['type'] = 'EEG'
+        # In eeg_getchantype.m, a type name in the label overrides an existing type.
+        keyword = next((name for name in type_keywords if name.lower() in label.lower()), None)
+        if keyword is not None:
+            ch['type'] = keyword
+        elif not has_type and label.upper() in standard_eeg_channels_upper:
+            ch['type'] = 'EEG'
 
     if return_report:
         return EEG, report

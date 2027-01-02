@@ -60,6 +60,10 @@ explicitly. New datasets are saved in one file.
 On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 ``.fdt`` inherits the permissions of the existing ``.set``.
+You need read and write access to an existing ``.set`` file and write access
+to any ``.fdt`` file you replace. These checks apply to regular files and
+the targets of symbolic links. If either check fails, ``pop_saveset``
+raises ``ValueError`` and leaves both files unchanged.
 
 ``pop_saveset`` writes MATLAB v6 ``.set`` files by default
 (``EEG_OPTIONS["option_saveversion6"] == 1``) and writes MATLAB v7.3 (HDF5)
@@ -197,6 +201,12 @@ epochs. For BrainVision ``.eeg`` data, select the accompanying
 ``.vhdr`` or ``.ahdr`` header with ``pop_loadbv``. For Neuroscan ``.eeg``
 files, use ``pop_loadeeg``. Its default includes accepted and rejected
 sweeps. The ``accept`` field identifies rejected (0) and accepted (1) sweeps.
+
+For both segmented and continuous MFF recordings, ``pop_mffimport`` reads
+electrode positions from ``coordinates.xml`` in the units of the file. Sensor
+257 is labeled ``E257`` even if its name is ``VREF``. If it is the reference,
+the dataset and each EEG channel have ``ref`` set to ``E257``. Fiducials are
+stored separately in ``chaninfo["nodatchans"]``.
 
 The F119 audit's File-IO comparison reports 1,193 trials and 5,960 events.
 The same recording contains 1,200 sweeps, including seven marked rejected.

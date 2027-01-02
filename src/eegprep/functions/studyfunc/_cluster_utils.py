@@ -72,11 +72,18 @@ def parent_component_layout(
     # EEGLAB can store subjects in a different order. Each score row follows its stored column.
     info = parent.get("measureinfo") or {}
     same_datasets = "dataset_ids" not in info or measures_match_datasets(parent, dataset_identities(study))
-    if same_datasets and np.size(parent.get("comps", [])) == len(comps) and comps:
+    if same_datasets and np.size(parent.get("comps", [])):
         stored: dict[tuple[int, ...], list[int]] = {}
         for column, comp in zip(cluster_dataset_columns(parent), parent["comps"], strict=True):
             stored.setdefault(tuple(column), []).append(comp)
-        if stored == selections:
+        # std_substudy with rmdat off removes dataset references but retains datasetinfo.
+        members = {dataset for column in stored for dataset in column}
+        remaining = {
+            tuple(dataset for dataset in group if dataset in members): selected
+            for group, selected in selections.items()
+            if members.intersection(group)
+        }
+        if stored == remaining:
             return parent["sets"], parent["comps"]
     return np.concatenate(blocks, axis=1).tolist(), comps
 

@@ -41,17 +41,26 @@ def std_createclust(
 
     preclustdata = np.asarray(pre.get("preclustdata", []), dtype=float)
     if preclustdata.size:
-        changed = preclustdata.shape[0] != comps.size
+        changed = False
         if parent_index == 1:
             if "sets" in pre and "preclustcomps" in pre:
-                prior_sets = pre["sets"]
+                prior_sets = np.asarray(pre["sets"])
                 prior_comps = [item["comp"] for item in pre["preclustcomps"]]
+                # With rmdat off, std_substudy leaves the full score matrix in etc.
+                if np.setdiff1d(np.arange(1, len(datasets) + 1), sets).size and prior_sets.shape[1] == len(
+                    preclustdata
+                ):
+                    included = np.isin(prior_sets, sets)
+                    keep = included.any(axis=0)
+                    prior_sets = np.where(included, prior_sets, np.nan)[:, keep]
+                    prior_comps = np.asarray(prior_comps)[keep]
+                    preclustdata = preclustdata[keep]
             else:
                 stored = cluster_list(original)[0]
                 prior_sets, prior_comps = stored["sets"], stored["comps"]
             changed |= not np.array_equal(prior_sets, sets, equal_nan=True)
             changed |= not np.array_equal(prior_comps, comps)
-        if changed:
+        if changed or preclustdata.shape[0] != comps.size:
             raise ValueError("Cluster membership changed. Run std_preclust again before assigning labels.")
     if labels.size != comps.size:
         raise ValueError("clusterind length must match the selected parent cluster components")
