@@ -485,6 +485,27 @@ def test_eeg_getdatact_names_the_float_file_unless_verbose_is_off(caplog):
     np.testing.assert_array_equal(from_path, data)
 
 
+@pytest.mark.parametrize("verbose", ["on", "off"])
+@pytest.mark.parametrize("stored_in", ["set", "icaact"])
+def test_eeg_getdatact_stored_activity_gives_no_float_file_message(stored_in, verbose, tmp_path, caplog):
+    original = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    path = tmp_path / original.name
+    shutil.copyfile(original.with_suffix(".fdt"), path.with_suffix(".fdt"))
+    activity = pop_loadset(original)["icaact"]
+    eeg = loadmat(original, mat_dtype=True)["EEG"]
+    if stored_in == "set":
+        eeg["icaact"][0, 0] = activity
+    else:
+        activity.astype("<f4").transpose(0, 2, 1).tofile(path.with_suffix(".icaact"))
+    savemat(path, {"EEG": eeg}, long_field_names=True)
+    caplog.clear()
+
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        result = eeg_getdatact(path, component=[1, 2, 3], verbose=verbose)
+    assert not [message for message in caplog.messages if message.startswith("Reading float file")]
+    np.testing.assert_allclose(result, activity[:3], rtol=1e-6)
+
+
 def test_eeg_getdatact_component_read_keeps_the_float_file_message(caplog):
     path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
     expected = eeg_getdatact(path, component=[1, 2, 3])

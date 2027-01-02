@@ -44,7 +44,8 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
         return_boundaries: Also return continuous boundary offsets.
         **kwargs: ``channel``, ``component``, ``rmcomps``, ``projchan``,
             ``trialindices``, ``samples``, ``interp``, ``reshape``, and
-            ``verbose``.
+            ``verbose``. With ``component``, stored activity gives no
+            ``Reading float file`` message.
 
     Returns:
         The selected data, optionally paired with continuous boundary offsets.
