@@ -174,6 +174,9 @@ contains a numeric array, that array is kept. Passing an integer or sequence as
 ``loadmode`` loads those 1-based channels and clears ICA fields that no longer
 describe the selected channel matrix.
 
+For every ``loadmode``, ``pop_loadset`` copies ``event.sample`` to
+``event.latency`` if the file has no ``latency`` field.
+
 Derived caches such as ``icaact`` are not managed by a separate lazy-storage
 layer, and EEGPrep does not provide multi-process write coordination for shared
 ``.fdt`` files.

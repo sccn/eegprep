@@ -168,6 +168,12 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
         if isinstance(EEG.get(key), dict):
             EEG[key] = [EEG[key]]
 
+    # pop_loadset.m lines 244-248: done for every loadmode, whatever check says.
+    events = EEG.get("event")
+    if events is not None and len(events) > 0 and "sample" in events[0] and "latency" not in events[0]:
+        for event in events:
+            event["latency"] = event["sample"]
+
     ur_indices_to_zero_based(EEG)
 
     # A full load runs eeg_checkset twice in pop_loadset.m:250-256. The first check
