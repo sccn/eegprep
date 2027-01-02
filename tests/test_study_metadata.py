@@ -845,7 +845,8 @@ def test_design_editor_keeps_selected_blank_condition(picked, expected):
     assert edited["design"][0]["variable"][0]["value"] == expected
 
 
-def test_std_makedesign_default_group_includes_unlabelled_subject(epochs):
+@pytest.mark.parametrize("reload_study", [False, True])
+def test_std_makedesign_default_group_includes_unlabelled_subject(epochs, tmp_path, reload_study):
     study, alleeg = pop_study(
         None,
         [
@@ -855,6 +856,9 @@ def test_std_makedesign_default_group_includes_unlabelled_subject(epochs):
         ],
     )
     study = std_makedesign(study, alleeg, 1, variable1="condition")
+    if reload_study:
+        pop_savestudy(study, alleeg, filename="groups.study", filepath=tmp_path)
+        study, _ = pop_loadstudy("groups.study", filepath=tmp_path, load_datasets="off")
     condition, group = study["design"][0]["variable"]
     assert condition["pairing"] == "on"
     assert group["label"] == "group"
@@ -866,7 +870,7 @@ def test_std_makedesign_default_group_includes_unlabelled_subject(epochs):
         std_erpplot(study, alleeg, channels=["Cz"], noplot="on")
 
 
-def test_erp_cells_include_unlabelled_subjects(epochs):
+def test_erp_cells_include_unlabelled_subjects(epochs, tmp_path):
     datasets = [
         dict(epochs, subject=f"S{i}", condition=condition, data=epochs["data"] * i)
         for i, condition in enumerate(["pre", "", "pre", ""], start=1)
@@ -886,6 +890,15 @@ def test_erp_cells_include_unlabelled_subjects(epochs):
     assert [cell.shape[-1] for cell in cells] == [2, 2]
     np.testing.assert_array_equal(cells[0], erps[[1, 3]].T)
     np.testing.assert_array_equal(cells[1], erps[[0, 2]].T)
+
+    pop_savestudy(study, alleeg, filename="conditions.study", filepath=tmp_path)
+    loaded, _ = pop_loadstudy("conditions.study", filepath=tmp_path, load_datasets="off")
+    loaded, alleeg = std_precomp(loaded, alleeg, ["Cz"], erp="on")
+    _, reloaded_cells, *_ = std_erpplot(loaded, alleeg, channels=["Cz"], noplot="on")
+    for before, after in zip(cells, reloaded_cells, strict=True):
+        np.testing.assert_array_equal(after, before)
+    rebuilt = std_rebuilddesign(loaded, alleeg)
+    assert rebuilt["design"][0]["variable"][0]["value"] == [[""], "pre"]
 
 
 @pytest.mark.parametrize("values", [[""], ["", "pre"], ["pre", ""]])

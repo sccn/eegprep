@@ -124,6 +124,8 @@ path with ``savemode='resave'`` writes MATLAB. In both formats,
 component clusters on disk. The returned ``STUDY`` keeps those measures.
 ``pop_loadstudy`` reads MATLAB and JSON, decodes MATLAB character arrays as
 Latin-1, and rebases dataset paths when the STUDY directory has moved.
+When you reopen a MATLAB STUDY, a blank text level stays blank and a blank
+selected as a category stays nested in its own list.
 
 .. code-block:: python
 
