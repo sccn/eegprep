@@ -839,6 +839,49 @@ def test_import_dialog_subject_history_replays_the_same_participants(tmp_path):
         pop_importbids(root, subjects=[3])
 
 
+@pytest.mark.parametrize(
+    ("participants", "folders", "subjects", "expected"),
+    [
+        (["S01", "S02"], ["S01", "S02"], None, ["S01", "S02"]),
+        (["S01", "S02"], ["S01", "S02"], [1], ["S01"]),
+        (["S01", "S02"], ["S01", "S02"], [2], ["S02"]),
+        (["S01", "sub-02"], ["S01", "sub-02"], None, ["S01", "sub-02"]),
+        (["S01", "sub-code"], ["S01", "S03", "code"], None, ["S01"]),
+        (["001", "002"], ["001", "002"], None, ["001", "002"]),
+        (["S01"], ["S01/ses-pre"], None, ["S01/ses-pre"]),
+    ],
+)
+@pytest.mark.parametrize("relative", [False, True])
+def test_import_listed_participant_folders(tmp_path, monkeypatch, participants, folders, subjects, expected, relative):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Rest", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text("participant_id\n" + "\n".join(participants) + "\n", encoding="utf-8")
+    samples = {}
+    for i, folder in enumerate(folders):
+        path = Path(folder) / "eeg" / f"{folder.replace('/', '_')}_task-rest_eeg.set"
+        (root / path).parent.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"] += i * 100
+        samples[folder] = eeg["data"]
+        pop_saveset(eeg, root / path)
+
+    output = tmp_path / "out"
+    if relative:
+        output.mkdir()
+        monkeypatch.chdir(output)
+        root = Path("../bids")
+    study, alleeg, command = pop_importbids(root, outputdir=output, subjects=subjects, return_com=True)
+    for records in (alleeg, study["datasetinfo"]):
+        assert [row["subject"] for row in records] == [Path(name).parts[0] for name in expected]
+    if subjects:
+        assert f"'subjects', {subjects}" in command
+    for folder, eeg in zip(expected, alleeg, strict=True):
+        path = output / folder / "eeg" / eeg["filename"]
+        assert Path(eeg["filepath"]) == path.parent
+        np.testing.assert_array_equal(pop_loadset(path)["data"], samples[folder])
+
+
 def test_unlabelled_bids_round_trip(tmp_path):
     root = tmp_path / "bids"
     folder = root / "sub-02" / "eeg"
