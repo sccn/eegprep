@@ -92,6 +92,7 @@ def test_pop_loadset_reports_damage_inside_a_full_length_file(tmp_path, kind, st
     [
         ((), ""),
         (("loadmode", "all"), ", 'loadmode', 'all'"),
+        (("loadmode", []), ", 'loadmode', []"),
         (("verbose", "off"), ", 'verbose', 'off'"),
         (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
         (("loadmode", "info"), ", 'loadmode', 'info'"),
@@ -826,7 +827,7 @@ def test_urchan_round_trip_tracks_original_channels(tmp_path, version, with_orig
         assert all("urchan" not in chan for chan in loaded["chanlocs"])
 
 
-@pytest.mark.parametrize("loadmode", [None, "all", "info", [1, 2]])
+@pytest.mark.parametrize("loadmode", [None, "all", [], "info", [1, 2]])
 @pytest.mark.parametrize("missing", [False, True])
 def test_urchan_when_originals_are_empty_or_missing(tmp_path, loadmode, missing):
     source = scipy.io.loadmat("sample_data/eeglab_data.set")["EEG"][0, 0]
@@ -840,7 +841,10 @@ def test_urchan_when_originals_are_empty_or_missing(tmp_path, loadmode, missing)
     loaded = pop_loadset(path, loadmode=loadmode)
     assert loaded["urchanlocs"].size == 0
     assert len(loaded["chanlocs"]) == (2 if loadmode == [1, 2] else 32)
-    if missing and loadmode not in (None, "all"):
+    if loadmode == []:
+        assert loaded["nbchan"] == 32
+        np.testing.assert_array_equal(loaded["data"], eeg["data"])
+    if missing and loadmode not in (None, "all", []):
         assert [chan["urchan"] for chan in loaded["chanlocs"]] == list(range(loaded["nbchan"]))
     else:
         assert all("urchan" not in chan for chan in loaded["chanlocs"])

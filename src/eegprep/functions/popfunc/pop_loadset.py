@@ -54,7 +54,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
         is already absolute. With no file name, a file chooser opens.
     loadmode : {"all", "info"} or int or sequence of int, optional
         Load all data, metadata without sample data, or selected channels.
-        Channel numbers are 1-based, as in EEGLAB.
+        Channel numbers are 1-based, as in EEGLAB. An empty list loads all channels.
     verbose : {"on", "off"}, optional
         Log the file path at INFO level before loading it (default "on").
     return_com : bool, optional
@@ -172,7 +172,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
 
     # A full load runs eeg_checkset twice in pop_loadset.m:250-256. The first check
     # supplies missing urchanlocs, so the second sees an empty table.
-    if loadmode in (None, "all"):
+    if not info_only and not channel_selection:
         EEG.setdefault("urchanlocs", [])
     EEG = eeg_checkset(EEG)
     if channel_selection:
@@ -264,7 +264,7 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
             raise ValueError("loadmode must be 'all', 'info', or 1-based channel indices")
     elif loadmode is not None:
         loadmode = parse_numeric_sequence(loadmode, dtype=int)
-        if not loadmode or any(index < 1 for index in loadmode):
+        if any(index < 1 for index in loadmode):
             raise ValueError("loadmode channel indices must be positive and 1-based")
     memmap = options.pop("memmap", memmap)
     options.pop("check", None)

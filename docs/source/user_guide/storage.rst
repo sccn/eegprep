@@ -176,7 +176,7 @@ the samples loads it. While the data remains on disk, ``icaact`` and the ICA
 weights stay as stored. If the sidecar is missing and the ``.set`` already
 contains a numeric array, that array is kept. Passing an integer or sequence as
 ``loadmode`` loads those 1-based channels and clears ICA fields that no longer
-describe the selected channel matrix.
+describe the selected channel matrix. An empty list loads all channels.
 
 Derived caches such as ``icaact`` are not managed by a separate lazy-storage
 layer, and EEGPrep does not provide multi-process write coordination for shared

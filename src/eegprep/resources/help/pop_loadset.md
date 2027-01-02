@@ -31,7 +31,7 @@ samples loads it, and `icaact` and the ICA weights stay as stored until then.
 A numeric array already stored in the `.set` is loaded even if `datfile` names
 a missing `.fdt`. An integer or sequence loads only those channels using
 EEGLAB's 1-based channel numbers and clears the ICA fields, which no longer
-describe the selected channel matrix.
+describe the selected channel matrix. An empty list loads all channels.
 
 A length-1 channel, sample, or trial axis is kept. A one-channel recording
 reloads as `(1, pnts)`, and a one-component or one-channel ICA matrix stays
