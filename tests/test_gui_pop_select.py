@@ -116,7 +116,7 @@ class PopSelectGuiTests(unittest.TestCase):
         self.assertEqual([chan["labels"] for chan in out["chanlocs"]], ["Fz", "Cz"])
         self.assertNotIn("There was an issue storing removed channels", stdout.getvalue())
         self.assertEqual([chan["labels"] for chan in out["chaninfo"]["removedchans"]], ["HEOG", "VEOG"])
-        self.assertEqual(com, "EEG = pop_select( EEG, 'channel', {'Fz' 'Cz'});")
+        self.assertEqual(com, "EEG = pop_select( EEG, 'channel',{'Fz','Cz'});")
 
     def test_gui_numeric_channels_keep_one_based_history(self):
         class Renderer:
@@ -137,7 +137,7 @@ class PopSelectGuiTests(unittest.TestCase):
         out, com = pop_select(_eeg(), gui=True, renderer=Renderer(), return_com=True)
 
         self.assertEqual([chan["labels"] for chan in out["chanlocs"]], ["Fz", "Cz", "HEOG"])
-        self.assertEqual(com, "EEG = pop_select( EEG, 'channel', [1 2 3]);")
+        self.assertEqual(com, "EEG = pop_select( EEG, 'channel',[1 2 3]);")
 
     def test_gui_channel_range_error_preserves_one_based_number(self):
         class Renderer:
@@ -174,7 +174,7 @@ class PopSelectGuiTests(unittest.TestCase):
 
         self.assertEqual(out["trials"], 2)
         self.assertEqual(out["data"].shape, (4, 10, 2))
-        self.assertEqual(com, "EEG = pop_select( EEG, 'trial', [1 3]);")
+        self.assertEqual(com, "EEG = pop_select( EEG, 'trial',[1 3]);")
 
 
 if __name__ == "__main__":

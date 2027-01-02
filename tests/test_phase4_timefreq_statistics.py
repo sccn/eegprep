@@ -55,7 +55,7 @@ from eegprep.functions.timefreqfunc.newtimef import (
     _thresholds_by_frequency,
 )
 from eegprep.functions.timefreqfunc.newtimef import newtimef
-from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
+from eegprep.functions.timefreqfunc.newtimefbaseln import _newtimefbaseln_list, newtimefbaseln
 from eegprep.functions.timefreqfunc.rsadjust import rsadjust
 from eegprep.functions.timefreqfunc.rsfit import rsfit
 from eegprep.functions.timefreqfunc.rsget import rsget
@@ -249,6 +249,78 @@ def test_reference_newtimef_original_baseline_formulas(eeglab_backend):
         assert np.all(np.abs(expected - actual) < 1e-8)
 
 
+@pytest.fixture
+def baseline_conditions():
+    times = np.array([-300, -200, -100, 100, 200])
+    x = np.array([1, 2, 3, 6, 8]).reshape(1, 5, 1)
+    y = np.array([2, 4, 6, 10, 12]).reshape(1, 5, 1)
+    return times, np.concatenate([x, 2 * x], axis=2), np.concatenate([y, 3 * y], axis=2)
+
+
+def test_newtimefbaseln_shared_subject_baselines(baseline_conditions):
+    times, a, b = baseline_conditions
+    originals = [a.copy(), b.copy()]
+    corrected, indices, bases = newtimefbaseln([a, b], times, baseline=0, commonbase="on", singletrials="off")
+    assert isinstance(corrected, list) and len(corrected) == 2
+    assert isinstance(bases, list)
+    np.testing.assert_array_equal(indices, [0, 1, 2])
+    np.testing.assert_array_equal(bases, [5.5, 5.5])
+    for result, original in zip(corrected, originals, strict=True):
+        np.testing.assert_array_equal(result, original / [3, 8])
+    np.testing.assert_array_equal([a, b], originals)
+
+
+def test_newtimefbaseln_single_condition(baseline_conditions):
+    times, a, _ = baseline_conditions
+    for power in (a, a.tolist()):
+        result, _, base = newtimefbaseln(power, times, commonbase="on", singletrials="off")
+        assert isinstance(result, np.ndarray) and isinstance(base, np.ndarray)
+        assert result[0, 3, 0] == 3.0
+    results, _, bases = newtimefbaseln([a], times, commonbase="on", singletrials="off")
+    assert isinstance(results, list) and isinstance(bases, list)
+    np.testing.assert_array_equal(results, [result])
+    np.testing.assert_array_equal(bases, [base])
+
+
+@pytest.mark.parametrize("function", [newtimefbaseln, _newtimefbaseln_list])
+@pytest.mark.parametrize("first,second", [(1, 2), (2, 1), (2, 3), (2, 2)])
+def test_newtimefbaseln_mismatched_dimensions(baseline_conditions, function, first, second):
+    times, a, b = baseline_conditions
+    if second == 3:
+        b = np.concatenate([b, b[:, :, :1]], axis=2)
+    if first == second:
+        b = np.concatenate([b, b], axis=0)
+    with pytest.raises(ValueError, match=rf"newtimefbaseln:SubjectCount.*\[{first} {second}\]"):
+        function(
+            [a[:, :, :first], b[:, :, :second]],
+            times,
+            baseline=0,
+            powbase=None,
+            basenorm="off",
+            commonbase="on",
+            singletrials="off",
+            trialbase="off",
+        )
+
+
+@pytest.mark.parametrize(
+    "control",
+    [dict(commonbase="off"), dict(singletrials="on"), dict(baseline=np.nan), dict(powbase=2), dict(trialbase="on")],
+)
+def test_newtimefbaseln_unequal_counts_allowed(baseline_conditions, control):
+    times, a, b = baseline_conditions
+    options = dict(commonbase="on", singletrials="off", baseline=0)
+    options.update(control)
+    result, _, _ = newtimefbaseln([a[:, :, :1], b], times, **options)
+    assert [item.shape for item in result] == [(1, 5, 1), (1, 5, 2)]
+
+
+def test_newtimefbaseln_trialbase_full_checks_subjects(baseline_conditions):
+    times, a, b = baseline_conditions
+    with pytest.raises(ValueError, match=r"newtimefbaseln:SubjectCount.*\[1 2\]"):
+        newtimefbaseln([a[:, :, :1], b], times, commonbase="on", singletrials="off", trialbase="full")
+
+
 def test_newtimef_upstream_fft_wavelet_and_baseline_formulas_match_exactly():
     data = np.random.RandomState(0).rand(100, 10)
     output_times = np.arange(20, 81, 10) * 10
@@ -391,6 +463,35 @@ def test_newtimef_supplied_powbase_shifts_ersp_by_db_offset():
     # the supplied dB spectrum round-trips (dB -> linear on input, linear -> dB on return)
     np.testing.assert_allclose(np.ravel(base0.powbase), np.zeros(nfreq), atol=1e-9)
     np.testing.assert_allclose(np.ravel(base3.powbase), np.full(nfreq, 3.0), rtol=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("options", "fifth", "limits"),
+    [
+        ({}, 30.455951, (0.188404, 42.483189)),
+        ({"trialbase": "on"}, 1.0, (2 / 3, 4 / 3)),
+        ({"trialbase": "full"}, 0.267941, (-0.300733, 0.573864)),
+        ({"baseline": np.nan}, 0.0, (-428.794568, 1758.652417)),
+        ({"trialbase": "on", "baseline": np.nan}, 0.0, (2 / 3, 4 / 3)),
+        ({"baseline": np.nan, "scale": "abs"}, 0.0, (-428.794568, 1758.652417)),
+    ],
+)
+def test_newtimef_baseline_spectrum_panel(epochs, options, fifth, limits):
+    result = newtimef(
+        np.asarray(epochs["data"], dtype=float)[:1],
+        epochs["pnts"],
+        [epochs["xmin"] * 1000, epochs["xmax"] * 1000],
+        epochs["srate"],
+        [3, 0.5],
+        plotitc="off",
+        **options,
+    )
+    try:
+        panel = next(ax for ax in result.figure.axes if ax.get_ylabel() == "Frequency (Hz)")
+        np.testing.assert_allclose(panel.lines[0].get_xdata()[4], fifth, rtol=1e-6, atol=5e-7)
+        np.testing.assert_allclose(panel.get_xlim(), limits, rtol=1e-6, atol=5e-7)
+    finally:
+        plt.close(result.figure)
 
 
 def test_newtimef_baseline_forms_control_powbase_units():

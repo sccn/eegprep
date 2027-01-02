@@ -1,0 +1,3 @@
+On macOS and Linux, ``pop_saveset`` now raises ``ValueError`` and leaves existing
+``.set`` and ``.fdt`` files unchanged if either file to be replaced lacks write permission
+or the ``.set`` file lacks read permission.

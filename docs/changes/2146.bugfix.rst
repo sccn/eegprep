@@ -1,0 +1,3 @@
+When several datasets are selected and any component is flagged,
+``pop_subcomp`` now asks whether to remove the flagged components
+instead of opening the component list.

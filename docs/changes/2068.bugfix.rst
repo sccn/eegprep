@@ -1,0 +1,2 @@
+In single trial recordings, ``eeg_checkset(EEG, "eventconsistency")`` now
+removes events with a nonempty text epoch before clearing the epoch field.

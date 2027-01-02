@@ -490,7 +490,7 @@ def test_get_eeglab_matlab_session_runs_in_single_precision():
         pytest.skip(f"MATLAB not available: {exc}")
     require_single_precision(eeglab.engine)
     if not fixtures.matlab_has_display():
-        assert eeglab.engine.eval("feature('ShowFigureWindows')") == 0
+        assert eeglab.engine.eval("feature('ShowFigureWindows')", nargout=1) == 0
 
 
 def test_stale_continuous_trials_survive_the_matlab_roundtrip():
