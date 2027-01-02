@@ -532,7 +532,15 @@ For ``std_erspplot`` and ``std_itcplot``, set ``maskdata="on"`` to show
 nonsignificant pixels as zero. Set a finite ``threshold`` and turn on either
 ``condstats`` or ``groupstats``. With both on, EEGPrep warns and draws the
 full images without outlines. Masking leaves the returned data unchanged.
-By default, masked panels share symmetric color limits.
+
+Condition, group and individual subject panels share one color scale
+centered on zero, with or without masking. For a single channel, the
+largest absolute subject value in the selected time and frequency range
+sets the limits after any masking. Without masking, several channels are
+first combined for each subject with ``averagemode``, and a component
+cluster uses its mean image. If all values are zero, the scale runs
+from −1 to 1. To set the scale yourself, use ``ersplim`` for ERSP or
+``itclim`` for ITC. An explicit ``caxis`` overrides either setting.
 
 In designs with multiple conditions and groups, ``effect="main"`` (the
 default) uses one mask for the selected factor across all panels.
