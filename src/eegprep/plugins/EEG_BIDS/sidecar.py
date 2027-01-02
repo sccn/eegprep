@@ -5,6 +5,7 @@ from __future__ import annotations
 from io import StringIO
 import json
 from pathlib import Path
+import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -53,6 +54,22 @@ def read_bids_table(
         dtype=dtype,
         converters=dict.fromkeys(text_columns, str),
     )
+
+
+def read_bids_events(path: str | Path, *, dtype: dict[str, type] | None = None) -> pd.DataFrame:
+    """Return a BIDS events TSV, preserving literal text and blanks in text and mixed columns."""
+    import pandas as pd
+
+    # Like loadtxt.m, ignore trailing tabs before pandas can infer an index from the onset.
+    text = re.sub(r"\t+(?=\r?$)", "", read_bids_text(path), flags=re.MULTILINE)
+    missing = ("n/a", "N/a", "n/A", "N/A")
+    table = pd.read_csv(StringIO(text), sep="\t", index_col=False, dtype=dtype, na_values=missing)
+    raw = pd.read_csv(StringIO(text), sep="\t", index_col=False, dtype=str, na_filter=False)
+    for name in table.columns:
+        # Like bids_loadfile.m, preserve text that pandas treats as missing.
+        if name not in (dtype or ()) and any(isinstance(value, str) for value in table[name]):
+            table[name] = table[name].astype(object).mask(table[name].isna(), raw[name])
+    return table
 
 
 def read_bids_json(path: str | Path) -> dict[str, Any]:
