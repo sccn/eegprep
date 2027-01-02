@@ -14,9 +14,14 @@ Inputs:
 
 Graphical interface:
 
-Calling `pop_subcomp(EEG)` opens a compact EEGLAB-style dialog. The first
-field lists components to remove. The second field lists components to retain
+In the manual component dialog, the first field lists components to remove.
+The second field lists components to retain
 and overrides the removal field when filled.
+
+If you select several datasets and at least one component is flagged,
+EEGPrep asks whether to remove the flagged components. **Cancel** changes
+nothing. **Yes** removes each dataset's flagged components. If a dataset's
+flags are all false, EEGPrep rebuilds its data from all its components.
 
 Behavior:
 

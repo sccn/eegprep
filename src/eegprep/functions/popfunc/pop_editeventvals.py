@@ -275,6 +275,7 @@ def _apply_options(EEG: dict[str, Any], options: list[tuple[str, Any]]) -> dict[
     events = events_as_list(output.get("event"))
     if not events:
         raise ValueError("Getevent: cannot deal with empty event structure")
+    skip_event_check = False
     for key, value in options:
         action = str(key).lower()
         if action in {"changefield", "assign"}:
@@ -294,10 +295,14 @@ def _apply_options(EEG: dict[str, Any], options: list[tuple[str, Any]]) -> dict[
             _allocate_inserted_urevent(output, events, insert_position)
         elif action == "sort":
             events = _sort_events(events, value)
+            # Like noeventcheck in pop_editeventvals.m, preserve the order for the whole call.
+            skip_event_check = True
         else:
             raise ValueError(f"Unsupported pop_editeventvals action: {key}")
-    output["event"] = events
+    output["event"] = np.asarray(events, dtype=object)
     output["saved"] = "no"
+    if skip_event_check:
+        return output
     return eeg_checkset(output, "eventconsistency")
 
 
