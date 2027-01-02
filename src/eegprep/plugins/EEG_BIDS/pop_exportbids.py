@@ -17,7 +17,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._file_io import channel_labels, events_to_records, write_json
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
-from eegprep.plugins.EEG_BIDS.bids_info import bids_edits, bids_section
+from eegprep.plugins.EEG_BIDS.bids_info import bids_edits, bids_section, matlab_bids_name
 
 
 EVENT_SIDECAR_DEFAULTS = {
@@ -588,8 +588,10 @@ def _write_participants(path: Path, datasets: list[dict[str, Any]], subjects: li
             if field not in extra_fields:
                 extra_fields.append(field)
             if imported and isinstance(value, float):
-                if not np.isfinite(value):
+                if np.isnan(value):
                     value = "n/a"
+                elif np.isinf(value):
+                    value = _matlab_num2str(value)
                 else:
                     value = str(int(value)) if value.is_integer() else f"{value:.10f}"
             row[field] = value
@@ -599,10 +601,15 @@ def _write_participants(path: Path, datasets: list[dict[str, Any]], subjects: li
         if field != "participant_id" and any(field in row for row in rows):
             fields.append(field)
     with path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", extrasaction="ignore", lineterminator="\n")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({field: row.get(field, "n/a") for field in fields})
+        if imported:
+            # bids_export.m writes literal quotes and tabs without CSV escaping.
+            stream.write("\t".join(fields) + "\n")
+            for row in rows:
+                stream.write("\t".join(str(row.get(field, "n/a")) for field in fields) + "\n")
+        else:
+            writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", restval="n/a", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
     _write_participants_json(path.with_suffix(".json"), fields, datasets, imported=imported)
 
 
@@ -808,6 +815,12 @@ def _write_participants_json(path: Path, fields: list[str], datasets: list[dict[
     if imported:
         allowed = ("LongName", "Levels", "Description", "Units", "TermURL")
         for field in fields:
+            name = matlab_bids_name(field)
+            if name in overrides and name not in fields:
+                raise ValueError(
+                    f"pop_exportbids: {path.name} field {name!r} has no corresponding column in participants.tsv. "
+                    f"Rename {field!r} to {name!r} in the participant table."
+                )
             entry = overrides.get(field, {})
             filtered = {key: entry[key] for key in allowed if entry.get(key)}
             if filtered:

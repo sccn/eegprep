@@ -9,6 +9,9 @@ in `gInfo`, the participant header and row in `pInfo`, column descriptions in
 fields. Subjects follow the order in `participants.tsv`. Use
 `bidsmetadata=False` to skip importing this metadata.
 
+With BIDS metadata enabled, `EEG["subject"]` holds the BIDS folder name,
+such as `sub-02`, and `EEG["etc"]["BIDS"]["subject"]` holds the label `02`.
+
 Usage:
 
 ```python
@@ -24,7 +27,10 @@ raw BIDS folder is not modified. The File menu import shows the options
 dialog first: study name, channel locations, the events column used as the
 event type, and optional task, session, run, and subject filters. The event
 type popup lists fields from visible `events.tsv` files with `value` first.
-It excludes onset, duration, sample, stim_file and response_time. Without an
+The menu lists `trial_type` and `type` in any letter case as one choice,
+`trial_type`. Choosing it reads `trial_type` in each file or `type` if
+that file has no `trial_type` column.
+The menu excludes onset, duration, sample, stim_file and response_time. Without an
 event type field, BIDS event import starts unchecked and the popup shows `n/a`. Those task,
 session, run, and recording choices are a popup and listboxes filled by
 scanning the folder. "Import only the following participant indices" takes

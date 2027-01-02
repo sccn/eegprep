@@ -1,8 +1,7 @@
 """BIDS metadata shared by import, the metadata editors and export."""
 
-import csv
+import re
 from copy import deepcopy
-from io import StringIO
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +12,35 @@ from eegprep.plugins.EEG_BIDS.bids import layout_for_fpath, metadata_for_bids_fi
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_text
 
 
+# bids_loadfile.m protects tabs only within a complete quoted cell on one line.
+_PARTICIPANT_CELL = re.compile(r'(?:^|\t)("(?:[^"]|"")*"(?=\t|$)|[^\t]*)')
+
+
+def matlab_bids_name(key: str) -> str:
+    """Convert a JSON key to the field name used by MATLAB jsondecode."""
+    name = re.sub(r"\s+([a-z]?)", lambda match: match[1].upper(), key.strip())
+    # MATLAB replaces each UTF-16 code unit, so a surrogate pair gives two underscores.
+    name = re.sub(r"[\U00010000-\U0010ffff]", "__", name)
+    name = re.sub(r"[^a-zA-Z0-9_]", "_", name)
+    return name if name and name[0].isalpha() else "x" + name
+
+
 def matlab_bids_values(value):
     """Keep JSON field names and string cells intact when writing a MATLAB struct."""
     if isinstance(value, dict):
-        return {
-            ("x" + k if k.startswith("_") or k[:1].isdigit() else k): matlab_bids_values(v) for k, v in value.items()
-        }
+        names = [matlab_bids_name(key) for key in value]
+        reserved = set(names)
+        result = {}
+        for name, item in zip(names, value.values(), strict=True):
+            if name in result:
+                # jsondecode reserves other keys before adding numeric suffixes.
+                index = 1
+                while f"{name}_{index}" in reserved:
+                    index += 1
+                name = f"{name}_{index}"
+                reserved.add(name)
+            result[name] = matlab_bids_values(item)
+        return result
     if isinstance(value, list):
         if all(isinstance(item, str) for item in value):
             return np.asarray(value, dtype=object).reshape(-1, 1)
@@ -35,13 +57,33 @@ def _read_json(path):
         raise ValueError(f"Cannot read {path}: {exc}") from exc
 
 
+def _participant_value(text: str) -> float | str:
+    # loadtxt.m retains the text when str2double returns NaN, including literal "nan".
+    number = text.replace(",", "").strip()
+    if "_" in number or not number.isascii() or number.lower().endswith("infinity"):
+        return text
+    try:
+        value = float.fromhex(number) if number.lower().startswith(("0x", "+0x", "-0x")) else float(number)
+    except OverflowError:
+        return -np.inf if number.startswith("-") else np.inf
+    except ValueError:
+        return text
+    return text if np.isnan(value) else value
+
+
 def _participant_rows(root):
     path = root / "participants.tsv"
-    table = list(csv.reader(StringIO(read_bids_text(path)), delimiter="\t")) if path.is_file() else []
+    lines = read_bids_text(path).splitlines() if path.is_file() else []
+    table = [_PARTICIPANT_CELL.findall(line) for line in lines if line]
     if not table:
         return ["participant_id"], {}
     header, *rows = table
-    rows = [row[: len(header)] for row in rows if row]
+    if "participant_id" not in header:
+        raise ValueError(
+            f"pop_importbids: Cannot find participant_id column in {path}. "
+            "Add a participant_id column with the sub-* folder names."
+        )
+    rows = [row[: len(header)] for row in rows]
     id_index = header.index("participant_id")
     for row in rows:
         row.extend([""] * (len(header) - len(row)))
@@ -52,9 +94,8 @@ def _participant_rows(root):
         for row in rows:
             if row[index].lower() == "n/a":
                 continue
-            try:
-                row[index] = float(row[index])
-            except ValueError:
+            row[index] = _participant_value(row[index])
+            if isinstance(row[index], str):
                 numeric = False
         # bids_loadfile.m decides how to interpret n/a using the entire column.
         for row in rows:
