@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from copy import deepcopy
+import logging
 from pathlib import Path
 from typing import Any
 import warnings
@@ -15,7 +16,9 @@ from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc.eeg_interp import eeg_interp
-from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_loadset import _load_dataset, pop_loadset
+
+logger = logging.getLogger(__name__)
 
 
 def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwargs: Any) -> Any:
@@ -29,7 +32,9 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     default the result has shape ``(signals, samples, trials)``; pass
     ``reshape="2d"`` to concatenate trials along the sample axis.
     A missing, empty, or ``None`` ``icaact`` is computed from the ICA
-    weights and sphere.
+    weights and sphere. Reading a ``.fdt`` or ``.dat`` sample file logs
+    ``Reading float file '<path>'...`` at INFO level unless ``verbose="off"``
+    is passed. Reads for component extraction keep the message.
 
     Args:
         EEG: One EEG dictionary, a ``.set`` path, or a sequence of datasets.
@@ -37,7 +42,8 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
         return_boundaries: Also return continuous boundary offsets.
         **kwargs: ``channel``, ``component``, ``rmcomps``, ``projchan``,
             ``trialindices``, ``samples``, ``interp``, ``reshape``, and
-            ``verbose``.
+            ``verbose``. With ``component``, stored activity gives no
+            ``Reading float file`` message.
 
     Returns:
         The selected data, optionally paired with continuous boundary offsets.
@@ -72,14 +78,20 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     if _is_dataset_sequence(EEG):
         data, boundaries = _concatenate_datasets(list(EEG), options)
     else:
-        dataset = pop_loadset(EEG) if isinstance(EEG, (str, Path)) else EEG
+        dataset = EEG
+        activity_file = None
+        if isinstance(EEG, (str, Path)):
+            log_float_file = verbose == "on" and is_empty_value(options.get("component"))
+            dataset, activity_file = _load_dataset(str(Path(EEG)), log_float_file=log_float_file)
         if not isinstance(dataset, dict):
             raise TypeError("EEG must be a dataset dictionary, .set path, or sequence of datasets")
-        data, boundaries = _extract_one(dataset, options)
+        data, boundaries = _extract_one(dataset, options, activity_file)
     return (data, boundaries) if return_boundaries else data
 
 
-def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:
+def _extract_one(
+    EEG: dict[str, Any], options: dict[str, Any], activity_file: Path | None = None
+) -> tuple[np.ndarray, np.ndarray]:
     pnts, trials = _metadata_dimensions(EEG)
     channels = _indices(options.get("channel"), name="channel")
     components = _indices(options.get("component"), name="component")
@@ -91,9 +103,10 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
     if components:
         if interpolation_locations is not None:
             raise ValueError("interp cannot be used with component extraction")
+        _log_activity_file(EEG, activity_file)
         selected = _component_data(EEG, None, components, pnts, trials)
     else:
-        data3d = _as_3d(dataset_data(EEG), pnts, trials)
+        data3d = _as_3d(dataset_data(EEG, verbose=str(options.get("verbose", "on")).lower() == "on"), pnts, trials)
         select_after_interpolation = interpolation_locations is not None
         channel_indices = (
             list(range(data3d.shape[0]))
@@ -127,8 +140,17 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
     return selected, _continuous_boundaries(EEG, options.get("samples"))
 
 
-def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
-    """Return the samples of a dataset, read from disk when ``data`` is a file name or ``'in set file'``."""
+def _log_activity_file(EEG: dict[str, Any], activity_file: Path | None) -> None:
+    # eeg_getdatact.m reads samples for uncached activations without forwarding verbose.
+    if activity_file is not None and _external_activity_file(EEG) is None:
+        logger.info("Reading float file '%s'...", activity_file)
+
+
+def dataset_data(EEG: dict[str, Any], *, verbose: bool = True) -> np.ndarray:
+    """Return the samples of a dataset, read from disk when ``data`` is a file name or ``'in set file'``.
+
+    When ``verbose`` is true, reading a ``.fdt`` or ``.dat`` file logs its path at INFO level.
+    """
     data = EEG.get("data")
     if not isinstance(data, str):
         array = np.asarray(data)
@@ -154,6 +176,8 @@ def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
         filename = filepath / Path(str(EEG["filename"])).with_suffix(".fdt")
     if not filename.is_file():
         raise FileNotFoundError(f"EEG data file not found: {filename}")
+    if verbose:
+        logger.info("Reading float file '%s'...", filename)
     nbchan = int(EEG["nbchan"])
     pnts = int(EEG["pnts"])
     trials = int(EEG.get("trials", 1))
@@ -220,12 +244,17 @@ def _component_data(
     return np.reshape(activations, (len(component_indices), pnts, trials), order="F")
 
 
-def _external_component_activity(EEG: dict[str, Any], component_count: int, pnts: int, trials: int) -> np.ndarray:
+def _external_activity_file(EEG: dict[str, Any]) -> Path | None:
     set_name = str(EEG.get("filename", ""))
     if not set_name:
-        return np.array([])
+        return None
     filename = Path(str(EEG.get("filepath", ""))) / f"{Path(set_name).stem}.icaact"
-    if not filename.is_file():
+    return filename if filename.is_file() else None
+
+
+def _external_component_activity(EEG: dict[str, Any], component_count: int, pnts: int, trials: int) -> np.ndarray:
+    filename = _external_activity_file(EEG)
+    if filename is None:
         return np.array([])
     values = np.fromfile(filename, dtype="<f4")
     expected = component_count * pnts * trials
