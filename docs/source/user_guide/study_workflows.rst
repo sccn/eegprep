@@ -580,6 +580,12 @@ followed by the first, each on its own axis in one figure. Both modes omit
 the mean panel for a numeric selection. Sign alignment and all stored maps
 still use the full cluster.
 
+Without a numeric selection, the last positional ``'mode'``, ``'plotsubjects'``
+or text ``'comps'`` pair sets the mode. For example,
+``'mode', 'together', 'comps', 'all'`` shows the mean and all members.
+Reversing the pairs shows only the mean. An explicit ``mode=`` keyword
+takes precedence over these pairs.
+
 Each plotted cluster stores the final signs in ``topopol`` in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of
 ``topoall`` holds the signed channel values for one member. The cluster

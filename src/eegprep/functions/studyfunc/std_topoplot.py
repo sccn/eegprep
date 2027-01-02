@@ -27,7 +27,7 @@ def std_topoplot(
     *args: Any,
     clusters: Any = "all",
     components: Any = None,
-    mode: str = "together",
+    mode: str | None = None,
     figure: str | bool = "on",
     plotrad: float = 0.5,
     return_com: bool = False,
@@ -38,15 +38,18 @@ def std_topoplot(
     Cluster indices and member positions are 1-based. For one cluster, numeric
     ``components`` (or ``comps``) selects only the maps to draw, in order.
     Signs, stored maps and the centroid always cover the whole cluster.
+    Without a numeric selection, the last positional ``mode``, ``plotsubjects``
+    or text ``comps`` pair sets the mode. An explicit ``mode`` keyword wins.
     """
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     clusters = options.pop("clusters", clusters)
     components = options.pop("components", options.pop("comps", components))
-    mode = str(options.pop("mode", mode) or "together").lower()
+    option_mode = options.pop("mode", None)
+    mode = str(mode or _positional_mode(args) or option_mode or "together").lower()
     figure = options.pop("figure", figure)
     plotrad = float(options.pop("plotrad", plotrad))
-    if "plotsubjects" in options:
-        options.pop("plotsubjects")
+    options.pop("plotsubjects", None)
+    if any(key.lower() == "plotsubjects" for key in kwargs):
         mode = "apart"
     if options:
         raise ValueError(f"Unknown std_topoplot option(s): {', '.join(sorted(options))}")
@@ -80,6 +83,18 @@ def std_topoplot(
         plotrad=plotrad,
     )
     return (study, output_figure, command) if return_com else (study, output_figure)
+
+
+def _positional_mode(args: tuple[Any, ...]) -> Any:
+    """Return the mode set by the last positional pair that affects it, as in EEGLAB."""
+    mode = None
+    for index in range(0, len(args), 2):
+        ((key, value),) = parse_key_value_args(args[index : index + 2]).items()
+        if key == "mode":
+            mode = value
+        elif key == "plotsubjects" or (key in {"comps", "components"} and isinstance(value, str)):
+            mode = "apart"
+    return mode
 
 
 def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster_index: int) -> dict[str, Any]:
