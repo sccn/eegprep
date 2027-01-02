@@ -144,3 +144,16 @@ def test_writegdf_keeps_integer_endpoints_inside_digital_limits(tmp_path: Path) 
 
     assert np.all(digital_min < data.min(axis=1))
     assert np.all(digital_max > data.max(axis=1))
+
+
+def test_pop_writeeeg_gdf_stores_unknown_duration_as_zero(tmp_path: Path) -> None:
+    eeg = _eeg()
+    eeg["event"] = [
+        {"type": "boundary", "latency": 100.5, "duration": np.nan},
+        {"type": "boundary", "latency": 201, "duration": 4},
+    ]
+    output = tmp_path / "boundaries.gdf"
+
+    pop_writeeeg(eeg, output, "TYPE", "GDF")
+
+    np.testing.assert_array_equal(np.frombuffer(output.read_bytes()[-8:], "<u4"), [0, 4])
