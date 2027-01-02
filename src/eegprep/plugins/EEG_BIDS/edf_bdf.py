@@ -42,20 +42,13 @@ _MIXED_RATE_BYTES = 2**32
 _GAP_SAMPLES = 1 - 1e-6
 
 
-def _is_last_event_channel(label: str, values: np.ndarray) -> bool:
-    """Tell whether the last channel holds triggers and not a signal.
-
-    Port of ``islasteventchan`` in EEGLAB's ``biosig2eeglab.m``, line for line.
-    Both conditions are required, so that a channel is not turned into events
-    and removed on its values alone: the label names a trigger channel, and the
-    channel holds few different values (20 at most in its first 100 samples,
-    1000 at most overall). When in doubt the channel stays data.
-    """
+def _is_trigger_label(label: str) -> bool:
     label = label.lower()
-    if label.startswith("eeg "):
-        return False
-    if not _TRIGGER_LABEL.search(label):
-        return False
+    return not label.startswith("eeg ") and bool(_TRIGGER_LABEL.search(label))
+
+
+def _has_trigger_values(values: np.ndarray) -> bool:
+    """Apply the distinct value limits of islasteventchan in biosig2eeglab.m."""
     if len(np.unique(values[:100])) > 20:
         return False
     if len(np.unique(values)) > 1000:
@@ -226,6 +219,12 @@ class _DecodedRecording(NamedTuple):
     status_words: np.ndarray | None
 
 
+def _calibrate(digital: np.ndarray, phys_min: float, phys_max: float, dig_min: float, dig_max: float) -> np.ndarray:
+    # BIOSIG sopen: Cal = (PhysMax-PhysMin)/(DigMax-DigMin), Off = PhysMin - Cal*DigMin.
+    cal = (phys_max - phys_min) / (dig_max - dig_min)
+    return digital * cal + (phys_min - cal * dig_min)
+
+
 def _decode_edf_bdf(path: Path, dtype: type[np.float32] | type[np.float64]) -> _DecodedRecording:
     fixed, columns, per_record, sample_bytes, records, starts = _open_edf_bdf(path)
     labels = columns[0]
@@ -276,9 +275,7 @@ def _decode_edf_bdf(path: Path, dtype: type[np.float32] | type[np.float64]) -> _
     data = np.empty((len(signals), points), dtype=dtype)
     for row, i in enumerate(signals):
         digital = _digital(records[:, starts[i] : starts[i] + per_record[i] * sample_bytes], sample_bytes)
-        # BIOSIG sopen: Cal = (PhysMax-PhysMin)/(DigMax-DigMin), Off = PhysMin - Cal*DigMin.
-        cal = (phys_max[i] - phys_min[i]) / (dig_max[i] - dig_min[i])
-        last_values = digital.reshape(-1) * cal + (phys_min[i] - cal * dig_min[i])
+        last_values = _calibrate(digital.reshape(-1), phys_min[i], phys_max[i], dig_min[i], dig_max[i])
         values = last_values.astype(dtype, copy=False)
         repeat = stride // int(per_record[i])
         data[row] = values if repeat == 1 else np.repeat(values, repeat)
@@ -327,7 +324,7 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
 
     Without a ``Status`` channel, the last channel becomes events and is
     removed only when its label names a trigger channel and it holds few
-    different values (``_is_last_event_channel``, the rule of EEGLAB's
+    different values (the rule of EEGLAB's
     ``biosig2eeglab.m``); any other last channel stays a data channel.
     ``importevent='off'`` imports no event and keeps the last channel, as in
     ``pop_biosig``; the boundary events of the gaps are kept.
@@ -369,7 +366,7 @@ def read_edf_bdf(filename: str | Path, importevent: str = "on") -> tuple[dict[st
         events = [*({"type": trigger, "latency": index * step + 1} for trigger, index in triggers), *events]
     elif importevent == "on":
         last_values = np.repeat(last_values, data.shape[1] // last_values.size)
-        if _is_last_event_channel(labels[-1], last_values):
+        if _is_trigger_label(labels[-1]) and _has_trigger_values(last_values):
             events = [*_last_channel_events(path, last_values), *events]
             labels.pop()
             data = data[:-1]

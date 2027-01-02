@@ -128,7 +128,8 @@ def pop_biosig(
     if len(data_channels) != data.shape[0]:
         raise ValueError("BioSig signal channel count differs from its header")
     if uncalibrated:
-        data = _digital_samples(path, data, data_channels, len(header["CHANNEL"]))
+        limits = _calibration_limits(path, data_channels, len(header["CHANNEL"]))
+        data = _digital_samples(data, limits)
     if channels and any(index < 1 or index > len(labels) for index in channels):
         raise ValueError("channels must be 1-based indices into the recording")
     selected = [index - 1 for index in channels] if channels else list(range(len(labels)))
@@ -171,12 +172,20 @@ def pop_biosig(
         if not keep_status:
             selected = [index - int(index > status_index) for index in selected if index != status_index]
             labels.pop(status_index)
-    elif kind in {"EDF", "BDF"} and import_events and edf_bdf._is_last_event_channel(labels[-1], data[-1]):
-        triggers = edf_bdf._last_channel_events(path, data[-1])
-        events = sorted([*triggers, *events], key=lambda event: event["latency"])
-        labels.pop()
-        data = data[:-1]
-        selected = [index for index in selected if index < len(labels)]
+    elif kind in {"EDF", "BDF"} and import_events and edf_bdf._is_trigger_label(labels[-1]):
+        values = data[-1]
+        if native is None and not uncalibrated:
+            # libbiosig can leave a nonzero residual at rest. Reapply sopen's calibration to the stored counts.
+            limits = _calibration_limits(path, data_channels[-1:], len(header["CHANNEL"]))[:, 0, 0]
+            digital = _digital_samples(values, limits)
+            values = edf_bdf._calibrate(digital, *limits)
+        values = values.astype(np.float32, copy=False)
+        if edf_bdf._has_trigger_values(values):
+            triggers = edf_bdf._last_channel_events(path, values)
+            events = sorted([*triggers, *events], key=lambda event: event["latency"])
+            labels.pop()
+            data = data[:-1]
+            selected = [index for index in selected if index < len(labels)]
     if discontinuous and not blockepoch:
         if native is None:
             edf_bdf.add_edfplusd_boundaries(
@@ -252,13 +261,17 @@ def _on_off(name: str, value: Any) -> bool:
     return value.lower() == "on"
 
 
-def _digital_samples(path: Path, data: np.ndarray, channels: list[dict], count: int) -> np.ndarray:
+def _calibration_limits(path: Path, channels: list[dict], count: int) -> np.ndarray:
     # libbiosig rounds calibration fields to six significant digits in its JSON.
     # EDF and BDF store the four original limits as eight-character fields.
     with path.open("rb") as stream:
         stream.seek(256 + (16 + 80 + 8) * count)
         limits = np.frombuffer(stream.read(32 * count), dtype="S8").astype(float).reshape(4, count)
-    phys_min, phys_max, dig_min, dig_max = limits[:, [ch["ChannelNumber"] - 1 for ch in channels], None]
+    return limits[:, [ch["ChannelNumber"] - 1 for ch in channels], None]
+
+
+def _digital_samples(data: np.ndarray, limits: np.ndarray) -> np.ndarray:
+    phys_min, phys_max, dig_min, dig_max = limits
     return np.rint((data - phys_min) * (dig_max - dig_min) / (phys_max - phys_min) + dig_min)
 
 

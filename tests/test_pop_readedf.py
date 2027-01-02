@@ -376,6 +376,30 @@ def test_biosig_last_marker_channel():
     assert len(kept["event"]) == 0
 
 
+@pytest.mark.parametrize(
+    ("low", "high", "codes"),
+    [(0, 255, [1.0000152587890625, 2.000030517578125]), (-3276.7, 3276.7, [1, 2])],
+)
+def test_biosig_trigger_returns_to_zero(tmp_path, low, high, codes):
+    pytest.importorskip("biosig")
+    highlevel = pytest.importorskip("pyedflib.highlevel")
+    path = tmp_path / "trigger.edf"
+    headers = [
+        highlevel.make_signal_header(
+            label, sample_frequency=100, physical_min=lo, physical_max=hi, digital_min=-32767, digital_max=32767
+        )
+        for label, lo, hi in [("Cz", -100, 100), ("Trigger", low, high)]
+    ]
+    trigger = np.zeros(300)
+    trigger[100:110], trigger[200:210] = 1, 2
+    assert highlevel.write_edf(
+        str(path), [np.sin(np.arange(300)), trigger], headers, highlevel.make_header(), file_type=0
+    )
+
+    eeg = pop_biosig(path)
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == list(zip(codes, [101, 201], strict=True))
+
+
 def test_biosig_short_edf_annotations(tmp_path):
     highlevel = pytest.importorskip("pyedflib.highlevel")
     path = tmp_path / "annotations.edf"
