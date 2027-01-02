@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pyedflib
 import pytest
+import scipy.io
 
 from eegprep.functions.adminfunc.console import EEGPrepConsoleWorkspace, _console_python_command
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
@@ -379,19 +380,35 @@ _EVENT_CASES = [
     ("trial_type", "trial_type", "value trial_type"),
     ("type", "", "trial_type"),
     ("value type", "", "value trial_type"),
+    ("value type", "value", "value trial_type"),
+    ("trial_type type", "", "value trial_type type"),
+    ("stim_file", "", "stim_file"),
 ]
 
 
-def _event_study(tmp_path, columns="trial_type", eventtype=""):
+def _event_study(tmp_path, columns="trial_type", eventtype="", *, second_label="two", levels=None, empty_bids=False):
     root = Path(pop_exportbids(pop_loadset(str(SAMPLE_DATASET_PATH)), tmp_path / "input", task="rest"))
     tsv = next(root.rglob("*_events.tsv"))
+    if empty_bids:
+        # ALLEEG can contain recordings whose BIDS field is MATLAB [].
+        recording = next(root.rglob("*.set"))
+        contents = {key: value for key, value in scipy.io.loadmat(recording).items() if not key.startswith("__")}
+        scipy.io.savemat(recording, {**contents, "BIDS": np.array([])}, long_field_names=True)
+        assert pop_loadset(str(recording))["BIDS"].size == 0
     fields = columns.split()
     rows = [["onset", "duration", *fields]]
-    for onset, label in [("0", "one"), ("0.5", "two")]:
-        values = {"type": label, "trial_type": label, "zeta": "0.123456" if onset == "0" else "n/a"}
+    for onset, label in [("0", "one"), ("0.5", second_label)]:
+        values = {
+            "type": "S1" if onset == "0" else "S2",
+            "trial_type": label,
+            "zeta": "0.123456" if onset == "0" else "n/a",
+        }
         rows.append([onset, "0", *[values.get(col, col + label) for col in fields]])
     tsv.write_text("".join("\t".join(row) + "\n" for row in rows), encoding="utf-8")
-    next(root.rglob("*_events.json")).write_text('{"trial_type":{"Description":"Condition"}}', encoding="utf-8")
+    description = {"Description": "Condition"}
+    if levels:
+        description["Levels"] = levels
+    next(root.rglob("*_events.json")).write_text(json.dumps({"trial_type": description}), encoding="utf-8")
     options = {"eventtype": eventtype} if eventtype else {}
     study, datasets = pop_importbids(
         root,
@@ -437,8 +454,38 @@ def test_imported_event_columns(tmp_path, columns, eventtype, expected):
     study, eeg = _event_study(tmp_path, columns, eventtype)
     tsv, _ = _export_events(tmp_path / "output", study, eeg)
     assert tsv.splitlines()[0].split() == ["onset", "duration", "sample", *expected.split()]
+    if columns == "trial_type type":
+        assert [event["type"] for event in eeg["event"]] == ["S1", "S2"]
+        assert tsv.splitlines()[1:] == ["0\t0\t0\tS1\tone\tS1", "0.5\t0\t64\tS2\ttwo\tS2"]
+    if columns == "value type":
+        assert tsv.splitlines()[1].endswith("\tvalueone\tS1")
     if "zeta" in columns:
         assert [row["zeta"] for row in csv.DictReader(tsv.splitlines(), delimiter="\t")] == ["0.12346", "n/a"]
+
+
+def test_imported_events_replace_empty_bids(tmp_path):
+    study, eeg = _event_study(tmp_path, empty_bids=True)
+    assert [event["type"] for event in eeg["event"]] == ["one", "two"]
+    assert _export_events(tmp_path / "output", study, eeg)[1] == {"trial_type": {"Description": "Condition"}}
+
+
+def test_imported_event_missing_label_after_reload(tmp_path):
+    study, eeg = _event_study(tmp_path, second_label="n/a")
+    saved = pop_loadset(str(next((tmp_path / "sets").rglob("*.set"))))
+    memory = _export_events(tmp_path / "memory", study, eeg)
+    assert memory[0] == "onset\tduration\tsample\ttrial_type\n0\t0\t0\tone\n0.5\t0\t64\tn/a\n"
+    assert _export_events(tmp_path / "reload", study, saved) == memory
+
+
+def test_imported_event_long_level_names(tmp_path):
+    prefix = "a" * 63
+    levels = {prefix + "first": "one", prefix + "other": "two", prefix: "short"}
+    _, eeg = _event_study(tmp_path, levels=levels)
+    assert eeg["BIDS"]["eInfoDesc"]["trial_type"]["Levels"] == levels
+    saved = pop_loadset(str(next((tmp_path / "sets").rglob("*.set"))))
+    stored = saved["BIDS"]["eInfoDesc"]["trial_type"]["Levels"]
+    assert stored[prefix] == "short"
+    assert sorted(stored.values()) == ["one", "short", "two"]
 
 
 def test_imported_event_edits(tmp_path):
@@ -461,11 +508,14 @@ def test_imported_event_level_names(tmp_path):
     assert desc["Levels"] == {"1": "first"}
 
 
-@pytest.mark.parametrize("columns,eventtype", [(cols, label) for cols, label, _ in _EVENT_CASES])
-def test_reference_imported_event_files(tmp_path, eeglab_matlab_engine, columns, eventtype):
+@pytest.mark.parametrize(
+    "columns,eventtype,second_label",
+    [(cols, label, "two") for cols, label, _ in _EVENT_CASES] + [("trial_type", "", "n/a")],
+)
+def test_reference_imported_event_files(tmp_path, eeglab_matlab_engine, columns, eventtype, second_label):
     engine = eeglab_matlab_engine
     skip_without_matlab_plugin(engine, "bids_export", "EEG-BIDS")
-    study, eeg = _event_study(tmp_path, columns, eventtype)
+    study, eeg = _event_study(tmp_path, columns, eventtype, second_label=second_label)
     root = format_history_value(tmp_path / "input")
     out = format_history_value(tmp_path / "matlab")
     option = f", 'eventtype', '{eventtype}'" if eventtype else ""
@@ -475,7 +525,10 @@ def test_reference_imported_event_files(tmp_path, eeglab_matlab_engine, columns,
         f"pop_exportbids(S,A,'targetdir',{out});",
         nargout=0,
     )
-    assert _export_events(tmp_path / "python", study, eeg) == _event_files(tmp_path / "matlab")
+    reference = _event_files(tmp_path / "matlab")
+    assert _export_events(tmp_path / "python", study, eeg) == reference
+    saved = pop_loadset(str(next((tmp_path / "sets").rglob("*.set"))))
+    assert _export_events(tmp_path / "reload", study, saved) == reference
     assert eeg["BIDS"]["eInfo"].tolist() == engine.eval("A.BIDS.eInfo", nargout=1)
     assert eeg["BIDS"]["eInfoDesc"] == json.loads(engine.eval("jsonencode(A.BIDS.eInfoDesc)", nargout=1))
 

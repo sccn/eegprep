@@ -30,6 +30,7 @@ from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
 
 default_empty = np.array([])
+_MAT_FIELD_LIMIT = 63
 
 
 def _same_path(left: Path, right: Path) -> bool:
@@ -226,10 +227,20 @@ def _one_based(value):
 
 
 def _bids_matlab_fields(value):
-    # MATLAB prefixes numeric JSON keys (e.g. Levels) with x. SciPy would discard them.
-    if isinstance(value, dict):
-        return {f"x{k}" if k[:1].isdigit() else k: _bids_matlab_fields(v) for k, v in value.items()}
-    return value
+    if not isinstance(value, dict):
+        return value
+    fields = {}
+    for key, item in value.items():
+        # MATLAB prefixes numeric JSON keys (e.g. Levels) with x. SciPy would discard them.
+        name = f"x{key}" if key[:1].isdigit() else key
+        field = name[:_MAT_FIELD_LIMIT]
+        index = 0
+        while field in fields or (field != key and field in value):
+            index += 1
+            suffix = f"_{index}"
+            field = name[: _MAT_FIELD_LIMIT - len(suffix)] + suffix
+        fields[field] = _bids_matlab_fields(item)
+    return fields
 
 
 def _matlab_double(value):

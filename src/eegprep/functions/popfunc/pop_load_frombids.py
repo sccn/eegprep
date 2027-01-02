@@ -551,7 +551,10 @@ def pop_load_frombids(
                 if not eventtype and 'type' in events and 'trial_type' not in events:
                     events = events.rename(columns={'type': 'trial_type'})
                 extra_columns = [col for col in events if col not in used_columns]
-                ev_extra = {col: events[col].to_numpy() for col in extra_columns if col != 'type'}
+                # Without a mapped label, the original type takes precedence over a trial_type fallback.
+                ev_extra = {
+                    col: events[col].to_numpy() for col in extra_columns if col != 'type' or type_column is None
+                }
 
                 for col in list(ev_extra):
                     try:
@@ -610,7 +613,9 @@ def pop_load_frombids(
                         rows.extend((col, col) for col in extra_columns)
                         if type_column:
                             rows.append((type_column, 'type'))
-                        EEG.setdefault('BIDS', {}).update(
+                        if not isinstance(EEG.get('BIDS'), dict):
+                            EEG['BIDS'] = {}
+                        EEG['BIDS'].update(
                             eInfo=np.asarray(rows, dtype=object), eInfoDesc=metadata_for_bids_file(layout, fo.path)
                         )
                         events_soa = {

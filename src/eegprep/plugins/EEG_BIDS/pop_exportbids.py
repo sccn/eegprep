@@ -595,6 +595,8 @@ def _imported_event_info(eeg):
 def _event_cell(value):
     if isinstance(value, (float, np.floating)) and np.isnan(value):
         return "n/a"
+    if isinstance(value, str) and value.strip().lower() == "nan":
+        return "n/a"
     return _matlab_num2str(value) or "n/a"
 
 
@@ -611,17 +613,14 @@ def _write_events(path: Path, eeg: dict[str, Any], columns: dict[str, str]) -> N
             if name not in ("onset", "duration", "sample", "value") and field in present
         }
         value = columns.get("value", "value" if "value" in present else "type")
-        # EEGPrep copies a fallback label into type. Export it separately only after edits.
-        copied_type = (
-            "value" not in columns
-            and value == "type"
-            and "type" not in columns.values()
-            and any(
-                all(_event_cell(event.get("type")) == _event_cell(event.get(field)) for event in events)
-                for field in extra.values()
+        # An unmapped type is either an empty placeholder or a copy of another column until edited.
+        add_value = value in present
+        if "value" not in columns and value == "type" and "type" not in columns.values():
+            labels = [_event_cell(event.get("type")) for event in events]
+            add_value = any(label != "n/a" for label in labels) and not any(
+                labels == [_event_cell(event.get(field)) for event in events] for field in extra.values()
             )
-        )
-        if value in present and not copied_type:
+        if add_value:
             extra = {"value": value, **extra}
         fields.extend(extra)
     else:
