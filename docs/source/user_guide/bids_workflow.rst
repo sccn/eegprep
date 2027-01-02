@@ -243,10 +243,12 @@ Common loading options:
        ``"append"``, or ``False`` when your dataset needs a different policy.
    * - ``eventtype="value"``
      - Choose the column in ``events.tsv`` that supplies event labels.
-       If you omit ``eventtype``, the importer looks for ``value`` first,
-       then ``trial_type``. If you request a column other than ``type``
-       and the table lacks ``trial_type``, the importer first renames
-       ``type`` to ``trial_type``. This lets ``eventtype="trial_type"`` use
+       If you omit ``eventtype``, the importer looks for ``value``, then
+       ``type``, then ``trial_type``. If ``value`` is absent and ``type``
+       contains only ``n/a``, it uses ``trial_type`` when available.
+       If you request a column other than ``type`` and the table lacks
+       ``trial_type``, the importer first renames ``type`` to
+       ``trial_type``. This lets ``eventtype="trial_type"`` use
        those values as labels. If the requested column is still missing,
        labels come from ``type`` when the table contains both ``type`` and
        ``trial_type``. Otherwise the labels are empty.
@@ -550,7 +552,9 @@ Use ``return_report=True`` with ``pop_load_frombids`` and inspect the report.
 Then adjust ``bidsevent`` or ``eventtype``. For example, set
 ``bidsevent=False`` to keep events stored in the raw EEG file, or set
 ``eventtype="trial_type"`` when the condition label lives in ``trial_type``
-and the file also has a ``value`` column. The default column is ``value``.
+and the file also has a ``value`` or a filled ``type`` column. If a filled
+``type`` column overrides this choice, use a version with the fix in
+`PR #1872 <https://github.com/sccn/eegprep/pull/1872>`_.
 
 Batch Job Uses Too Much Memory
 ------------------------------

@@ -43,8 +43,9 @@ recorded command imports the same participants. For subjects, sessions, runs,
 tasks and recordings, a NumPy array selects the same files as a list with
 the same values. An index outside the list
 raises an error that names `pop_importbids` and the valid range. The event
-type defaults to the `value` column. `trial_type` is used when `value` is
-absent. `bidstask` accepts one task name or a list of task names. The study
+type defaults to the `value` column. When `value` is absent, `type` is used
+unless all of its values are `n/a` and `trial_type` is present, then
+`trial_type`. `bidstask` accepts one task name or a list of task names. The study
 task is that name, or those names joined by a comma and a space. `tasks` is
 another name for `bidstask` that selects the same files and sets the same
 study task, and `bidstask` is used when both are given.

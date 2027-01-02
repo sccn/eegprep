@@ -45,6 +45,9 @@ by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSyst
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
 
+Without `eventtype`, event labels come from `value`, then `type` unless all of
+its values are `n/a` and `trial_type` is present, then `trial_type`.
+
 A recognized type name in a channel label overrides the type in
 `channels.tsv`, regardless of case. For example, `EOG1` is imported as
 `EOG` even when listed as `EEG`. Selecting only EEG channels excludes it.

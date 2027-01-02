@@ -1,0 +1,10 @@
+When you omit ``eventtype`` and the file has no ``value`` column,
+``pop_load_frombids`` now checks ``type`` before ``trial_type``. If both columns
+are filled, labels still come from ``type``, and the importer now keeps
+``trial_type`` as a separate event field. If ``type`` is absent or entirely
+``n/a``, the importer uses ``trial_type`` when available.
+
+To use ``trial_type`` labels even when ``type`` is filled, pass
+``eventtype="trial_type"`` to ``pop_load_frombids`` or ``pop_importbids``, or
+``EventColumn="trial_type"`` to ``bids_preproc``. This override requires the
+fix in #1872.
