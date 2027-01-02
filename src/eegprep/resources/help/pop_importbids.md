@@ -57,15 +57,19 @@ so EEGLAB can replay the selection.
 If a filter matches no file, the import stops with an error before writing
 anything, even when no file has the requested entity.
 
-`EEG["session"]` is the position of the session folder among all of the
-participant's `ses-*` folders, sorted by name and numbered from 1.
-`EEG["run"]` is the run number in the filename. Both values appear in
-`STUDY["datasetinfo"]`. The original session label stays in
-`EEG["etc"]["BIDS"]["session"]` and in the derivative path
-`sub-XX/ses-YY/eeg`. Files without a session folder stay in `sub-XX/eeg`.
+`EEG["session"]` numbers each participant's `ses-*` folders by name
+from 1. A `sessions` filter limits the count to selected folders. Whether
+you select sessions by name or index, task, run and recording filters
+do not change the count. `EEG["run"]` is the run number in the
+filename. Both values appear in `STUDY["datasetinfo"]`. Derivatives keep
+the original session label in `sub-XX/ses-YY/eeg`. Files without a session
+folder stay in `sub-XX/eeg`.
 
-For example, with `ses-post` and `ses-pre`, importing only `ses-pre` gives
-session 2. EEGLAB numbers the filtered list and gives session 1.
+With `ses-post` and `ses-pre`, importing both gives `ses-pre` session 2.
+Selecting only `sessions=["pre"]` gives it session 1, as in EEGLAB.
+Separate imports of one session each both get session 1. Use
+`EEG["etc"]["BIDS"]["session"]` to tell them apart. For the same
+participant, `pop_runica(..., concatcond="on")` would combine them for ICA.
 
 Like EEGLAB, EEGPrep assigns session 1 when there is no session folder
 and run 1 when there is no run label. These defaults replace any values

@@ -108,17 +108,34 @@ def pop_importbids(
             f"pop_importbids: no supported EEG files found in {source}. "
             "Point it at a BIDS folder that contains .set, .edf, .bdf, or .vhdr files."
         )
+    session_files = files
     for key, token in (("sessions", "ses-"), ("recordings", "recording-"), ("tasks", "task-")):
         if any(isinstance(item, int) for item in list_filters.get(key, ())):
-            # pop_importbids.m accepts only names here, so record those of the selected files.
-            labels = sorted({_entity_value(Path(file).name, token) for file in files} - {""})
+            if key == "sessions" and source.is_dir() and list_filters.keys() & {"runs", "tasks", "recordings"}:
+                # Session indices apply after subject selection, before the later file filters.
+                session_files = bids_list_eeg_files(
+                    str(source),
+                    subjects=list_filters.get("subjects", ()),
+                    sessions=list_filters["sessions"],
+                    ignore_missing_entities=False,
+                )
+            label_files = session_files if key == "sessions" else files
+            labels = sorted({_entity_value(Path(file).name, token) for file in label_files} - {""})
             list_filters[key] = history_options["bidstask" if key == "tasks" else key] = labels
+    selected_folders = None
     if "sessions" in list_filters:
         # EEGLAB intersects session folder names (pop_importbids.m line 311).
-        history_options["sessions"] = [f"ses-{label}" for label in list_filters["sessions"]]
+        folders = [f"ses-{label}" for label in list_filters["sessions"]]
+        if source.is_dir():
+            # A session folder can differ from the filename label or be its only source.
+            imported = (_session_folder(Path(file).absolute().parent) for file in session_files)
+            actual = {folder.name for folder in imported if folder is not None}
+            folders.extend(sorted(actual.difference(folders)))
+            selected_folders = set(folders)
+        history_options["sessions"] = folders
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
-        _set_session_and_run(eeg, Path(filename).absolute())
+        _set_session_and_run(eeg, Path(filename).absolute(), selected_folders)
     if source.is_dir():
         eegs = _save_derivatives(eegs, source, output_dir)
     command = _history_command(source, history_options, return_study=return_study or source.is_dir())
@@ -592,11 +609,15 @@ def _session_folder(eeg_folder: Path) -> Path | None:
     return eeg_folder.parent if eeg_folder.parent.name.startswith("ses-") else None
 
 
-def _set_session_and_run(eeg: dict[str, Any], path: Path) -> None:
+def _set_session_and_run(eeg: dict[str, Any], path: Path, selected: set[str] | None) -> None:
     folder = _session_folder(path.parent)
     if folder is not None:
-        # pop_importbids.m:736 uses iFold. Count all sessions so filtering keeps the same positions.
-        sessions = sorted(item.name for item in folder.parent.glob("ses-*") if item.is_dir())
+        # pop_importbids.m:310-314,736 numbers filtered folders before checking for matching files.
+        sessions = sorted(
+            item.name
+            for item in folder.parent.glob("ses-*")
+            if item.is_dir() and (selected is None or item.name in selected)
+        )
         eeg["session"] = sessions.index(folder.name) + 1
     else:
         eeg["session"] = 1
