@@ -1,0 +1,3 @@
+Loading MATLAB v7.3 datasets and studies now restores MATLAB ``string``
+metadata as text, including the nose direction and scalp map options in
+``chaninfo`` that previously appeared as integer arrays.
