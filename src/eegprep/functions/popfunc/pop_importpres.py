@@ -95,7 +95,6 @@ def pop_importpres(
             [format_history_value(key), format_history_value(value, number_formatter=_history_number)]
         )
     command = f"EEG = pop_importpres(EEG, {', '.join(history_arguments)});"
-    eeg["history"] = command if not EEG.get("history") else f"{EEG['history'].rstrip()}\n{command}"
     return (eeg, command) if return_com else eeg
 
 

@@ -1,0 +1,3 @@
+With ``WithICLabel=True`` and the default ``MinimizeDiskUsage=True``, a rerun
+of ``bids_preproc`` that finds the saved ICLabel file no longer computes the
+ICA again.
