@@ -1,0 +1,3 @@
+Selecting components in ``std_topoplot`` now draws only the requested maps
+in order. Each map keeps its sign from the full cluster, and the stored
+maps, signs and mean still cover the entire cluster.

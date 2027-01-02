@@ -1,0 +1,1 @@
+``pop_writeeeg`` and ``writegdf`` export datasets with an unknown (NaN) event duration to GDF, for example after ``pop_mergeset``. The duration is stored as 0, as in EEGLAB.

@@ -134,6 +134,7 @@ def _assert_python_ttest_regression(actual, reference, arguments) -> None:
 # length, and repeated-measures cancellation. The MATLAB backend keeps the
 # stored zero tolerance.
 _PYTHON_ANOVA_REGRESSION_CASES = frozenset({*range(3, 7), *range(15, 31)})
+_COLUMNS_FIRST_CASES = frozenset({6, 27, 28, 29, 30})
 _FLOAT64_UNIT_ROUNDOFF = np.float64(2.0**-53)
 # Measured betainc evaluation allowance, in multiples of u = 2^{-53}.
 # Not derived from the sum-of-squares operation count. One constant covers
@@ -292,9 +293,8 @@ def _anova_f_tolerances(arguments: list) -> list:
     ``Σ|term| / |sum|`` per element, because ``anova1rm_cell.m`` and
     ``anova2rm_cell.m`` subtract those terms. The unpaired factor is 1 because
     EEGLAB's ``anova1_cell`` delegates to the two-pass ``anova2_cell``, and the
-    tolerance is ``4 * N * u``. Paired two-way effects are row, column,
-    interaction. Unpaired two-way effects follow ``anova2_cell`` and are
-    column, row, interaction.
+    tolerance is ``4 * N * u``. Both designs use row, column, interaction
+    order for two-way effects.
     """
 
     grid = _regression_grid(arguments)
@@ -482,6 +482,11 @@ def _statcond_regression_test(number):
                 _assert_python_ttest_regression(actual, expected, arguments)
                 return
             if number in _PYTHON_ANOVA_REGRESSION_CASES:
+                if number in _COLUMNS_FIRST_CASES:
+                    # Recorded before sccn/eeglab#1098. Remove when sccn/eeglab_tests#25 is pinned.
+                    expected = expected.copy()
+                    for index in range(3):
+                        expected[0, index] = expected[0, index][:, [1, 0, 2]]
                 _assert_python_anova_regression(actual, expected, arguments)
                 return
         _assert_matlab_value(
@@ -802,6 +807,53 @@ def test_statcond_paired_t_matches_independent_reference():
 
 def test_statcond_unpaired_t_matches_independent_reference():
     _assert_unpaired_t_reference()
+
+
+def _unequal_conditions():
+    a = np.array([[1, 2, 4, 7, 5], [2, 1, 3, 9, 4.0]])
+    b = np.array([[3, 5, 8], [1, 1, 6.0]])
+    return a, b
+
+
+@pytest.mark.parametrize("paired", ["on", True])
+def test_statcond_unequal_counts_warn_and_use_welch(paired, caplog):
+    result = statcond(_unequal_conditions(), paired=paired, verbose="off")
+
+    assert result.paired is False
+    np.testing.assert_allclose(result.stat, [-0.85039495, 0.52178179], rtol=0, atol=1e-7)
+    np.testing.assert_allclose(result.df, [4.1396404, 4.638003], rtol=0, atol=1e-7)
+    np.testing.assert_allclose(result.pvalue, [0.44149948, 0.62576462], rtol=0, atol=1e-7)
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelname == "WARNING"
+    assert "case counts differ" in caplog.messages[0]
+    assert "using unpaired statistics" in caplog.messages[0]
+
+
+def test_statcond_compatible_pairing_modes_do_not_warn(caplog):
+    a, b = _unequal_conditions()
+    for mode in ("auto", "off", False):
+        assert statcond([a, b], paired=mode).paired is False
+
+    result = statcond([a[:, :3], b], paired="on")
+    assert result.paired is True
+    assert result.df == 2
+    assert not caplog.records
+
+
+@pytest.mark.parametrize("cluster", [None, "off", "on"])
+def test_statcond_unequal_counts_use_unpaired_permutations(cluster):
+    data = _unequal_conditions()
+    options = dict(method="perm", rng=1766, naccu=40)
+    if cluster is not None:
+        options.update(stats=[4.0, -4.0], surrog=np.linspace(-3, 3, 80).reshape(2, 40), alpha=0.05, cluster=cluster)
+    if cluster == "on":
+        options["variance"] = "homogenous"
+
+    expected = statcond(data, paired="off", **options)
+    result = statcond(data, paired="on", **options)
+    assert result.paired is False
+    np.testing.assert_array_equal(result.surrogate, expected.surrogate)
+    np.testing.assert_array_equal(result.pvalue, expected.pvalue)
 
 
 def test_statcond_paired_one_way_anova_matches_independent_reference():

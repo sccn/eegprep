@@ -1,0 +1,3 @@
+Plugin import dialogs can now show a reader's title and matching files.
+The Neuroscan CNT and EEG readers list their own formats by default and
+keep **All files** available.
