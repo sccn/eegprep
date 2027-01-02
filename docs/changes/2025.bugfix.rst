@@ -1,0 +1,1 @@
+Fixed ``newtimefbaseln`` so a list of condition arrays can share a baseline per subject. Mismatched baseline dimensions now raise an error before subjects can be duplicated.
