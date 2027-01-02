@@ -95,7 +95,8 @@ def _categorical_options(factors: list[dict[str, Any]]) -> list[dict[str, Any]]:
             value = factor.get("value")
             if not any(_equal(value, current) for current in values):
                 values.append(value)
-    return output
+    # EEGLAB uses unique on factor labels, preserving the supplied level order.
+    return sorted(output, key=lambda entry: entry["label"])
 
 
 def _continuous_options(factors: list[dict[str, Any]]) -> list[str]:

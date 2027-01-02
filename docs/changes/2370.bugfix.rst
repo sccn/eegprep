@@ -1,0 +1,3 @@
+``std_limodesign`` now sorts categorical factors by name to match EEGLAB.
+Earlier design files may use a different column order and different
+interaction level numbers.
