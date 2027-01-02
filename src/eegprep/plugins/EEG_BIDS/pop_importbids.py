@@ -21,6 +21,7 @@ from eegprep.functions.studyfunc._study_utils import ensure_study
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
+_LABEL_COLUMNS = {"type", "trial_type"}
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
 _FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
 _DIALOG_KEYS = {
@@ -58,6 +59,10 @@ def pop_importbids(
     OpenNeuro mount cannot store those files; copy the dataset to a writable
     folder and import that copy. The raw BIDS folder is not modified. History is
     ``[STUDY, ALLEEG] = pop_importbids(...)`` without a ``return_study`` option.
+
+    ``sessions="ses-pre"`` and ``sessions="pre"`` select the same folder, and
+    lists accept either form. History records the folder names, for example
+    ``'sessions', {'ses-pre'}``.
     """
     return_study = _on_off(return_study, "return_study")
     source = Path(path)
@@ -108,6 +113,9 @@ def pop_importbids(
             # pop_importbids.m accepts only names here, so record those of the selected files.
             labels = sorted({_entity_value(Path(file).name, token) for file in files} - {""})
             list_filters[key] = history_options["bidstask" if key == "tasks" else key] = labels
+    if "sessions" in list_filters:
+        # EEGLAB intersects session folder names (pop_importbids.m line 311).
+        history_options["sessions"] = [f"ses-{label}" for label in list_filters["sessions"]]
     eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
     for filename, eeg in zip(files, eegs, strict=True):
         _set_session_and_run(eeg, Path(filename).absolute())
@@ -250,7 +258,7 @@ def _import_dialog(source: Path, renderer: Any) -> dict[str, Any] | None:
         if chosen:
             options["bidstask"] = chosen[0]
     if result.get("bidssessions"):
-        chosen = [_entity_id(name) for name in _menu_selection(result.get("bidsessionstr"), sessions)]
+        chosen = _menu_selection(result.get("bidsessionstr"), sessions)
         if chosen:
             options["sessions"] = chosen
     if result.get("bidsruns"):
@@ -375,6 +383,7 @@ def _event_columns(source: Path) -> tuple[str, ...]:
 
     Unquote header names and exclude empty names and timing columns. List
     ``value`` first when present, followed by the other names in sorted order.
+    List all spellings of ``type`` and ``trial_type`` once as ``trial_type``.
     Return an empty tuple when no event type columns remain.
     """
     found: set[str] = set()
@@ -386,7 +395,8 @@ def _event_columns(source: Path) -> tuple[str, ...]:
                 header = decode_bids_text(stream.readline(), suffix=".tsv")
         except OSError:
             continue
-        found.update(next(csv.reader([header], delimiter="\t")))
+        columns = next(csv.reader([header], delimiter="\t"))
+        found.update("trial_type" if column.lower() in _LABEL_COLUMNS else column for column in columns)
     fields = sorted(found - _TIMING_COLUMNS - {""})
     if "value" in fields:
         fields.remove("value")
@@ -432,7 +442,8 @@ def _list_filters(kwargs: dict[str, Any], dialog: dict[str, Any]) -> dict[str, A
     if subjects:
         filters["subjects"] = subjects
     if sessions:
-        filters["sessions"] = sessions
+        sessions = [sessions] if isinstance(sessions, str) else sessions
+        filters["sessions"] = [item.removeprefix("ses-") if isinstance(item, str) else item for item in sessions]
     if runs:
         filters["runs"] = runs
     if recordings:

@@ -1,0 +1,4 @@
+STUDY channel and component ERSP averages now honor ``scale``, ``basenorm``
+and ``trialbase``. Channel plots pool whole recordings from the same subject
+by trial count before baseline correction. Rerun ``std_precomp`` with
+``recompute="on"`` to replace older results.

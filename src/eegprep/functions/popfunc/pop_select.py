@@ -940,5 +940,5 @@ def _history_command(options):
         return ""
     parts = []
     for key, value in options.items():
-        parts.extend([f"'{key}'", format_history_value(value, empty_sequence="{}")])
-    return f"EEG = pop_select( EEG, {', '.join(parts)});"
+        parts.extend([f"'{key}'", format_history_value(value, empty_sequence="{}", string_separator=",")])
+    return f"EEG = pop_select( EEG, {','.join(parts)});"
