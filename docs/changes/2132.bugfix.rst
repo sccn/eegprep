@@ -1,0 +1,5 @@
+``std_getindvar`` now returns empty subject lists for trial factors and
+sets pairing by type. STUDY plots can therefore switch to a paired test
+for text trial factors or an unpaired test for numeric trial factors.
+Existing designs keep their saved ``pairing`` until you rebuild them with
+``std_makedesign``.

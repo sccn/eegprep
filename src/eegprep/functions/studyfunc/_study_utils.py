@@ -57,6 +57,7 @@ STUDY_DATA_FIELDS = (
     "itcfreqs",
     "itctimes",
     "itcdatatrials",
+    "itcamptrials",
     "itctrialinfo",
     "itcsubjinds",
     "erpimdata",

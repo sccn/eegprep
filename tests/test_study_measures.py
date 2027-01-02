@@ -16,6 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from scipy.stats import ttest_ind, ttest_rel
 
 import eegprep
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
@@ -199,6 +200,21 @@ def position_study(tmp_path):
     study, alleeg = pop_study(None, [eeg], name="demo")
     study, _ = eegprep.std_maketrialinfo(study, alleeg)
     return study, alleeg
+
+
+def test_singletrials_numeric_factor_uses_design_pairing(position_study):
+    study, alleeg = position_study
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], erp="on", savetrials="on")
+    options = dict(channels=["Cz"], singletrials="on", condstats="on", method="param", noplot="on", return_stats=True)
+    # Equal counts do not make the two positions paired in EEGLAB.
+    result = std_erpplot(study, alleeg, **options)
+    expected = ttest_ind(*result[1], axis=-1, equal_var=False).pvalue
+    np.testing.assert_allclose(result[-3][0].squeeze(), expected, rtol=0, atol=1e-5)
+
+    study["design"][0]["variable"][0]["pairing"] = "on"
+    paired = std_erpplot(study, alleeg, **options)
+    np.testing.assert_allclose(paired[-3][0].squeeze(), ttest_rel(*paired[1], axis=-1).pvalue, rtol=0, atol=1e-5)
 
 
 @pytest.mark.parametrize(
@@ -1066,9 +1082,9 @@ def test_std_precomp_removes_only_recomputed_trials():
     second, _ = std_precomp(first, alleeg, [1], ersp="on", recompute="on", erspparams={**_SMALL_GRID, "timesout": 7})
     group = second["changrp"][0]
     assert group.keys().isdisjoint({"erspdatatrials", "erspsubjinds", "ersptrialinfo"})
-    for field in ("erpdatatrials", "itcdatatrials"):
+    for field in ("erpdatatrials", "itcdatatrials", "itcamptrials"):
         np.testing.assert_array_equal(group[field], first["changrp"][0][field])
-    assert set(group["measureinfo"]["trial_cache"]) == {"erpdatatrials", "itcdatatrials"}
+    assert set(group["measureinfo"]["trial_cache"]) == {"erpdatatrials", "itcdatatrials", "itcamptrials"}
 
 
 def test_std_precomp_keeps_stored_channel_positions():
@@ -1185,6 +1201,7 @@ def test_ersp_options(double_precision, target, options):
     if mode != "off":
         reference = trials if mode == "full" else trials[:, mask]
         trials = trials / reference.mean(axis=1, keepdims=True)
+    saved_trials = trials
     base = trials.mean(axis=2)[:, mask]
     mean = base.mean(axis=1, keepdims=True)
     zscore = options.get("basenorm") == "on" and not disabled
@@ -1205,7 +1222,7 @@ def test_ersp_options(double_precision, target, options):
     cache = updated[field][0]
     np.testing.assert_array_equal(cache["itcdata"], original["itcdata"])
     np.testing.assert_allclose(np.squeeze(cache["erspbase"]), mean.ravel(), rtol=0, atol=1e-10)
-    np.testing.assert_allclose(np.squeeze(cache["erspdatatrials"]), trials, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(np.squeeze(cache["erspdatatrials"]), saved_trials, rtol=0, atol=1e-10)
     np.testing.assert_allclose(np.squeeze(cache["erspdata"]), expected, rtol=0, atol=1e-10)
 
 
@@ -3570,6 +3587,120 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
             assert axis.collections[0].get_clim() == limits
     finally:
         plt.close(figure)
+
+
+@pytest.mark.parity
+@pytest.mark.parametrize("split", [False, True])
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"trialbase": "on"},
+        {"trialbase": "full"},
+        {"scale": "abs"},
+        {"basenorm": "on"},
+        {"trialbase": "full", "basenorm": "on"},
+    ],
+)
+def test_matlab_std_erspplot_position(eeglab_matlab_engine, double_precision, split, options):
+    reference, times, freqs, labels = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_erspplot_position", str(_SAMPLE_EPOCHS), split, nargout=4, **options
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    runs = [pop_select(eeg, trial=list(indices)) for indices in (range(1, 18), range(18, 38))] if split else [eeg]
+    for index, run in enumerate(runs, 1):
+        run.update(subject="S01", session=1, condition=f"run{index}")
+    study, alleeg = pop_study(None, runs, name="Position")
+    study, info = eegprep.std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    levels = study["design"][0]["variable"][0]["value"]
+    np.testing.assert_array_equal(levels, np.ravel(labels))
+    counts = [[sum(trial["position"] == level for trial in rows) for level in levels] for rows in info]
+    assert counts == ([[7, 10], [10, 10]] if split else [[40, 40]])
+    params = dict(cycles=0, nfreqs=8, freqs=[5, 20], timesout=20, **options)
+    study, alleeg = std_precomp(study, alleeg, ["Cz"], ersp="on", savetrials="on", recompute="on", erspparams=params)
+    _, cells, actual_times, actual_freqs, _ = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
+    np.testing.assert_array_equal(actual_times, np.ravel(times))
+    np.testing.assert_array_equal(actual_freqs, np.ravel(freqs))
+    assert len(cells) == reference.size == 2
+    for actual, expected in zip(cells, reference.flat, strict=True):
+        assert actual.shape == (8, 20, 1)
+        assert np.isrealobj(actual) and np.isrealobj(expected)
+        assert np.isfinite(actual).all() and np.isfinite(expected).all()
+        np.testing.assert_allclose(actual[..., 0], expected.squeeze(), rtol=0, atol=1e-5)
+
+
+@pytest.mark.parity
+def test_matlab_std_measureplot_singletrials(eeglab_matlab_engine, double_precision):
+    reference, probabilities, amplitudes = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_measureplot_singletrials", str(_SAMPLE_EPOCHS), nargout=3
+    )
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    runs = [pop_select(eeg, trial=list(range(start, start + 40))) for start in (1, 41)]
+    for index, run in enumerate(runs, 1):
+        run.update(subject=f"S{index:02d}", session=1)
+    study, alleeg = pop_study(None, runs, name="Position")
+    study, info = eegprep.std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    params = dict(cycles=0, nfreqs=8, freqs=[5, 20], timesout=20)
+    study, alleeg = std_precomp(
+        study,
+        alleeg,
+        ["Cz"],
+        erp="on",
+        spec="on",
+        specparams={"specmode": "fft"},
+        ersp="on",
+        itc="on",
+        savetrials="on",
+        recompute="on",
+        erspparams=params,
+    )
+    study = eegprep.pop_statparams(study, condstats="on", singletrials="on", method="param")
+    stored = study["changrp"][0]["itcamptrials"]
+    for level, expected in enumerate(amplitudes.flat, 1):
+        actual = np.concatenate(
+            [
+                np.asarray(values)[..., [row["position"] == level for row in rows]]
+                for values, rows in zip(stored, info, strict=True)
+            ],
+            axis=-1,
+        )
+        np.testing.assert_allclose(actual, expected.squeeze(), rtol=1e-5, atol=0)
+    index = 0
+    for options in ({}, {"subject": "S01"}, {"subbaseline": "on"}, {"timerange": [100, 600]}):
+        for plot in (std_erpplot, std_specplot, std_erspplot, std_itcplot):
+            if (
+                "subbaseline" in options
+                and plot in (std_erpplot, std_specplot)
+                or "timerange" in options
+                and plot == std_specplot
+            ):
+                continue
+            result = plot(study, alleeg, channels=["Cz"], noplot="on", return_stats=True, **options)
+            for actual, expected in zip(result[1], reference[index], strict=True):
+                np.testing.assert_allclose(actual.squeeze(), expected.squeeze(), rtol=0, atol=1e-5)
+            np.testing.assert_allclose(result[-3][0].squeeze(), probabilities.flat[index].squeeze(), rtol=0, atol=1e-5)
+            index += 1
+
+    reference, probabilities = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_measureplot_singletrials", str(_SAMPLE_EPOCHS), True, nargout=2
+    )
+    # Unequal counts per subject make the paired test sensitive to cluster column order.
+    runs = [pop_select(eeg, trial=list(trials)) for trials in (range(1, 18), range(18, 81))]
+    for index, run in enumerate(runs, 1):
+        run.update(subject=f"S{index:02d}", session=1)
+    study, alleeg = pop_study(None, runs, name="Position")
+    study, _ = eegprep.std_maketrialinfo(study, alleeg)
+    study = std_makedesign(study, alleeg, 1, variable1="position", values1=[1, 2])
+    study["design"][0]["variable"][0]["pairing"] = "on"
+    study, alleeg = std_precomp(study, alleeg, "components", ersp="on", savetrials="on", erspparams=params)
+    study["cluster"].append(dict(sets=[[1, 1, 2, 2]], comps=[5, 3, 4, 2], name="Reordered"))
+    study = eegprep.pop_statparams(study, condstats="on", singletrials="on", method="param")
+    result = std_erspplot(study, alleeg, clusters=2, noplot="on", return_stats=True)
+    for actual, expected in zip(result[1], reference.flat, strict=True):
+        np.testing.assert_allclose(actual.squeeze(), expected.squeeze(), rtol=0, atol=1e-5)
+    np.testing.assert_allclose(result[-3][0].squeeze(), probabilities.squeeze(), rtol=0, atol=1e-5)
 
 
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}

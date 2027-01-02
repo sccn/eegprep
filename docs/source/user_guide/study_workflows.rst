@@ -534,6 +534,30 @@ default) uses one mask for the selected factor across all panels.
 within each condition. The same choice controls the white outlines when
 ``maskdata="off"``.
 
+By default, when you select one subject, these plots warn you and turn off
+condition and group statistics. With ``return_stats=True``, you get three
+empty lists.
+
+To compare trials within one person, run ``std_precomp`` with
+``savetrials="on"``. Add ``recompute="on"`` to refresh older caches.
+Then set ``singletrials="on"`` in ``pop_statparams`` or in the plot call.
+Select one channel or one cluster for a regular plot. For example::
+
+   result = std_erpplot(STUDY, ALLEEG, channels=["Cz"], subject="S01",
+                        singletrials="on", condstats="on", return_stats=True)
+
+Each selected trial counts as one case. ERP and spectrum plots return
+one column per trial, in amplitude and decibels respectively. ERSP and ITC
+plots return one image per cell after testing the trials. ERSP uses linear
+power for the test. It computes the baseline over all selected trials in
+each cell within the plotted time range. With ``subbaseline="on"``, the
+baseline is the mean of the cell baselines. ITC tests use the amplitudes
+in ``itcamptrials``. The image shows phase coherence.
+
+Avoid pooling trials from several people for population inference.
+Trials from one person are not independent observations of the population.
+Treating them as independent can make p values too small.
+
 When each nonempty cell has only one case, ``std_erspplot`` and ``std_itcplot``
 still draw the images, including with ``plotsubjects="on"`` or ``mode="apart"``.
 If you request a condition or group comparison, they warn once with
@@ -547,16 +571,32 @@ in effect for later plots.
 
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
-and aggregate them within each subject before forming condition and group
+and, by default, average them within each subject before forming condition and group
 cells. As for ``specdata``, ``logtrials="on"`` (the default for ``'fft'``) converts
 each trial's power to decibels before averaging. With ``logtrials="off"``
 (the default for ``'psd'``), EEGPrep averages power before converting it to
 decibels. In both cases, ``specdatatrials`` stores linear power (spectral
 density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 
-``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials``
-stores power ratios, signed z scores or raw power, depending on the baseline
-settings. EEGPrep averages these values before any conversion to decibels.
+``erpdatatrials`` stores baseline-corrected amplitudes.
+
+For ERSP, ``erspdatatrials`` stores linear power after any trial normalization
+and before the cell baseline. With ``basenorm="on"`` and ``trialbase="on"`` or
+``"full"``, it stores signed z scores instead. Rebuild older trial caches with
+``std_precomp`` using ``ersp="on"``, ``savetrials="on"`` and ``recompute="on"``.
+
+With ``singletrials="off"``, ``std_erspplot`` pools each subject's selected channel
+trials across recordings. Cluster members remain separate. By default,
+each cell uses its own baseline. Set ``subbaseline="on"`` to share a baseline
+across cells for the same subject or component. With ``trialbase="full"``,
+each trial is normalized over the full epoch first. Use ``scale="log"``
+for decibels, ``scale="abs"`` for ratios, or ``basenorm="on"`` for z scores.
+Other scale values raise an error.
+Disabling the baseline with ``baseline=np.nan`` and leaving ``trialbase``
+off gives raw power on the requested scale. If the selected channels have
+different output units, the plot stops with an error. Rerun ``std_precomp`` for them together with
+``ersp="on"``, ``savetrials="on"`` and ``recompute="on"``.
+
 ITC uses circular averaging of the phases in ``itcdatatrials``,
 stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
@@ -629,6 +669,11 @@ Select datasets or trials from STUDY metadata:
        "condition",
        ["target"],
    )
+
+For trial factors, ``std_getindvar`` returns empty subject lists and marks text
+factors as paired and numeric factors as unpaired. STUDY plots therefore use
+paired statistics for categorical text trial factors, even when the subjects
+differ across levels.
 
 These helpers return EEGLAB-facing 1-based dataset and trial indices. Trial
 metadata may be stored as row dictionaries or as EEGLAB-loaded columnar

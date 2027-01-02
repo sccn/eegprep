@@ -1,0 +1,2 @@
+STUDY ERP, spectrum, ERSP and ITC plots now use each selected trial as a
+case when you set ``singletrials="on"`` and precompute with ``savetrials="on"``.
