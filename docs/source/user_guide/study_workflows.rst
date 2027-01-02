@@ -514,6 +514,12 @@ or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
 of tests (N) in each map. Without a threshold, Bonferroni can return
 adjusted p-values above 1.
 
+All four plots return three empty statistics lists when you request several
+clusters. With ``singletrials="off"``, they also skip statistics when you
+select one subject or specific components. Use ``components="all"`` to
+include all components without restricting the selection. For a single
+component, ERSP and ITC plots skip statistics even with ``singletrials="on"``.
+
 For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
 count is below ``floor(2 * N / alpha)``, using the smallest threshold.
 For example, 71 channels at one time point and a threshold of 0.05 need

@@ -150,6 +150,9 @@ def std_measureplot(
         y_axis = _axis_subset(y_axis, freqrange)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
+    _disable_unsupported_statistics(
+        stats_config, datatype, subject=subject, components=components, n_targets=len(grouped)
+    )
     maskdata = is_on(parameters.get("maskdata", "off"))
     effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
     if effect not in {"main", "marginal"}:
@@ -164,10 +167,7 @@ def std_measureplot(
         )
         if averaged_tf and compare and max(cell.shape[-1] for row in item.cells for cell in row) == 1:
             if not warned:
-                if len(_subject_values(subject)) == 1:
-                    logger.warning("No statistics for single subject/component")
-                else:
-                    logger.warning("No statistics possible for single subject STUDY")
+                logger.warning("No statistics possible for single subject STUDY")
                 warned = True
             result = std_stat(item.cells, stats_config, condstats="off", groupstats="off", return_result=True)
         else:
@@ -270,6 +270,28 @@ def _statistics_config(study: dict[str, Any], overrides: dict[str, Any], *, desi
     while len(config["paired"]) < 2:
         config["paired"].append("off")
     return config
+
+
+def _disable_unsupported_statistics(
+    config: dict[str, Any], datatype: str, *, subject: Any, components: Any, n_targets: int
+) -> None:
+    """Turn statistics off where std_erspplot.m and std_erpplot.m do."""
+    all_components = components is None or (isinstance(components, str) and components.lower() == "all")
+    n_components = 0 if all_components else np.size(components)
+    requested = is_on(config.get("condstats")) or is_on(config.get("groupstats"))
+    selected = len(_subject_values(subject)) == 1 or n_components > 0
+    disable = n_targets > 1
+    if selected and requested and not is_on(config.get("singletrials")):
+        message = "No statistics for single subject/component"
+        if datatype in LINE_MEASURES:
+            message += ", to get statistics compute single-trial measures"
+        logger.warning(message)
+        disable = True
+    if n_components == 1 and datatype not in LINE_MEASURES:
+        logger.warning("Statistics cannot be computed for single component")
+        disable = True
+    if disable:
+        config["condstats"] = config["groupstats"] = "off"
 
 
 def _read_grouped(
