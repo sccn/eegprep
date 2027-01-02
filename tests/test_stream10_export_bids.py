@@ -529,7 +529,9 @@ def test_reference_imported_event_files(tmp_path, eeglab_matlab_engine, columns,
     assert _export_events(tmp_path / "python", study, eeg) == reference
     saved = pop_loadset(str(next((tmp_path / "sets").rglob("*.set"))))
     assert _export_events(tmp_path / "reload", study, saved) == reference
-    assert eeg["BIDS"]["eInfo"].tolist() == engine.eval("A.BIDS.eInfo", nargout=1)
+    # MATLAB Engine can return cell vectors only.
+    for index, column in enumerate(eeg["BIDS"]["eInfo"].T, start=1):
+        assert column.tolist() == engine.eval(f"A.BIDS.eInfo(:,{index})", nargout=1)
     assert eeg["BIDS"]["eInfoDesc"] == json.loads(engine.eval("jsonencode(A.BIDS.eInfoDesc)", nargout=1))
 
 
