@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
-from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
+from eegprep.functions.studyfunc._cluster_utils import cluster_dataset_columns, cluster_list
 from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
 from eegprep.functions.studyfunc.std_precomp import (
     _ersp_scale,
@@ -118,15 +118,14 @@ def group_component_measures(
         ]
     else:
         cluster = clusters[cluster_index - 1]
-        sets = sets_array(cluster.get("sets"))
         comps = cluster["comps"]
         selection = _cluster_member_positions(components, len(comps))
+        columns = [
+            [(dataset, comp) for dataset in column]
+            for column, comp in zip(cluster_dataset_columns(cluster), comps, strict=True)
+        ]
         if pool:
             present = set(zip(aligned.pair_sets, aligned.pair_comps, strict=True))
-            columns = [
-                [(int(dataset), comp) for dataset in column if np.isfinite(dataset)]
-                for column, comp in zip(sets.T, comps, strict=True)
-            ]
             if any(pair not in present for column in columns for pair in column):
                 raise ValueError("Component measure cache is missing a cluster member. Rerun std_precomp.")
             # A flat child can list the same IC once per run. Select cases in
@@ -138,7 +137,10 @@ def group_component_measures(
                     cases[key].append(pair)
             pairs = [pair for members in cases.values() for pair in members]
         else:
-            pairs = [(int(sets[0, index]), comps[index]) for index in selection]
+            pairs = [pair for index in selection for pair in columns[index]]
+            # Raw child rows follow each column's finite members, in stored order.
+            offsets = np.cumsum([0, *(len(column) for column in columns)])
+            values = np.concatenate([values[offsets[i] : offsets[i + 1]] for i in selection]) if pairs else []
     rows = []
     dataset_ids = []
     case_labels = []
@@ -148,7 +150,7 @@ def group_component_measures(
     for index, (dataset, comp) in enumerate(pairs):
         col = _axis_position(component_axis, comp, "component")
         row = _axis_position(dataset_axis, dataset, "dataset")
-        rows.append(values[row, col] if cluster_index == 1 or pool else values[selection[index]])
+        rows.append(values[row, col] if cluster_index == 1 or pool else values[index])
         dataset_ids.append(dataset)
         case_labels.append(_component_label(study, dataset, comp))
         position = (int(aligned.dataset_positions[row]), int(aligned.comp_positions[col]))

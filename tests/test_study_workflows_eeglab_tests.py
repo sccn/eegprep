@@ -797,3 +797,13 @@ def test_reference_std_selectdesign(eeglab_backend, eeglab_sample_study):
                         assert dataset.size == 0 or np.isin(dataset, np.asarray(cluster["sets"])[:, columns]).any(), (
                             "Clusters corrupted"
                         )
+
+
+def test_shared_ica_corrmap():
+    _, datasets = _corrmap_study()
+    datasets.insert(1, dict(deepcopy(datasets[0]), setname="copy", condition="other"))
+    study, datasets = pop_study(None, datasets, name="Shared ICA")
+    _, matched, _ = pop_corrmap(study, datasets, 1, 1, th="auto", ics=1, clname="Matched")
+    child = matched["cluster"][1]
+    np.testing.assert_array_equal(np.asarray(child["sets"])[:, 0], [2, 1])
+    assert child["comps"][0] == 1

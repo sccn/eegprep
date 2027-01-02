@@ -41,7 +41,7 @@ def std_mergeclust(
         if lower.startswith(("notclust", "outlier")) or cluster.get("child"):
             raise ValueError("Cannot merge Notclust, Outliers, or parent clusters")
         parents.append(str(cluster.get("name") or ""))
-        merged_sets.append(sets_array(cluster.get("sets")).astype(int))
+        merged_sets.append(sets_array(cluster.get("sets")))
         merged_comps.append(np.asarray(cluster.get("comps") or [], dtype=int))
         data = np.asarray((cluster.get("preclust") or {}).get("preclustdata", []), dtype=float)
         if data.size:

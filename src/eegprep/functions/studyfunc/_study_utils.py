@@ -50,6 +50,7 @@ STUDY_DATA_FIELDS = (
     "erspdatatrials",
     "erspsubjinds",
     "erspbase",
+    "erspbaseline",
     "erspmean",
     "ersptrialinfo",
     "itcdata",

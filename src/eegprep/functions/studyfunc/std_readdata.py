@@ -7,11 +7,12 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
-from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
+from eegprep.functions.studyfunc._cluster_utils import cluster_dataset_columns, cluster_list
 from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
     MEASURE_X_AXIS_FIELDS,
     MEASURE_Y_AXIS_FIELDS,
+    AlignedComponentCache,
     align_component_cache,
     all_channels_requested,
     axis_position,
@@ -94,8 +95,7 @@ def std_readdata(
         if cluster_index > 1 and _subject_values(subject):
             raise ValueError("subject filter requires a parent component cache with a dataset axis")
         if cluster_index > 1:
-            dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
-            data = _cluster_component_data(cluster, data, components, dataset_axis, aligned.component_axis)
+            data = _cluster_component_data(aligned, cluster_dataset_columns(cluster), cluster["comps"], components)
         elif components is not None:
             selected = component_measure_selection(components, aligned.component_axis)
             data = data[:, selected, ...]
@@ -146,8 +146,9 @@ def std_readtopo(
     aligned = align_component_cache(study, source, np.asarray(source["topodata"], dtype=float), "scalp topography")
     data = aligned.data
     if cluster_index > 1:
-        dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
-        data = _cluster_component_data(cluster, data, components, dataset_axis, aligned.component_axis)
+        # A shared ICA has one scalp map per column (std_topoplot.m, line 145).
+        columns = [column[:1] for column in cluster_dataset_columns(cluster)]
+        data = _cluster_component_data(aligned, columns, cluster["comps"], components)
     elif components is not None:
         selected = component_measure_selection(components, aligned.component_axis)
         data = data[:, selected, :]
@@ -310,33 +311,25 @@ def component_measure_selection(components: Any, axis: np.ndarray) -> np.ndarray
 
 
 def _cluster_component_data(
-    cluster: dict[str, Any],
-    data: np.ndarray,
+    aligned: AlignedComponentCache,
+    columns: list[list[int]],
+    comps: list[int],
     components: Any,
-    dataset_axis: np.ndarray,
-    component_axis: np.ndarray,
 ) -> np.ndarray:
-    if data.ndim < 2:
-        raise ValueError("Component measure cache must have dataset and component axes")
-    sets = sets_array(cluster.get("sets")).astype(int)
-    comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
-    if sets.shape[1] != comps.size:
-        raise ValueError("STUDY.cluster sets and comps lengths do not match")
-    if comps.size == 0:
+    dataset_axis = np.arange(1, len(aligned.dataset_positions) + 1, dtype=int)
+    if not comps:
         raise ValueError("Selected STUDY cluster contains no components")
-    if components is not None:
-        requested = numeric_vector(components, dtype=int)
-        if requested.size:
-            keep = np.isin(comps, requested)
-            sets = sets[:, keep]
-            comps = comps[keep]
-    if comps.size == 0:
-        raise ValueError("Selected STUDY cluster contains no cached components")
+    requested = set(numeric_vector(components, dtype=int)) if components is not None else set()
     rows = []
-    for study_set, component in zip(sets[0].tolist(), comps.tolist()):
-        dataset_position = _axis_position(dataset_axis, int(study_set), f"dataset {study_set}")
-        component_position = _axis_position(component_axis, int(component), f"component {component}")
-        rows.append(data[dataset_position, component_position, ...])
+    for datasets, component in zip(columns, comps, strict=True):
+        if requested and component not in requested:
+            continue
+        component_position = _axis_position(aligned.component_axis, component, f"component {component}")
+        for study_set in datasets:
+            dataset_position = _axis_position(dataset_axis, study_set, f"dataset {study_set}")
+            rows.append(aligned.data[dataset_position, component_position, ...])
+    if not rows:
+        raise ValueError("Selected STUDY cluster contains no cached components")
     return np.asarray(rows, dtype=float)
 
 

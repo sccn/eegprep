@@ -10,6 +10,10 @@ import pytest
 from matplotlib import pyplot as plt
 
 from eegprep.functions.guifunc.spec import controls_by_tag
+from tests.fixtures import shared_ica_study
+from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
+from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
+from eegprep.functions.studyfunc.std_preclust import std_preclust
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.miscfunc.kmeans_st import kmeans_st
 from eegprep.functions.sigprocfunc.kmeanscluster import kmeanscluster
@@ -31,6 +35,7 @@ from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_moveoutlier import std_moveoutlier
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rejectoutliers import std_rejectoutliers
+from eegprep.functions.studyfunc.std_substudy import std_substudy
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from tests.eeglab_tests.backend import call_matlab
 
@@ -46,6 +51,41 @@ _INITIAL_CENTROID_OBSERVATIONS = np.array(
     ]
 )
 _SAMPLE_EPOCHS = Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"
+
+
+def _check_shared_parent(study, sets, comps):
+    parent = study["cluster"][0]
+    np.testing.assert_array_equal(parent["sets"], sets)
+    np.testing.assert_array_equal(parent["comps"], comps)
+
+
+def _check_shared_preclust(sets, comps):
+    fresh, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    study, alleeg = std_precomp(fresh, datasets, "components", scalp="on", erp="on", recompute="on")
+    _check_shared_parent(study, sets, comps)
+    options = ["scalp", "npca", 5, "weight", 1, "abso", 1]
+    for source, data in ((study, alleeg), (fresh, datasets)):
+        for _ in range(2):
+            source, data = std_preclust(source, data, 1, options)
+            _check_shared_parent(source, sets, comps)
+            pre = source["etc"]["preclust"]
+            assert len(pre["preclustcomps"]) == 32
+            scores = np.asarray(pre["preclustdata"])
+            assert scores.shape == (32, 5)
+            assert np.isfinite(scores).all()
+
+
+def test_shared_ica_parent():
+    _check_shared_preclust(np.tile([[2], [1]], (1, 32)), np.arange(1, 33))
+
+
+def test_matlab_shared_ica_parent(eeglab_matlab_engine):
+    sets, comps, scores = call_matlab(eeglab_matlab_engine, "eegprep_test_std_preclust_shared_ica", nargout=3)
+    np.testing.assert_array_equal(sets, np.tile([[2], [1]], (1, 32)))
+    np.testing.assert_array_equal(comps.ravel(), np.arange(1, 33))
+    assert scores.shape == (32, 5)
+    assert np.isfinite(scores).all()
+    _check_shared_preclust(sets, comps.ravel())
 
 
 class _Renderer:
@@ -1008,6 +1048,98 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     plt.close(figure)
 
 
+def test_shared_ica_selection_and_padding():
+    study, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    study["datasetinfo"][1]["subject"] = "S02"
+    assert len(ensure_parent_cluster(study, datasets)["cluster"][0]["comps"]) == 64
+    study["datasetinfo"].append(dict(study["datasetinfo"][1], index=3, comps=[4]))
+    study["datasetinfo"][0]["comps"] = [3, 1]
+    study["datasetinfo"][1].update(subject="S01", comps=[2])
+    result = ensure_parent_cluster(study, [*datasets, datasets[0]])
+    _check_shared_parent(result, [[2, 2, 3], [1, 1, np.nan]], [3, 1, 4])
+    datasets[1]["icaweights"] = -datasets[1]["icaweights"]
+    study["datasetinfo"].pop()
+    for info in study["datasetinfo"]:
+        info["comps"] = []
+    assert len(ensure_parent_cluster(study, datasets)["cluster"][0]["comps"]) == 64
+
+
+@pytest.mark.parametrize("precompute", [False, True])
+def test_shared_ica_stored_parent_order(precompute):
+    study, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    datasets[0]["subject"] = study["datasetinfo"][0]["subject"] = "S02"
+    for info in study["datasetinfo"]:
+        info["comps"] = [1, 2, 3, 4]
+    study, datasets = std_preclust(study, datasets, 1, ["scalp", "npca", 2])
+    # EEGLAB orders subjects by name and stores the row identities only in the parent.
+    parent = study["cluster"][0]
+    parent["sets"] = [[2] * 4 + [1] * 4]
+    pre = study["etc"]["preclust"]
+    scores = pre["preclustdata"][4:] + pre["preclustdata"][:4]
+    study["etc"]["preclust"] = {"clustlevel": 1, "preclustdata": scores}
+    if precompute:
+        study, datasets = std_precomp(study, datasets, "components", scalp="on")
+    labels = [1] * 4 + [2] * 4
+    result = std_createclust(study, datasets, clusterind=labels)
+    for index, dataset in enumerate((2, 1)):
+        child = result["cluster"][index + 1]
+        assert child["sets"] == [[dataset] * 4]
+        np.testing.assert_array_equal(child["preclust"]["preclustdata"], scores[4 * index : 4 * index + 4])
+
+    study["datasetinfo"][0]["comps"] = [1, 2, 3, 5]
+    if precompute:
+        study, datasets = std_precomp(study, datasets, "components", scalp="on")
+    with pytest.raises(ValueError, match="Run std_preclust again"):
+        std_createclust(study, datasets, clusterind=labels)
+
+
+def test_shared_ica_merge_after_removal():
+    _, pair = shared_ica_study(_SAMPLE_EPOCHS)
+    second = deepcopy(pair)
+    for eeg in second:
+        eeg["subject"] = "S02"
+    study, datasets = pop_study(None, pair + second, name="Two subjects")
+    for info in study["datasetinfo"]:
+        info["comps"] = [1, 2, 3, 4]
+    study, datasets = std_preclust(study, datasets, 1, ["scalp", "npca", 2])
+    study["etc"]["preclust"]["preclustparams"] = np.empty((0, 0))
+    study = std_createclust(study, datasets, clusterind=[1] * 4 + [2] * 4)
+    subset, remaining = std_substudy(study, datasets, dataset=[1, 2, 3])
+    # EEGLAB std_substudy leaves NaN in the removed dataset's row, even above a survivor.
+    merged = std_mergeclust(subset, remaining, [2, 3], "Merged")["cluster"][-1]
+    np.testing.assert_array_equal(merged["sets"], [[2] * 4 + [np.nan] * 4, [1] * 4 + [3] * 4])
+    assert merged["comps"] == [1, 2, 3, 4] * 2
+    moved = std_movecomp(subset, remaining, 3, 2, [1])["cluster"][1]
+    np.testing.assert_array_equal(moved["sets"], [[2] * 4 + [np.nan], [1] * 4 + [3]])
+    np.testing.assert_array_equal(moved["preclust"]["preclustdata"], study["etc"]["preclust"]["preclustdata"][:5])
+    preclustered, _ = std_preclust(subset, remaining, 3, ["scalp", "npca", 2])
+    assert [row["set"] for row in preclustered["etc"]["preclust"]["preclustcomps"]] == [3] * 4
+    assert "S02 IC1" in clustedit_module._component_list_options(subset)[4]
+
+
+def test_shared_ica_cluster_edits(tmp_path):
+    study, datasets = shared_ica_study(_SAMPLE_EPOCHS)
+    study, datasets = std_preclust(study, datasets, 1, ["scalp", "npca", 5])
+    scores = np.asarray(study["etc"]["preclust"]["preclustdata"])
+    for _ in range(2):
+        study = std_createclust(study, datasets, clusterind=[1, 2] * 16)
+        child = study["cluster"][1]
+        np.testing.assert_array_equal(child["sets"], np.tile([[2], [1]], (1, 16)))
+        np.testing.assert_array_equal(child["preclust"]["preclustdata"], scores[::2])
+    merged = std_mergeclust(study, datasets, [2, 3], "Merged")["cluster"][-1]
+    np.testing.assert_array_equal(merged["sets"], study["cluster"][0]["sets"])
+    np.testing.assert_array_equal(merged["preclust"]["preclustdata"], scores)
+    moved = std_moveoutlier(study, datasets, 2, [1])["cluster"][-1]
+    assert moved["sets"] == [[2], [1]]
+    np.testing.assert_array_equal(moved["preclust"]["preclustdata"], scores[:1])
+    pop_savestudy(study, datasets, filename="shared.study", filepath=tmp_path)
+    loaded, _ = pop_loadstudy("shared.study", filepath=tmp_path, load_datasets=False)
+    _check_shared_parent(loaded, np.tile([[2], [1]], (1, 32)), np.arange(1, 33))
+    study["datasetinfo"][0]["comps"] = list(range(32, 0, -1))
+    with pytest.raises(ValueError, match="std_preclust"):
+        std_createclust(study, datasets, clusterind=[1, 2] * 16)
+
+
 # EEGLAB 7620314b, std_readtopoclust on fresh clusters of ICs 1 through 8 and 1 through 32.
 @pytest.mark.parametrize(
     "polarity",
@@ -1016,11 +1148,13 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 1, 1],
     ],
 )
-def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
+@pytest.mark.parametrize("padded", [False, True])
+def test_std_topoplot_matches_eeglab_cluster_polarity(polarity, padded):
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     count = len(polarity)
-    study["cluster"].append({"name": "Sample", "comps": list(range(1, count + 1)), "sets": [[1] * count]})
+    sets = [[np.nan] * count, [1] * count] if padded else [[1] * count]
+    study["cluster"].append({"name": "Sample", "comps": list(range(1, count + 1)), "sets": sets})
 
     result, figure = std_topoplot(study, alleeg, clusters=2)
     plt.close(figure)
@@ -1056,3 +1190,38 @@ def test_std_topoplot_selection_keeps_cluster_polarity():
 
     with pytest.raises(ValueError, match="1-based cluster member positions"):
         std_topoplot(study, alleeg, clusters=2, components=[])
+
+
+def _excluded_recording():
+    _, pair = shared_ica_study(_SAMPLE_EPOCHS)
+    datasets = [dict(pair[0], subject=f"S0{i}", filename=f"s{i}.set", setname=f"s{i}") for i in range(1, 4)]
+    study, datasets = pop_study(None, datasets, name="Subset")
+    for info in study["datasetinfo"]:
+        info["comps"] = [1, 2]
+    study, datasets = std_preclust(study, datasets, 1, ["scalp", "npca", 2])
+    return std_substudy(study, datasets, dataset=[1, 2], rmdat="off")
+
+
+@pytest.mark.parametrize("precompute", [False, True])
+def test_shared_ica_excluded_preclust(precompute):
+    study, datasets = _excluded_recording()
+    if precompute:
+        study, datasets = std_precomp(study, datasets, "components", scalp="on")
+    _check_shared_parent(study, [[1, 1, 2, 2]], [1, 2, 1, 2])
+    with pytest.raises(ValueError, match=r"Dataset\(s\) 3 have no ICA components in the parent cluster"):
+        std_preclust(study, datasets, 1, ["scalp", "npca", 2])
+
+
+def test_shared_ica_excluded_createclust():
+    study, datasets = _excluded_recording()
+    result = std_createclust(study, datasets, clusterind=[1, 1, 2, 2])
+    _check_shared_parent(result, [[1, 1, 2, 2]], [1, 2, 1, 2])
+    assert [child["sets"] for child in result["cluster"][1:]] == [[[1, 1]], [[2, 2]]]
+
+
+def test_matlab_shared_ica_excluded(eeglab_matlab_engine):
+    sets, comps, children = call_matlab(eeglab_matlab_engine, "eegprep_test_std_substudy_excluded", nargout=3)
+    study, datasets = _excluded_recording()
+    result = std_createclust(study, datasets, clusterind=[1, 1, 2, 2])
+    _check_shared_parent(result, sets, comps.ravel())
+    np.testing.assert_array_equal(np.vstack([child["sets"] for child in result["cluster"][1:]]), children)

@@ -384,7 +384,7 @@ def _store_cluster(
     }
     labels = np.zeros(parent_comps.size, dtype=int)
     for row, component in enumerate(parent_comps):
-        if (int(parent_sets[0, row]), int(component)) in matched:
+        if any((int(member), int(component)) in matched for member in parent_sets[:, row] if np.isfinite(member)):
             labels[row] = 1
     if not np.any(labels):
         raise ValueError("CORRMAP matches are absent from the STUDY parent cluster")

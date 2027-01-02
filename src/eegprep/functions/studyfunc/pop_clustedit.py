@@ -14,6 +14,7 @@ from eegprep.functions.studyfunc._cluster_utils import (
     cluster_at,
     cluster_command,
     cluster_list,
+    first_cluster_set,
     sets_array,
     trailing_cluster_number,
 )
@@ -369,7 +370,7 @@ def _component_list_options(study: dict[str, Any]) -> list[str]:
         sets = sets_array(cluster.get("sets"))
         comps = list(cluster.get("comps") or [])
         for row, comp in enumerate(comps, start=1):
-            study_set = int(sets[0, row - 1]) if sets.size and row - 1 < sets.shape[1] else 1
+            study_set = first_cluster_set(sets, row - 1) if sets.size and row - 1 < sets.shape[1] else 1
             subject = _subject_label(datasetinfo, study_set)
             options.append(f"'{name}' comp. {row} ({subject} IC{int(comp)})")
     return options or ["No components"]

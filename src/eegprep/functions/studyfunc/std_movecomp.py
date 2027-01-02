@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.studyfunc._cluster_utils import (
     checked_study_and_datasets,
     cluster_at,
@@ -40,13 +41,14 @@ def std_movecomp(
     if positions.size == 0:
         raise ValueError("std_movecomp requires component positions to move")
     old_comps = np.asarray(old.get("comps") or [], dtype=int)
-    old_sets = sets_array(old.get("sets")).astype(int)
+    old_sets = sets_array(old.get("sets"))
     if np.any(positions < 1) or np.any(positions > old_comps.size):
         raise ValueError("component positions are outside the source cluster")
     selected = positions - 1
 
     new_comps = np.concatenate([np.asarray(new.get("comps") or [], dtype=int), old_comps[selected]])
-    new_sets = np.concatenate([sets_array(new.get("sets")).astype(int), old_sets[:, selected]], axis=1)
+    destination = sets_array(new.get("sets")) if new["comps"] else old_sets[:, :0]
+    new_sets = np.concatenate([destination, old_sets[:, selected]], axis=1)
     new_preclust = _append_preclust_rows(new, old, selected)
     keep = np.ones(old_comps.size, dtype=bool)
     keep[selected] = False
@@ -86,7 +88,7 @@ def _append_preclust_rows(new: dict[str, Any], old: dict[str, Any], selected: np
     else:
         merged = np.concatenate([new_data, old_data[selected, :]], axis=0)
     new_preclust["preclustdata"] = merged.tolist()
-    if not new_preclust.get("preclustparams"):
+    if is_matlab_empty(new_preclust.get("preclustparams")):
         new_preclust["preclustparams"] = deepcopy((old.get("preclust") or {}).get("preclustparams", []))
     return new_preclust
 

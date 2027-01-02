@@ -14,6 +14,7 @@ from eegprep.functions.studyfunc._cluster_utils import (
     cluster_at,
     cluster_list,
     dataset_for_study_set,
+    first_cluster_set,
     sets_array,
 )
 from eegprep.functions.studyfunc._study_utils import build_python_call
@@ -147,7 +148,7 @@ def _select_cluster(
     member_indices = one_based_indices(selected_members, limit=component_numbers.size, default_all=True)
     dipoles = []
     for member_index in member_indices:
-        study_set = int(study_sets[0, member_index - 1])
+        study_set = first_cluster_set(study_sets, member_index - 1)
         component = int(component_numbers[member_index - 1])
         dataset = dataset_for_study_set(study, datasets, study_set)
         models = normalize_model_list(dataset)

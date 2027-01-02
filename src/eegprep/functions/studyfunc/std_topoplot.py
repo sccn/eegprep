@@ -13,7 +13,7 @@ from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
+from eegprep.functions.studyfunc._cluster_utils import cluster_list, first_cluster_set, sets_array
 from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_readdata import std_readtopo
 
@@ -86,13 +86,13 @@ def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster
     _study, raw, _channel_axis = std_readtopo(study, datasets, clusters=cluster_index)
     maps = np.asarray(raw[0], dtype=float)
     cluster = cluster_list(study)[cluster_index - 1]
-    sets = sets_array(cluster.get("sets")).astype(int)
+    sets = sets_array(cluster.get("sets"))
     if maps.ndim == 3:
         present = ~np.isnan(maps).all(axis=2)
         dataset_indices = np.nonzero(present)[0]
         maps = maps[present]
     else:
-        dataset_indices = sets[0] - 1
+        dataset_indices = np.array([first_cluster_set(sets, i) for i in range(sets.shape[1])]) - 1
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     locations = {index: _ica_locations(datasets[index]) for index in np.unique(dataset_indices)}
@@ -105,7 +105,7 @@ def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster
         if cluster_index == 1 or position >= comps.size or sets.size == 0:
             labels.append(f"Map {position + 1}")
             continue
-        dataset_id = int(sets[0, position])
+        dataset_id = int(dataset_indices[position]) + 1
         subject = str((study.get("datasetinfo") or [{}])[dataset_id - 1].get("subject") or f"S{dataset_id}")
         labels.append(f"{subject}/IC{int(comps[position])}")
     return {

@@ -31,7 +31,12 @@ from eegprep.functions.popfunc.plot_utils import (
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args, parse_text_tokens
 from eegprep.functions.sigprocfunc.erpimage_engine import compute_erpimage
 from eegprep.functions.sigprocfunc.spectra import compute_spectra
-from eegprep.functions.studyfunc._cluster_utils import cluster_at, sets_array
+from eegprep.functions.studyfunc._cluster_utils import (
+    cluster_at,
+    parent_component_layout,
+    preclust_components,
+    sets_array,
+)
 from eegprep.functions.studyfunc._study_utils import (
     STUDY_DATA_FIELDS,
     as_alleeg_list,
@@ -245,10 +250,23 @@ def std_precomp(
         cluster["measureinfo"]["dataset_ids"] = list(dataset_ids)
         # std_ersp.m lines 338-362 rewrite the trials with the axes: a recomputed measure keeps no earlier trials.
         stale = {field for measure in computed for field in _TRIAL_FIELDS.get(measure, ())}
-        if not _has_component_pairs(parent, cluster["sets"][0], cluster["comps"]):
+        if "ersp" in computed:
+            stale.add("erspmean")
+        if not _has_component_pairs(parent, cluster):
             stale.update(STUDY_DATA_FIELDS)
         kept = {key: value for key, value in parent.items() if key not in stale}
         clusters = list(study.get("cluster") or [parent])
+        # Imported EEGLAB scores have no row metadata outside the original parent.
+        pre = study["etc"].get("preclust")
+        if (
+            isinstance(pre, dict)
+            and pre.get("clustlevel", 1) == 1
+            and "sets" not in pre
+            and np.size(pre.get("preclustdata", []))
+        ):
+            original_sets = sets_array(parent["sets"])
+            pre["sets"] = original_sets.tolist()
+            pre["preclustcomps"] = preclust_components(original_sets, np.ravel(parent["comps"]))
         clusters[0] = {**kept, **cluster}
         study["cluster"] = clusters
     study.setdefault("etc", {}).setdefault("eegprep", {})["study_measures"] = {
@@ -607,18 +625,21 @@ def _precompute_components(
         activations = [component_activations(eeg) for eeg in datasets]
     except ValueError as exc:
         raise ValueError("component precompute requires ICA activations or weights for every dataset") from exc
-    selected, selection_mask, pair_sets, pair_comps = _component_selection(study, activations, allcomps=allcomps)
+    selected, selection_mask = _component_selection(study, activations, allcomps=allcomps)
+    sets, comps = parent_component_layout(study, datasets, cached, allcomps=allcomps)
     cluster: dict[str, Any] = {
         "name": "ParentCluster",
-        "sets": [pair_sets],
-        "comps": pair_comps,
-        "child": [],
+        "sets": sets,
+        "comps": comps,
+        "child": cached.get("child", []),
         "measureinfo": {
             "kind": "components",
             "design": design,
             "computed": list(computed),
             "datasets": list(range(1, len(datasets) + 1)),
             "components": (selected + 1).tolist(),
+            "selection_mask": selection_mask.tolist(),
+            "allcomps": allcomps,
         },
     }
     logger.info(
@@ -627,7 +648,7 @@ def _precompute_components(
         len(selected),
         len(datasets),
     )
-    same_components = _has_component_pairs(cached, pair_sets, pair_comps)
+    same_components = _has_component_pairs(cached, cluster)
     info = cluster["measureinfo"]
     prior = cached.get("measureinfo", {}) if same_components else {}
     counts = dict(prior.get("ntrials", {}))
@@ -649,6 +670,7 @@ def _precompute_components(
         else:
             erpdata, erptimes, erptrials = _component_erp(datasets, activations, selected, selection_mask, erpparams)
             cluster["erpdata"], cluster["erptimes"] = erpdata, erptimes
+            counts["erp"] = [acts.shape[-1] for acts in activations]
             if savetrials:
                 cluster["erpdatatrials"] = erptrials
                 cluster["erptrialinfo"] = _component_trialinfo_metadata(datasets, erptrials)
@@ -665,10 +687,11 @@ def _precompute_components(
                 datasets, activations, selected, selection_mask, specparams
             )
             cluster["specdata"], cluster["specfreqs"] = specdata, specfreqs
+            cluster["speclogtrials"] = _spec_logtrials(specparams)
+            counts["spec"] = [_first_serialized_trial_count(row) for row in spectrials]
             if savetrials:
                 cluster["specdatatrials"] = spectrials
                 cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
-                cluster["speclogtrials"] = _spec_logtrials(specparams)
     ersp_cached = (
         same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
         if "ersp" in computed
@@ -698,13 +721,27 @@ def _precompute_components(
             _carry(
                 cluster,
                 cached,
-                ("erspdata", "ersptimes", "erspfreqs", "erspbase", "erspdatatrials", "erspsubjinds", "ersptrialinfo"),
+                (
+                    "erspdata",
+                    "ersptimes",
+                    "erspfreqs",
+                    "erspbase",
+                    "erspbaseline",
+                    "erspmean",
+                    "erspdatatrials",
+                    "erspsubjinds",
+                    "ersptrialinfo",
+                ),
             )
         else:
             cluster["erspdata"] = tf["erspdata"]
             cluster["ersptimes"] = tf["times"]
             cluster["erspfreqs"] = tf["freqs"]
             cluster["erspbase"] = tf["powbase"]
+            if "erspmean" in tf:
+                cluster["erspmean"] = tf["erspmean"]
+            baseline = np.asarray(erspparams.get("baseline", 0), dtype=float).ravel()
+            cluster["erspbaseline"] = not (baseline.size and np.isnan(baseline[0]))
             info["erspparams"] = tf["erspparams"]
             if savetrials:
                 cluster["erspdatatrials"] = tf["erspdatatrials"]
@@ -1090,6 +1127,7 @@ def _component_time_frequency(
 ) -> dict[str, Any]:
     settings = _ersp_settings(params)
     values: list[list[np.ndarray | None]] = []
+    means: list[list[np.ndarray | None]] = []
     itc_values: list[list[np.ndarray | None]] = []
     angles: list[list[np.ndarray | None]] = []
     powbase_values: list[list[np.ndarray | None]] = []
@@ -1100,6 +1138,7 @@ def _component_time_frequency(
     for dataset_index, (eeg, acts) in enumerate(zip(datasets, activations)):
         _log_component_dataset("ersp/itc", dataset_index, datasets)
         dataset_ersp = []
+        dataset_means = []
         dataset_itc = []
         dataset_angles = []
         dataset_powbase = []
@@ -1108,6 +1147,7 @@ def _component_time_frequency(
         for component_position, component_index in enumerate(selected):
             if not selection_mask[dataset_index, component_position]:
                 dataset_ersp.append(None)
+                dataset_means.append(None)
                 dataset_itc.append(None)
                 dataset_angles.append(None)
                 dataset_powbase.append(None)
@@ -1115,10 +1155,11 @@ def _component_time_frequency(
                 dataset_trial_phase.append(None)
                 continue
             result = _newtimef(acts[component_index, :, :], eeg, params, settings)
-            average, _, trials = _ersp_power(result, settings, savetrials)
+            average, mean, trials = _ersp_power(result, settings, savetrials)
             times = _check_axis(times, result.times, "time-frequency times")
             freqs = _check_axis(freqs, result.freqs, "time-frequency frequencies")
             dataset_ersp.append(average)
+            dataset_means.append(mean)
             dataset_itc.append(np.abs(result.itc))
             dataset_angles.append(np.angle(result.itc))
             dataset_powbase.append(result.powbase)
@@ -1126,6 +1167,7 @@ def _component_time_frequency(
                 dataset_trial_power.append(trials)
                 dataset_trial_phase.append(np.angle(result.tfdata))
         values.append(dataset_ersp)
+        means.append(dataset_means)
         itc_values.append(dataset_itc)
         angles.append(dataset_angles)
         powbase_values.append(dataset_powbase)
@@ -1145,6 +1187,8 @@ def _component_time_frequency(
         "times": np.asarray(times, dtype=float).tolist(),
         "freqs": np.asarray(freqs, dtype=float).tolist(),
     }
+    if needs_ersp_mean(settings):
+        output["erspmean"] = _fill_missing_component_rows(means, tf_shape).tolist()
     if savetrials:
         output.update(_component_trial_cache_metadata(datasets, trial_power, trial_phase))
     return output
@@ -1193,7 +1237,7 @@ def ersp_average(power: np.ndarray, times: Any, params: dict[str, Any]) -> np.nd
 
 
 def needs_ersp_mean(params: dict[str, Any]) -> bool:
-    """Keep power before cell correction for nondefault channel ERSPs."""
+    """Keep power before baseline correction for nondefault ERSPs."""
     return params["scale"] != "log" or params["basenorm"] != "off" or params["trialbase"] != "off"
 
 
@@ -1394,10 +1438,10 @@ def _cached_by_name(changrp: Any) -> dict[str, dict[str, Any]]:
     return {entry["name"]: entry for entry in changrp if isinstance(entry, dict) and entry.get("name")}
 
 
-def _has_component_pairs(cluster: dict[str, Any], pair_sets: list[int], pair_comps: list[int]) -> bool:
-    return np.array_equal(sets_array(cluster.get("sets")), [pair_sets]) and np.array_equal(
-        sets_array(cluster.get("comps")), [pair_comps]
-    )
+def _has_component_pairs(cached: dict[str, Any], cluster: dict[str, Any]) -> bool:
+    prior = cached.get("measureinfo") or {}
+    current = cluster["measureinfo"]
+    return all(np.array_equal(prior.get(key), current[key]) for key in ("datasets", "components", "selection_mask"))
 
 
 def _first_cluster(cluster: Any) -> dict[str, Any]:
@@ -1446,7 +1490,7 @@ def _component_selection(
     activations: list[np.ndarray],
     *,
     allcomps: bool,
-) -> tuple[np.ndarray, np.ndarray, list[int], list[int]]:
+) -> tuple[np.ndarray, np.ndarray]:
     if not activations or min(acts.shape[0] for acts in activations) <= 0:
         raise ValueError("component precompute requires ICA activations or weights")
 
@@ -1464,14 +1508,12 @@ def _component_selection(
     mask = np.zeros((len(activations), component_axis.size), dtype=bool)
     for study_set, component in zip(pair_sets, pair_comps):
         mask[study_set - 1, int(np.where(component_axis == component)[0][0])] = True
-    return component_axis - 1, mask, pair_sets, pair_comps
+    return component_axis - 1, mask
 
 
 def _dataset_component_values(study: dict[str, Any], study_set: int, count: int) -> np.ndarray:
     info = (study.get("datasetinfo") or [{}])[study_set - 1]
-    values = (
-        numeric_vector(info.get("comps"), dtype=int) if isinstance(info, dict) and info.get("comps") else np.asarray([])
-    )
+    values = numeric_vector(info.get("comps"), dtype=int)
     if values.size == 0:
         values = np.arange(1, count + 1, dtype=int)
     if np.any(values < 1) or np.any(values > count):

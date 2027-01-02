@@ -1,0 +1,3 @@
+STUDY preclustering now counts each selected component once when recordings
+of a subject share an ICA decomposition. All contributing trials enter the
+component measures before PCA.

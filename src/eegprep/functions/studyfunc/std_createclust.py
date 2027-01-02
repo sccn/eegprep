@@ -30,16 +30,41 @@ def std_createclust(
     return_com: bool = False,
 ) -> Any:
     """Create child clusters from one cluster label per preclustering row."""
-    study, datasets = checked_study_and_datasets(STUDY, ALLEEG)
-    study = ensure_parent_cluster(study, datasets)
+    original, datasets = checked_study_and_datasets(STUDY, ALLEEG)
+    study = ensure_parent_cluster(original, datasets)
     labels = np.asarray(clusterind, dtype=int).ravel()
     if labels.size == 0:
         raise ValueError("std_createclust requires clusterind labels")
-    parent_index = 1 if parentcluster == "on" else int(study.get("etc", {}).get("preclust", {}).get("clustlevel", 1))
+    pre = study.get("etc", {}).get("preclust", {})
+    parent_index = 1 if parentcluster == "on" else int(pre.get("clustlevel", 1))
     sets, comps = rows_for_cluster(study, datasets, parent_index)
+
+    preclustdata = np.asarray(pre.get("preclustdata", []), dtype=float)
+    if preclustdata.size:
+        changed = False
+        if parent_index == 1:
+            if "sets" in pre and "preclustcomps" in pre:
+                prior_sets = np.asarray(pre["sets"])
+                prior_comps = [item["comp"] for item in pre["preclustcomps"]]
+                # With rmdat off, std_substudy leaves the full score matrix in etc.
+                if np.setdiff1d(np.arange(1, len(datasets) + 1), sets).size and prior_sets.shape[1] == len(
+                    preclustdata
+                ):
+                    included = np.isin(prior_sets, sets)
+                    keep = included.any(axis=0)
+                    prior_sets = np.where(included, prior_sets, np.nan)[:, keep]
+                    prior_comps = np.asarray(prior_comps)[keep]
+                    preclustdata = preclustdata[keep]
+            else:
+                stored = cluster_list(original)[0]
+                prior_sets, prior_comps = stored["sets"], stored["comps"]
+            changed |= not np.array_equal(prior_sets, sets, equal_nan=True)
+            changed |= not np.array_equal(prior_comps, comps)
+        if changed or preclustdata.shape[0] != comps.size:
+            raise ValueError("Cluster membership changed. Run std_preclust again before assigning labels.")
     if labels.size != comps.size:
         raise ValueError("clusterind length must match the selected parent cluster components")
-
+    preclustparams = pre.get("preclustparams", [])
     study = remove_child_clusters(study, parent_index)
     clusters = cluster_list(study)
     parent = clusters[parent_index - 1]
@@ -47,8 +72,6 @@ def std_createclust(
     next_number = next_cluster_number(clusters, prefix=name)
     next_outlier_number = next_cluster_number(clusters, prefix="outlier")
     labels_to_make = [label for label in sorted(set(labels.tolist())) if label > 0 or ignore0 == "off"]
-    preclustdata = np.asarray(study.get("etc", {}).get("preclust", {}).get("preclustdata", []), dtype=float)
-    preclustparams = study.get("etc", {}).get("preclust", {}).get("preclustparams", [])
     parent["child"] = []
 
     for label in labels_to_make:
@@ -63,7 +86,7 @@ def std_createclust(
             next_number += 1
         entry: dict[str, Any] = {
             "name": cluster_name,
-            "sets": sets[:, selected].astype(int).tolist(),
+            "sets": sets[:, selected].tolist(),
             "comps": comps[selected].astype(int).tolist(),
             "parent": [parent_name],
             "child": [],
