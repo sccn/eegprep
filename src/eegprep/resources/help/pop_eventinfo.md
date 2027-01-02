@@ -7,6 +7,15 @@
 arguments skip the dialog. Values are stored under `target["etc"]["bids"]["event"]`.
 The function returns the updated target and a history command.
 
+The initial row order is `duration`, `sample`, `trial_type`, `response_time`,
+`stim_file`, `onset`, then `value`. Only `value` maps to `type` by default.
+The read-only sources `latency` for sample and `From sample` for onset
+explain how timing is derived. The other source cells start blank.
+
+Levels shows `n/a` for duration, sample and onset. Replace `Click to specify below`
+in other Levels cells with labels such as `1=first, 2=second`. OK saves edits
+and leaves the prompts out of the metadata.
+
 Usage:
 
 ```python

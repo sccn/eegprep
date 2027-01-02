@@ -1377,6 +1377,14 @@ def test_bids_metadata_dialogs_store_structured_fields():
     assert updated["etc"]["bids"]["event"] == {"value": "stimulus code"}
 
 
+def test_bids_event_keyword_description_exports_without_mapping(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    pop_eventinfo(eeg, trial_type="stimulus")
+    root = Path(pop_exportbids(eeg, tmp_path / "bids", task="comparison"))
+    sidecar = json.loads(next(root.rglob("*_events.json")).read_text())
+    assert sidecar["trial_type"] == {"Description": "stimulus"}
+
+
 def test_export_menu_uses_dialogs(monkeypatch):
     session = EEGPrepSession()
     session.store_current(_eeg())

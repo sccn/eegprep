@@ -542,6 +542,15 @@ For metadata editing and validation, import ``pop_taskinfo``, ``pop_participanti
 The three editors open their dialog when called with ``gui=True``, for example
 ``pop_taskinfo(EEG, gui=True)``.
 
+**Edit event info** lists ``duration``, ``sample``, ``trial_type``, ``response_time``,
+``stim_file``, ``onset`` and ``value`` in that order. Only ``value`` maps to ``type``
+by default. The sample and onset rows show ``latency`` and ``From sample``
+to explain how timing is calculated. Other sources start blank.
+
+The Levels column shows ``n/a`` for duration, sample and onset. For other rows,
+replace ``Click to specify below`` with labels such as ``1=first, 2=second``.
+Choosing **OK** without edits adds no mappings or prompts to ``*_events.json``.
+
 Troubleshooting
 ===============
 
