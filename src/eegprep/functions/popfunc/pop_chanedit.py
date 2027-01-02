@@ -17,6 +17,7 @@ import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
 from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
+from eegprep.functions.adminfunc.vararg2str import vararg2str
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
@@ -55,12 +56,23 @@ def pop_chanedit(
     return_com: bool = False,
     **kwargs: Any,
 ):
-    """Edit EEG channel-location metadata.
+    """Edit EEG channel location metadata.
 
-    Programmatic channel indices are EEGLAB-facing 1-based indices. Passing an
-    EEG dictionary returns an updated EEG dictionary; passing a chanloc list
-    returns ``(chanlocs, chaninfo, urchanlocs)`` like EEGLAB's lower-level path.
+    Channel indices start at 1. Passing a dataset (or a list of datasets)
+    returns the updated dataset (or list), and ``(output, command)`` with
+    ``return_com=True``. Passing a list of locations returns
+    ``(chanlocs, chaninfo, urchanlocs)``, and
+    ``(chanlocs, chaninfo, urchanlocs, command)`` with ``return_com=True``.
+    Without options, empty locations prompt for a file unless a stored fiducial
+    has a theta value.
     """
+    # The opening prompt contributes one cell (or []) before any editor commands.
+    initial = None
+    if args and isinstance(args[0], (list, tuple)):
+        first = args[0]
+        if not first or (len(first) == 2 and first[0] in ("load", "lookup")):
+            initial = list(first)
+            args = args[1:]
     if len(args) % 2:
         raise ValueError("pop_chanedit: options must be name/value pairs. Supply a value after each option name.")
     options = [(str(key).lower(), value) for key, value in zip(args[::2], args[1::2])]
@@ -68,20 +80,27 @@ def pop_chanedit(
     is_eeg = _is_eeg_dataset(chans)
     is_eeg_list = _is_eeg_dataset_list(chans)
     if gui is None:
-        gui = not bool(options)
+        gui = not initial and not options
     if gui:
-        gui_eeg = chans[0] if is_eeg_list else chans
-        result = _run_gui(gui_eeg if is_eeg or is_eeg_list else {"chanlocs": gui_eeg}, renderer=renderer)
+        eeg = chans[0] if is_eeg_list else chans
+        result = _run_gui(eeg if is_eeg or is_eeg_list else {"chanlocs": eeg}, renderer=renderer)
         if result is None:
-            return (chans, "") if return_com else chans
-        options.extend(result)
+            if is_eeg or is_eeg_list:
+                return (chans, "") if return_com else chans
+            return (chans, {}, [], "") if return_com else (chans, {}, [])
+        initial, edits = result
+        options.extend(edits)
+    command = _history_command(options, initial)
+    if initial:
+        options.insert(0, (initial[0], initial[1]))
+    placeholder = initial is not None
     if is_eeg_list:
-        outputs = [_apply_chanedit(dataset, options, is_eeg=True)[0] for dataset in chans]
-        command = _history_command(options)
+        outputs = [_apply_chanedit(dataset, options, is_eeg=True, placeholder=placeholder)[0] for dataset in chans]
         return (outputs, command) if return_com else outputs
-    output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg)
-    command = _history_command(options)
-    return (output, command) if return_com else output
+    output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg, placeholder=placeholder)
+    if is_eeg:
+        return (output, command) if return_com else output
+    return (output, chaninfo, urchans, command) if return_com else (output, chaninfo, urchans)
 
 
 def pop_chanedit_dialog_spec(EEG: dict[str, Any], *, renderer: Any | None = None) -> DialogSpec:
@@ -254,30 +273,37 @@ def _confirm_location_count(state: dict, nchansori: int, values: Mapping[str, An
     return questdlg2(question, "Confirmation", "Cancel", "Yes", "Yes") == "Yes"
 
 
-def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[str, Any]] | None:
+def _run_gui(
+    EEG: dict[str, Any], *, renderer: Any | None = None
+) -> tuple[list[Any] | None, list[tuple[str, Any]]] | None:
+    empty = not chanlocs_as_list(EEG.get("chanlocs"))
+    if empty:
+        EEG = {**EEG, "chanlocs": [{"labels": "E1"}]}
+    initial = [] if empty else None
     spec = pop_chanedit_dialog_spec(EEG, renderer=renderer)
     state = next(control.callback.params["state"] for control in spec.controls if control.callback is not None)
     locs = state["chanlocs"]
-    if (
-        locs
-        and any(loc.get("labels") for loc in locs)
-        and all(_is_blank(loc.get("theta")) and _is_blank(loc.get("X")) for loc in locs)
+    if all(_is_blank(loc.get("theta")) for loc in locs) and (
+        empty or (any(loc.get("labels") for loc in locs) and all(_is_blank(loc.get("X")) for loc in locs))
     ):
-        commands = _prompt_chanedit_action("lookup", renderer)
+        commands = _prompt_chanedit_action("lookup", renderer, locs, import_file=empty)
         if commands:
             _apply_editor_commands(state, commands)
             spec = pop_chanedit_dialog_spec(
                 {**EEG, "chanlocs": state["chanlocs"], "chaninfo": state["chaninfo"]}, renderer=renderer
             )
             state = next(control.callback.params["state"] for control in spec.controls if control.callback is not None)
-            state["commands"].extend(commands)
+            if empty:
+                initial = list(commands[0])
+            else:
+                state["commands"].extend(commands)
     result = inputgui(spec, renderer=renderer)
     if result is None:
         return None
     _store_form_edits(state, result)
-    if state["commands"] and result.get("rplurchan"):
+    if (initial or state["commands"]) and result.get("rplurchan"):
         state["commands"].append(("rplurchanloc", 1))
-    return state["commands"]
+    return initial, state["commands"]
 
 
 def _store_form_edits(state: dict, values: Mapping[str, Any]) -> int:
@@ -350,7 +376,7 @@ def _run_chanedit_action(tag, state, values, update, *, renderer=None):
     elif tag == "readhelp":
         state["windows"].append(pophelp("pop_readlocs"))
     else:
-        commands = _prompt_chanedit_action(tag, renderer)
+        commands = _prompt_chanedit_action(tag, renderer, state["chanlocs"])
     try:
         _apply_editor_commands(state, commands)
     except (OSError, ValueError) as exc:
@@ -445,7 +471,7 @@ def _prompt_read_locations(renderer):
     return [("load", [filename, "filetype", types[int(result["filetype"]) - 1]])]
 
 
-def _prompt_chanedit_action(tag, renderer):
+def _prompt_chanedit_action(tag, renderer, chanlocs, *, import_file=False):
     if tag == "load":
         return _prompt_read_locations(renderer)
     file_actions = {"lookup", "save", "saveothers"}
@@ -453,8 +479,27 @@ def _prompt_chanedit_action(tag, renderer):
         templates = _lookup_templates()
         descriptions = "|".join(description for description, _path in templates)
         paths = [path for _description, path in templates]
+        if import_file:
+            message = (
+                'There are no channel locations. To load a location file, click "..."\n'
+                "and select a file, then click OK. To open the editor without a file,\n"
+                "leave the field blank and click OK, or click Cancel."
+            )
+        elif all(_is_blank(loc.get("theta")) for loc in chanlocs):
+            message = (
+                "Only channel labels are present currently, but some of these labels have known\n"
+                "positions. Do you want to look up coordinates for these channels using the electrode\n"
+                "file below? If you have a channel location file for this dataset, press cancel, then\n"
+                'use button "Read location" in the following gui. If you do not know, just press OK.'
+            )
+        else:
+            message = (
+                "Some channel labels may have known locations.\n"
+                "Do you want to look up coordinates for these channels using the electrode\n"
+                "file below? If you do not know, press OK."
+            )
         controls = [
-            ControlSpec("text", "Template"),
+            ControlSpec("text", message),
             ControlSpec(
                 "popupmenu",
                 descriptions,
@@ -464,11 +509,11 @@ def _prompt_chanedit_action(tag, renderer):
                     "choice_text", params={"source": "template", "target": "filename", "texts": paths}
                 ),
             ),
-            ControlSpec("text", "Location file"),
-            ControlSpec("edit", tag="filename", value=paths[1]),
+            ControlSpec("spacer"),
+            ControlSpec("edit", tag="filename", value="" if import_file else paths[1]),
             ControlSpec(
                 "pushbutton",
-                "Browse",
+                "...",
                 tag="browse",
                 callback=CallbackSpec(
                     "select_file",
@@ -480,14 +525,19 @@ def _prompt_chanedit_action(tag, renderer):
                     },
                 ),
             ),
+            ControlSpec("spacer"),
+            ControlSpec("checkbox", "Import file instead and erase all channels", tag="import_file", value=import_file),
+            ControlSpec("spacer"),
         ]
         result = inputgui(
             DialogSpec(
-                title="Channel locations: lookup -- pop_chanedit()",
+                title="Look up channel locations?",
+                layout="supergui",
                 function_name="chanedit_lookup",
                 eeglab_source="functions/popfunc/pop_chanedit.m",
                 controls=tuple(controls),
-                geometry=((1.6, 1), (1.6, 1), (1,)),
+                geometry=((1,), (1, 0.3), (1, 0.3), (1,), (1,), (1,)),
+                geomvert=(3, 1, 1, 1, 1, 1),
                 help_text="pophelp('pop_chanedit')",
             ),
             renderer=renderer,
@@ -495,7 +545,7 @@ def _prompt_chanedit_action(tag, renderer):
         if result is None:
             return []
         filename = str(result.get("filename", "")).strip()
-        return [("lookup", filename)] if filename else []
+        return [("load" if result.get("import_file") else "lookup", filename)] if filename else []
     if tag in file_actions:
         default = (
             str(files("eegprep").joinpath("resources/montages/standard-10-5-342ch.locs")) if tag == "lookup" else ""
@@ -746,33 +796,48 @@ def _apply_chanedit(
     options: list[tuple[str, Any]],
     *,
     is_eeg: bool,
+    placeholder: bool,
 ) -> tuple[Any, dict[str, Any], list[dict[str, Any]]]:
     eeg = deepcopy(chans) if is_eeg and isinstance(chans, dict) else None
     chanlocs = deepcopy(chanlocs_as_list(eeg.get("chanlocs") if eeg is not None else chans))
+    if placeholder and not chanlocs:
+        chanlocs = [{"labels": "E1"}]
     chaninfo = deepcopy(eeg.get("chaninfo", {})) if eeg is not None else {}
     urchans = chanlocs_as_list(eeg.get("urchanlocs")) if eeg is not None else []
 
     chanlocs.extend({**loc, "datachan": 0} for loc in chanlocs_as_list(chaninfo.pop("nodatchans", [])))
-    chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options)
+    chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options, location_list=eeg is None)
+    if eeg is None:
+        # EEGLAB rotates datasets only. A list keeps its requested nose direction.
+        nosedir = chaninfo.pop("nosedir", "+X")
+        data_locs, chaninfo, _ = eeg_checkchanlocs(chanlocs, chaninfo)
+        chaninfo["nosedir"] = nosedir
+        return data_locs, chaninfo, urchans
     data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
     chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
-    if eeg is not None and "data" in eeg and len(data_locs) != _data_channel_count(eeg):
+    if "data" in eeg and len(data_locs) != _data_channel_count(eeg):
         # pop_chanedit.m lines 1110-1111: the edits are ignored and the dataset is returned as it came
         logger.warning("Channel structure size not consistent with the data so changes will be ignored")
         logger.warning("Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels")
         return chans, eeg.get("chaninfo", {}), chanlocs_as_list(eeg.get("urchanlocs"))
-    if eeg is not None:
-        chanlocs = data_locs
-        eeg["chanlocs"] = chanlocs
-        eeg["urchanlocs"] = urchans
-        eeg["chaninfo"] = chaninfo
-        eeg["nbchan"] = len(chanlocs)
-        eeg["saved"] = "no"
-        return eeg_checkset(eeg), chaninfo, urchans
-    return chanlocs, chaninfo, urchans
+    chanlocs = data_locs
+    eeg["chanlocs"] = chanlocs
+    eeg["urchanlocs"] = urchans
+    eeg["chaninfo"] = chaninfo
+    eeg["nbchan"] = len(chanlocs)
+    eeg["saved"] = "no"
+    return eeg_checkset(eeg), chaninfo, urchans
 
 
-def _edit_locations(chanlocs, chaninfo, urchans, options):
+def _mark_data_channels(chanlocs):
+    # pop_chanedit.m establishes membership before type edits, including after a load.
+    for loc in chanlocs:
+        loc.setdefault("datachan", _is_data_location(loc))
+
+
+def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False):
+    if location_list:
+        _mark_data_channels(chanlocs)
     for key, value in options:
         if key == "changefield":
             for item in _as_command_list(value):
@@ -790,6 +855,8 @@ def _edit_locations(chanlocs, chaninfo, urchans, options):
             _convert_locations(chanlocs, value)
         elif key == "load":
             chanlocs = _read_chanloc_file(value)
+            if location_list:
+                _mark_data_channels(chanlocs)
         elif key == "lookup":
             value = _resolve_lookup_alias(value)
             chanlocs, nose = _lookup_chanlocs(chanlocs, value)
@@ -1063,10 +1130,10 @@ def _wrap_degrees(value: float) -> float:
     return wrapped
 
 
-def _history_command(options: list[tuple[str, Any]]) -> str:
-    if not options:
-        return ""
+def _history_command(options: list[tuple[str, Any]], initial: list[Any] | None) -> str:
     pieces = []
+    if initial is not None:
+        pieces.append(vararg2str([initial or np.array([])]))
     for key, value in options:
         if key == "changefield":
             for item in _as_command_list(value):
@@ -1074,7 +1141,10 @@ def _history_command(options: list[tuple[str, Any]]) -> str:
             continue
         pieces.append(format_history_value(key))
         pieces.append(format_history_value(value, cell_for_sequence="any_strings"))
-    return f"EEG = pop_chanedit(EEG, {', '.join(pieces)});"
+    if not pieces:
+        return ""
+    assignment = "EEG=" if initial is not None else "EEG = "
+    return f"{assignment}pop_chanedit(EEG, {', '.join(pieces)});"
 
 
 __all__ = ["pop_chanedit", "pop_chanedit_dialog_spec"]
