@@ -63,6 +63,8 @@ all_stages = [
     'Epoching',
     'CommonAverageReference',
 ]
+# the stages that StageNames labels, in that order
+_FILE_STAGES = ('CleanArtifacts', 'ICA', 'ICLabel', 'Epoching')
 
 EXCLUDED_REASON = "No data left after clean_artifacts"
 _POST_CLEAN_STAGES = tuple(all_stages[all_stages.index('CleanArtifacts') + 1 :])
@@ -118,8 +120,17 @@ def _update_excluded_recordings(report_dir: str, all_files: Sequence[str], exclu
         logger.error(f"Failed to write excluded recordings file {fpath}: {e}")
 
 
-def _stage_file_complete(fpath: str) -> bool:
-    """Check that a stage has embedded samples or an available sample file."""
+def _went_through(EEG: dict, stages: Sequence[str]) -> bool:
+    """Return whether the steps recorded in a stored file match the given file stages."""
+    etc = EEG.get('etc')
+    steps = _recorded_steps(EEG) if isinstance(etc, dict) else {}
+    applied = [stage for stage in _FILE_STAGES if steps.get(stage, {}).get('Applied') is True]
+    # Files that started in EEGPrep 0.6.0 or earlier lack the record of their first stages.
+    return 'CleanArtifacts' not in applied or applied == list(stages)
+
+
+def _stage_file_complete(fpath: str, stages: Optional[Sequence[str]] = None) -> bool:
+    """Check that a file went through the given stages and has embedded samples or an available sample file."""
     try:
         # SciPy can raise IndexError or TypeError on a partial MAT header.
         if os.path.getsize(fpath) < _MAT_HEADER_BYTES:
@@ -132,6 +143,8 @@ def _stage_file_complete(fpath: str) -> bool:
         # Rebuilding a damaged header would also replace its companion samples.
         _check_read_access(fpath)
         logger.warning(f"Cannot read {fpath}: {e}. Recomputing.")
+        return False
+    if stages is not None and not _went_through(info, stages):
         return False
 
     # Embedded samples can leave datfile as an empty MATLAB array.
@@ -146,6 +159,17 @@ def _stage_file_complete(fpath: str) -> bool:
         return True
     logger.warning(f"{fpath} names the sample file {datfile}, which is missing. Recomputing.")
     return False
+
+
+def _warn_if_other_stages(fpath: str, stages: Sequence[str]) -> None:
+    """Log a warning if this run replaces a file that went through other stages."""
+    try:
+        with eeg_checkset_strict_mode(False):
+            info = pop_loadset(fpath, loadmode="info")
+    except (OSError, ValueError, IndexError, TypeError):
+        return  # the stage that replaces this file reports why it cannot be read
+    if not _went_through(info, stages):
+        logger.warning(f"{fpath} did not go through exactly these stages: {', '.join(stages)}. Replacing it.")
 
 
 def _checked_outputdir(outputdir: str, root: str) -> str:
@@ -689,6 +713,8 @@ def bids_preproc(
         Optional desc- label for the final output file. If None (default), uses the last
         stage name from StageNames. If empty string '', the output file has no desc- label
         (e.g., sub-01_task-rest_eeg.set instead of sub-01_task-rest_desc-cleaned_eeg.set).
+        If it names an earlier stage of the same call, the later stage replaces that
+        file, and the next run computes both again unless UseHashes=True.
     ReportDir : str or None
         Optional directory for report JSON files. If None (default), reports are saved
         alongside the data files. If set (e.g., 'code/reports'), reports are saved there
@@ -866,6 +892,8 @@ def bids_preproc(
     if WithICLabel and not WithICA:
         logger.warning("WithICLabel=True implies WithICA=True; setting WithICA=True.")
         WithICA = True
+    stage_saved = (True, WithICA and not (WithICLabel and MinimizeDiskUsage), WithICLabel, EpochEvents is not None)
+    saved_stages = [stage for stage, saved in zip(_FILE_STAGES, stage_saved) if saved]
     # the hash reads the options as resolved above; kwargs stays as typed for the folder run
     hash_options = {
         **kwargs,
@@ -991,6 +1019,11 @@ def bids_preproc(
 
         if need_final:
             needed_files += [fpath_final]
+        file_stages = [stage for stage in _FILE_STAGES if stage in StagesToGo]
+
+        def reusable(fpath: str, stage: str) -> bool:
+            return SkipIfPresent and _stage_file_complete(fpath, file_stages[: file_stages.index(stage) + 1])
+
         SkippedStages = [s for s in all_stages if s not in StagesToGo]
 
         def exclude_recording() -> None:
@@ -1049,11 +1082,11 @@ def bids_preproc(
                 last_file_readable = False
 
         try:
-            reuse_cleaned = SkipIfPresent and _stage_file_complete(fpath_cln)
+            reuse_cleaned = reusable(fpath_cln, 'CleanArtifacts')
             others_complete = reuse_cleaned and all(
-                _stage_file_complete(fn) for fn in needed_files[:-1] if fn != fpath_cln
+                reusable(fpath, stage) for fpath, stage in zip(needed_files[:-1], saved_stages) if fpath != fpath_cln
             )
-            if others_complete and last_file_readable and (last_file == fpath_cln or _stage_file_complete(last_file)):
+            if others_complete and last_file_readable and reusable(last_file, file_stages[-1]):
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
                 # Keep the original report when skipping the recording, unless it names a superseded exclusion.
                 WithReport = restore_report
@@ -1074,6 +1107,8 @@ def bids_preproc(
 
             # if we get here we need to process at least one stage
             EEG = None
+            for fpath, stage in zip(needed_files, saved_stages + file_stages[-1:] * need_final, strict=True):
+                _warn_if_other_stages(fpath, file_stages[: file_stages.index(stage) + 1])
 
             # calc new ETA
             elapsed = now() - _t0
@@ -1216,6 +1251,8 @@ def bids_preproc(
                         eventtype=EventColumn,
                         return_report=True,
                     )
+                    # the input can be the output of an earlier run
+                    EEG['etc'].pop(_CACHED_STEPS_KEY, None)
 
                     # Clear any pre-existing ICA if we're going to compute fresh ICA with PICARD
                     # This avoids shape mismatches after channel interpolation
@@ -1348,7 +1385,7 @@ def bids_preproc(
 
                 if WithICA:
                     ica_loaded = False
-                    if SkipIfPresent and _stage_file_complete(fpath_picard):
+                    if reusable(fpath_picard, 'ICA'):
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
                             EEG = pop_loadset(fpath_picard)
@@ -1360,7 +1397,7 @@ def bids_preproc(
                         except (OSError, ValueError) as e:
                             _check_read_access(fpath_picard)
                             logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
-                    elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and _stage_file_complete(fpath_iclabel):
+                    elif WithICLabel and MinimizeDiskUsage and reusable(fpath_iclabel, 'ICLabel'):
                         try:
                             EEG = pop_loadset(fpath_iclabel)
                             logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
@@ -1402,7 +1439,7 @@ def bids_preproc(
 
                 if WithICLabel:
                     iclabel_loaded = False
-                    if SkipIfPresent and _stage_file_complete(fpath_iclabel):
+                    if reusable(fpath_iclabel, 'ICLabel'):
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
                             EEG = pop_loadset(fpath_iclabel)
@@ -1581,7 +1618,6 @@ def bids_preproc(
                                     save_stage(EEG, 12, 'epoch')
                                 else:
                                     save_stage(EEG, 13, 'baseline')
-
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
                                 report["Epoching"] = {

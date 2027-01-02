@@ -606,6 +606,15 @@ The next run rebuilds a stage if its header is truncated or its external
 samples are missing. If a ``.set`` file stores its own samples, the pipeline
 reuses it even when the header still names an old ``.fdt`` file.
 
+Each file records which of cleaning, ICA, ICLabel and epoching it went through.
+If your request differs, ``bids_preproc`` computes the file again, replaces it
+and logs a warning with its name. This happens, for example, when an earlier run saved a result with ICA under
+the same name and you now ask for cleaning only. The settings of a stage are not
+compared. Files from EEGPrep 0.6.0 or earlier hold no such record and are reused
+by name. If two stages of one call share a label, for example with
+``FinalDesc="desc-cleaned"`` and ICA, the next run computes both again unless
+``UseHashes=True``.
+
 When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
 removes its matching files for later stages and rebuilds the stages you
 requested. For example, if you delete the ``desc-cleaned`` files, the next run
