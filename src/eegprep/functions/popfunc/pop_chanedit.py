@@ -1020,6 +1020,7 @@ def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> tuple[list[d
     if not any(str(channel.get("labels") or "").casefold() in by_label for channel in chanlocs):
         return deepcopy(chanlocs), nose
     looked_up: list[dict[str, Any]] = []
+    unmatched_labels: list[str] = []
     for index, channel in enumerate(chanlocs):
         label = str(channel.get("labels") or "")
         output = {
@@ -1035,7 +1036,12 @@ def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> tuple[list[d
             output.update({field: match[field] for field in _LOCATION_FIELDS if field in match})
             if _is_blank(output["type"]) and not _is_blank(match.get("type")):
                 output["type"] = match["type"]
+        else:
+            unmatched_labels.append(label)
         looked_up.append(output)
+    logger.info("%d channel with the same label found and imported", len(looked_up) - len(unmatched_labels))
+    if unmatched_labels:
+        logger.info("Channel lookup: no location for %s", ",".join(unmatched_labels))
     return looked_up, nose
 
 

@@ -18,6 +18,9 @@ dataset without invented coordinates. The names `standard-10-5-cap385.elp`,
 and BEM templates without a path. Both BEM names read `standard_1005.elc` and
 give the same coordinates: the file's nose points to +Y, so its coordinates
 are turned to put the nose at +X, and `originalnosedir` records `+Y`.
+Lookup reports template rotation, the number of matched labels, and labels
+without a location at INFO level. In a script, enable these notices with
+`logging.basicConfig(level=logging.INFO, force=True)` after `import eegprep`.
 
 The GUI presents the first channel in an EEGLAB-style channel editor. Type a
 channel number and press Enter, or use the arrows, to show another channel.

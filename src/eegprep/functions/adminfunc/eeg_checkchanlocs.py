@@ -260,6 +260,9 @@ def _normalize_nose_direction(
         if location["sph_theta"] is not None:
             location["sph_theta"] = _wrap_degrees(float(location["sph_theta"]) + degrees)
 
+    logger.info(
+        "Note for expert users: Nose direction is now set from '%s' to default +X in EEG.chanlocs", direction.upper()
+    )
     info["originalnosedir"] = direction
     info["nosedir"] = "+X"
     if eeg is not None:
