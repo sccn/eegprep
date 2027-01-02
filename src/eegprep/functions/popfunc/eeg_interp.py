@@ -66,7 +66,10 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     Returns
     -------
     EEG : dict
-        Updated EEG structure with interpolated channels
+        Updated EEG structure with interpolated channels. For every method,
+        including ``'sphericalfast'``, ``EEG['data']`` keeps its input floating-point
+        dtype. In EEGLAB PR 1441, ``'sphericalfast'`` skips ``eeg_checkset``
+        and returns double precision data.
 
     Raises
     ------
