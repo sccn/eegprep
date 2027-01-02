@@ -803,6 +803,11 @@ Running <code class="docutils literal notranslate"><span class="pre">pop_loadcnt
 once in <code class="docutils literal notranslate"><span class="pre">EEG.history</span></code>, with or without assignment to <code class="docutils literal notranslate"><span class="pre">EEG</span></code>. Replaying
 the command creates a new dataset with its own single import entry.
 For EEGLAB <code class="docutils literal notranslate"><span class="pre">.set</span></code> files, use File &gt; Load existing dataset.</p>
+<p>A plugin can name its file dialog and show only matching files at first.
+For example, the Neuroscan CNT picker lists <code class="docutils literal notranslate"><span class="pre">.cnt</span></code> and <code class="docutils literal notranslate"><span class="pre">.CNT</span></code> files.
+The EEG picker lists <code class="docutils literal notranslate"><span class="pre">.eeg</span></code> and <code class="docutils literal notranslate"><span class="pre">.EEG</span></code> files. Choose <strong>All files</strong> to
+see every file in the folder. Cancel leaves the current dataset and history
+unchanged.</p>
 <p>Using the MNE-IO interface (<code class="docutils literal notranslate"><span class="pre">pop_mneio</span></code>) opens a continuous MNE recording
 from a file or folder. The recording becomes the current dataset in the GUI
 and console. Its history includes the path and any reader options.</p>

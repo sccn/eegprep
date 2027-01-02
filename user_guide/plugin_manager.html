@@ -643,7 +643,9 @@ and lists each function with the menu where it appears:</p>
 <span class="w">      </span><span class="nt">&quot;target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eeglab_biopac.pop_biopac:pop_biopac&quot;</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">&quot;menu&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;File&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;Import data&quot;</span><span class="p">],</span>
 <span class="w">      </span><span class="nt">&quot;label&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;From BIOPAC MATLAB files&quot;</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">&quot;kind&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;import&quot;</span>
+<span class="w">      </span><span class="nt">&quot;kind&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;import&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;file_title&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Choose a BIOPAC MATLAB file&quot;</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">&quot;file_patterns&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;*.mat&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;*.MAT&quot;</span><span class="p">]</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="w">  </span><span class="p">]</span>
 <span class="p">}</span>
@@ -655,6 +657,11 @@ item. <code class="docutils literal notranslate"><span class="pre">kind</span></
 dataset), <code class="docutils literal notranslate"><span class="pre">import</span></code> (EEGPrep asks for a file to open and stores the result
 as a new dataset, so the datasets already loaded are kept) or <code class="docutils literal notranslate"><span class="pre">export</span></code>
 (EEGPrep asks where to save).</p>
+<p>Only imports can set the optional fields <code class="docutils literal notranslate"><span class="pre">file_title</span></code> and <code class="docutils literal notranslate"><span class="pre">file_patterns</span></code>.
+Use a nonblank title and a nonempty list of filename patterns. Each pattern
+must be a nonempty string without whitespace, parentheses or semicolons.
+EEGPrep groups the patterns in the order given and keeps <strong>All files</strong>
+available. You can set either field on its own.</p>
 <p>The path <code class="docutils literal notranslate"><span class="pre">[&quot;File&quot;,</span> <span class="pre">&quot;Import</span> <span class="pre">data&quot;]</span></code> puts the reader in
 File &gt; Import data &gt; Using EEGPrep functions and plugins. A separator
 marks the start of each plugin’s group. Readers appear in the order
