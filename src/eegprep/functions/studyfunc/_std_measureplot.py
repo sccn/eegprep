@@ -721,8 +721,8 @@ def _plot_channel_topographies(
     if len(chanlocs) != channel_count or channel_count < 2:
         raise ValueError("channel topographies require matching channel locations")
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
-    if limits.size and not (limits.size == 2 and np.isfinite(limits).all() and limits[0] < limits[1]):
-        raise ValueError(f"scalp map color limits must be two finite increasing values, got {limits.tolist()}")
+    if limits.size and not (limits.size == 2 and limits[0] < limits[1]):
+        raise ValueError(f"scalp map color limits must be two increasing values, got {limits.tolist()}")
     rows = len(grouped.conditions)
     columns = len(grouped.groups)
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
@@ -748,15 +748,37 @@ def _plot_channel_topographies(
             axis.set_title(f"{condition} / {group}")
     if images:
         # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
-        images[0].set_clim(limits if limits.size else (lower, upper))
-        for image in images[1:]:
-            image.set_norm(images[0].norm)
+        if limits.size and not np.isfinite(limits).all():
+            for image in images:
+                image.set_clim(_automatic_color_limits(limits, image.get_array()))
+            shown = images[-1]  # std_chantopo puts its color bar on the last map
+        else:
+            images[0].set_clim(limits if limits.size else (lower, upper))
+            for image in images[1:]:
+                image.set_norm(images[0].norm)
+            shown = images[0]
         if show_colorbar:
-            bar = fig.colorbar(images[0], ax=axes, shrink=0.7, aspect=30)
-            bar.set_ticks(np.linspace(*images[0].get_clim(), 5))
+            bar = fig.colorbar(shown, ax=axes, shrink=0.7, aspect=30)
+            bar.set_ticks(np.linspace(*shown.get_clim(), 5))
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
     return fig
+
+
+def _automatic_color_limits(limits: np.ndarray, grid: Any) -> tuple[float, float]:
+    # In MATLAB, an infinite CLim bound is chosen per axes from the drawn map.
+    values = np.asarray(np.ma.compressed(grid), dtype=float)
+    finite = values[np.isfinite(values)]
+    lower, upper = float(limits[0]), float(limits[1])
+    if not np.isfinite(upper):
+        upper = float(finite.max())
+        if np.isfinite(lower) and upper <= lower:
+            upper = lower + 1.0
+    if not np.isfinite(lower):
+        lower = float(finite.min())
+        if lower >= upper:
+            lower = upper - 1.0
+    return (lower, upper)
 
 
 def _channel_count(values: np.ndarray, datatype: str) -> int:
