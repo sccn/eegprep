@@ -99,7 +99,8 @@ the labels in the selected template. To use your own file, click **Cancel**
 and then **Read locations** in the editor.
 
 In ``eegprep-console``, replaying the history entry with ``eegh(1)`` applies
-the file before any edits. A history entry with only ``[]`` after ``EEG``
+the file before any edits. An edit on a dataset without channel locations
+starts from one channel, ``E1``. A history entry with only ``[]`` after ``EEG``
 reopens the same dialog you would see with ``pop_chanedit(EEG)``.
 
 .. autosummary::

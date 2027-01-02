@@ -1162,6 +1162,30 @@ def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
     np.testing.assert_allclose(python_values, matlab_values, rtol=0, atol=1e-12)
 
 
+def test_matlab_chanedit_empty_chanlocs_changefield_matches_eeglab(eeglab_matlab_engine):
+    matlab_eeg = call_matlab(eeglab_matlab_engine, "eeg_emptyset")
+    matlab_eeg["data"] = np.ones((1, 4), dtype=float)
+    matlab_eeg["nbchan"] = 1.0
+    matlab_eeg["pnts"] = 4.0
+    matlab_eeg["trials"] = 1.0
+    matlab_eeg["srate"] = 100.0
+    matlab_eeg["chanlocs"] = np.empty((0, 0), dtype=float)
+    change = np.empty((1, 3), dtype=object)
+    change[0, :] = [1.0, "labels", "Cz"]
+    matlab_out = call_matlab(eeglab_matlab_engine, "pop_chanedit", matlab_eeg, "changefield", change)
+    python_eeg = dict(_eeg(), data=np.ones((1, 4)), nbchan=1, pnts=4, chanlocs=[])
+    python_out = pop_chanedit(python_eeg, "changefield", [1, "labels", "Cz"])
+
+    matlab_locs = (
+        [matlab_out["chanlocs"]]
+        if isinstance(matlab_out["chanlocs"], dict)
+        else list(np.ravel(matlab_out["chanlocs"], order="F"))
+    )
+    python_locs = python_out["chanlocs"]
+    assert len(matlab_locs) == len(python_locs) == 1
+    assert [str(ch["labels"]) for ch in matlab_locs] == [ch["labels"] for ch in python_locs] == ["Cz"]
+
+
 def test_chanedit_lookup_without_matches_preserves_locations(tmp_path):
     path = tmp_path / "unmatched.locs"
     path.write_text("1 0 0.5 Other\n")
@@ -1747,7 +1771,53 @@ def test_chanedit_edit_placeholder_with_fiducial():
     out, command = pop_chanedit(eeg, renderer=Renderer(), return_com=True)
     assert out["chanlocs"][0]["labels"] == "Cz"
     assert out["chaninfo"]["nodatchans"] == [fiducial]
-    assert "changefield" in command and "Cz" in command
+    assert command == "EEG=pop_chanedit(EEG, 'changefield', {1 'labels' 'Cz'});"
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "data_labels", "nodat_labels", "target", "field", "expected"),
+    [
+        ("changefield", [1, "labels", "Cz"], ["Cz"], [], "chanlocs", "labels", "Cz"),
+        ("changefield", [1, "type", "EEG"], ["E1"], [], "chanlocs", "type", "EEG"),
+        ("settype", [1, "EEG"], ["E1"], [], "chanlocs", "type", "EEG"),
+        ("setref", [1, "Cz"], ["E1"], [], "chanlocs", "ref", "Cz"),
+        ("plotrad", 0.5, ["E1"], [], "chaninfo", "plotrad", 0.5),
+        ("nosedir", "+Y", ["E1"], [], "chanlocs", "labels", "E1"),
+        ("insert", [1, "labels", "Cz"], ["E1"], ["Cz"], "nodatchans", "labels", "Cz"),
+    ],
+)
+def test_chanedit_empty_locations_options_start_from_e1(
+    option, value, data_labels, nodat_labels, target, field, expected
+):
+    eeg = dict(_eeg(), data=np.ones((1, 100)), nbchan=1, chanlocs=[])
+    out = pop_chanedit(eeg, option, value)
+    assert [loc["labels"] for loc in out["chanlocs"]] == data_labels
+    nodatchans = out["chaninfo"]["nodatchans"]
+    assert [loc["labels"] for loc in nodatchans] == nodat_labels
+    record = (
+        out["chanlocs"][0] if target == "chanlocs" else (nodatchans[0] if target == "nodatchans" else out["chaninfo"])
+    )
+    assert record[field] == expected
+    if option == "changefield" and field == "labels":
+        locs, info, original = pop_chanedit([], option, value)
+        assert [loc["labels"] for loc in locs] == ["Cz"]
+        assert not info["nodatchans"]
+        assert not original
+        assert [loc["labels"] for loc in pop_chanedit(eeg, [], option, value)["chanlocs"]] == ["Cz"]
+
+
+def test_chanedit_empty_locations_mismatched_channel_count_warns_unchanged(caplog):
+    eeg = dict(_eeg(), data=np.ones((3, 100)), nbchan=3, chanlocs=[])
+    with caplog.at_level(logging.WARNING, logger="eegprep.functions.popfunc.pop_chanedit"):
+        out = pop_chanedit(eeg, "changefield", [1, "labels", "Cz"])
+    assert caplog.messages == [
+        "Channel structure size not consistent with the data so changes will be ignored",
+        "Use the function pop_select(EEG, 'nochannel', [x]); if you wish the remove data channels",
+    ]
+    assert out is eeg
+    assert out["chanlocs"] == []
+    with pytest.raises(ValueError, match=r"outside 1\.\.1"):
+        pop_chanedit(eeg, "changefield", [3, "labels", "Cz"])
 
 
 @pytest.mark.modal_dialogs
