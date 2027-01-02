@@ -30,11 +30,13 @@ layout_cache = {}
 
 # pop_importbids.m reads files directly in [ses*/]eeg, meg, ieeg or emg.
 # Keep shared JSON and TSV sidecars at the subject and session levels.
-_UNREAD_SUBJECT_PATHS = re.compile(
-    r"^[/\\]sub-[^/\\]+[/\\]"
+_UNREAD_IN_SUBJECT = (
     r"(?!ses[^/\\]*$)"
     r"(?!(?:ses[^/\\]*[/\\])?(?:[^/\\]+\.(?:json|tsv)|(?:eeg|meg|ieeg|emg)(?:[/\\][^/\\]+)?)$)"
 )
+# PyBIDS matches paths relative to the layout root, with a leading separator.
+_UNREAD_STUDY_PATHS = re.compile(r"^[/\\][^/\\]+[/\\]" + _UNREAD_IN_SUBJECT)
+_UNREAD_SUBJECT_PATHS = re.compile(r"^[/\\]" + _UNREAD_IN_SUBJECT)
 
 # incomplete list of bids suffixes that may occur in an EEG/multimodal study
 # (should not be used for verification; authoritative list at:
@@ -202,10 +204,14 @@ def layout_for_fpath(filepath: str, *, feature: str = "layout_for_fpath") -> bid
     return layout_for_root(os.path.abspath(root_for_fpath(filepath)), feature=feature)
 
 
-def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool = False) -> bids.BIDSLayout:
-    """Get the cached layout for an explicit absolute dataset root."""
+def layout_for_root(bids_root: str, *, feature: str, scope: str = "all") -> bids.BIDSLayout:
+    """Get the cached layout for an explicit absolute dataset root.
+
+    Scope "study" leaves out the files that pop_importbids.m does not read in a study folder,
+    and scope "subject" those it does not read in the folder of one subject.
+    """
     bids = import_optional_dependency("bids", feature=feature)
-    key = (bids_root, direct_subjects_only)
+    key = (bids_root, scope)
     try:
         return layout_cache[key]
     except KeyError:
@@ -215,8 +221,10 @@ def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool 
             names.append('derivatives')
         config_paths = bids.config.get_option('config_paths')
         ignore = None
-        if direct_subjects_only:
-            # PyBIDS matches root-relative paths with a leading separator. Keep shared sidecars at the root.
+        if scope == "subject":
+            ignore = [_UNREAD_SUBJECT_PATHS]
+        elif scope == "study":
+            # Keep shared sidecars at the root.
             ignore = []
             listed = _listed_participants(bids_root)
             for entry in os.scandir(bids_root):
@@ -225,7 +233,7 @@ def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool 
                 if entry.is_file() and entry.name.endswith((".json", ".tsv")):
                     continue
                 ignore.append(re.compile(r"^[/\\]" + re.escape(entry.name) + "$"))
-            ignore.append(_UNREAD_SUBJECT_PATHS)
+            ignore.append(_UNREAD_STUDY_PATHS)
         layout = bids.BIDSLayout(
             bids_root,
             validate=False,

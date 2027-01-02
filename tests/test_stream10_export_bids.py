@@ -417,13 +417,20 @@ def test_import_study_opens_listed_folders_without_the_sub_prefix(tmp_path):
     root = tmp_path / "study"
     root.mkdir()
     (root / "dataset_description.json").write_text('{"Name": "Study", "BIDSVersion": "1.8.0"}', encoding="utf-8")
-    (root / "participants.tsv").write_text("participant_id\n001\n002\n", encoding="utf-8")
-    for folder, sample in [("001", 11), ("002", 22), ("old/001", 99)]:
+    (root / "participants.tsv").write_text("participant_id\n001\n002\n003\n", encoding="utf-8")
+    for folder, name, sample in [
+        ("001", "001", 11),
+        ("002", "002", 22),
+        ("003/ses-1", "003_ses-1", 33),
+        ("old/001", "001", 99),
+        ("001/old", "001", 98),
+        ("002/zold", "002", 97),
+        ("003/old/ses-1", "003_ses-1", 96),
+    ]:
         eeg_dir = root / folder / "eeg"
         eeg_dir.mkdir(parents=True)
         eeg = _eeg()
         eeg["data"][0, 0] = sample
-        name = Path(folder).name
         pop_saveset(eeg, eeg_dir / f"{name}_task-rest_eeg.set")
         (eeg_dir / f"{name}_task-rest_events.tsv").write_text(
             f"onset\tduration\tvalue\n0\t0\tevent{sample}\n", encoding="utf-8"
@@ -431,7 +438,7 @@ def test_import_study_opens_listed_folders_without_the_sub_prefix(tmp_path):
 
     _, datasets = pop_importbids(root, outputdir=tmp_path / "out")
     found = [(eeg["data"][0, 0], [event["type"] for event in eeg["event"]]) for eeg in datasets]
-    assert found == [(11, ["event11"]), (22, ["event22"])]
+    assert found == [(11, ["event11"]), (22, ["event22"]), (33, ["event33"])]
 
 
 def test_import_dialog_trial_type_per_file(tmp_path):

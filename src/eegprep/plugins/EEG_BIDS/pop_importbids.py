@@ -101,7 +101,7 @@ def pop_importbids(
         import_optional_dependency("bids", feature="pop_importbids")
         folder = os.path.abspath(source)
         if root_for_fpath(folder) == folder:
-            layout = layout_for_root(folder, feature="pop_importbids", direct_subjects_only=True)
+            layout = layout_for_root(folder, feature="pop_importbids", scope="study")
             files = _list_eeg_files_in_layout(layout, **list_filters, ignore_missing_entities=False)
         else:
             files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
@@ -126,9 +126,14 @@ def pop_importbids(
         history_options["sessions"] = [f"ses-{label}" for label in list_filters["sessions"]]
     eegs = []
     for filename in files:
-        # Without sub- in its folder, a file has no subject label, and the study layout would mix events of participants.
-        in_subject = layout is not None and os.path.relpath(filename, layout.root).startswith("sub-")
-        eegs.append(pop_load_frombids(filename, **loader_options, _layout=layout if in_subject else None))
+        file_layout = layout
+        if layout is not None:
+            # Without sub- in its folder, a file has no subject label, and the study layout would mix events of participants.
+            subject_folder = os.path.relpath(filename, layout.root).split(os.sep)[0]
+            if not subject_folder.startswith("sub-"):
+                subject_root = os.path.join(layout.root, subject_folder)
+                file_layout = layout_for_root(subject_root, feature="pop_importbids", scope="subject")
+        eegs.append(pop_load_frombids(filename, **loader_options, _layout=file_layout))
     for filename, eeg in zip(files, eegs, strict=True):
         _set_session_and_run(eeg, Path(filename).absolute())
     if source.is_dir():
