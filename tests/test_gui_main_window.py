@@ -596,28 +596,16 @@ class MenuActionDispatcherTests(unittest.TestCase):
 
     def test_resave_multiple_datasets_does_not_collapse_selection(self):
         session = EEGPrepSession()
-        first = _demo_eeg()
-        first["setname"] = "first"
-        first["filename"] = "first.set"
-        second = _demo_eeg()
-        second["setname"] = "second"
-        second["filename"] = "second.set"
-        session.store_current(first, new=True)
-        session.store_current(second, new=True)
-        session.retrieve([1, 2])
-        for eeg in session.EEG:
-            eeg["saved"] = "no"
-        for eeg in session.ALLEEG:
-            eeg["saved"] = "no"
-        dispatcher = MenuActionDispatcher(session)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("first", "second"):
+                eeg = _demo_eeg()
+                eeg.update(setname=name, filename=f"{name}.set", filepath=tmp, saved="no")
+                session.store_current(eeg, new=True)
+            session.retrieve([1, 2])
+            MenuActionDispatcher(session).dispatch("pop_saveset:resave")
 
-        with mock.patch("eegprep.functions.popfunc.pop_saveset.pop_saveset") as saveset:
-            dispatcher.dispatch("pop_saveset:resave")
-
-        self.assertEqual(
-            [call.args[1] for call in saveset.call_args_list],
-            [os.path.normpath("/tmp/first.set"), os.path.normpath("/tmp/second.set")],
-        )
+            for name in ("first", "second"):
+                self.assertTrue((Path(tmp) / f"{name}.set").is_file())
         self.assertEqual(session.CURRENTSET, [1, 2])
         self.assertEqual([item["setname"] for item in session.EEG], ["first", "second"])
         self.assertEqual([item["saved"] for item in session.EEG], ["yes", "yes"])

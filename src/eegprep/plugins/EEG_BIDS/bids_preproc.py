@@ -989,6 +989,19 @@ def bids_preproc(
             old_chanlocs = None
             with thread_ctx:
 
+                def save_output(eeg, fpath):
+                    # A plain one-file save would delete the unused .fdt that SkipIfPresent protects.
+                    sidecar = os.path.splitext(fpath)[0] + '.fdt'
+                    if (
+                        SkipIfPresent
+                        and not _save_two_files(eeg, '')
+                        and os.path.isfile(sidecar)
+                        and _access_denied(sidecar)
+                    ):
+                        pop_saveset(eeg, fpath, savemode="resave")
+                    else:
+                        pop_saveset(eeg, fpath)
+
                 def save_stage(EEG, stage_num, stage_name):
                     """Save intermediate stage if requested."""
                     if SaveIntermediateStages and IntermediateDir:
@@ -1217,7 +1230,7 @@ def bids_preproc(
                         _record_steps(EEG, report, ('Import', 'ChannelSelection', 'Resample', 'CleanArtifacts'))
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
-                        pop_saveset(EEG, fpath_cln)
+                        save_output(EEG, fpath_cln)
                         StagesToGo.remove('CleanArtifacts')
                         save_stage(EEG, 8, 'window')
 
@@ -1267,7 +1280,7 @@ def bids_preproc(
                         _record_steps(EEG, report, ('ICA',))
                         drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
                         if save_ica:
-                            pop_saveset(EEG, fpath_picard)
+                            save_output(EEG, fpath_picard)
                         save_stage(EEG, 9, 'ica')
                     StagesToGo.remove('ICA')
                 else:
@@ -1316,7 +1329,7 @@ def bids_preproc(
                         EEG = pop_subcomp(EEG, [], gui=False)
 
                         drop_stale(fpath_epoch, fpath_final)
-                        pop_saveset(EEG, fpath_iclabel)
+                        save_output(EEG, fpath_iclabel)
                     report["ICLabel"] = {
                         "Applied": True,
                     }
@@ -1439,7 +1452,7 @@ def bids_preproc(
                                         # a retry would otherwise reuse the old final file next to the new epochs
                                         _check_read_access(fpath_final, EEG)
                                 if save_epoch:
-                                    pop_saveset(EEG, fpath_epoch)
+                                    save_output(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
                                 else:
@@ -1477,7 +1490,7 @@ def bids_preproc(
 
                 # optionally write out the final preprocessed file
                 if need_final:
-                    pop_saveset(EEG, fpath_final)
+                    save_output(EEG, fpath_final)
 
                 # rewrite the events file
                 fpath_events = gen_derived_fpath(fn, outputdir=OutputDir, suffix='events', extension='.tsv')

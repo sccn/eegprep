@@ -22,6 +22,12 @@ event field as a separate object.
 `savemode="twofiles"` writes a `.set` header and an EEGLAB-style `.fdt`
 float32 sidecar. `EEG_OPTIONS["option_savetwofiles"]` is not read.
 
+After a successful one-file save, EEGPrep deletes the matching old `.fdt`
+unless a copy still shares its memory map. For a link to a file, only the
+link is removed. For an existing `.set`, File > Resave current dataset(s) uses
+`savemode="resave"`, which keeps the `.fdt` and refuses to overwrite raw BIDS files.
+If you loaded only the header, load the samples before saving as one file.
+
 Use `savemode="resave"` to keep an existing two-file dataset in its `.fdt`
 sidecar. Resave only writes a dataset that already has a `.set` filename.
 A dataset imported from `.vhdr`, `.edf`, or any other raw file has not been
@@ -38,7 +44,7 @@ On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 `.fdt` inherits the permissions of the existing `.set`.
 
-If either `.set` or `.fdt` is a symbolic link, the save keeps the link and
+When writing a `.set` or `.fdt` through a symbolic link, EEGPrep keeps the link and
 writes to its target. The dataset keeps the name you gave it. For example,
 saving through `s.set` writes `s.fdt` beside the link unless `s.fdt` is
 itself a link. Read-only linked files cannot be saved. For a locked DataLad

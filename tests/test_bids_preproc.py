@@ -1417,6 +1417,7 @@ def test_unused_fdt_without_read_access_does_not_block_the_ica_stage_file(tmp_pa
     root, options, stored = _dataset_with_stored_ica(tmp_path)
     pop_saveset(pop_loadset(str(stored)), str(stored), savemode="onefile")
     unused = stored.with_suffix(".fdt")
+    unused.write_bytes(b"old samples")
     unused.chmod(0)
 
     (result,) = bids_preproc(str(root), SkipIfPresent=True, ReturnData=True, **options)
@@ -2058,6 +2059,7 @@ def test_unused_fdt_without_read_access_does_not_block_the_cleaned_file(tmp_path
     root, cleaned = _dataset_with_cleaned_file(tmp_path)
     pop_saveset(pop_loadset(str(cleaned)), str(cleaned), savemode="onefile")
     unused = cleaned.with_suffix(".fdt")
+    unused.write_bytes(b"old samples")
     unused.chmod(0)
 
     (result,) = bids_preproc(str(root), NumJobs=1, SkipIfPresent=True, ReturnData=True)
@@ -2208,6 +2210,7 @@ def test_unused_fdt_without_read_access_does_not_block_the_final_file(tmp_path):
     root, final = _dataset_with_final_file(tmp_path)
     pop_saveset(pop_loadset(str(final)), str(final), savemode="onefile")
     unused = final.with_suffix(".fdt")
+    unused.write_bytes(b"old samples")
     unused.chmod(0)
 
     (result,) = bids_preproc(str(root), NumJobs=1, ReturnData=True)
@@ -2664,7 +2667,6 @@ def test_unused_fdt_without_read_access_does_not_block_a_stage(tmp_path, missing
     root = _create_60s_bids_dataset(tmp_path)
     source = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
     pop_saveset(pop_loadset(str(source)), str(source), savemode="onefile")
-    source.with_suffix(".fdt").unlink()
     options = dict(
         NumJobs=1,
         ReturnData=True,

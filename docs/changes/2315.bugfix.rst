@@ -1,0 +1,2 @@
+A successful one-file save now removes the old ``.fdt`` beside the ``.set``
+unless another copy shares its memory map. ``savemode="resave"`` keeps it.
