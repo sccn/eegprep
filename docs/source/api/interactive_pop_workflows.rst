@@ -23,6 +23,15 @@ dataset as a new one, and records the same history command as the menu.
 Cancel leaves ``EEG`` as it was. Without a display, for example over SSH,
 pass the file name instead: ``EEG = pop_loadset("data.set")``.
 
+If a version 6 or 7 ``.set`` file stores each field separately and includes
+``times``, ``pop_loadset`` raises ``ValueError`` if ``chanlocs`` or ``event`` is
+missing. Empty fields are valid. If the file is incomplete, restore an intact
+copy or save it again from the source.
+
+``pop_loadset`` records ``loadmode`` and ``verbose`` in history when you supply
+them, even if you choose the defaults ``loadmode="all"`` and ``verbose="on"``.
+If you pass only a file name, history contains just the file name and path.
+
 File > Import data > Using the MNE-IO interface opens ``pop_mneio`` for
 continuous recordings. Choose the file or recording folder. MNE detects its
 format. In scripts, pass options for the underlying MNE reader to
@@ -70,6 +79,28 @@ named ``<condition>_Segment<number>`` become trials with one condition event
 per trial; continuous exports are read from the ``Session`` variable by
 default. An embedded ``samplingRate`` takes precedence over the supplied rate,
 and ``latpoint0`` is expressed in milliseconds.
+
+Edit > Channel locations and ``pop_chanedit(EEG)`` offer to import a file
+when the dataset has no channel locations. If a stored fiducial has a
+theta value, even zero, the editor opens directly on E1 instead.
+``pop_chanedit([])`` always offers to import a file.
+
+Choose **...** and a file, then click **Ok** to
+load the channels in file order. Clear **Import file instead and erase all
+channels** to look up coordinates by label instead.
+
+Leave the file blank or cancel the prompt to start with one editable
+channel, E1. Cancel the editor to discard the changes. If the location
+count differs from the number of data channels, choose **Cancel** in the
+confirmation to keep editing or **Yes** to leave the dataset unchanged.
+
+If the channels have labels but no coordinates, click **Ok** to look up
+the labels in the selected template. To use your own file, click **Cancel**
+and then **Read locations** in the editor.
+
+In ``eegprep-console``, replaying the history entry with ``eegh(1)`` applies
+the file before any edits. A history entry with only ``[]`` after ``EEG``
+reopens the same dialog you would see with ``pop_chanedit(EEG)``.
 
 .. autosummary::
    :toctree: generated/
@@ -205,6 +236,12 @@ When a location list contains exactly the dataset's channel labels, once each,
 recorded position and samples. If the list also contains channels missing from
 the dataset, both functions use the supplied positions for the full montage
 and interpolate only the missing channels.
+
+When two or more channels supply the reference, ``pop_reref`` stores a space
+after each label in the channel's ``ref`` field, including the last label.
+``EEG['ref']`` holds the same text.
+For example, FPz and EOG1 give ``'FPz EOG1 '``. A single reference channel
+gives just its label, such as ``'EOG1'``.
 
 .. autosummary::
    :toctree: generated/

@@ -275,3 +275,18 @@ def test_interpolation_preserves_recorded_channels_with_repeated_labels(function
     assert [loc["labels"] for loc in result["chanlocs"]] == ["Fz", "Fz", "Cz", "Pz", "Oz"]
     np.testing.assert_array_equal(result["data"], samples)
     np.testing.assert_array_equal(result["icachansind"], ica_indices)
+
+
+@pytest.mark.parametrize("as_names", [True, False], ids=["names", "indices"])
+@pytest.mark.parametrize("method", ["spherical", "invdist", "spacetime"])
+@pytest.mark.parametrize("function", [pop_interp, eeg_interp])
+def test_interpolation_without_a_located_source_is_refused(function, method, as_names):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    if as_names:
+        request = [loc["labels"] for loc in eeg["chanlocs"][::-1]]
+    else:
+        request = [i for i, loc in enumerate(eeg["chanlocs"], start=1) if np.size(loc["X"])]
+        assert len(request) == 30
+
+    with pytest.raises(ValueError, match="no channel with a location is left to interpolate from"):
+        function(eeg, request, method)
