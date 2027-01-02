@@ -9,8 +9,6 @@ import numpy as np
 
 def _raw_power(values: dict[str, Any]) -> bool:
     baseline = values.get("baseline", 0)
-    if baseline is None:
-        return False
     arr = np.asarray(baseline, dtype=float).ravel()
     return arr.size == 1 and bool(np.isnan(arr[0])) and str(values.get("trialbase", "off")).lower() == "off"
 

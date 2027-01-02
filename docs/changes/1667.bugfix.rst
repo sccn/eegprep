@@ -1,0 +1,3 @@
+``clean_artifacts`` and ``pop_clean_rawdata`` now keep channels left out of
+cleaning with ``Channels`` or ``Channels_ignore``. Their values are unchanged
+at the retained samples. In ``bids_preproc``, ignored channels now reach ICA.

@@ -1,0 +1,3 @@
+``std_topoplot`` now shows dataset (Ss) and component (ICs) counts on
+cluster mean maps in both views. ``std_erpplot`` labels channel scalp maps
+with the design levels and requested time window in milliseconds.
