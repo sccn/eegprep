@@ -2005,6 +2005,122 @@ def test_pop_load_frombids_matches_channel_names_made_of_digits(
         np.testing.assert_allclose(xyz, [[77, 32, 19], [77, -32, 19]])
 
 
+_FRAME = {"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}
+_LANDMARKS = {
+    "AnatomicalLandmarkCoordinateSystem": "CapTrak",
+    "AnatomicalLandmarkCoordinateUnits": "m",
+    "AnatomicalLandmarkCoordinates": {"NAS": [0, 0.092, 0], "LPA": [-0.076, 0, 0], "RPA": [0.076, 0, 0]},
+}
+_CAPTRAK = {**_FRAME, **_LANDMARKS}
+_OTHER = {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}
+_EEGLAB = {"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm", "EEGCoordinateSystemDescription": "ALS"}
+
+
+def _load_captrak(root: Path, files: dict, *, session: bool = False, space: bool = False):
+    folder = root / ("sub-01/ses-01/eeg" if session else "sub-01/eeg")
+    folder.mkdir(parents=True)
+    (root / "dataset_description.json").write_text(json.dumps({"Name": "test", "BIDSVersion": "1.10.0"}))
+    prefix = "sub-01_ses-01" if session else "sub-01"
+    recording = folder / f"{prefix}_task-rest_eeg.set"
+    shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), recording)
+    channels = "name\ttype\tunits\n"
+    electrodes = "name\tx\ty\tz\n"
+    for loc in pop_loadset(str(recording))["chanlocs"]:
+        label = loc["labels"]
+        kind = "EOG" if label.startswith("EOG") else "EEG"
+        channels += f"{label}\t{kind}\tuV\n"
+        electrodes += f"{label}\t{-0.09 * loc['Y']:.6f}\t{0.09 * loc['X']:.6f}\t{0.09 * loc['Z']:.6f}\n"
+    (folder / f"{prefix}_task-rest_channels.tsv").write_text(channels)
+    if space:
+        prefix += "_space-CapTrak"
+    (folder / f"{prefix}_electrodes.tsv").write_text(electrodes)
+    for name, metadata in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(metadata))
+    return pop_load_frombids(str(recording), bidschanloc=True, bidsevent=False, return_report=True)
+
+
+@pytest.mark.parametrize(
+    ("source", "extra", "session", "space"),
+    [
+        ("sub-01/sub-01_coordsystem.json", {}, False, False),
+        ("sub-01/sub-01_coordsystem.json", {}, True, False),
+        ("coordsystem.json", {}, False, False),
+        ("sub-01/eeg/sub-01_space-CapTrak_coordsystem.json", {}, False, False),
+        ("sub-01/eeg/sub-01_acq-other_coordsystem.json", {}, False, False),
+        ("sub-01/eeg/sub-01_coordsystem.json", {"sub-01/eeg/sub-01_acq-other_coordsystem.json": _OTHER}, False, False),
+        ("sub-01/eeg/sub-01_task-rest_coordsystem.json", {}, False, False),
+        (
+            "sub-01/eeg/sub-01_task-rest_coordsystem.json",
+            {"sub-01/eeg/sub-01_task-motor_coordsystem.json": _OTHER},
+            False,
+            False,
+        ),
+        ("sub-01/eeg/sub-01_space-EEGLAB_coordsystem.json", {}, False, True),
+        ("sub-01/sub-01_space-CapTrak_coordsystem.json", {}, False, False),
+        (
+            "sub-01/eeg/sub-01_coordsystem.json",
+            {"sub-01/eeg/sub-01_space-EEGLAB_coordsystem.json": _EEGLAB},
+            False,
+            False,
+        ),
+        ("sub-01/sub-01_coordsystem.json", {"sub-01/sub-01_space-EEGLAB_coordsystem.json": _EEGLAB}, False, False),
+        ("sub-01/eeg/sub-01_coordsystem.json", {"sub-01/sub-01_coordsystem.json": _OTHER}, False, False),
+        ("sub-01/sub-01_space-CapTrak_coordsystem.json", {"sub-01/sub-01_coordsystem.json": _OTHER}, False, True),
+        ("sub-01/sub-01_coordsystem.json", {"sub-01/sub-01_space-Aligned_coordsystem.json": _OTHER}, False, True),
+    ],
+)
+def test_inherited_coordsystem(tmp_path, source, extra, session, space):
+    control, _ = _load_captrak(tmp_path / "control", {"sub-01/eeg/sub-01_coordsystem.json": _CAPTRAK})
+    eeg, report = _load_captrak(tmp_path / "case", {source: _CAPTRAK, **extra}, session=session, space=space)
+    assert report["CoordsystemFrom"] == os.path.normpath(source)
+    assert report["CoordUnitsWereGuessed"] is False
+    assert not any("coordsystem files" in warning for warning in report["Warnings"])
+    assert eeg["etc"]["BIDSCoordsystem"] == _CAPTRAK
+    for field in _COORD_FIELDS:
+        np.testing.assert_array_equal([c[field] for c in eeg["chanlocs"]], [c[field] for c in control["chanlocs"]])
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "sub-01/eeg/sub-01_coordsystem.json",
+        "sub-01/ses-01/sub-01_ses-01_coordsystem.json",
+        "sub-01/eeg/sub-01_task-rest_coordsystem.json",
+    ],
+)
+def test_coordsystem_inherits_missing_keys(tmp_path, source):
+    control, _ = _load_captrak(tmp_path / "control", {"sub-01/eeg/sub-01_coordsystem.json": _CAPTRAK})
+    files = {"sub-01/sub-01_coordsystem.json": _FRAME, source: _LANDMARKS}
+    eeg, report = _load_captrak(tmp_path / "case", files, session="ses-01" in source)
+    assert report["CoordsystemFrom"] == os.path.normpath(source)
+    assert report["CoordUnitsWereGuessed"] is False
+    assert eeg["etc"]["BIDSCoordsystem"] == _CAPTRAK
+    for field in ("X", "Y", "Z"):
+        np.testing.assert_array_equal([c[field] for c in eeg["chanlocs"]], [c[field] for c in control["chanlocs"]])
+
+
+def test_coordsystem_tie_uses_only_the_first_file(tmp_path):
+    first = "sub-01/eeg/sub-01_space-A_coordsystem.json"
+    files = {first: _FRAME, "sub-01/eeg/sub-01_space-B_coordsystem.json": _LANDMARKS}
+    eeg, report = _load_captrak(tmp_path, files)
+    assert report["CoordsystemFrom"] == os.path.normpath(first)
+    assert eeg["etc"]["BIDSCoordsystem"] == _FRAME
+    assert sum("Found multiple BIDS coordsystem files" in w for w in report["Warnings"]) == 1
+
+
+def test_inherited_coordsystem_excludes_siblings_and_unmatched_entities(tmp_path):
+    files = {
+        "sub-01/ieeg/sub-01_coordsystem.json": _CAPTRAK,
+        "sub-01/emg/sub-01_coordsystem.json": _CAPTRAK,
+        "sub-01/sub-01_acq-other_coordsystem.json": _CAPTRAK,
+    }
+    eeg, report = _load_captrak(tmp_path, files)
+    assert "CoordsystemFrom" not in report
+    assert "BIDSCoordsystem" not in eeg["etc"]
+
+
 def _write_coordsystem_bids(
     root: Path, system: str | None, fp1_xyz: tuple[float, float, float], *, description: str | None = None
 ) -> Path:

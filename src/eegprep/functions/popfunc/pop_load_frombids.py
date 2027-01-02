@@ -6,6 +6,7 @@ from typing import Dict, Any, Tuple, Union, Optional
 import logging
 import warnings
 from eegprep.plugins.EEG_BIDS.bids import (
+    coordsystem_for_electrodes,
     layout_for_fpath,
     layout_get_lenient,
     metadata_for_bids_file,
@@ -23,7 +24,7 @@ from eegprep.plugins.EEG_BIDS.coords import (
 )
 from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
-from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import read_bids_table
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
@@ -306,14 +307,7 @@ def pop_load_frombids(
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
             elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
-            query_entities = query_for_adjacent_fpath(elec_fo.path, suffix='coordsystem', extension='.json')
-            coordsystem_file_list = layout_get_lenient(
-                layout,
-                **query_entities,
-                return_type='object',
-                tolerate_missing=('desc', 'task', 'run', 'space'),
-                expect_one=True,
-            )
+            coordsystem_file_list, content = coordsystem_for_electrodes(layout, elec_fo.path, query_entities)
             if len(coordsystem_file_list) > 1:
                 warning(
                     f"Found multiple BIDS coordsystem files for {elec_fo.filename}: "
@@ -335,7 +329,6 @@ def pop_load_frombids(
                     if verbose:
                         logger.info(f"  applying BIDS coordsystem from {coordsystem_fo.filename}...")
                     report['CoordsystemFrom'] = os.path.relpath(coordsystem_fo.path, root)
-                    content = read_bids_json(coordsystem_fo.path)
                     EEG['etc']['BIDSCoordsystem'] = content
                     coord_system_name = content.get('EEGCoordinateSystem')
                     coord_system = bids_coordsystem_orientation(content)  # None: no orientation to read

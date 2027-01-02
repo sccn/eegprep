@@ -20,6 +20,7 @@ __all__ = [
     'gen_derived_fpath',
     'layout_for_fpath',
     'layout_get_lenient',
+    'coordsystem_for_electrodes',
     'metadata_for_bids_file',
     'query_for_adjacent_fpath',
 ]
@@ -216,6 +217,74 @@ def _filename_entity_count(path: str) -> int:
     return sum("-" in part for part in stem.split("_"))
 
 
+def _inherited_bids_files(
+    layout: bids.BIDSLayout,
+    filename: str,
+    *,
+    suffix: str,
+    extension: str,
+    recording_entities: Dict[str, Any] | None = None,
+) -> list[tuple[int, int, str, Any]]:
+    target = os.path.abspath(filename)
+    data_entities = layout.parse_file_entities(target)
+    # Shared electrode tables can omit recording labels.
+    if recording_entities is not None:
+        for key in ('task', 'run', 'acquisition'):
+            if key in recording_entities:
+                data_entities.setdefault(key, recording_entities[key])
+    data_dir = os.path.dirname(target)
+    root = os.path.abspath(str(layout.root))
+    recording_label = _desc_label(target)
+    ranked: list[tuple[int, int, str, Any]] = []
+    local_fallback = []
+    tolerated = {'space'} if 'acquisition' in data_entities else {'space', 'acquisition'}
+    for candidate in layout.get(extension=extension, suffix=suffix, return_type='object'):
+        path = os.path.abspath(candidate.path)
+        directory = os.path.dirname(path)
+        if os.path.commonpath([directory, data_dir]) != directory:
+            continue
+        if _desc_label(path) not in (None, recording_label):
+            continue
+        unmatched = {
+            key
+            for key, value in candidate.entities.items()
+            if key not in ('suffix', 'extension', 'desc') and data_entities.get(key) != value
+        }
+        if suffix == 'coordsystem' and 'space' not in data_entities:
+            unmatched.discard('space')
+        # EEG-BIDS accepts an unknown acquisition only when neither file specifies one.
+        if unmatched and not (suffix == 'coordsystem' and directory == data_dir and unmatched <= tolerated):
+            continue
+        matches = local_fallback if unmatched else ranked
+        relative = os.path.relpath(directory, root)
+        depth = 0 if relative == '.' else len(relative.split(os.sep))
+        matches.append((depth, _filename_entity_count(path), path, candidate))
+    if suffix == 'coordsystem' and 'space' not in data_entities:
+        # A space label is a fallback only within folders lacking a plain match.
+        plain_depths = {depth for depth, _, _, candidate in ranked if 'space' not in candidate.entities}
+        ranked = [item for item in ranked if item[0] not in plain_depths or 'space' not in item[3].entities]
+    return sorted(ranked or local_fallback, key=lambda item: item[:3])
+
+
+def coordsystem_for_electrodes(
+    layout: bids.BIDSLayout, filename: str, recording_entities: Dict[str, Any]
+) -> tuple[list, Dict[str, Any]]:
+    """Return the closest coordinate files and inherited metadata for the first match."""
+    ranked = _inherited_bids_files(
+        layout, filename, suffix='coordsystem', extension='.json', recording_entities=recording_entities
+    )
+    if not ranked:
+        return [], {}
+    best = ranked[-1][:2]
+    closest = [candidate for depth, count, _path, candidate in ranked if (depth, count) == best]
+    metadata = {}
+    for depth, count, path, _ in ranked:
+        metadata.update(read_bids_json(path))
+        if (depth, count) == best:
+            break
+    return closest, metadata
+
+
 def metadata_for_bids_file(
     layout: bids.BIDSLayout,
     filename: str,
@@ -238,24 +307,7 @@ def metadata_for_bids_file(
     metadata: Dict[str, Any] = {}
     suffix = data_entities.get('suffix')
     if suffix:
-        data_dir = os.path.dirname(os.path.abspath(filename))
-        root = os.path.abspath(str(layout.root))
-        recording_label = _desc_label(filename)
-        applicable: list[tuple[int, int, str]] = []
-        for candidate in layout.get(extension='.json', suffix=suffix, return_type='object'):
-            path = os.path.abspath(candidate.path)
-            directory = os.path.dirname(path)
-            if os.path.commonpath([directory, data_dir]) != directory:
-                continue
-            if _desc_label(path) not in (None, recording_label):
-                continue
-            entities = {key: value for key, value in candidate.entities.items() if key not in ('extension', 'desc')}
-            if any(data_entities.get(key) != value for key, value in entities.items()):
-                continue
-            relative = os.path.relpath(directory, root)
-            depth = 0 if relative == '.' else len(relative.split(os.sep))
-            applicable.append((depth, _filename_entity_count(path), path))
-        for _depth, _entity_count, path in sorted(applicable):
+        for _, _, path, _ in _inherited_bids_files(layout, filename, suffix=suffix, extension='.json'):
             metadata.update(read_bids_json(path))
     if include_entities:
         metadata.update(data_entities)

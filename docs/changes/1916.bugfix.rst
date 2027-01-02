@@ -1,0 +1,2 @@
+BIDS imports now inherit coordinate systems, units and landmarks from matching
+parent folders. Local coordinate files override only the fields they supply.

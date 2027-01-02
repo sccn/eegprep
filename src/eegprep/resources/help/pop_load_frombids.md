@@ -40,6 +40,15 @@ the importer first renames `type` to `trial_type`. This lets
 is still missing, labels come from `type` when the table contains both
 `type` and `trial_type`. Otherwise the labels are empty.
 
+EEGPrep combines matching `*_coordsystem.json` files from the dataset root
+down to the electrode table's folder. A closer file overrides only the keys
+it supplies. For example, a local file can add landmarks while the subject
+file supplies the coordinate system and units. For a table without a `space`
+label, EEGPrep uses a labeled coordinate file only if its folder has no
+matching file without that label. If neither the recording nor the electrode
+table specifies an acquisition, EEGPrep can use a coordinate file with an
+acquisition label in the table's folder as a last resort.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied

@@ -268,6 +268,15 @@ When the loader looks up missing positions, it searches the shortened label
 described below, so ``Fp1-EOG1`` stays ``EEG``. With existing positions, with lookup
 disabled, or for EGI recordings, the full label counts and ``Fp1-EOG1`` becomes ``EOG``.
 
+EEGPrep combines matching ``*_coordsystem.json`` files from the dataset root
+down to the electrode table's folder. A closer file overrides only the keys
+it supplies. For example, a local file can add landmarks while the subject
+file supplies the coordinate system and units. For a table without a ``space``
+label, EEGPrep uses a labeled coordinate file only if its folder has no
+matching file without that label. If neither the recording nor the electrode
+table specifies an acquisition, EEGPrep can use a coordinate file with an
+acquisition label in the table's folder as a last resort.
+
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
 When no unit is given, EEGPrep uses the largest absolute coordinate to guess
 the unit (m below 0.2, cm from 0.2 to below 20, mm from 20 to below 200)
