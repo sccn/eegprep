@@ -3642,6 +3642,7 @@ def test_component_itc_preserves_missing_bins_across_datasets(savetrials):
     cells = []
     for split_at in (None, 5):
         study, datasets = _singleton_study(split_at=split_at, eeg=eeg)
+        _prepare_double_ica(datasets)
         result = std_precomp(study, datasets, "components", itc="on", savetrials=savetrials, erspparams=params)
         cells.append(std_itcplot(*result, clusters=1, noplot="on")[1][0])
     assert np.isnan(cells[0]).sum() == 1024
