@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,8 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc._study_utils import ensure_study
-from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
+from eegprep.plugins.EEG_BIDS.bids import layout_for_root
+from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import _list_eeg_files_in_layout, bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
 _LABEL_COLUMNS = {"type", "trial_type"}
@@ -96,7 +98,19 @@ def pop_importbids(
         list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
-        files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
+        folder = Path(os.path.abspath(source))
+        # The path decides: a derivative folder with its own dataset_description.json is its own root.
+        if "derivatives" in folder.parts:
+            if not any(path.is_dir() for path in folder.glob("sub-*")):
+                raise ValueError(
+                    f"pop_importbids: no subject folders found directly in {folder}. "
+                    "Select one pipeline folder containing sub-* folders."
+                )
+            layout = layout_for_root(str(folder), feature="pop_importbids", direct_subjects_only=True)
+            files = _list_eeg_files_in_layout(layout, **list_filters, ignore_missing_entities=False)
+            loader_options["_layout"] = layout
+        else:
+            files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
     else:
         files = [str(source)]
     if not files and list_filters:
