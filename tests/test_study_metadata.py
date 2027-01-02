@@ -342,6 +342,54 @@ def test_std_makedesign_group_default_and_history(designind, variable2):
 
 
 @pytest.mark.parametrize(
+    ("count", "continuous", "expected"),
+    [
+        (3, None, ["group", "position", "condition"]),
+        (3, 3, ["condition", "group", "position"]),
+        (4, None, ["group", "position", "condition", "block"]),
+        (4, 4, ["condition", "group", "position", "block"]),
+        (2, None, ["condition", "group"]),
+    ],
+)
+def test_std_makedesign_single_value_order_and_history(count, continuous, expected):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg(f"{subject}_{condition}", subject=subject, condition=condition, group=group)
+            for subject, group in (("S1", "g1"), ("S2", "g2"))
+            for condition in ("a", "b")
+        ],
+    )
+    for row in study["datasetinfo"]:
+        row["trialinfo"] = [{"position": 1, "block": "keep"}, {"position": 2, "block": "drop"}]
+
+    options = {}
+    if count >= 3:
+        options.update(variable3="position", values3=[1, 2])
+    if count == 4:
+        options.update(variable4="block", values4=["keep"])
+    if continuous:
+        options[f"vartype{continuous}"] = "continuous"
+    result, command = std_makedesign(
+        study,
+        alleeg,
+        1,
+        variable1="condition",
+        values1=["a"],
+        variable2="group",
+        values2=["g1", "g2"],
+        return_com=True,
+        **options,
+    )
+    variables = result["design"][0]["variable"]
+    assert [variable["label"] for variable in variables] == expected
+    assert "variable1='condition'" in command
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == variables
+
+
+@pytest.mark.parametrize(
     ("groups", "options", "expected"),
     [
         (("", ""), {"variable1": "condition"}, "condition"),

@@ -55,6 +55,9 @@ def std_makedesign(
     factor unless it is already first or ``defaultdesign="forceoff"``.
     Set ``variable2="none"`` or ``variable2=""`` to keep one factor.
 
+    In designs with at least three variables, all categorical, variables
+    limited to one value come last in the stored design.
+
     Design metadata and factor selections are stored. ``delfiles`` controls
     cached measure arrays: ``'on'`` or ``'limited'`` clear them on the design
     change, while ``'off'`` preserves any precomputed ``changrp``/``cluster``
@@ -116,6 +119,8 @@ def std_makedesign(
     designs[design_index - 1] = design
     study["design"] = designs
     study = std_addvarlevel(study, design_index)
+    current = study["design"][design_index - 1]
+    current["variable"] = _single_values_last(current["variable"])
     preserved_changrp = deepcopy(study.get("changrp")) if delfiles == "off" else None
     preserved_cluster = deepcopy(study.get("cluster")) if delfiles == "off" else None
     study = std_selectdesign(study, datasets, design_index)
@@ -176,6 +181,13 @@ def _design_variables(
         }
         variables.append(variable)
     return variables
+
+
+def _single_values_last(variables: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    # std_makedesign.m reorders only purely categorical designs with at least three variables.
+    if len(variables) <= 2 or any(variable["vartype"] != "categorical" for variable in variables):
+        return variables
+    return sorted(variables, key=lambda variable: len(variable["value"]) == 1)
 
 
 def _default_specs(study: dict[str, Any], labels: list[str]) -> tuple[tuple[str | None, Any, str], ...]:
