@@ -12,11 +12,13 @@ surrogate replications.
 Condition Tests
 ===============
 
-In a one-way unpaired ANOVA with unequal group sizes, the F statistic is
-undefined at any point where all observations across all groups are identical.
-Both ``anova1_cell`` and ``statcond`` return ``NaN`` for F at that point.
-The parametric p-value from ``statcond`` is also ``NaN``. Other points in the
-same arrays are unaffected.
+In a one-way unpaired ANOVA, the F statistic is undefined at any point where
+all observations across all groups are identical, because both sums of squares
+are zero. Both ``anova1_cell`` and ``statcond`` return ``NaN`` for F at that
+point. ``statcond`` also returns ``NaN`` for the p-value, except in permutation
+and bootstrap tests with ``cluster="on"``, where the p-value is 1 as in EEGLAB.
+It marks the point as nonsignificant when you specify ``alpha``. Other points in
+the same arrays are unaffected.
 
 In ``statcond`` and ``statcondfieldtrip``, ``paired="auto"`` pairs conditions
 only when all have the same number of cases. If counts differ and you
