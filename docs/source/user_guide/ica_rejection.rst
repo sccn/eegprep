@@ -218,6 +218,10 @@ EEGPrep asks whether to remove the flagged components. **Cancel** changes
 nothing. **Yes** removes each dataset's flagged components. If a dataset's
 flags are all false, EEGPrep rebuilds its data from all its components.
 
+If you select multiple datasets and none has flagged components,
+**Tools > Remove components from data** warns you to flag components first.
+The component dialog stays closed. Your datasets and history stay unchanged.
+
 Dashboard reject toggles write pending marks to ``EEG.reject.gcompreject`` only
 when the user presses OK, so GUI review and ``eegprep-console`` history remain
 synchronized.

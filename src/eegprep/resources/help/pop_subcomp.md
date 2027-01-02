@@ -23,6 +23,10 @@ EEGPrep asks whether to remove the flagged components. **Cancel** changes
 nothing. **Yes** removes each dataset's flagged components. If a dataset's
 flags are all false, EEGPrep rebuilds its data from all its components.
 
+If you select multiple datasets and none has components flagged for rejection,
+EEGPrep asks you to flag components first. It returns without opening the
+component dialog, changing the datasets, or recording a history command.
+
 Behavior:
 
 - ICA weights and sphere matrices must already be present.
