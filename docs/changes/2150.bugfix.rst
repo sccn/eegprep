@@ -1,0 +1,1 @@
+``pop_select`` now uses the same commas as EEGLAB between channel labels and between options and their values in command history.

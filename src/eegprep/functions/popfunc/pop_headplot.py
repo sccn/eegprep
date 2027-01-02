@@ -454,7 +454,7 @@ def _prepare_spline_file(EEG: dict[str, Any], typeplot: int, *, setup: Any, load
         splinefile = str(setup_options.pop("splinefile"))
         meshfile = setup_options.get("meshfile", DEFAULT_MESH)
         chaninfo = dict(EEG.get("chaninfo") or {})
-        if "icachansind" not in chaninfo and not _is_empty(EEG.get("icachansind")):
+        if not _is_empty(EEG.get("icachansind")):
             chaninfo["icachansind"] = EEG["icachansind"]
         recompute = _is_on(setup_options.pop("recompute", False))
         if recompute or not Path(splinefile).expanduser().exists():

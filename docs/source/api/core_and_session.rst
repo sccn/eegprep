@@ -10,6 +10,11 @@ namespace. The data and event import dialogs use it to resolve array names when
 the user submits the form. A standalone GUI can import an array literal or
 constructor without a console namespace.
 
+When ICA weights are present and ``icachansind`` is missing or empty,
+``eeg_checkset`` and ``pop_saveset`` assume ICA used all channels. If ICA
+used a subset, supply its channel indices in decomposition order, starting
+at 0. Both functions copy the list to ``chaninfo``. Saved files count from 1.
+
 .. autosummary::
    :toctree: generated/
 
