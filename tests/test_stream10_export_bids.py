@@ -837,11 +837,11 @@ def filtered_bids_root(tmp_path):
 @pytest.mark.parametrize(
     ("filters", "expected"),
     [
-        ({}, ["03", "01", "02"]),
-        ({"runs": [1, 3]}, ["03", "01"]),
-        ({"subjects": [1]}, ["03"]),
-        ({"subjects": [3, 1, 2]}, ["02", "03", "01"]),
-        ({"subjects": ["02", "01"]}, ["02", "01"]),
+        ({}, ["sub-03", "sub-01", "sub-02"]),
+        ({"runs": [1, 3]}, ["sub-03", "sub-01"]),
+        ({"subjects": [1]}, ["sub-03"]),
+        ({"subjects": [3, 1, 2]}, ["sub-02", "sub-03", "sub-01"]),
+        ({"subjects": ["02", "01"]}, ["sub-02", "sub-01"]),
     ],
 )
 def test_import_participant_order(filtered_bids_root, tmp_path, filters, expected):
@@ -853,16 +853,16 @@ def test_import_participant_order(filtered_bids_root, tmp_path, filters, expecte
 @pytest.mark.parametrize(
     ("table", "expected"),
     [
-        ("participant_id\tage\nsub-03\nsub-01\t4\nsub-02\t1\n", ["03", "01", "02"]),
-        ("participant_id\tage\nsub-03\t3\nsub-01\t4\t\nsub-02\t1\n", ["03", "01", "02"]),
-        ("participant_id\tage\nsub-03\t3\t\nsub-01\t4\t\nsub-02\t1\t\n", ["03", "01", "02"]),
-        ("age\tparticipant_id\n5\n3\tsub-03\n4\tsub-01\n1\tsub-02\n", ["03", "01", "02"]),
-        ('participant_id\tnote\nsub-03\t"a\tb"\nsub-01\tb\nsub-02\tc\n', ["03", "01", "02"]),
-        ('participant_id\tnote\nsub-03\ta\nsub-01\t"b\tc"\nsub-02\tc\n', ["03", "01", "02"]),
-        ('participant_id\tnote\tage\nsub-03\t"a\t25\nsub-01\tb\t31\nsub-02\tc\t40\n', ["03", "01", "02"]),
-        ('participant_id\tnote\nsub-03\t"a\nsub-01\tb\nsub-02\tc\n', ["03", "01", "02"]),
-        ('participant_id\tnote\nsub-03\t"a\nsub-02\tb\nsub-01\t"c\n', ["03", "02", "01"]),
-        ('"participant_id"\n"sub-03"\n"sub-02"\n"sub-01"\n', ["03", "02", "01"]),
+        ("participant_id\tage\nsub-03\nsub-01\t4\nsub-02\t1\n", ["sub-03", "sub-01", "sub-02"]),
+        ("participant_id\tage\nsub-03\t3\nsub-01\t4\t\nsub-02\t1\n", ["sub-03", "sub-01", "sub-02"]),
+        ("participant_id\tage\nsub-03\t3\t\nsub-01\t4\t\nsub-02\t1\t\n", ["sub-03", "sub-01", "sub-02"]),
+        ("age\tparticipant_id\n5\n3\tsub-03\n4\tsub-01\n1\tsub-02\n", ["sub-03", "sub-01", "sub-02"]),
+        ('participant_id\tnote\nsub-03\t"a\tb"\nsub-01\tb\nsub-02\tc\n', ["sub-03", "sub-01", "sub-02"]),
+        ('participant_id\tnote\nsub-03\ta\nsub-01\t"b\tc"\nsub-02\tc\n', ["sub-03", "sub-01", "sub-02"]),
+        ('participant_id\tnote\tage\nsub-03\t"a\t25\nsub-01\tb\t31\nsub-02\tc\t40\n', ["sub-03", "sub-01", "sub-02"]),
+        ('participant_id\tnote\nsub-03\t"a\nsub-01\tb\nsub-02\tc\n', ["sub-03", "sub-01", "sub-02"]),
+        ('participant_id\tnote\nsub-03\t"a\nsub-02\tb\nsub-01\t"c\n', ["sub-03", "sub-02", "sub-01"]),
+        ('"participant_id"\n"sub-03"\n"sub-02"\n"sub-01"\n', ["sub-03", "sub-02", "sub-01"]),
     ],
 )
 @pytest.mark.parametrize("filters", [{}, {"subjects": [1]}])
@@ -881,8 +881,8 @@ def test_import_participant_order_with_line_separator_in_note(filtered_bids_root
     (filtered_bids_root / "participants.tsv").write_bytes(table)
 
     study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out", subjects=[3])
-    assert _imported_subjects(alleeg) == ["02"]
-    assert _imported_subjects(study["datasetinfo"]) == ["02"]
+    assert _imported_subjects(alleeg) == ["sub-02"]
+    assert _imported_subjects(study["datasetinfo"]) == ["sub-02"]
 
 
 @pytest.mark.parametrize(
@@ -905,7 +905,7 @@ def test_import_participant_order_keeps_runs_together(filtered_bids_root, tmp_pa
 
     study, alleeg = pop_importbids(filtered_bids_root, bidsevent=False, outputdir=tmp_path / "out")
     info = study["datasetinfo"]
-    assert _imported_subjects(alleeg) == ["03", "03", "01", "02"]
+    assert _imported_subjects(alleeg) == ["sub-03", "sub-03", "sub-01", "sub-02"]
     assert _imported_subjects(info) == _imported_subjects(alleeg)
     filenames = [eeg["filename"] for eeg in alleeg]
     assert filenames[:2] == [run3.name, run4.name]
