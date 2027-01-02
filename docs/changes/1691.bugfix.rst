@@ -1,0 +1,3 @@
+``bids_preproc`` now keeps a MATLAB v7.3 ``desc-cleaned``, ``desc-epoch`` or
+``desc-final`` file that another program has open for writing and reports
+the recording as failed.

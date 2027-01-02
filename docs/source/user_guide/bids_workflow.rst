@@ -610,8 +610,9 @@ When cleaning, ICA or ICLabel runs again for a recording, ``bids_preproc``
 removes its matching files for later stages and rebuilds the stages you
 requested. For example, if you delete the ``desc-cleaned`` files, the next run
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
-request those stages. Deleting other stage files does not always start a
-rebuild. To repeat everything, set ``SkipIfPresent=False``.
+request those stages. Before saving new epochs, ``bids_preproc`` removes the
+old ``desc-final`` output so a retry cannot reuse it. Deleting other stage files
+does not always start a rebuild. To repeat everything, set ``SkipIfPresent=False``.
 
 If one of these later ``.set`` files or its ``.fdt`` file cannot be read, for
 example because of its access rights, ``bids_preproc`` removes none of the later
@@ -620,9 +621,10 @@ files and stops that recording with an error in its report. An unreadable
 files are removed. The recording then stops only if a stage you requested would
 replace that ``.fdt`` file.
 
-With either setting, if another program holds a write lock on a later
-MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
-the recording as failed. Close the file in the other program and run again.
+With either setting, ``bids_preproc`` checks for a write lock before removing
+or overwriting a MATLAB v7.3 ``.set`` file. If another program holds the lock,
+``bids_preproc`` keeps the file and any later stage files and reports the
+recording as failed. Close the file in the other program and run again.
 Other ``.set`` formats do not carry this lock.
 
 If another program holds a write lock on an optional MATLAB v7.3 stage file

@@ -545,8 +545,9 @@ def bids_preproc(
         recording then stops only if a requested stage would replace that .fdt
         file. A stage with a damaged header or a missing sample file is rebuilt
         too. The samples of the last output are read, and checked for damage, only
-        with ReturnData=True. Regardless of SkipIfPresent, a write lock on a later
-        MATLAB v7.3 .set file stops removal and fails the recording.
+        with ReturnData=True. Regardless of SkipIfPresent, the recording fails if
+        another program holds a write lock on a MATLAB v7.3 .set file that
+        bids_preproc would remove or overwrite.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -1328,9 +1329,8 @@ def bids_preproc(
                         }
 
                         no_data = _has_no_data(EEG)
-                        if no_data:
-                            # the cleaned file is removed below, so a lock on it must stop the first removal too
-                            _check_not_open_for_writing(fpath_cln)
+                        # the cleaned file is replaced or removed below, so a lock on it must stop the first removal too
+                        _check_not_open_for_writing(fpath_cln)
                         # Remove stale outputs before saving so an interrupted run can resume safely.
                         drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         if no_data:
@@ -1566,7 +1566,7 @@ def bids_preproc(
                                 if SkipIfPresent and save_epoch:
                                     _check_read_access(fpath_epoch, EEG)
                                     if need_final:
-                                        # a retry would otherwise reuse the old final file next to the new epochs
+                                        # refuse now, so that no new epochs are saved without their final file
                                         _check_read_access(fpath_final, EEG)
                                 report["Epoching"] = {
                                     "Applied": True,
@@ -1576,6 +1576,8 @@ def bids_preproc(
                                 }
                                 _record_steps(EEG, report, ('ChannelInterp', 'Epoching'))
                                 if save_epoch:
+                                    _check_not_open_for_writing(fpath_epoch)
+                                    drop_stale(fpath_final)
                                     pop_saveset(EEG, fpath_epoch)
                                 if EpochBaseline is None:
                                     save_stage(EEG, 12, 'epoch')
@@ -1609,6 +1611,7 @@ def bids_preproc(
                 # optionally write out the final preprocessed file
                 if need_final:
                     _record_steps(EEG, report, ('ChannelInterp', 'Epoching', 'CommonAverageReference'))
+                    _check_not_open_for_writing(fpath_final)
                     pop_saveset(EEG, fpath_final)
 
                 # rewrite the events file
