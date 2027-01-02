@@ -273,7 +273,9 @@ down to the electrode table's folder. A closer file overrides only the keys
 it supplies. For example, a local file can add landmarks while the subject
 file supplies the coordinate system and units. For a table without a ``space``
 label, EEGPrep uses a labeled coordinate file only if its folder has no
-matching file without that label.
+matching file without that label. If neither the recording nor the electrode
+table specifies an acquisition, EEGPrep can use a coordinate file with an
+acquisition label in the table's folder as a last resort.
 
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
 When no unit is given, EEGPrep uses the largest absolute coordinate to guess

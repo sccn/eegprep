@@ -227,9 +227,9 @@ def _inherited_bids_files(
 ) -> list[tuple[int, int, str, Any]]:
     target = os.path.abspath(filename)
     data_entities = layout.parse_file_entities(target)
-    # Shared electrode tables can omit the recording's task and run.
+    # Shared electrode tables can omit recording labels.
     if recording_entities is not None:
-        for key in ('task', 'run'):
+        for key in ('task', 'run', 'acquisition'):
             if key in recording_entities:
                 data_entities.setdefault(key, recording_entities[key])
     data_dir = os.path.dirname(target)
@@ -237,6 +237,7 @@ def _inherited_bids_files(
     recording_label = _desc_label(target)
     ranked: list[tuple[int, int, str, Any]] = []
     local_fallback = []
+    tolerated = {'space'} if 'acquisition' in data_entities else {'space', 'acquisition'}
     for candidate in layout.get(extension=extension, suffix=suffix, return_type='object'):
         path = os.path.abspath(candidate.path)
         directory = os.path.dirname(path)
@@ -251,8 +252,8 @@ def _inherited_bids_files(
         }
         if suffix == 'coordsystem' and 'space' not in data_entities:
             unmatched.discard('space')
-        # Only the old local lookup tolerated a conflicting space as a last resort.
-        if unmatched and not (suffix == 'coordsystem' and directory == data_dir and unmatched == {'space'}):
+        # EEG-BIDS accepts an unknown acquisition only when neither file specifies one.
+        if unmatched and not (suffix == 'coordsystem' and directory == data_dir and unmatched <= tolerated):
             continue
         matches = local_fallback if unmatched else ranked
         relative = os.path.relpath(directory, root)

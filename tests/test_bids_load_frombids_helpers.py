@@ -2048,6 +2048,8 @@ def _load_captrak(root: Path, files: dict, *, session: bool = False, space: bool
         ("sub-01/sub-01_coordsystem.json", {}, True, False),
         ("coordsystem.json", {}, False, False),
         ("sub-01/eeg/sub-01_space-CapTrak_coordsystem.json", {}, False, False),
+        ("sub-01/eeg/sub-01_acq-other_coordsystem.json", {}, False, False),
+        ("sub-01/eeg/sub-01_coordsystem.json", {"sub-01/eeg/sub-01_acq-other_coordsystem.json": _OTHER}, False, False),
         ("sub-01/eeg/sub-01_task-rest_coordsystem.json", {}, False, False),
         (
             "sub-01/eeg/sub-01_task-rest_coordsystem.json",
@@ -2113,7 +2115,6 @@ def test_inherited_coordsystem_excludes_siblings_and_unmatched_entities(tmp_path
         "sub-01/ieeg/sub-01_coordsystem.json": _CAPTRAK,
         "sub-01/emg/sub-01_coordsystem.json": _CAPTRAK,
         "sub-01/sub-01_acq-other_coordsystem.json": _CAPTRAK,
-        "sub-01/eeg/sub-01_acq-other_coordsystem.json": _CAPTRAK,
     }
     eeg, report = _load_captrak(tmp_path, files)
     assert "CoordsystemFrom" not in report
