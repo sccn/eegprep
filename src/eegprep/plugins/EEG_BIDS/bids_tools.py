@@ -178,6 +178,7 @@ def pop_eventinfo(
     ``event_fields`` is the event table: each row has ``bids_field`` plus
     EEGLAB Field, Levels, LongName, Description, Units, UnitPrefix, and TermURL. Export combines
     the unit and prefix in ``*_events.json``.
+    The single-recording dialog returns an empty history command.
     """
     stored = _section(target, "event")
     if not stored and datasets:
@@ -207,6 +208,9 @@ def pop_eventinfo(
         metadata = {**metadata, **collected}
     updated, command = _update_bids_metadata(target, "event", metadata, "pop_eventinfo")
     _fan_out(datasets, "event", metadata)
+    if event_fields is None and (gui or renderer is not None) and "datasetinfo" not in target:
+        # EEG-BIDS pop_eventinfo.m:34-41 sets a command only for a STUDY.
+        return updated, ""
     return updated, command
 
 

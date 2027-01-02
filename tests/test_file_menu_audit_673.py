@@ -9,6 +9,7 @@ import os
 import shutil
 import stat
 import sys
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
@@ -2456,9 +2457,45 @@ def test_bids_event_table_can_remove_custom_fields(qapp):
         _, command = pop_eventinfo(eeg, gui=True, datasets=[eeg])
     finally:
         timer.stop()
-    assert command
+    assert command == ""
     assert seen == ["latency"]
     assert "stimulus_rating" not in eeg["etc"]["bids"]["event"]
+
+
+@pytest.mark.gui
+@pytest.mark.modal_dialogs
+@pytest.mark.parametrize("accepted", [False, True], ids=["cancel", "ok"])
+def test_single_recording_event_dialog_returns_no_history(qapp, accepted):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QDialogButtonBox, QTableWidget
+
+    eeg = {
+        "event": [
+            {"type": "A", "latency": 1, "position": "left"},
+            {"type": "B", "latency": 2, "position": "right"},
+        ],
+        "saved": "yes",
+        "etc": {},
+    }
+
+    original = deepcopy(eeg)
+
+    def submit():
+        dialog = qapp.activeModalWidget()
+        table = dialog.findChild(QTableWidget, "bids-table")
+        row = next(i for i in range(table.rowCount()) if table.item(i, 0).text() == "onset")
+        table.item(row, 4).setText("Measured onset")
+        button = QDialogButtonBox.Ok if accepted else QDialogButtonBox.Cancel
+        dialog.findChild(QDialogButtonBox).button(button).click()
+
+    QTimer.singleShot(0, submit)
+    updated, command = pop_eventinfo(eeg, gui=True)
+    assert updated is eeg
+    if accepted:
+        assert eeg["etc"]["bids"]["event"]["onset"]["Description"] == "Measured onset"
+    else:
+        assert eeg == original
+    assert command == ""
 
 
 @pytest.mark.gui
@@ -2539,7 +2576,8 @@ def test_study_event_table_preserves_dataset_event_metadata(qapp):
         dialog.accept()
 
     QTimer.singleShot(0, accept)
-    pop_eventinfo(study, gui=True, datasets=alleeg)
+    _, command = pop_eventinfo(study, gui=True, datasets=alleeg)
+    assert command
     assert shown["onset"] == "Custom onset"
     assert shown["stimulus_rating"] == "Subject rating"
     assert study["etc"]["bids"]["event"]["stimulus_rating"]["Description"] == "Subject rating"

@@ -1,0 +1,1 @@
+The single recording event metadata dialog now returns an empty history command, which lets BIDS export keep the recording and the accepted edit.
