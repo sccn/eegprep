@@ -650,6 +650,27 @@ def _run_console(workspace, source):
     workspace.after_execute(source)
 
 
+@pytest.mark.parametrize("count", [1, 2])
+def test_console_mff_history_stores_each_dataset_once(tmp_path, count):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    paths = [shutil.copytree(source, tmp_path / f"seg{i}.mff") for i in range(count)]
+    files = ",".join(f"'{path.as_posix()}'" for path in paths)
+    command = f"EEG = pop_mffimport({{{files}}},{{'code'}},0,0);"
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session)
+    try:
+        _run_console(workspace, console_module._console_python_command(command))
+        assert session.ALLCOM == [command]
+        assert len(session.ALLEEG) == count
+        line = command if count == 1 else f"% multiple datasets command: {command}"
+        for eeg in session.ALLEEG:
+            assert eeg["history"].strip() == line
+    finally:
+        workspace.close()
+
+
 def test_console_pop_loadset_records_explicit_defaults():
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session, exports={"pop_loadset": pop_loadset})

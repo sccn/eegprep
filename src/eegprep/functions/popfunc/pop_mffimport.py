@@ -17,12 +17,13 @@ from packaging.version import Version
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.vararg2str import vararg2str
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
-from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
 logger = logging.getLogger(__name__)
 
@@ -49,23 +50,63 @@ _TIME_DIVISOR = {
 _MICROVOLTS_PER_VOLT = 1e6
 _MICROSECONDS_PER_SECOND = 1_000_000
 
+_MFFResult = dict[str, Any] | list[dict[str, Any]]
+
 
 def pop_mffimport(
-    filename: str | Path,
-    typefield: str | list[str] = "code",
+    filename: str | Path | list[str | Path] | tuple[str | Path, ...],
+    typefield: str | list[str] | tuple[str, ...] | None = None,
+    savedata: int = 0,
+    correctevents: int = 0,
     *,
     gui: bool = False,
     renderer: Any = None,
     return_com: bool = False,
-) -> dict[str, Any] | tuple[dict[str, Any], str]:
-    """Import an EGI ``.mff`` folder.
+) -> _MFFResult | tuple[_MFFResult, str]:
+    """Import one or more EGI MFF recordings, keeping segmented data epoched.
 
-    Segmented and continuous recordings use positions in file units and reference labels from ``coordinates.xml``.
-    Segmented files stay epoched. MNE reads continuous samples. Synthetic stimulus channels (``stm+``, ``resp``, ``fbk+``,
-    ``LRND``) are dropped. Cancel on the type-field dialog leaves the caller
-    unchanged.
+    Args:
+        filename: MFF folder or sequence of folders in import order.
+        typefield: Event field or fields to join with underscores. Defaults to code.
+        savedata: Save each dataset beside its folder as a .set file when true.
+        correctevents: Replace characters above 128 in event XML with spaces
+            in memory. Unlike EEGLAB, leave the original files untouched.
+        gui: Ask for event fields on the first recording.
+        renderer: Renderer for the field selection dialog.
+        return_com: Also return the EEGLAB history command.
+
+    Returns:
+        A dataset dict for one folder, a list for several, or an empty dict on
+        cancellation. With return_com, return the result and command as a pair.
     """
-    path = Path(filename)
+    paths = filename if isinstance(filename, (list, tuple)) else [filename]
+    files = [item.as_posix() if isinstance(item, Path) else item for item in paths]
+    chosen = [typefield] if isinstance(typefield, str) else typefield
+    datasets = []
+    for index, file in enumerate(files):
+        prompt = index == 0 and (gui or renderer is not None)
+        result = _import_mff(Path(file), chosen, correctevents, prompt, renderer)
+        if result is None:
+            return ({}, "") if return_com else {}
+        eeg, chosen = result
+        if savedata:
+            eeg = pop_saveset(eeg, file[:-4] + ".set")
+        datasets.append(eeg)
+
+    fields = "" if typefield is None and not chosen else chosen
+    args = vararg2str([files, fields, int(bool(savedata)), int(bool(correctevents))])
+    command = f"EEG = pop_mffimport({args});"
+    output: _MFFResult = datasets
+    if len(datasets) == 1:
+        output = datasets[0]
+        history = str(output.get("history") or "").strip()
+        output["history"] = f"{history}\n{command}".lstrip()
+    return (output, command) if return_com else output
+
+
+def _import_mff(
+    path: Path, chosen: list[str] | tuple[str, ...] | None, correctevents: int, prompt: bool, renderer: Any
+) -> tuple[dict[str, Any], list[str]] | None:
     if not path.exists():
         raise ValueError(f"pop_mffimport: {path} does not exist. Choose an EGI .mff folder with File > Import data.")
     mne = import_optional_dependency("mne", feature="pop_mffimport")
@@ -76,11 +117,11 @@ def pop_mffimport(
         import_optional_dependency("mffpy", feature="pop_mffimport")
     raw = _read_mff_signal(mne, path)
     if _looks_segmented(path):
-        eeg = _epochs_from_categories(raw, path, "code")
+        eeg = _epochs_from_categories(raw, path, "code", correctevents)
     else:
         eeg = mne_raw_to_eeg(raw, setname=path.stem, filename=str(path))
         pnts, srate = int(eeg["pnts"]), float(eeg["srate"])
-        tracks = _track_events(path, srate, [(0, pnts / srate)], pnts, "code")
+        tracks = _track_events(path, srate, [(0, pnts / srate)], pnts, "code", correctevents)
         bounds = _continuous_epoch_bounds(path)
         if bounds and bounds[0][0] != 0:
             raise ValueError(
@@ -98,13 +139,16 @@ def pop_mffimport(
     events = list(eeg["event"])
     excluded = {"type", "latency", "duration", "urevent", "epoch", "begintime"}
     available = sorted({key for event in events for key in event} - excluded)
-    chosen = [typefield] if isinstance(typefield, str) else list(typefield)
-    if available and (gui or renderer is not None):
+    if available and prompt:
         result = inputgui(pop_mffimport_dialog_spec(available), renderer=renderer)
         if result is None:
-            return ({}, "") if return_com else {}
+            return None
         selected = np.atleast_1d(result["typefield"])
         chosen = [available[int(index) - 1] for index in selected]
+    elif chosen is None:
+        chosen = ["code"] if events else []
+    else:
+        chosen = list(chosen)
     unknown = set(chosen) - set(available)
     if events and unknown - {"code"}:
         raise ValueError(f"pop_mffimport: unknown event field(s) {', '.join(sorted(unknown))}.")
@@ -127,11 +171,7 @@ def pop_mffimport(
     )
     eeg["setname"] = eeg.get("setname") or path.stem
     eeg["comments"] = f"Original file: {path}"
-    value = chosen[0] if len(chosen) == 1 else chosen
-    command = f"EEG = pop_mffimport({format_history_value(path)}, {format_history_value(value)});"
-    history = str(eeg.get("history") or "").strip()
-    eeg["history"] = f"{history}\n{command}".lstrip()
-    return (eeg, command) if return_com else eeg
+    return eeg, chosen
 
 
 def pop_mffimport_dialog_spec(fields: list[str]) -> DialogSpec:
@@ -183,7 +223,7 @@ def _looks_segmented(path: Path) -> bool:
     return (folder / "categories.xml").is_file() or (folder / "Categories.xml").is_file()
 
 
-def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, Any]:
+def _epochs_from_categories(raw: Any, path: Path, typefield: str, correctevents: int = 0) -> dict[str, Any]:
     bounds = _continuous_epoch_bounds(path)
     segments = _mff_segments(path, bounds)
     if not segments:
@@ -229,7 +269,7 @@ def _epochs_from_categories(raw: Any, path: Path, typefield: str) -> dict[str, A
     xmin = 0.0
     if first.get("event_begin") is not None:
         xmin = -(float(first["event_begin"]) - float(first["begin"]))
-    events = _track_events(path, srate, trial_bounds, pnts, typefield)
+    events = _track_events(path, srate, trial_bounds, pnts, typefield, correctevents)
     events.extend(_category_events(segments, xmin, srate, pnts))
     _sort_events(events)
     times = np.arange(pnts) / srate + xmin
@@ -441,6 +481,7 @@ def _track_events(
     bounds: list[tuple[float, float]],
     pnts: int,
     typefield: str,
+    correctevents: int,
 ) -> list[dict[str, Any]]:
     folder = path if path.is_dir() else path.parent
     record_time = _record_time(folder)
@@ -450,7 +491,11 @@ def _track_events(
     for track in sorted(folder.iterdir()):
         if not track.is_file() or not _is_event_track(track.name):
             continue
-        root = ET.parse(track).getroot()
+        if correctevents:
+            text = track.read_text(encoding="utf-8")
+            root = ET.fromstring("".join(" " if ord(char) > 128 else char for char in text))
+        else:
+            root = ET.parse(track).getroot()
         track_name = _child_text(root, "name") or track.stem
         track_type = _child_text(root, "trackType")
         for node in root.iter():
