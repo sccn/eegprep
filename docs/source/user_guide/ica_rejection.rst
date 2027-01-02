@@ -223,6 +223,11 @@ GUI Review
      review.</p>
    </div>
 
+If you select several datasets and at least one component is flagged,
+EEGPrep asks whether to remove the flagged components. **Cancel** changes
+nothing. **Yes** removes each dataset's flagged components. If a dataset's
+flags are all false, EEGPrep rebuilds its data from all its components.
+
 Dashboard reject toggles write pending marks to ``EEG.reject.gcompreject`` only
 when the user presses OK, so GUI review and ``eegprep-console`` history remain
 synchronized.

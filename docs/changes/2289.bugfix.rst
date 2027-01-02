@@ -1,0 +1,3 @@
+``eegprep migrate convert-script`` now reports a script that is not saved as
+UTF-8 as ``UNSUPPORTED_FORMAT`` with the path of that script instead of
+``UNEXPECTED_ERROR``.
