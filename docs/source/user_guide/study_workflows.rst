@@ -226,6 +226,24 @@ changing ``subject`` or other metadata to an uncached combination, or reading
 measures without dataset identities raises an error that asks you to run
 ``std_precomp`` again.
 
+Within each design cell, ``std_specplot``, ``std_erspplot`` and ``std_itcplot``
+count a component once across datasets that share a subject, session and
+ICA decomposition. Two conditions with 17 and 20 trials contribute one case
+with 37 trials when the design combines them. Separate conditions keep their
+own trials. After ``std_substudy``, cluster plots use only the retained
+datasets. When you merge clusters, ``std_mergeclust`` preserves ``NaN`` entries
+in ``sets`` so the plots skip missing datasets for each component.
+The raw measure readers still return one row per dataset.
+
+Spectrum pooling follows ``logtrials``. For default ERSPs, EEGPrep
+uses ``erspbase`` to recover power, then divides the pooled power by the
+pooled baseline. In ``erspparams``, an empty baseline list uses the default
+baseline. Use ``None`` or ``np.nan`` to disable baseline correction.
+ITC uses ``itcangle`` to combine phase vectors before taking
+their magnitude. For variables that vary within a dataset, use
+``savetrials="on"`` to pool the selected trials. If older caches lack the
+required information, rerun ``std_precomp`` with ``recompute="on"``.
+
 For channel measures, ``rmicacomps='on'`` removes flagged ICA components and
 ``rmicacomps='processica'`` removes unflagged ones. Use ``rmclust=[2, 3]`` to
 also remove components from clusters 2 and 3, counting each component once.
@@ -264,8 +282,10 @@ average then uses the requested baseline. Setting ``baseline=np.nan`` with
 ``trialbase="off"`` gives raw power on the requested scale.
 
 When several whole recordings from one subject share a design cell,
-``std_erspplot`` weights each channel's mean power by the number of trials
-before applying the cell baseline and output scale. This also works with
+``std_erspplot`` weights mean power by the number of trials for each channel
+or shared ICA component. With ``scale="abs"``, ``basenorm="on"`` or a trial
+baseline, it uses ``erspmean`` to pool power before applying the cell
+baseline and output scale. This also works with
 ``savetrials="off"``. After changing options or loading older measures,
 rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
 
@@ -275,23 +295,12 @@ if the next dataset for that subject and session has multiple epochs.
 Both must use the same sample rate, epoch limits, ICA decomposition and
 selected components. A lone or trailing single epoch raises an error.
 
-Cluster plots pool trials for each component within each design cell,
-subject, session and ICA decomposition. For example, combine conditions
-with ``values1=[["c1", "c2"]]`` in ``std_makedesign`` to pool their trials.
-Separate cells stay separate. An ITC of 1 from a cell with one epoch
-cannot show consistency across trials. Raw ``std_readdata`` rows stay
-separate by dataset. Recompute older caches with ``recompute="on"``
-to store trial counts and ITC phase.
-
-When a cluster plot pools datasets or selects trials within a dataset,
-a missing ITC value in any contributing trial leaves that frequency and
-time bin missing. For ERSP, use ``scale="log"`` and ``basenorm="off"``.
-The default ``trialbase="off"`` uses a shared baseline for the cell and
-is required when pooling whole datasets. Designs that select trials
-also support ``trialbase="on"`` with ``savetrials="on"``. Each selected
-trial then uses its own baseline before averaging.
-These plots raise an error for ``trialbase="full"``, ``scale="abs"`` or
-``basenorm="on"`` when pooling ERSP or selecting trials.
+Use ``values1=[["c1", "c2"]]`` in ``std_makedesign`` to combine conditions.
+An ITC of 1 from a cell with one epoch cannot show consistency across trials.
+A missing ITC value in any contributing trial leaves that frequency and time
+bin missing. For trial designs with the default ERSP settings, the baseline
+comes from the selected trials in the cell. With ``trialbase="on"``, each
+selected trial uses its own baseline before averaging.
 
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
@@ -906,3 +915,7 @@ The cluster editor supports creating and naming a cluster, renaming a selected
 child, and moving selected components to another cluster. Choose the action
 and click **Ok** to enter its options. With localized components, the dipole
 buttons plot the selected clusters or components.
+
+After a substudy, the editor skips components with a missing first dataset
+(``NaN`` in the first row of ``sets``). The labels and recorded commands keep
+the original component positions within each cluster.

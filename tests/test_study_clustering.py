@@ -405,6 +405,24 @@ def test_cluster_gui_submit_paths_accept_blank_optional_numeric_fields():
     assert len(clustered["cluster"]) >= 3
 
 
+def test_clustedit_skips_missing_sets_and_moves_original_component():
+    study, alleeg = _study_with_ica()
+    study["cluster"] = [
+        {"name": "ParentCluster"},
+        {"name": "Padded", "sets": [[np.nan, np.nan], [1, 1]], "comps": [1, 2]},
+        {"name": "Mixed", "sets": [[np.nan, 2], [1, np.nan]], "comps": [3, 1]},
+    ]
+    renderer = _Renderer({"action": "moveoutlier", "clust_comp": [1]})
+    moved, command, _ = pop_clustedit(study, alleeg, gui=True, renderer=renderer, return_com=True)
+
+    assert controls_by_tag(renderer.spec)["clust_comp"].string == "'Mixed' comp. 2 (S2 IC1)"
+    assert "cluster=3, comps=[2]" in command
+    assert moved["cluster"][2]["comps"] == [3]
+    np.testing.assert_array_equal(moved["cluster"][2]["sets"], [[np.nan], [1]])
+    assert moved["cluster"][-1]["comps"] == [1]
+    np.testing.assert_array_equal(moved["cluster"][-1]["sets"], [[2], [np.nan]])
+
+
 def test_clustedit_gui_maps_component_list_rows_to_cluster_local_positions():
     study, alleeg = _preclustered_study()
     study = pop_clust(study, alleeg, clus_num=2, random_state=11)

@@ -327,7 +327,7 @@ def _read_grouped(
             study,
             alleeg,
             datatype=datatype,
-            clusters=1 if datatype in {"ersp", "itc"} else cluster_index,
+            clusters=1 if datatype in {"spec", "ersp", "itc"} else cluster_index,
             components=None,
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
@@ -337,6 +337,7 @@ def _read_grouped(
                 study,
                 raw[0],
                 datatype,
+                alleeg=alleeg,
                 cluster_index=cluster_index,
                 components=components,
                 design=design,

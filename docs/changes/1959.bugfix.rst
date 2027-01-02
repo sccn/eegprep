@@ -1,0 +1,1 @@
+STUDY cluster spectrum, ERSP and ITC plots now count a component once per design cell when datasets from the same subject share an ICA decomposition.

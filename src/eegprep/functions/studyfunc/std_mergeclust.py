@@ -13,7 +13,6 @@ from eegprep.functions.studyfunc._cluster_utils import (
     cluster_command,
     cluster_list,
     next_cluster_number,
-    sets_array,
 )
 
 
@@ -41,7 +40,7 @@ def std_mergeclust(
         if lower.startswith(("notclust", "outlier")) or cluster.get("child"):
             raise ValueError("Cannot merge Notclust, Outliers, or parent clusters")
         parents.append(str(cluster.get("name") or ""))
-        merged_sets.append(sets_array(cluster.get("sets")).astype(int))
+        merged_sets.append(cluster["sets"])
         merged_comps.append(np.asarray(cluster.get("comps") or [], dtype=int))
         data = np.asarray((cluster.get("preclust") or {}).get("preclustdata", []), dtype=float)
         if data.size:

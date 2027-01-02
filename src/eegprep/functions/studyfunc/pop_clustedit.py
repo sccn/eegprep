@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isnan
 from typing import Any
 
 from eegprep.functions.guifunc.inputdlg2 import inputdlg2
@@ -244,7 +245,7 @@ def pop_clustedit_dialog_spec(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]
     design_names = _design_names(STUDY)
     current_design = int(STUDY.get("currentdesign") or 1)
     show_options = _cluster_list_options(STUDY)
-    component_options = _component_list_options(STUDY)
+    component_options = [label for _, _, label in _component_rows(STUDY)] or ["No components"]
     has_dipoles = any(localized_components(eeg) for eeg in ALLEEG or [])
     controls = [
         ControlSpec("text", "Select design:", font_weight="bold"),
@@ -360,19 +361,20 @@ def _cluster_list_options(study: dict[str, Any]) -> list[str]:
     return options
 
 
-def _component_list_options(study: dict[str, Any]) -> list[str]:
-    options = []
+def _component_rows(study: dict[str, Any]) -> list[tuple[int, int, str]]:
+    rows = []
     clusters = cluster_list(study)
     datasetinfo = study.get("datasetinfo") or []
-    for cluster in clusters[1:] or clusters:
-        name = str(cluster.get("name") or "Cluster")
-        sets = sets_array(cluster.get("sets"))
-        comps = list(cluster.get("comps") or [])
-        for row, comp in enumerate(comps, start=1):
-            study_set = int(sets[0, row - 1]) if sets.size and row - 1 < sets.shape[1] else 1
-            subject = _subject_label(datasetinfo, study_set)
-            options.append(f"'{name}' comp. {row} ({subject} IC{int(comp)})")
-    return options or ["No components"]
+    for index, cluster in enumerate(clusters[1:] or clusters, start=2 if len(clusters) > 1 else 1):
+        name = cluster["name"] or "Cluster"
+        sets = sets_array(cluster["sets"])
+        for position, comp in enumerate(cluster["comps"], start=1):
+            study_set = sets[0, position - 1] if position <= sets.shape[1] else 1
+            if isnan(study_set):
+                continue
+            subject = _subject_label(datasetinfo, int(study_set))
+            rows.append((index, position, f"'{name}' comp. {position} ({subject} IC{comp})"))
+    return rows
 
 
 def _subject_label(datasetinfo: Any, study_set: int) -> str:
@@ -412,12 +414,12 @@ def _components_from_list_selection(study: dict[str, Any], selection: Any) -> tu
     rows = numeric_vector(selection, dtype=int)
     if rows.size == 0:
         return None, []
-    row_map = _component_row_map(study)
+    row_map = _component_rows(study)
     selected_clusters = []
     positions = []
     for row in rows.tolist():
         if 1 <= int(row) <= len(row_map):
-            cluster_index, component_position = row_map[int(row) - 1]
+            cluster_index, component_position, _ = row_map[int(row) - 1]
             if cluster_index not in selected_clusters:
                 selected_clusters.append(cluster_index)
             positions.append(component_position)
@@ -426,19 +428,6 @@ def _components_from_list_selection(study: dict[str, Any], selection: Any) -> tu
     if len(selected_clusters) > 1:
         raise ValueError("Selected components must belong to one source cluster")
     return selected_clusters[0], positions
-
-
-def _component_row_map(study: dict[str, Any]) -> list[tuple[int, int]]:
-    clusters = cluster_list(study)
-    if not clusters:
-        return []
-    source = clusters[1:] or clusters
-    start_index = 2 if clusters[1:] else 1
-    rows: list[tuple[int, int]] = []
-    for cluster_index, cluster in enumerate(source, start=start_index):
-        for component_position, _component in enumerate(cluster.get("comps") or [], start=1):
-            rows.append((cluster_index, component_position))
-    return rows
 
 
 __all__ = ["pop_clustedit", "pop_clustedit_dialog_spec"]
