@@ -374,6 +374,55 @@ def test_unequal_anova_only_undefined_at_identical_points(sizes):
     assert result.pvalue[5] == 0
 
 
+@pytest.mark.parametrize("value", [0.1, 0.1j, 100000 / 3])
+@pytest.mark.parametrize("n", [5, 7, 39])
+def test_unpaired_two_way_identical_observations(value, n):
+    grid = [[np.full((1, n), value) for _ in range(3)] for _ in range(2)]
+    direct = anova2_cell(grid)
+    result = statcond(grid, paired="off", verbose="off", alpha=0.05)
+    assert direct.df_effects() == result.df
+    assert tuple(result.df) == tuple((d, 6 * (n - 1)) for d in (1, 2, 2))
+    for effects in (direct.as_effects(), result.stat, result.pvalue):
+        npt.assert_array_equal(list(effects), np.full((3, 1), np.nan))
+    assert not np.any(list(result.mask))
+
+    if n == 7:
+        for method in ("perm", "bootstrap"):
+            sampled = statcond(grid, paired="off", verbose="off", method=method, naccu=40, rng=42)
+            npt.assert_array_equal(list(sampled.pvalue), np.full((3, 1), np.nan))
+
+
+@pytest.mark.parametrize("axis", [-1, 0])
+def test_unpaired_two_way_only_undefined_at_identical_points(axis):
+    offsets = [[1, 2, 3], [4, 5, 9]]
+    varying = [[np.arange(1.0, 6) + offset for offset in row] for row in offsets]
+    alone = statcond(varying, paired="off")
+    npt.assert_allclose(list(alone.stat), [48, 13, 3])
+    grid = []
+    for row in varying:
+        cells = []
+        for values in row:
+            features = np.vstack((np.full(5, 0.1), values, np.full(5, values[0] - 1), 1 + values * 1e-10))
+            cells.append(features.T if axis == 0 else features)
+        grid.append(cells)
+
+    direct = anova2_cell(grid, axis=axis)
+    result = statcond(grid, paired="off", axis=axis)
+    npt.assert_array_equal(list(direct.as_effects()), list(result.stat))
+    for f, p, expected_f, expected_p in zip(result.stat, result.pvalue, alone.stat, alone.pvalue, strict=True):
+        assert np.isnan(f[0]) and np.isnan(p[0])
+        assert f[1] == expected_f and p[1] == expected_p
+        assert np.isposinf(f[2]) and p[2] == 0
+        assert np.isfinite(f[3])
+
+
+def test_unpaired_two_way_equal_magnitudes_different_phases():
+    grid = [[np.array([1j, 1j, -1j, -1j, 1j])] * 3] * 2
+    result = statcond(grid, paired="off")
+    assert np.isfinite(list(result.stat)).all()
+    npt.assert_allclose(list(result.pvalue), 1, rtol=0, atol=np.finfo(float).eps)
+
+
 def test_statcond_unpaired_matlab_cells_list_rows_first():
     grid = (
         (np.array([1.0, 2, 3, 4, 6]), np.array([2.0, 4, 5, 7, 9]), np.array([1.0, 3, 3, 5, 8])),

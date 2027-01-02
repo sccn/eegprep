@@ -18,6 +18,13 @@ Both ``anova1_cell`` and ``statcond`` return ``NaN`` for F at that point.
 The parametric p-value from ``statcond`` is also ``NaN``. Other points in the
 same arrays are unaffected.
 
+In a balanced two-way unpaired ANOVA, if every observation across all cells
+has the same value at a point, both ``anova2_cell`` and ``statcond`` return
+``NaN`` for the row, column, and interaction F statistics at that point.
+``statcond`` also returns ``NaN`` for all three p-values and marks none of
+the effects as significant. This applies to parametric, permutation, and
+bootstrap tests.
+
 In ``statcond`` and ``statcondfieldtrip``, ``paired="auto"`` pairs conditions
 only when all have the same number of cases. If counts differ and you
 request ``paired="on"`` or ``paired=True``, the function logs one warning

@@ -1,0 +1,1 @@
+Fixed false significance in balanced two-way unpaired ANOVA. When all observations across all cells are identical, ``anova2_cell`` and ``statcond`` now return undefined F statistics, and ``statcond`` returns undefined p-values.
