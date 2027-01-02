@@ -36,6 +36,18 @@ logger = logging.getLogger(__name__)
 event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code']
 
 
+def _label_column_as_trial_type(events):
+    for name in ("trial_type", "type"):
+        matches = [column for column in events.columns if column.lower() == name]
+        if matches:
+            source = name if name in matches else matches[0]
+            # A spare type field would overwrite the selected labels when extra fields are added.
+            if source != "type":
+                events = events.drop(columns="type", errors="ignore")
+            return events.rename(columns={source: "trial_type"})
+    return events
+
+
 def _event_type_text(value: Any) -> Any:
     if value is None:
         return ""
@@ -120,7 +132,9 @@ def pop_load_frombids(
           EEG file.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
-        types; if not set, will be inferred heuristically.
+        types. With ``eventtype="trial_type"``, each file uses ``trial_type``
+        first, then ``type`` if absent, ignoring header case. If no column
+        is specified, the importer infers it.
     infer_locations : bool or str or None
         Whether to infer channel locations if necessary from the
         channel labels (if 10-20 labeling system).
@@ -132,6 +146,11 @@ def pop_load_frombids(
         * ``str``: filename of a locations file to infer locations from. See
           files in ``resources/montages``; this can disambiguate alternative
           montages that use the same naming system.
+
+        If lookup runs with no existing positions, labels lose the first
+        hyphen and everything after it (e.g., ``Cz-REF`` becomes ``Cz``).
+        The suffix stays for EGI recordings identified by the loaded
+        metadata and when overriding existing positions.
     dtype : np.dtype
         The data type to use for the EEG data. With ``option_single`` set (the
         default), the returned data are single precision whatever this
@@ -191,14 +210,17 @@ def pop_load_frombids(
     report['EEGFileHadEvents'] = len(EEG['event'])
     report['EventsFrom'] = os.path.relpath(filename, root)
 
+    metadata: Dict[str, Any] = {}
     if bidsmetadata:
         if verbose:
             logger.info("  applying BIDS metadata...")
         bids = import_optional_dependency("bids", feature="pop_load_frombids")
         layout: bids.BIDSLayout = layout_for_fpath(filename)
-        metadata: Dict[str, Any] = metadata_for_bids_file(layout, filename, include_entities=True)
+        metadata = metadata_for_bids_file(layout, filename, include_entities=True)
 
-        EEG['subject'] = metadata.get('subject', '')
+        # pop_importbids.m:735 stores the participants.tsv text, which has the sub- prefix.
+        subject = metadata.get('subject')
+        EEG['subject'] = f'sub-{subject}' if subject else ''
         if EEG['ref'] == 'unknown':
             EEG['ref'] = metadata.get('EEGReference', 'unknown')
         EEG['etc']['BIDS'] = metadata
@@ -467,6 +489,8 @@ def pop_load_frombids(
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
                 # Parsing onset text directly avoids rounding below a sample boundary before epoching.
                 events = read_bids_table(fo.path, dtype={'onset': str})
+                if eventtype == 'trial_type':
+                    events = _label_column_as_trial_type(events)
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
@@ -517,6 +541,9 @@ def pop_load_frombids(
                 if eventtype:
                     # restrict to the specified event type only
                     probe_columns = [eventtype]
+                    # bids_importeventfile.m:55 renames a lone type column before it looks for eventtype.
+                    if eventtype != 'type' and 'type' in events and 'trial_type' not in events:
+                        events = events.rename(columns={'type': 'trial_type'})
                 else:
                     probe_columns = event_type_columns
 
@@ -534,8 +561,8 @@ def pop_load_frombids(
                 else:
                     warning(
                         f"Your BIDS file {fo.filename} does not appear to contain "
-                        f"a column coding for the event type ({','.join(event_type_columns)}), "
-                        f"importing as ''. To avoid importing these dummy events and use only"
+                        f"a column coding for the event type ({','.join(probe_columns)}), "
+                        f"so no event label is read from it. To avoid importing these dummy events and use only "
                         f"the events in the EEG file itself (if any), pass the "
                         f"bidsevent=False option when using pop_load_frombids, "
                         f"or equivalently ApplyEvents=False when using bids_preproc()."
@@ -678,6 +705,14 @@ def pop_load_frombids(
         _fill_missing_coordinates(EEG.get("chanlocs"), numeric_null)
     except ImportError:
         logger.info("eeg_checkchanlocs not available, skipping channel location check.")
+
+    # EEG-BIDS runs cleanlabels after eeg_checkchanlocs, except for EGI recordings.
+    if infer_locations and not have_coords:
+        manufacturer = str(metadata.get("Manufacturer", "")).lower()
+        model = str(metadata.get("ManufacturersModelName", "")).lower()
+        if "egi" not in manufacturer and "ges" not in model:
+            for channel in EEG["chanlocs"]:
+                channel["labels"] = channel["labels"].split("-", 1)[0]
 
     # Assign channel types based on channel labels (matching MATLAB's eeg_getchantype behavior)
     # Standard 10-20 channel names that should be classified as EEG
