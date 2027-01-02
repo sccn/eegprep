@@ -24,7 +24,7 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
-from eegprep.functions.miscfunc.matlab_inputs import struct_records
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty, struct_records
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
@@ -405,7 +405,7 @@ def pop_saveset_old(EEG, file_path):
     return EEG
 
 
-def _chanlocs_to_struct_array(chanlocs_list):
+def _chanlocs_to_struct_array(chanlocs_list, *, keep_empty_urchan=False):
     """Convert a list/array of chanloc dicts to a structured numpy array.
 
     scipy.io.savemat writes an object-array of dicts as a MATLAB *cell* array
@@ -446,14 +446,15 @@ def _chanlocs_to_struct_array(chanlocs_list):
         row = {}
         for fld, _ in field_spec:
             val = c.get(fld, matlab_null)
-            if isinstance(val, np.ndarray) and val.size == 0:
+            if isinstance(val, (list, tuple, np.ndarray)) and np.size(val) == 0:
                 row[fld] = None
             else:
                 row[fld] = val
         d_list.append(row)
 
-    # Keep only fields where at least one entry is non-None
     retain = [f for f, _ in field_spec if not all(d[f] is None for d in d_list)]
+    if keep_empty_urchan and 'urchan' not in retain and any('urchan' in c for c in items):
+        retain.append('urchan')
     if not retain:
         return np.array([])
 
@@ -478,7 +479,7 @@ def _chanlocs_to_struct_array(chanlocs_list):
     return arr
 
 
-def _serialize_chaninfo(chaninfo):
+def _serialize_chaninfo(chaninfo, has_originals):
     """Prepare chaninfo dict so savemat produces MATLAB struct arrays.
 
     The critical sub-field is ``removedchans``: an object-array of dicts that
@@ -496,7 +497,7 @@ def _serialize_chaninfo(chaninfo):
             if nonempty:
                 first = v[0] if isinstance(v, list) else v.flat[0]
                 if isinstance(first, dict):
-                    out[k] = _chanlocs_to_struct_array(v)
+                    out[k] = _chanlocs_to_struct_array(v, keep_empty_urchan=k == 'removedchans' or has_originals)
                 else:
                     out[k] = v
             else:
@@ -515,6 +516,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     written empty, the same as a missing field. The same rule applies to a
     channel's ``urchan``. With original channel locations, an explicitly
     supplied ``urchan`` field is kept even when every index is empty.
+    Removed channels keep this field even without original locations.
 
     Parameters
     ----------
@@ -539,6 +541,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     if isinstance(data_value, OffloadedData):
         raise RuntimeError("Cannot save offloaded EEG data; retrieve the dataset before saving it.")
     mat_data = datfile_name if save_two_files else np.asarray(data_value)
+    has_originals = not is_matlab_empty(EEG.get('urchanlocs'))
     # pop_saveset.m calls eeg_checkset before saving (eeg_checkset.m:965-977).
     indices = np.asarray(_matlab_empty_if_missing(EEG, 'icachansind'))
     if not indices.size and np.size(_matlab_empty_if_missing(EEG, 'icaweights')):
@@ -568,7 +571,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'icachansind': indices + 1,
         'chanlocs': _matlab_empty_or_copy(EEG, 'chanlocs'),
         'urchanlocs': _matlab_empty_if_missing(EEG, 'urchanlocs'),
-        'chaninfo': _serialize_chaninfo(EEG.get('chaninfo', {})),
+        'chaninfo': _serialize_chaninfo(EEG.get('chaninfo', {}), has_originals),
         'ref': EEG.get('ref', 'common'),
         'event': _matlab_empty_or_copy(EEG, 'event'),
         'urevent': _matlab_empty_if_missing(EEG, 'urevent'),
@@ -594,7 +597,6 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     # urchan is 0-based in memory. A structured chanlocs record compares
     # ``'urchan' in record`` against field values, which raises when a field is itself a struct.
     chanlocs = eeglab_dict['chanlocs']
-    has_urchan = False
     if isinstance(chanlocs, np.ndarray) and chanlocs.dtype.names:
         if chanlocs.size and 'urchan' in chanlocs.dtype.names:
             chanlocs = chanlocs.copy()
@@ -604,7 +606,6 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     else:
         for record in chanlocs:
             if isinstance(record, dict) and 'urchan' in record:
-                has_urchan = True
                 record['urchan'] = _ur_index_for_disk(record['urchan'])
 
     # urevent is 0-based in memory. MATLAB event structs share one field set
@@ -641,17 +642,10 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     # Serialize chanlocs through the single canonical chanloc converter so the
     # primary channel struct uses the same schema as chaninfo.removedchans.
     if 'chanlocs' in EEG and len(EEG['chanlocs']) > 0:
-        channels = _chanlocs_to_struct_array(chanlocs)
-        # EEGLAB keeps an explicitly empty urchan column when the original table exists.
-        fields = channels.dtype.names or ()
-        if has_urchan and len(eeglab_dict['urchanlocs']) and 'urchan' not in fields:
-            empty_indices = np.empty(len(chanlocs), dtype=object)
-            empty_indices.fill(default_empty)
-            columns = [channels[name] for name in fields]
-            channels = np.rec.fromarrays([*columns, empty_indices], names=[*fields, 'urchan'])
+        channels = _chanlocs_to_struct_array(chanlocs, keep_empty_urchan=has_originals)
         # Mixed empty and populated indices use an object field inside a struct,
         # which the final _matlab_double pass leaves untouched.
-        elif 'urchan' in fields and channels['urchan'].dtype == object:
+        if 'urchan' in (channels.dtype.names or ()) and channels['urchan'].dtype == object:
             channels['urchan'] = _matlab_double(channels['urchan'])
         eeglab_dict['chanlocs'] = channels
 
