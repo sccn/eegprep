@@ -257,7 +257,8 @@ Common loading options:
 For a recording without an ``acq-`` label, EEGPrep prefers an electrode table
 without that label. The same rule applies when looking up the coordinate
 system for an unlabelled electrode table. If every available file has an
-``acq-`` label, EEGPrep uses the first one and logs a warning naming it.
+``acq-`` label, EEGPrep prefers files matching the task and run. It logs a
+warning naming the file it uses.
 
 A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``

@@ -1653,23 +1653,31 @@ def test_shared_electrode_sidecars_match_acquisition(montage_dataset):
 
 
 @pytest.mark.parametrize(
-    ("stem", "x", "several"), [("sub-01_acq-hi", 41, False), ("sub-01", 11, False), ("sub-01_acq-hi", 41, True)]
+    ("recording_stem", "stem", "x", "other"),
+    [
+        ("sub-01_task-rest", "sub-01_acq-hi", 41, None),
+        ("sub-01_task-rest", "sub-01", 11, None),
+        ("sub-01_task-rest", "sub-01_acq-hi", 41, ("sub-01_acq-lo", 51)),
+        ("sub-01_task-rest_run-02", "sub-01_task-rest_acq-hi_run-02", 51, ("sub-01_task-rest_acq-hi_run-01", 41)),
+        ("sub-01_task-rest", "sub-01_task-rest_acq-lo", 51, ("sub-01_acq-hi", 41)),
+    ],
 )
-def test_acquisition_sidecar_fallback(montage_dataset, caplog, stem, x, several):
+def test_acquisition_sidecar_fallback(montage_dataset, caplog, recording_stem, stem, x, other):
     _, folder, _, _ = montage_dataset
-    recording = folder / "sub-01_task-rest_eeg.set"
+    recording = folder / f"{recording_stem}_eeg.set"
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
     pop_saveset(eeg, str(recording))
     label = eeg["chanlocs"][0]["labels"]
-    (folder / "sub-01_task-rest_channels.tsv").write_text(f"name\ttype\tunits\n{label}\tEEG\tuV\n")
+    (folder / f"{recording_stem}_channels.tsv").write_text(f"name\ttype\tunits\n{label}\tEEG\tuV\n")
     electrodes = folder / f"{stem}_electrodes.tsv"
     electrodes.write_text(f"name\tx\ty\tz\n{label}\t{x}\t2\t3\n")
-    coordsystem = folder / "sub-01_acq-hi_coordsystem.json"
+    coord_stem = stem if stem != "sub-01" else "sub-01_acq-hi"
+    coordsystem = folder / f"{coord_stem}_coordsystem.json"
     coordsystem.write_text(json.dumps({"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"}))
-    if several:
-        # EEG-BIDS keeps the first of several files labelled with other acquisitions.
-        (folder / "sub-01_acq-lo_electrodes.tsv").write_text(f"name\tx\ty\tz\n{label}\t51\t2\t3\n")
-        shutil.copyfile(coordsystem, folder / "sub-01_acq-lo_coordsystem.json")
+    if other:
+        other_stem, other_x = other
+        (folder / f"{other_stem}_electrodes.tsv").write_text(f"name\tx\ty\tz\n{label}\t{other_x}\t2\t3\n")
+        shutil.copyfile(coordsystem, folder / f"{other_stem}_coordsystem.json")
 
     loaded, report = pop_load_frombids(str(recording), return_report=True)
 
@@ -1677,7 +1685,7 @@ def test_acquisition_sidecar_fallback(montage_dataset, caplog, stem, x, several)
     assert not report["CoordUnitsWereGuessed"]
     assert report["ElectrodesFrom"] == os.path.join("sub-01", "eeg", electrodes.name)
     assert report["CoordsystemFrom"] == os.path.join("sub-01", "eeg", coordsystem.name)
-    fallback = electrodes if stem == "sub-01_acq-hi" else coordsystem
+    fallback = electrodes if stem != "sub-01" else coordsystem
     assert any(r.levelno == logging.WARNING and fallback.name in r.getMessage() for r in caplog.records)
 
 

@@ -3,4 +3,4 @@
 different montages keep separate files.
 For recordings without an ``acq-`` label, ``pop_load_frombids`` prefers unlabelled
 electrode and coordinate files. If all files are labelled,
-it uses the first one and logs a warning.
+it prefers files matching the task and run and logs a warning.

@@ -311,20 +311,24 @@ def layout_get_lenient(
     list
         List of return values matching the query.
     """
-    results = []
+
+    def find_matches(query):
+        for candidate in (None,) + tuple(tolerate_missing):
+            if candidate is not None:
+                query.pop(candidate, None)
+            results = layout.get(**query, return_type=return_type)
+            if results:
+                return results
+        return []
+
     query_entities = filters.copy()
-    for candidate in (None,) + tuple(tolerate_missing):
-        if candidate is not None and candidate in query_entities:
-            del query_entities[candidate]
-        results = layout.get(**query_entities, return_type=return_type)
-        if results:
-            break
+    results = find_matches(query_entities)
     if not results and filters.get('suffix') in ('electrodes', 'coordsystem'):
-        # Like EEG-BIDS, fall back to digitizations labelled with their own acquisition.
         bids = import_optional_dependency("bids", feature="layout_get_lenient")
-        if query_entities.get('acquisition') is bids.layout.Query.NONE:
-            del query_entities['acquisition']
-            results = layout.get(**query_entities, return_type=return_type)
+        if filters.get('acquisition') is bids.layout.Query.NONE:
+            # EEG-BIDS still prefers matching task and run labels for a separate digitization.
+            query_entities = {key: value for key, value in filters.items() if key != 'acquisition'}
+            results = find_matches(query_entities)
             if results:
                 name = results[0].filename if return_type == 'object' else results[0]
                 logger.warning("No matching file without an acq- label. Using %s.", name)
