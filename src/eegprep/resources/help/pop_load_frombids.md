@@ -45,6 +45,10 @@ by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSyst
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
 and adds a warning to the import report.
 
+EEGPrep matches channel and electrode names exactly first, then ignores letter case
+for unmatched labels and keeps the recording's spelling. If `_channels.tsv` renames
+a channel, its electrode must match the recording's label exactly.
+
 A recognized type name in a channel label overrides the type in
 `channels.tsv`, regardless of case. For example, `EOG1` is imported as
 `EOG` even when listed as `EEG`. Selecting only EEG channels excludes it.

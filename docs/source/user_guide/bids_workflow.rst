@@ -259,6 +259,10 @@ A channel with no electrode coordinates, including a channel missing from
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.
 
+EEGPrep matches channel and electrode names exactly first, then ignores letter case
+for unmatched labels and keeps the recording's spelling. If ``_channels.tsv`` renames
+a channel, its electrode must match the recording's label exactly.
+
 A recognized type name in a channel label overrides the type in
 ``channels.tsv``, regardless of case. For example, ``EOG1`` is imported as
 ``EOG`` even when listed as ``EEG``. This means that ``bids_preproc`` with

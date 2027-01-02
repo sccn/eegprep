@@ -1,0 +1,3 @@
+Fixed ``pop_load_frombids`` skipping channel types and electrode positions when
+names differ only in letter case. Exact matches take priority and recording
+labels keep their original spelling.
