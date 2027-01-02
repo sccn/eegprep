@@ -1,0 +1,3 @@
+After a dataset edit, ``pop_chanedit`` removes the internal ``datachan`` flag from
+data channels and fills in missing angles from X, Y and Z. In ``chaninfo``,
+``plotrad`` and ``shrink`` default to empty arrays.

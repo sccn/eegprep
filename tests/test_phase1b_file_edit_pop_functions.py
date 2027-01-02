@@ -11,6 +11,7 @@ from time import perf_counter
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+import scipy.io
 
 from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
@@ -28,6 +29,7 @@ from eegprep.functions.popfunc.pop_mergeset import pop_mergeset
 from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_rmdat import pop_rmdat, pop_rmdat_dialog_spec
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selectevent_dialog_spec
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
@@ -567,6 +569,7 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     assert loaded["nbchan"] == eeg["nbchan"] == 2
     assert [loc["labels"] for loc in loaded["chanlocs"]] == ["Cz", "Pz"]
     assert len(loaded["chaninfo"]["nodatchans"]) == 3
+    assert all(loc["datachan"] == 0 and "urchan" not in loc for loc in loaded["chaninfo"]["nodatchans"])
     assert [loc["labels"] for loc in loaded["chaninfo"]["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
 
@@ -1113,6 +1116,39 @@ def test_chanedit_bem_lookup_aliases_turn_the_nose_to_plus_x(alias):
     assert out["chaninfo"]["originalnosedir"] == "+Y"
 
 
+@pytest.mark.parametrize("with_ica", [False, True])
+def test_chanedit_lookup_dataset_fields(tmp_path, with_ica):
+    eeg = dict(
+        srate=100.0,
+        data=np.zeros((2, 10)),
+        nbchan=2,
+        pnts=10,
+        trials=1,
+        xmin=0.0,
+        xmax=0.09,
+        chanlocs=[{"labels": "Fz"}, {"labels": "Oz"}],
+    )
+    if with_ica:
+        eeg.update(icaweights=np.eye(2), icasphere=np.eye(2), icawinv=np.eye(2), icachansind=np.arange(2))
+
+    template = files("eegprep").joinpath("resources/dipfit/standard_BEM/elec/standard_1005.elc")
+    out = pop_chanedit(eeg, lookup=str(template))
+    fz = out["chanlocs"][0]
+    info = out["chaninfo"]
+    assert set(fz) == {"labels", "type", "ref", "X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius"}
+    assert set(info) == {"filename", "nosedir", "originalnosedir", "nodatchans", "plotrad", "shrink", "icachansind"}
+    assert all(value is not None for record in [*out["chanlocs"], info] for value in record.values())
+    assert np.size(info["plotrad"]) == np.size(info["shrink"]) == 0
+    np.testing.assert_array_equal(info["icachansind"], out["icachansind"])
+    np.testing.assert_allclose([fz[axis] for axis in "XYZ"], [58.512, -0.3122, 66.462], atol=1e-10, rtol=0)
+
+    path = tmp_path / "lookup.set"
+    pop_saveset(out, str(path), version="6")
+    saved = scipy.io.loadmat(path)["chaninfo"][0, 0]
+    assert saved["plotrad"].shape == saved["shrink"].shape == (0, 0)
+    np.testing.assert_array_equal(saved["icachansind"].ravel(), [1, 2] if with_ica else [])
+
+
 def test_chanedit_bem_lookup_puts_o9_left_and_o10_right():
     def lookup_xyz(labels):
         eeg = _eeg()
@@ -1142,6 +1178,8 @@ def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
     assert matlab_out["chaninfo"]["originalnosedir"] == python_out["chaninfo"]["originalnosedir"] == "+Y"
     matlab_locs = np.ravel(matlab_out["chanlocs"], order="F")
     python_locs = python_out["chanlocs"]
+    assert set(matlab_locs.dtype.names) == set(python_locs[0])
+    assert set(matlab_out["chaninfo"]) == set(python_out["chaninfo"])
     assert [str(ch["labels"]) for ch in matlab_locs] == [ch["labels"] for ch in python_locs]
 
     fields = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius")
@@ -1645,7 +1683,9 @@ def test_chanedit_read_locations_format_and_cancel(tmp_path, filename, selection
         expected.append("chanedit_load")
     assert seen == expected
     if selection is None:
-        np.testing.assert_array_equal(out["chanlocs"], _eeg()["chanlocs"])
+        for before, after in zip(_eeg()["chanlocs"], out["chanlocs"], strict=True):
+            for field in ("labels", "X", "Y", "Z"):
+                assert after[field] == before[field]
         assert "'load'" not in command
         return
     assert [loc["labels"] for loc in out["chanlocs"]] == ["Fz", "Pz"]
