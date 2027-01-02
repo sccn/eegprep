@@ -1,0 +1,5 @@
+Removing a channel with ``pop_select`` now keeps the stored ICA activations
+from the full channel set. When these differ from the activations computed
+from the remaining channels, ``eeg_checkset`` warns about the mismatch.
+Saving and reloading recomputes activations from the remaining channels,
+so they can change after a reload.

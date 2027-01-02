@@ -676,6 +676,21 @@ def test_checkset_scales_again_when_activations_are_missing_or_missized(mode):
     assert checked['icaact'].shape[:2] == (n_components, pnts)
 
 
+def test_checkset_warns_only_for_mismatched_stored_icaact(caplog):
+    eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
+    warning = 'ICA activities and weights mismatch'
+    eeg_checkset(eeg)
+    assert warning not in caplog.text
+
+    eeg['icaact'][0, 0, 0] += 1
+    expected = eeg['icaact'].copy()
+    checked = eeg_checkset(eeg)
+
+    np.testing.assert_array_equal(checked['icaact'], expected)
+    assert warning in caplog.text
+    assert 'https://eeglab.org/others/TIPS_and_FAQ.html#ica-activity-warning' in caplog.text
+
+
 def test_checkset_accepts_nested_list_icaact():
     eeg = pop_loadset('sample_data/eeglab_data_epochs_ica.set')
     icaweights = eeg['icaweights'].copy()
@@ -685,6 +700,7 @@ def test_checkset_accepts_nested_list_icaact():
     checked = eeg_checkset(eeg)
 
     assert np.array_equal(checked['icaweights'], icaweights)
+    assert isinstance(checked['icaact'], np.ndarray)
     assert np.array_equal(checked['icaact'], expected_icaact)
 
 

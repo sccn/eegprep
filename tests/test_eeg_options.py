@@ -146,6 +146,16 @@ def test_pop_runica_on_a_channel_subset_equals_its_saved_and_reloaded_copy(tmp_p
     np.testing.assert_array_equal(reloaded["icaact"], eeg["icaact"])
 
 
+def test_runica_keeps_float32_activations_with_option_single_off():
+    pop_editoptions(option_single=0)
+    eeg = _six_channels()
+    eeg["data"] = eeg["data"].astype(np.float32)
+    eeg = eeg_runica(eeg, maxsteps=2)
+
+    assert eeg["icaact"].dtype == np.float32
+    assert eeg_checkset(eeg)["icaact"].dtype == np.float32
+
+
 def test_pop_runica_on_concatenated_datasets_equals_their_saved_and_reloaded_copies(tmp_path):
     """``pop_runica.m:653``: ``eeg_checkset`` rounds each dataset and computes its activations."""
     eeg = _six_channels()

@@ -1,7 +1,7 @@
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _refresh_icaact, option_scaleicarms
-from eegprep.functions.adminfunc.eeg_options import apply_option_single, rounds_to_single
+from eegprep.functions.adminfunc.eeg_options import apply_option_single
 from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 from eegprep.functions.miscfunc.pinv import pinv
 
@@ -77,12 +77,12 @@ def scale_ica_to_rms_microvolt(EEG):
     and topography, so the decomposition is scaled before it is returned.
     The pre-scale weights and sphere are kept in ``EEG['etc']``.
 
-    With ``option_single`` the stored activations are the ones ``eeg_checkset``
+    The stored activations are the ones ``eeg_checkset``
     computes when the dataset is loaded (``eeg_checkset.m:1030``, a product in
     the class of the data), so a save and reload leaves them unchanged.
     """
     apply_option_single(_scale_ica_to_rms_microvolt(EEG))
-    if rounds_to_single() and np.asarray(EEG.get("icaact", [])).size:
+    if np.asarray(EEG.get("icaact", [])).size:
         _refresh_icaact(EEG)
     return EEG
 

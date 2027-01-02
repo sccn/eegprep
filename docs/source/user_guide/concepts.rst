@@ -201,7 +201,10 @@ ICA workflows write the core fields used throughout EEGPrep:
 
 * ``icaweights`` and ``icasphere`` store the unmixing transform.
 * ``icawinv`` stores scalp maps.
-* ``icaact`` can be cached or recomputed from the decomposition.
+* Removing a channel keeps the stored ``icaact`` values. Shortening epochs
+  with ``pop_select`` recomputes them from the remaining channels. After editing
+  ``EEG["data"]`` by hand, set ``EEG["icaact"] = np.array([])`` before calling
+  ``eeg_checkset`` to recompute the activations.
 * ``reject.gcompreject`` stores component rejection flags.
 * ``etc.ic_classification.ICLabel.classifications`` stores ICLabel class
   probabilities in the order Brain, Muscle, Eye, Heart, Line Noise, Channel
