@@ -118,6 +118,15 @@ def channel_groups_holding(study: dict[str, Any], field: str) -> list[dict[str, 
     return [group for group in study.get("changrp") or [] if isinstance(group, dict) and field in group]
 
 
+def validate_pac_phase_selector(channels: Any, channels2: Any, clusters2: Any) -> None:
+    """Reject a phase selector for the wrong PAC target."""
+    if channels is not None:
+        if not is_matlab_empty(clusters2):
+            raise ValueError("clusters2 cannot select phase channels. Please use channels2.")
+    elif not is_matlab_empty(channels2):
+        raise ValueError("channels2 cannot select phase clusters. Please use clusters2.")
+
+
 def pac_dataset_identities(group: dict[str, Any]) -> list[str] | None:
     """Return the dataset identities a stored PAC was computed from, or ``None`` when none are recorded."""
     return _pac_info(group).get("dataset_ids")

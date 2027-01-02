@@ -168,6 +168,33 @@ def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
     plt.close(figure)
 
 
+@pytest.mark.parametrize(
+    ("target", "wrong", "correct"),
+    [("channels", "clusters2", "channels2"), ("clusters", "channels2", "clusters2")],
+)
+def test_pac_phase_selector_must_match_target(study_subjects, target, wrong, correct):
+    study, alleeg = std_pac(
+        {"datasetinfo": []}, study_subjects[:1], channels1=[1], **(_PAC_OPTIONS | {"channels2": [1, 2, 3]})
+    )
+    cached = np.asarray(study["changrp"][0]["pacdata"])
+    if target == "clusters":
+        study["cluster"] = study.pop("changrp")
+    read_data = std_readpac(study, alleeg, **{target + "1": [1], correct: [2], wrong: []})[1]
+    plot_data = std_pacplot(study, alleeg, target, [1], wrong, [], noplot="on")[1]
+    np.testing.assert_array_equal(read_data[0], cached[:, 1:2])
+    np.testing.assert_array_equal(plot_data[0], cached)
+
+    message = f"{wrong}.*use {correct}"
+    with pytest.raises(ValueError, match=message):
+        std_readpac(study, alleeg, **{target + "1": [1], wrong: [9]})
+    with pytest.raises(ValueError, match=message):
+        std_readpac(study, alleeg, **{target: [1], correct: [2], wrong: [1]})
+    with pytest.raises(ValueError, match=message):
+        std_pacplot(study, alleeg, target, [1], wrong, [9], noplot="on", return_com=True)
+    with pytest.raises(ValueError, match=message):
+        std_pacplot(study, alleeg, noplot="on", return_com=True, **{correct: [2], wrong: [1]})
+
+
 def test_std_readpac_reads_and_slices_eegprep_owned_channel_cache():
     study, alleeg = _study_pair()
     raw = np.arange(2 * 4 * 5, dtype=float).reshape(2, 4, 5)

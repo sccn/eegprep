@@ -790,6 +790,11 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+In ``std_readpac`` and ``std_pacplot``, the phase option must match the target.
+Pair ``channels2`` with ``channels`` or ``channels1``, and ``clusters2`` with
+``clusters`` or ``clusters1``. A mismatch raises an error even when the plot
+chooses the target automatically. An empty phase option is treated as omitted.
+
 On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
 by label. Numeric channel selections start at 1 in the merged montage from
 ``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a

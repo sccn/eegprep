@@ -9,7 +9,7 @@ import numpy as np
 
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.studyfunc._std_measureplot import default_measure_target
-from eegprep.functions.studyfunc._study_utils import build_python_call
+from eegprep.functions.studyfunc._study_utils import build_python_call, validate_pac_phase_selector
 from eegprep.functions.studyfunc.std_readdata import std_readpac
 
 
@@ -59,6 +59,8 @@ def std_pacplot(
     if unsupported:
         raise ValueError(f"Unknown std_pacplot option(s): {', '.join(unsupported)}")
     channels, clusters = default_measure_target(STUDY, "pacdata", channels, clusters, components)
+    if components is None:
+        validate_pac_phase_selector(channels, options.get("channels2"), options.get("clusters2"))
     study, pacdata, pactimes, pacfreqs = std_readpac(
         STUDY,
         ALLEEG,
