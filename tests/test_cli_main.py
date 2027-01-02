@@ -138,6 +138,21 @@ def test_pipeline_file_requires_utf8(tmp_path, command):
     assert "Save the pipeline file as UTF-8" in error["suggestion"]
 
 
+def test_migrate_convert_script_requires_utf8(tmp_path):
+    script = tmp_path / "old.m"
+    script.write_bytes(b"% caf\xe9\nEEG = pop_reref(EEG, []);\n")
+    output = tmp_path / "out.yaml"
+
+    result = _run_cli("migrate", "convert-script", str(script), "--output", str(output), "--json")
+
+    assert result.returncode == 2, result.stdout
+    payload = _json_stdout(result)
+    assert payload["code"] == "UNSUPPORTED_FORMAT"
+    assert payload["path"] == str(script)
+    assert "UTF-8" in payload["suggestion"]
+    assert not output.exists()
+
+
 def test_structured_command_error_preserves_non_default_exit_code(capsys):
     error = EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "bad config", exit_code=2)
 
