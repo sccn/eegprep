@@ -760,14 +760,16 @@ def _apply_chanedit(
 
     chanlocs.extend({**loc, "datachan": 0} for loc in chanlocs_as_list(chaninfo.pop("nodatchans", [])))
     chanlocs, chaninfo, urchans = _edit_locations(chanlocs, chaninfo, urchans, options, location_list=eeg is None)
+    # EEGLAB checks the location list before applying any dataset rotation.
+    nosedir = chaninfo.pop("nosedir", "+X")
+    data_locs, chaninfo, _ = eeg_checkchanlocs(chanlocs, chaninfo)
+    chaninfo["nosedir"] = nosedir
     if eeg is None:
-        # EEGLAB rotates datasets only. A list keeps its requested nose direction.
-        nosedir = chaninfo.pop("nosedir", "+X")
-        data_locs, chaninfo, _ = eeg_checkchanlocs(chanlocs, chaninfo)
-        chaninfo["nosedir"] = nosedir
         return data_locs, chaninfo, urchans
-    data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
-    chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
+    for record in (*data_locs, *chaninfo["nodatchans"], chaninfo):
+        if record.get("urchan", 0) is None:
+            del record["urchan"]
+        record.update({key: np.array([]) for key, value in record.items() if value is None})
     if "data" in eeg and len(data_locs) != _data_channel_count(eeg):
         # pop_chanedit.m lines 1110-1111: the edits are ignored and the dataset is returned as it came
         logger.warning("Channel structure size not consistent with the data so changes will be ignored")
