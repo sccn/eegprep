@@ -777,7 +777,7 @@ def test_file_of_other_stages_is_recomputed(sidecar_recording, first, second, na
     replaced = {path for path, mtime in old.items() if path.exists() and path.stat().st_mtime_ns != mtime}
     assert final in replaced
     for path in replaced:
-        assert f"{path} did not go through exactly these stages" in caplog.text
+        assert caplog.text.count(f"{path} did not go through exactly these stages") == 1
 
     for eeg in (returned, pop_loadset(str(final))):
         np.testing.assert_allclose(eeg["data"], fresh["data"], rtol=0, atol=1e-3)
