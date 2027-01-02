@@ -71,6 +71,49 @@ def test_pac_computes_frequency_pair_grid_for_epoched_data():
     assert eegprep.pac is pac
 
 
+@pytest.fixture
+def pac_epochs(epochs):
+    eeg = pop_select(epochs, channel=["F3", "C3", "P3"], trial=list(range(1, 11)))
+    eeg["icaweights"] = eeg["icaweights"][:2]
+    eeg["icawinv"] = eeg["icawinv"][:, :2]
+    eeg["icaact"] = []
+    return eeg
+
+
+@pytest.mark.parametrize(
+    "selectors, defaults, shape",
+    [
+        ({"channels1": "F3"}, {"channels2": "channels"}, (1, 3)),
+        ({"channels2": "F3"}, {"channels1": "channels"}, (3, 1)),
+        ({}, {"components1": "components", "components2": "components"}, (2, 2)),
+        ({"components1": [1]}, {"components2": "components"}, (1, 2)),
+        ({"components2": [1]}, {"components1": "components"}, (2, 1)),
+    ],
+)
+def test_std_pac_selector_defaults(pac_epochs, selectors, defaults, shape):
+    options = dict(freqs=[20, 40], freqphase=10, nfreqs=4, timesout=list(range(-200, 1001, 50)))
+    values, *_, command = std_pac(pac_epochs, **selectors, **options, return_com=True)
+    assert values.shape == (*shape, 4, 25)
+    np.testing.assert_array_equal(values, std_pac(pac_epochs, **selectors, **defaults, **options)[0])
+    workspace = {"EEG": pac_epochs, "std_pac": std_pac}
+    exec(command, workspace)
+    np.testing.assert_array_equal(workspace["PACDATA"], values)
+
+
+def test_std_pac_defaults_without_ica(pac_epochs):
+    eeg = dict(pac_epochs, icaweights=[], icasphere=[], icawinv=[], icaact=[])
+    options = dict(freqs=[20, 40], freqphase=10, nfreqs=4, timesout=list(range(-200, 1001, 50)))
+    values = std_pac(eeg, **options)[0]
+    assert values.shape == (3, 3, 4, 25)
+    np.testing.assert_array_equal(values, std_pac(eeg, channels1="channels", channels2="channels", **options)[0])
+
+
+@pytest.mark.parametrize("side", [1, 2])
+def test_std_pac_rejects_conflicting_selectors(pac_epochs, side):
+    with pytest.raises(ValueError, match="cannot mix"):
+        std_pac(pac_epochs, **{f"channels{side}": "F3", f"components{side}": [1]})
+
+
 def test_std_pac_rejects_two_shared_times(epochs):
     eeg = pop_select(epochs, trial=list(range(1, 21)), point=[101, 165])
     with pytest.raises(ValueError, match="^Less than 10 common data points$"):

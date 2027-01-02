@@ -8,6 +8,12 @@ amplitude-frequency values, and the parameter contract. For a STUDY, it stores
 `pacdata`, `pactimes`, `pacfreqs`, and `pacchannels2` under `STUDY.changrp` so
 `std_readpac` and `std_pacplot` can read the cache.
 
+On a single dataset, `std_pac(EEG, channels1="F3")` pairs F3 amplitude
+with the phase of every channel. Selecting channels on either side uses all
+channels on the omitted side. Selecting components on either side uses all
+components on the omitted side. With no selectors, both sides use all ICA
+components if available, or all channels otherwise.
+
 On a STUDY, amplitude and phase channels are matched across datasets by label.
 Numeric channel selections start at 1 in the merged montage from
 `eeg_mergelocs`. If a selected channel is missing from any dataset, or if a

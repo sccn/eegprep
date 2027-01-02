@@ -790,6 +790,12 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+On a single dataset, ``std_pac(EEG, channels1="F3")`` pairs F3 amplitude
+with the phase of every channel. Selecting channels on either side uses all
+channels on the omitted side. Selecting components on either side uses all
+components on the omitted side. With no selectors, both sides use all ICA
+components if available, or all channels otherwise.
+
 On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
 by label. Numeric channel selections start at 1 in the merged montage from
 ``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a

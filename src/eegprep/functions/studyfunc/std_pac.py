@@ -63,6 +63,10 @@ def std_pac(
 ) -> Any:
     """Compute phase-amplitude coupling for an EEG dataset or STUDY.
 
+    On one dataset, an omitted side uses all channels if the other side selects
+    channels, or all components if it selects components. With neither side
+    specified, both use all ICA components when available and all channels otherwise.
+
     Single-dataset calls return ``(pacdata, times, freqs, parameters)``. STUDY
     calls return ``(STUDY, ALLEEG)`` and store the computed cache under
     ``STUDY.changrp[*].pacdata`` using EEGPrep's in-memory measure contract.
@@ -346,8 +350,15 @@ def _std_pac_dataset(
     if rmcomps not in (None, "", [], ()):
         raise NotImplementedError("std_pac does not silently remove ICA components")
     params = _parameters(EEG, freqs, cycles, freqphase, cyclephase, padratio, freqscale, pac_options)
-    amp_sources, _amp_ids = _source_data(EEG, channels1, components1, default="amplitude")
-    phase_sources, _phase_ids = _source_data(EEG, channels2, components2, default="phase")
+    if channels1 is None and channels2 is None:
+        if components1 is None and components2 is None and _has_ica(EEG):
+            components1 = components2 = "components"
+        elif components1 is not None and components2 is None:
+            components2 = "components"
+        elif components2 is not None and components1 is None:
+            components1 = "components"
+    amp_sources, _amp_ids = _source_data(EEG, channels1, components1)
+    phase_sources, _phase_ids = _source_data(EEG, channels2, components2)
     phase_freqs = numeric_vector(params["freqphase"], dtype=float)
     if phase_freqs.size != 1:
         raise ValueError("std_pac requires one freqphase value; use pac() directly for phase-frequency grids")
@@ -386,23 +397,14 @@ def _std_pac_dataset(
     )
 
 
-def _source_data(
-    EEG: dict[str, Any], channels: Any, components: Any, *, default: str
-) -> tuple[list[np.ndarray], list[int]]:
+def _source_data(EEG: dict[str, Any], channels: Any, components: Any) -> tuple[list[np.ndarray], list[int]]:
     if channels is not None and components is not None:
         raise ValueError("std_pac cannot mix channel and component selectors for one input side")
     if components is not None:
         activations = component_activations(EEG)
         indices = _component_indices(components, activations.shape[0])
         return [activations[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
-    labels = channel_labels(EEG)
-    if channels is None and _has_ica(EEG):
-        activations = component_activations(EEG)
-        indices = np.arange(activations.shape[0], dtype=int)
-        return [activations[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
-    if channels is None and default == "phase":
-        channels = "channels"
-    indices = _channel_indices(channels, labels)
+    indices = _channel_indices(channels, channel_labels(EEG))
     data = eeg_epoch_data(EEG)
     return [data[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
 
