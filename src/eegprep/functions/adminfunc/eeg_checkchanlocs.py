@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.convertlocs import convertlocs
 
@@ -166,8 +167,9 @@ def _text_value(value: Any, *, label: bool) -> str:
         return ""
     if isinstance(value, str):
         return value
-    prefix = "E" if label and isinstance(value, (int, float, np.integer, np.floating)) else ""
-    return f"{prefix}{value}"
+    if label and isinstance(value, (int, float, np.integer, np.floating)):
+        return f"E{_matlab_num2str(value)}"
+    return str(value)
 
 
 def _move_deprecated_shared_fields(locations: list[dict[str, Any]], info: dict[str, Any]) -> None:

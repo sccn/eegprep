@@ -178,6 +178,7 @@ when scripting and you already know the channel table shape you need.
 
 After all edits, ``pop_chanedit`` cleans all labels, including those you did
 not edit. For example, ``EEG Cz`` becomes ``Cz``, and a blank first label becomes ``E1``.
+Numeric labels such as ``5.0`` and ``1.5`` become ``E5`` and ``E1.5``.
 If the first label contains exactly two single quotes, the editor removes
 single quotes from every label. The same rule applies to double quotes.
 

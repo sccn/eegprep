@@ -604,6 +604,7 @@ def test_pop_chanedit_cleans_labels_after_edits(label, expected, as_dataset):
 @pytest.mark.parametrize(
     ("labels", "expected"),
     [
+        ([5.0, 7.0, 1.5], ["E5", "E7", "E1.5"]),
         (["Fz", "'Cz'", "Pz"], ["Fz", "'Cz'", "Pz"]),
         (["Fz", '"Cz"', "Pz"], ["Fz", '"Cz"', "Pz"]),
         (["'Fz'", "C'z", "Pz"], ["Fz", "Cz", "Pz"]),
@@ -611,7 +612,7 @@ def test_pop_chanedit_cleans_labels_after_edits(label, expected, as_dataset):
     ],
 )
 @pytest.mark.parametrize("as_dataset", [False, True])
-def test_pop_chanedit_first_label_controls_quote_removal(labels, expected, as_dataset):
+def test_pop_chanedit_normalizes_existing_labels_after_type_edit(labels, expected, as_dataset):
     eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
     for loc, label in zip(eeg["chanlocs"], labels):
         loc["labels"] = label
