@@ -618,9 +618,6 @@ def pop_load_frombids(
                             original.pop('urevent', None)
                             EEG['event'][i]['urevent'] = i
 
-                        lats = [ev['latency'] for ev in EEG['event']]
-                        EEG['event'] = EEG['event'][np.argsort(lats, kind='stable')]
-
                         logger.info(
                             f"Merged {count} events from the BIDS events file {fo.filename} "
                             f"into the EEG file {basename}."
