@@ -461,6 +461,39 @@ def test_pop_load_frombids_merge_matches_type_and_latency(
     assert report["NumEventsFromBids"] == added
 
 
+def test_pop_load_frombids_preserves_na_in_text_event_types(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\tsample\ttrial_type\tvalue\n"
+        "0\t0\t0\tstimulus\t1\n"
+        "0.5\tn/a\t50\tn/a\t2\n"
+        "1\t0\t100\tresponse\t3\n"
+        "1.5\t0\t150\t\t4\n"
+    )
+
+    labels = pop_load_frombids(str(edf_path), bidsevent="replace", eventtype="trial_type", verbose=False)
+    codes = pop_load_frombids(str(edf_path), verbose=False)
+
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in codes[key]] == [1, 2, 3, 4]
+        assert [event["latency"] for event in labels[key]] == [1, 51, 101, 151]
+        assert np.isnan(labels[key][1]["duration"])
+        assert [event["type"] for event in labels[key]] == ["stimulus", "n/a", "response", ""]
+
+
+def test_pop_load_frombids_keeps_na_labels_next_to_a_row_without_onset(tmp_path: Path) -> None:
+    edf_path = _write_edf_bids_dataset(tmp_path)
+    (edf_path.parent / "sub-01_task-x_events.tsv").write_text(
+        "onset\tduration\ttrial_type\n0\t0\tgo\nn/a\t0\tno onset\n0.5\t0\tn/a\n1\t0\tstop\n"
+    )
+
+    eeg = pop_load_frombids(str(edf_path), bidsevent="replace", eventtype="trial_type", verbose=False)
+
+    for key in ("event", "urevent"):
+        rows = [(event["type"], event["latency"]) for event in eeg[key] if event["type"] != "no onset"]
+        assert rows == [("go", 1), ("n/a", 51), ("stop", 101)]
+
+
 def test_pop_load_frombids_sample_timing_without_duration(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
@@ -2327,6 +2360,24 @@ def test_pop_load_frombids_fractional_samples_match_matlab_bids_importeventfile(
             ["S1", "S2"],
             ["X", "Y"],
         ),
+        (
+            "onset\tduration\ttype\n0\t0\tgo\n0.5\t0\tn/a\n1\t0\tstop\n",
+            "trial_type",
+            ["go", "n/a", "stop"],
+            None,
+        ),
+        (
+            "onset\tduration\tType\n0\t0\tgo\n0.5\t0\tn/a\n1\t0\tstop\n",
+            "trial_type",
+            ["go", "n/a", "stop"],
+            None,
+        ),
+        (
+            "onset\tduration\ttype\ttrial_type\n0\t0\tS1\tgo\n0.5\t0\tS2\tn/a\n1\t0\tn/a\tstop\n",
+            "trial_type",
+            ["go", "n/a", "stop"],
+            None,
+        ),
     ],
 )
 def test_pop_load_frombids_renames_lone_type_column_before_eventtype_lookup(
@@ -2346,9 +2397,11 @@ def test_pop_load_frombids_renames_lone_type_column_before_eventtype_lookup(
         return_report=True,
         verbose=False,
     )
+    latencies = [float(row.split("\t")[0]) * 100 + 1 for row in tsv.splitlines()[1:]]
 
     for key in ("event", "urevent"):
         records = eeg[key]
+        assert [ev["latency"] for ev in records] == latencies
         assert [ev["type"] for ev in records] == expected_type
         if expected_trial_type is None:
             assert all("trial_type" not in ev for ev in records)

@@ -2,6 +2,7 @@
 
 import os
 import copy
+from io import StringIO
 from typing import Dict, Any, Tuple, Union, Optional
 import logging
 import warnings
@@ -23,7 +24,7 @@ from eegprep.plugins.EEG_BIDS.coords import (
 )
 from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
-from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table, read_bids_text
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
@@ -523,7 +524,16 @@ def pop_load_frombids(
                 for candidate_column in probe_columns:
                     try:
                         # preferred column for the event type
-                        ev_types = events[candidate_column].to_numpy()
+                        types = events[candidate_column]
+                        ev_types = types.to_numpy()
+                        if types.hasnans and any(isinstance(value, str) for value in ev_types):
+                            import pandas as pd
+
+                            # A string converter alone still loses literal n/a in pandas 3.
+                            raw = pd.read_csv(StringIO(read_bids_text(fo.path)), sep="\t", na_filter=False)
+                            if eventtype == 'trial_type':
+                                raw = _label_column_as_trial_type(raw)
+                            ev_types = np.where(raw[candidate_column].loc[types.index] == 'n/a', 'n/a', ev_types)
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
                         used_columns.append(candidate_column)

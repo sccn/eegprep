@@ -250,6 +250,8 @@ Common loading options:
        those values as labels. If the requested column is still missing,
        labels come from ``type`` when the table contains both ``type`` and
        ``trial_type``. Otherwise the labels are empty.
+       In a text column such as ``trial_type``, EEGPrep keeps ``n/a`` in both
+       ``event`` and ``urevent`` types. It marks unavailable metadata.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
