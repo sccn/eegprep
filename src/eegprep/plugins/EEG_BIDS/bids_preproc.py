@@ -1624,7 +1624,9 @@ def bids_preproc(
                 with open(fpath_channels, 'w', newline='\n') as fp:
                     print('name\ttype\tunits', file=fp)
                     for ch in EEG['chanlocs']:
-                        ch_type = ch.get('type', 'EEG')
+                        ch_type = ch.get('type')
+                        if not isinstance(ch_type, str) or ch_type.strip().lower() in ('', 'nan'):
+                            ch_type = 'n/a'
                         ch_unit = 'uV' if ch_type == 'EEG' else 'n/a'
                         print(f"{ch['labels']}\t{ch_type}\t{ch_unit}", file=fp)
 
