@@ -47,7 +47,8 @@ def pop_savestudy(
 
     Notes:
         With ``resavedatasets='on'``, datasets marked ``'no'`` or ``'justloaded'``
-        are resaved because edits can preserve the loaded flag. Raw BIDS
+        are resaved because edits can preserve the loaded flag. A single
+        dataset marked ``'justloaded'`` keeps that flag on return. Raw BIDS
         recordings marked ``'justloaded'`` are skipped with a warning.
     """
     if not STUDY:
@@ -439,7 +440,9 @@ def _resave_datasets(study: dict[str, Any], datasets: list[dict[str, Any]], stud
         pop_saveset(eeg, path, savemode="resave")
         eeg["filename"] = path.name
         eeg["filepath"] = str(path.parent)
-        eeg["saved"] = "yes"
+        # pop_saveset.m:180,342 returns justloaded for one dataset and yes for multiple datasets.
+        if saved == "justloaded" and len(datasets) == 1:
+            eeg["saved"] = "justloaded"
 
 
 __all__ = ["pop_savestudy"]

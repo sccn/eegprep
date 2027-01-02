@@ -143,8 +143,9 @@ recompute the ERP at Cz with the full datasets loaded, run
 
 To save edited datasets with the STUDY, pass ``resavedatasets="on"`` or choose
 **Yes** when **File > Save current study** asks to resave modified datasets.
-EEGPrep writes datasets marked ``saved="no"`` or ``saved="justloaded"`` and
-marks them ``"yes"`` in the returned ``ALLEEG``. This saves edits made with
+EEGPrep writes datasets marked ``saved="no"`` or ``saved="justloaded"``.
+A single dataset marked ``"justloaded"`` keeps that flag in the returned
+``ALLEEG``. Other resaved datasets are marked ``"yes"``. This saves edits made with
 ``pop_editeventvals`` after loading a dataset, even when the flag stays
 ``"justloaded"``. Datasets marked ``"yes"`` are skipped.
 

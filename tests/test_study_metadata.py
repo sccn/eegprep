@@ -426,9 +426,10 @@ def test_pop_savestudy_resaves_event_edits_after_loading(tmp_path):
     edited = pop_editeventvals(pop_loadset(path), "changefield", [1, "type", "zz"])
     study, alleeg = pop_study(None, [edited], name="Event edits")
 
-    pop_savestudy(study, alleeg, filename=tmp_path / "saved.study", resavedatasets="on")
+    _, datasets, _ = pop_savestudy(study, alleeg, filename=tmp_path / "saved.study", resavedatasets="on")
 
     assert pop_loadset(path)["event"][0]["type"] == "zz"
+    assert datasets[0]["saved"] == "justloaded"
 
 
 def test_pop_savestudy_resavedatasets_writes_loaded_dataset_files(tmp_path):
