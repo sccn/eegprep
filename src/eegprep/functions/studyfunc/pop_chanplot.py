@@ -28,10 +28,11 @@ from eegprep.functions.studyfunc._study_utils import (
     all_channels_requested,
     channel_groups_holding,
 )
+from eegprep.functions.studyfunc.std_readfile import measure_files_present
 from eegprep.functions.studyfunc.std_readdata import component_measure_axis, component_measure_selection, std_readdata
 
 
-MEASURE_OPTIONS = ("erp", "spec", "ersp", "itc")
+MEASURE_OPTIONS = ("erp", "spec", "ersp", "itc", "erpim")
 
 
 def pop_chanplot(
@@ -91,6 +92,14 @@ def _plot_measure(
 ) -> tuple[dict[str, Any], str, Any]:
     measure = _measure_name(measure)
     mode = _mode_name(mode)
+    if (
+        mode == "channels"
+        and not channel_groups_holding(study, MEASURE_DATA_FIELDS[measure])
+        and measure_files_present(study, measure, False)
+    ):
+        study, _, _, _ = std_readdata(study, datasets, datatype=measure, channels="channels", plot_db=True)
+    if mode == "components" and MEASURE_DATA_FIELDS[measure] not in (study.get("cluster") or [{}])[0]:
+        study, _, _, _ = std_readdata(study, datasets, datatype=measure, clusters=1, plot_db=True)
     if mode == "channels":
         fig, selected = _plot_channel_measure(study, datasets, channels, measure)
         last_selection = {"measure": measure, "mode": mode, "channels": selected}
@@ -128,6 +137,7 @@ def pop_chanplot_dialog_spec(
     }
 
     def plot_selected(measure: str, values: dict[str, Any], _update: Any) -> None:
+        measure = _measure_name(measure)
         rows = numeric_vector(values.get("chan_list", []), dtype=int).tolist()
         mode = (
             "components"
@@ -191,9 +201,9 @@ def pop_chanplot_dialog_spec(
             _plot_button("Plot spectra", "spec", "plot_chan_spectra", enabled=available["spec"]),
             _params_button("spec_params", enabled=available["spec"]),
             _plot_button("Plot spectra", "spec", "plot_onechan_spectra", enabled=available["spec"]),
-            _plot_button("Plot ERPimage", "erpimage", "plot_chan_erpimage", enabled=False),
+            _plot_button("Plot ERPimage", "erpimage", "plot_chan_erpimage", enabled=available["erpim"]),
             _params_button("erpimage_params", enabled=False),
-            _plot_button("Plot ERPimage(s)", "erpimage", "plot_onechan_erpimage", enabled=False),
+            _plot_button("Plot ERPimage(s)", "erpimage", "plot_onechan_erpimage", enabled=available["erpim"]),
             _plot_button("Plot ERSPs", "ersp", "plot_chan_ersp", enabled=available["ersp"]),
             # pop_chanplot.m line 228: this button covers the ERSP row and the ITC row
             ControlSpec("pushbutton", "Params", tag="ersp_params", enabled=available["ersp"], vertexpand=2.15),
@@ -235,7 +245,7 @@ def _plot_channel_measure(
             channels = "channels"
         else:
             groups = _cached_channel_groups(study, channels)
-        _study, data, x_axis, y_axis = std_readdata(study, datasets, datatype=measure, channels=channels)
+        _study, data, x_axis, y_axis = std_readdata(study, datasets, datatype=measure, channels=channels, plot_db=True)
         labels = [str(group.get("name") or "channel") for group in groups]
         fig = plot_measure_data(
             data,
@@ -263,7 +273,9 @@ def _plot_component_measure(study: dict[str, Any], components: Any, measure: str
         component_axis = component_measure_axis(parent, 0)
     positions = component_measure_selection(components, component_axis)
     selected = component_axis[positions].astype(int).tolist()
-    _study, data, x_axis, y_axis = std_readdata(study, datatype=measure, clusters=1, components=components)
+    _study, data, x_axis, y_axis = std_readdata(
+        study, datatype=measure, clusters=1, components=components, plot_db=True
+    )
     fig = plot_measure_data(
         data,
         measure,
@@ -327,13 +339,15 @@ def _plot_loaded_erp(study: dict[str, Any], datasets: list[dict[str, Any]], chan
 
 
 def _has_cached_channels(study: dict[str, Any], measure: str) -> bool:
-    return bool(channel_groups_holding(study, MEASURE_DATA_FIELDS[measure]))
+    return bool(channel_groups_holding(study, MEASURE_DATA_FIELDS[measure])) or measure_files_present(
+        study, measure, False
+    )
 
 
 def _has_cached_components(study: dict[str, Any], measure: str) -> bool:
     clusters = study.get("cluster") or []
     parent = clusters[0] if clusters and isinstance(clusters[0], dict) else {}
-    return MEASURE_DATA_FIELDS[measure] in parent
+    return MEASURE_DATA_FIELDS[measure] in parent or measure_files_present(study, measure, True)
 
 
 def _cached_channel_groups(study: dict[str, Any], channels: Any) -> list[dict[str, Any]]:
@@ -438,10 +452,10 @@ def _validate_time_grid(datasets: list[dict[str, Any]]) -> None:
 
 def _measure_name(value: Any) -> str:
     text = str(value or "erp").lower()
-    aliases = {"spectrum": "spec", "spectra": "spec"}
+    aliases = {"spectrum": "spec", "spectra": "spec", "erpimage": "erpim"}
     text = aliases.get(text, text)
     if text not in MEASURE_OPTIONS:
-        raise ValueError("measure must be 'erp', 'spec', 'ersp', or 'itc'")
+        raise ValueError("measure must be 'erp', 'spec', 'ersp', 'itc', or 'erpim'")
     return text
 
 

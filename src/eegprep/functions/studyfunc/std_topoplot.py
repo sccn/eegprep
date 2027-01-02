@@ -12,7 +12,7 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._matlab_fields import normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import numeric_vector
-from eegprep.functions.sigprocfunc.topoplot import topoplot
+from eegprep.functions.sigprocfunc.topoplot import topoplot, _draw_head
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import build_python_call, ensure_study
 from eegprep.functions.studyfunc.std_readdata import std_readtopo
@@ -58,6 +58,8 @@ def std_topoplot(
     datasets = list(ALLEEG or [])
     if not datasets:
         raise ValueError("std_topoplot requires ALLEEG channel locations")
+    if "topodata" not in (study.get("cluster") or [{}])[0]:
+        study, _, _ = std_readtopo(study, datasets, clusters=1)
     selected = _cluster_indices(study, clusters)
     records = [_cluster_maps(study, datasets, index) for index in selected]
     _cache_cluster_maps(study, records)
@@ -83,8 +85,13 @@ def std_topoplot(
 
 
 def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster_index: int) -> dict[str, Any]:
-    _study, raw, _channel_axis = std_readtopo(study, datasets, clusters=cluster_index)
-    maps = np.asarray(raw[0], dtype=float)
+    grid_shape = None
+    if "topogrid" in study["cluster"][0]:
+        _, [grids], _, _ = std_readtopo(study, datasets, clusters=cluster_index, grid=True)
+        grid_shape = grids.shape[-2:]
+        maps = grids.reshape(*grids.shape[:-2], -1)
+    else:
+        _, [maps], _ = std_readtopo(study, datasets, clusters=cluster_index)
     cluster = cluster_list(study)[cluster_index - 1]
     sets = sets_array(cluster.get("sets")).astype(int)
     if maps.ndim == 3:
@@ -95,8 +102,15 @@ def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster
         dataset_indices = sets[0] - 1
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
-    locations = {index: _ica_locations(datasets[index]) for index in np.unique(dataset_indices)}
-    aligned, polarity = _align_polarity(maps, [locations[index] for index in dataset_indices])
+    if grid_shape:
+        grids = maps.reshape(len(maps), *grid_shape)
+    else:
+        locations = {index: _ica_locations(datasets[index]) for index in np.unique(dataset_indices)}
+        grids = [
+            topoplot(values, locations[index], noplot="on", plotrad=_POLARITY_RADIUS, intrad=_POLARITY_RADIUS)[1]
+            for values, index in zip(maps, dataset_indices, strict=True)
+        ]
+    aligned, polarity = _align_polarity(maps, grids)
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     name = str(cluster.get("name") or f"Cluster {cluster_index}")
     title = None if len(aligned) != sets.shape[1] else f"{name} ({np.unique(sets[0]).size} Ss, {comps.size} ICs)"
@@ -108,12 +122,17 @@ def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster
         dataset_id = int(sets[0, position])
         subject = str((study.get("datasetinfo") or [{}])[dataset_id - 1].get("subject") or f"S{dataset_id}")
         labels.append(f"{subject}/IC{int(comps[position])}")
+    # Outside the scalp every saved grid has NaN, so there is no mean to compute.
+    covered = ~np.isnan(aligned).all(axis=0)
+    centroid = np.full(aligned.shape[1], np.nan)
+    centroid[covered] = np.nanmean(aligned[:, covered], axis=0)
     return {
         "index": cluster_index,
+        "grid_shape": grid_shape,
         "name": name,
         "title": title,
         "maps": aligned,
-        "centroid": np.nanmean(aligned, axis=0),
+        "centroid": centroid,
         "polarity": polarity,
         "labels": labels,
     }
@@ -125,13 +144,9 @@ def _ica_locations(dataset: dict[str, Any]) -> list[dict[str, Any]]:
     return [locations[index] for index in indices] if indices.size else locations
 
 
-def _align_polarity(maps: np.ndarray, locations: list[list[dict[str, Any]]]) -> tuple[np.ndarray, np.ndarray]:
-    samples = []
-    for values, locs in zip(maps, locations, strict=True):
-        grid = topoplot(values, locs, noplot="on", plotrad=_POLARITY_RADIUS, intrad=_POLARITY_RADIUS)[1]
-        # std_readtopoclust samples grid(1:4:end) in MATLAB column order.
-        samples.append(grid.ravel(order="F")[::4])
-    grids = np.stack(samples)
+def _align_polarity(maps: np.ndarray, scalp_grids: np.ndarray | list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    # std_readtopoclust samples grid(1:4:end) in MATLAB column order.
+    grids = np.stack([grid.ravel(order="F")[::4] for grid in scalp_grids])
     grids = grids[:, ~np.isnan(grids).any(axis=0)]
     polarity = np.ones(len(maps), dtype=int)
     for _ in range(3):
@@ -162,7 +177,7 @@ def _plot_centroids(records: list[dict[str, Any]], datasets: list[dict[str, Any]
     axes = _axes(fig, rows, columns)
     chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     for axis, record in zip(axes.flat, records):
-        _draw_topography(axis, record["centroid"], chanlocs, plotrad)
+        _draw_topography(axis, record["centroid"], chanlocs, plotrad, record["grid_shape"])
         axis.set_title(record["title"] or f"{record['name']} ({record['maps'].shape[0]} ICs)")
     _hide_unused(axes, len(records))
     fig.suptitle("Average scalp map for all clusters" if len(records) > 1 else records[0]["name"])
@@ -179,7 +194,7 @@ def _plot_selection(
     axes = _axes(fig, rows, columns)
     chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     for axis, position in zip(axes.flat, positions):
-        _draw_topography(axis, record["maps"][position], chanlocs, plotrad)
+        _draw_topography(axis, record["maps"][position], chanlocs, plotrad, record["grid_shape"])
         axis.set_title(f"{record['labels'][position]}, {record['name']}")
     _hide_unused(axes, len(positions))
     setattr(fig, "eegprep_plot_metadata", {"mode": "components", "clusters": [record["index"]]})
@@ -195,11 +210,11 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
     chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
     position = 0
     for record in records:
-        _draw_topography(axes.flat[position], record["centroid"], chanlocs, plotrad)
+        _draw_topography(axes.flat[position], record["centroid"], chanlocs, plotrad, record["grid_shape"])
         axes.flat[position].set_title(record["title"] or f"{record['name']} mean")
         position += 1
         for values, label in zip(record["maps"], record["labels"]):
-            _draw_topography(axes.flat[position], values, chanlocs, plotrad)
+            _draw_topography(axes.flat[position], values, chanlocs, plotrad, record["grid_shape"])
             axes.flat[position].set_title(label)
             position += 1
     _hide_unused(axes, position)
@@ -213,7 +228,21 @@ def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any
     return fig
 
 
-def _draw_topography(axis: Any, values: np.ndarray, chanlocs: list[dict[str, Any]], plotrad: float) -> None:
+def _draw_topography(axis: Any, values: np.ndarray, chanlocs: list[dict[str, Any]], plotrad: float, grid_shape) -> None:
+    if grid_shape:
+        limit = np.nanmax(np.abs(values))
+        axis.imshow(
+            values.reshape(grid_shape),
+            origin="lower",
+            extent=(-0.5, 0.5, -0.5, 0.5),
+            cmap="jet",
+            vmin=-limit,
+            vmax=limit,
+        )
+        _draw_head(axis)
+        axis.set(xlim=(-0.6, 0.6), ylim=(-0.6, 0.6))
+        axis.set_axis_off()
+        return
     if len(chanlocs) != values.size:
         raise ValueError("component scalp-map length does not match ALLEEG channel locations")
     grid = topoplot(values, chanlocs, axes=axis, colorbar=False, plotrad=plotrad, intrad=plotrad)[1]

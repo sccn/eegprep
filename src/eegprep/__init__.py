@@ -530,6 +530,7 @@ _LAZY_EXPORTS = {
     "std_readdata": ("eegprep.functions.studyfunc.std_readdata", "std_readdata"),
     "std_readerp": ("eegprep.functions.studyfunc.std_readdata", "std_readerp"),
     "std_readersp": ("eegprep.functions.studyfunc.std_readdata", "std_readersp"),
+    "std_readfile": ("eegprep.functions.studyfunc.std_readfile", "std_readfile"),
     "std_readfilelimo": ("eegprep.functions.studyfunc.std_readfilelimo", "std_readfilelimo"),
     "std_readitc": ("eegprep.functions.studyfunc.std_readdata", "std_readitc"),
     "std_readpac": ("eegprep.functions.studyfunc.std_readpac", "std_readpac"),

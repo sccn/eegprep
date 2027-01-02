@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-from tests.test_study_measures import _prepare_double_ica, _singleton_study, _SINGLETON_GRID, _SAMPLE_EPOCHS
+from tests.test_study_measures import (
+    _memory_sample,
+    _prepare_double_ica,
+    _singleton_study,
+    _SINGLETON_GRID,
+    _SAMPLE_EPOCHS,
+)
 from eegprep import (
-    pop_loadset,
     pop_select,
     pop_study,
     std_erpplot,
@@ -231,7 +235,7 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
 
 
 def _pooled_study(split, factor, savetrials, **params):
-    eeg = pop_loadset(str(Path(__file__).parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+    eeg = _memory_sample(_SAMPLE_EPOCHS)
     datasets = []
     for start, stop in [(1, 5), (5, 10)] if split else [(1, 10)]:
         part = pop_select(eeg, trial=list(range(start, stop)))
@@ -342,7 +346,7 @@ def test_component_singleton_trial_cells_match_selected_epochs(double_precision,
     params = {**_SINGLETON_GRID, "trialbase": trialbase}
     options = dict(ersp="on", itc="on", savetrials="on")
     result = std_precomp(study, datasets, "components", erspparams=params, **options)
-    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg = _memory_sample(_SAMPLE_EPOCHS)
     for index, start in enumerate([1, 2]):
         part = pop_select(eeg, trial=list(range(start, 14, 2)))
         part.update(subject="S01", condition="c1")

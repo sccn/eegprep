@@ -258,6 +258,16 @@ def _group_cases(
     )
 
 
+def design_needs_trials(study: dict[str, Any], design: int) -> bool:
+    """A factor without a dataset value needs the trial rows from the measure file."""
+    return any(
+        not _has_dataset_value(info.get(variable["label"]))
+        for variable in _design(study, design).get("variable") or []
+        if isinstance(variable, dict) and variable.get("label")
+        for info in study["datasetinfo"]
+    )
+
+
 def _component_tf_mean(
     cache: dict[str, Any],
     datatype: str,

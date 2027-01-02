@@ -946,7 +946,9 @@ def test_shared_cluster_components_handles_missing_fields_numpy_arrays_and_nans(
     ("mode", "components", "count"), [("together", None, 1), ("apart", None, 5), ("together", [4, 1], 2)]
 )
 def test_std_topoplot_color_limits_are_symmetric(mode, components, count):
-    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(filename="", filepath="")
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     study["cluster"].append({"name": "Cls 2", "comps": [1, 2, 3, 4], "sets": [[1] * 4]})
     _, figure = std_topoplot(study, alleeg, clusters=2, components=components, mode=mode)
@@ -974,7 +976,9 @@ def test_std_topoplot_counts_dataset_indices_in_first_row(sets, count):
 
 
 def test_std_topoplot_draws_maps_of_a_loaded_dataset():
-    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(filename="", filepath="")
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     winv = np.asarray(alleeg[0]["icawinv"])
     result, figure = std_topoplot(study, alleeg, clusters=1, components=[1])
@@ -1017,7 +1021,9 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     ],
 )
 def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
-    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(filename="", filepath="")
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     count = len(polarity)
     study["cluster"].append({"name": "Sample", "comps": list(range(1, count + 1)), "sets": [[1] * count]})
@@ -1033,7 +1039,9 @@ def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
 
 
 def test_std_topoplot_selection_keeps_cluster_polarity():
-    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(filename="", filepath="")
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     study["cluster"].append({"name": "Cls 2", "comps": list(range(1, 33)), "sets": [[1] * 32]})
 

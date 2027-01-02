@@ -79,6 +79,7 @@ Measures
    eegprep.std_itcplot
    eegprep.std_precomp
    eegprep.std_readdata
+   eegprep.std_readfile
    eegprep.std_readerp
    eegprep.std_readersp
    eegprep.std_readfilelimo

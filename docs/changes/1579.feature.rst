@@ -1,0 +1,12 @@
+Read and write EEGLAB STUDY measure files in MATLAB v6 and v7.3 formats.
+After reopening a STUDY, readers and plots can reuse saved trials and ICA
+scalp grids without another precomputation.
+
+``std_readersp`` and ``std_readdata(datatype="ersp")`` now return linear
+power instead of baseline corrected dB. STUDY plots still show baseline
+corrected dB. Scripts that need those values can pass ``plot_db=True``.
+
+With ``interp="on"``, ``std_precomp`` now uses the merged electrode positions
+for all channels involved in interpolation. Previously it used those
+positions only for the requested channels. If electrode positions differ
+between subjects, values at missing channels can change.
