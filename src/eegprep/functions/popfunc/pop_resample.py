@@ -169,7 +169,7 @@ def resample_eeg(EEG, freq, method='poly', fc=0.9, df=0.2):
     if method not in {"poly", "scipy", "octave"}:
         raise ValueError(f"Unsupported method: {method}. Should be 'poly', 'scipy', or 'octave'")
 
-    logger.info("resampling data %g Hz", float(freq))
+    logger.info("resampling data %.4f Hz", float(freq))
     p, q = _resample_ratio(freq, EEG["srate"])
     if max(p, q) > _LARGE_RATIO_WARNING_THRESHOLD:
         logger.warning(
@@ -190,11 +190,12 @@ def resample_eeg(EEG, freq, method='poly', fc=0.9, df=0.2):
     bounds = _segment_bounds(EEG, old_pnts) if data_3d.shape[2] == 1 else np.asarray([1, old_pnts + 1], dtype=int)
     if len(bounds) > 2:
         logger.info("Data break detected; resampling continuous segments separately.")
+    if logger.isEnabledFor(logging.INFO):
+        logger.info(" ".join(str(channel) for channel in range(1, data.shape[0] + 1)))
     segments = []
     indices = [1]
     for start, stop in zip(bounds[:-1], bounds[1:]):
         segment = data_3d[:, start - 1 : stop - 1, :]
-        logger.info("resampling channel data segment %s of %s", len(segments) + 1, len(bounds) - 1)
         resampled = _resample_segment(segment, p, q, method=method, fc=fc, df=df)
         segments.append(resampled)
         indices.append(indices[-1] + resampled.shape[1])
@@ -387,6 +388,12 @@ def _resample_event_latencies(output, old_pnts, ratio, bounds, indices, original
     events = events_to_records(output.get("event"))
     urevents = events_to_records(output.get("urevent"))
     if output["trials"] > 1:
+        if any("latency" in event for event in events):
+            logger.warning(
+                "Resampling of epoched data is not recommended (due to anti-aliasing filtering)! "
+                "Note: For epoched datasets recomputing urevent latencies is not supported. "
+                "The urevent structure will be cleared."
+            )
         _resample_epoched_events(events, old_pnts, output["pnts"], ratio)
         output["urevent"] = _restore_event_container(original.get("urevent"), [])
     else:

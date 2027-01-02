@@ -47,11 +47,15 @@ class TestCheckedNanEpoch:
         np.testing.assert_array_equal([e["epoch"] for e in result["event"]], [1, 3])
 
     @pytest.mark.parametrize("order", [[0, 1, 2], [1, 2, 0]])
-    def test_resample_rebuilds_trial_event_indices(self, raw_eeg, order):
+    def test_resample_rebuilds_trial_event_indices(self, raw_eeg, order, caplog):
         raw_eeg["event"] = raw_eeg["event"][order]
         eeg = eeg_checkset(raw_eeg)
 
-        result = pop_resample(eeg, 50)
+        with caplog.at_level("INFO"):
+            result = pop_resample(eeg, 50)
+
+        assert any("The urevent structure will be cleared." in msg for msg in caplog.messages)
+        assert f"Deleted event index(es):[ {order.index(1) + 1}]" in caplog.text
 
         assert [event["latency"] for event in result["event"]] == [1, 113.5]
         assert [trial["event"] for trial in result["epoch"]] == [[0], [], [1]]
@@ -522,7 +526,7 @@ class TestEventconsistencyOperations:
             ([(1, 1), (51, None), (151, 1)], [1, 151, 51]),
         ],
     )
-    def test_continuous_nan_epoch_sorts_last(self, nan_epoch, input_pairs, expected_latencies):
+    def test_continuous_nan_epoch_sorts_last(self, nan_epoch, input_pairs, expected_latencies, caplog):
         eeg = eeg_emptyset()
         eeg.update(
             nbchan=1,
@@ -540,6 +544,8 @@ class TestEventconsistencyOperations:
             ],
             dtype=object,
         )
-        result = eeg_checkset(eeg, 'eventconsistency')
+        with caplog.at_level("INFO"):
+            result = eeg_checkset(eeg, 'eventconsistency')
+        assert "eeg_checkset note: events' order (re)sorted by time" in caplog.messages
         assert [ev['latency'] for ev in result['event']] == expected_latencies
         assert all('epoch' not in ev for ev in result['event'])
