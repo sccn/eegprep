@@ -682,9 +682,7 @@ def test_console_neuroscan_import(tmp_path, reader, prefix):
         path = tmp_path / "recording.eeg"
         _write_neuroscan_eeg(path)
     expected, command = getattr(eegprep, reader)(str(path), return_com=True)
-    assert expected["history"].splitlines().count(command) == 1
-    if reader == "pop_loadeeg":
-        assert "pop_importepoch(" in expected["history"].splitlines()[0]
+    assert expected["history"] == command
 
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session)
@@ -704,6 +702,47 @@ def test_console_neuroscan_import(tmp_path, reader, prefix):
         np.testing.assert_array_equal(eeg["data"], expected["data"])
     assert session.ALLCOM == [command]
     assert session.LASTCOM == command
+
+
+@pytest.mark.parametrize(
+    "fn", ["pop_chanevent", "pop_importevent", "pop_importepoch", "pop_importpres", "pop_importerplab"]
+)
+@pytest.mark.parametrize("prefix", ["", "EEG = ", "EEG = eegprep."])
+def test_console_metadata_import_history(tmp_path, fn, prefix):
+    session = EEGPrepSession()
+    workspace = EEGPrepConsoleWorkspace(session)
+    data = np.zeros((3, 50, 2) if fn == "pop_importepoch" else (3, 100))
+    data[2, 10:20] = 1
+    workspace.namespace["data"] = data
+    _run_console(workspace, "EEG = pop_importdata(data=data, srate=100)")
+
+    path = tmp_path / "events.txt"
+    if fn == "pop_chanevent":
+        args = "3, edge='leading', oper='X>0.5', delchan='off'"
+    elif fn == "pop_importevent":
+        path.write_text("stim 0.1\n")
+        args = f"event={str(path)!r}, fields=['type', 'latency'], timeunit=1, append='yes'"
+    elif fn == "pop_importepoch":
+        path.write_text("left\nright\n")
+        args = f"{str(path)!r}, ['response'], headerlines=0"
+    elif fn == "pop_importpres":
+        path.write_text("Export\n\nEvent Type\tCode\tTime\tDuration\nPicture\t11\t100\t20\n")
+        args = f"{str(path)!r}, append='yes'"
+    else:
+        session.EEG["event"] = [{"type": 11, "latency": 2}]
+        path.write_text('11 "Target" 1\n')
+        bins = tmp_path / "bins.txt"
+        bins.write_text("b1 = (1) label Target\n")
+        args = f"{str(path)!r}, {str(bins)!r}, 1"
+
+    for count in (1, 2):
+        _run_console(workspace, f"{prefix}{fn}(EEG, {args})")
+        history = session.EEG["history"]
+        assert history.count(f"{fn}(") == count
+        assert session.ALLEEG[0]["history"] == history
+        command = history.splitlines()[-1]
+        assert session.ALLCOM[-1] == command
+        assert session.LASTCOM == command
 
 
 def test_console_repeated_reref():

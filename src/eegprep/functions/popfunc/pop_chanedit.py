@@ -63,8 +63,8 @@ def pop_chanedit(
     ``return_com=True``. Passing a list of locations returns
     ``(chanlocs, chaninfo, urchanlocs)``, and
     ``(chanlocs, chaninfo, urchanlocs, command)`` with ``return_com=True``.
-    Without options, empty locations prompt for a file unless a stored
-    fiducial has a theta value.
+    Without options, empty locations prompt for a file unless a stored fiducial
+    has a theta value.
     """
     # The opening prompt contributes one cell (or []) before any editor commands.
     initial = None
@@ -94,8 +94,8 @@ def pop_chanedit(
     if initial:
         options.insert(0, (initial[0], initial[1]))
     if is_eeg_list:
-        output = [_apply_chanedit(dataset, options, is_eeg=True)[0] for dataset in chans]
-        return (output, command) if return_com else output
+        outputs = [_apply_chanedit(dataset, options, is_eeg=True)[0] for dataset in chans]
+        return (outputs, command) if return_com else outputs
     output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg)
     if is_eeg:
         return (output, command) if return_com else output

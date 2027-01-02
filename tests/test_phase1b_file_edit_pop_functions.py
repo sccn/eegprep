@@ -1710,14 +1710,12 @@ def test_chanedit_empty_locations(tmp_path, dataset, answer):
             assert title == f"Channel number (of {count if importing else 1})"
             return None if answer == "cancel_editor" else values
 
-    result = pop_chanedit(original, renderer=Renderer(), return_com=True)
-    if dataset:
-        out, command = result
-    else:
-        out, _, _, command = result
+    out, *info, command = pop_chanedit(original, renderer=Renderer(), return_com=True)
+    assert len(info) == (0 if dataset else 2)
     assert seen == ["Look up channel locations?", "Edit channel info -- pop_chanedit()"]
     if answer == "cancel_editor":
         assert out is original
+        assert info == ([] if dataset else [{}, []])
         assert command == ""
         return
     action = "load" if importing else "lookup"
@@ -1856,7 +1854,7 @@ def test_chanedit_empty_template_and_browse(tmp_path):
                 assert widgets["filename"].text().endswith("standard_1005.elc")
                 QTimer.singleShot(20, choose)
                 widgets["browse"].click()
-                assert widgets["filename"].text() == str(path)
+                assert widgets["filename"].text() == path.as_posix()
                 return dict(opened_dialog_values(spec), filename=widgets["filename"].text())
             finally:
                 dialog.close()
