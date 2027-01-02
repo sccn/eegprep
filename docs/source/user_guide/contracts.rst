@@ -85,6 +85,44 @@ ICA fields are cleared or recomputed consistently when the data, channel order,
 or channel count changes, so a stale decomposition is never left attached to
 data it no longer describes.
 
+Empty Values
+------------
+
+Store a MATLAB ``[]`` as an empty NumPy array. Preserve its shape and type
+when creating a dataset. Use ``np.empty((0, 0))`` for a new ``[]``. Empty text may be
+stored as ``''``. Use NaN only where EEGLAB writes NaN, such as the duration
+of a boundary added by ``pop_mergeset`` or the unknown fields filled by
+``eeg_addnewevents``.
+
+When reading a SET file, ``pop_loadset`` preserves matrix dimensions, such
+as 4-by-0 for ``icaweights``. It loads an empty ``icaact`` in single precision
+and returns empty ``icachansind`` and ``epoch`` fields as one-dimensional
+integer and object arrays, respectively.
+
+Do not store ``None`` in a dataset. ``eeg_checkset`` does not replace every
+``None`` for you. ``None`` remains the usual default of a function argument
+that was not given.
+
+An event field must not mix text and numbers. EEGLAB's
+``eeg_checkset(EEG, 'eventconsistency')`` first replaces an empty ``type``
+with ``'empty'``, or with NaN if all event types are numeric. It sets an
+empty ``duration`` to 0. For other fields, such as a condition label, a
+single text value causes EEGLAB to convert the remaining values to text,
+including ``[]`` to ``''``. A numeric condition field can contain ``[]``.
+
+Some code does not follow these rules yet. ``eeg_mne2eeg`` stores ``None``
+in ``X``, ``Y``, and ``Z`` for channels without a position.
+``eeg_checkchanlocs`` stores ``None`` in missing numeric channel fields,
+such as ``X`` and ``sph_radius``, and in unset ``plotrad`` and ``shrink``.
+EEGPrep's ``'eventconsistency'`` check converts mixed values to text only
+in ``type`` and leaves a blank type as ``''``.
+
+Test for an empty value with ``is_matlab_empty`` from
+``eegprep.functions.miscfunc.matlab_inputs``. It follows MATLAB ``isempty``,
+so the number ``0`` is not empty, and it also accepts ``None``. Do not write
+``if value:``, which raises an error for an empty array in NumPy 2.2 and
+later, or ``value == ''``, which is not ``True`` for an empty array.
+
 Session Selection
 =================
 

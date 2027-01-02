@@ -1,0 +1,2 @@
+The user guide now states how to store a MATLAB empty value in a dataset:
+an empty NumPy array, or ``''`` for empty text, and not ``None``.
