@@ -20,6 +20,57 @@ from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5
 from eegprep.functions.popfunc.pop_mneio import pop_mneio
 
 
+@pytest.mark.parametrize("version", ["6", "7.3"])
+def test_saveset_default_ica_channels(epochs_without_ica_indices, tmp_path, version):
+    eeg, expected = epochs_without_ica_indices
+    path = tmp_path / "default.set"
+    pop_saveset(eeg, str(path), version=version)
+    saved = scipy.io.loadmat(path, simplify_cells=True) if version == "6" else _read_set_h5(path)
+    np.testing.assert_array_equal(saved["icachansind"].ravel(), expected + 1)
+    np.testing.assert_array_equal(saved["chaninfo"]["icachansind"].ravel(), expected + 1)
+    assert np.size(eeg.get("icachansind", [])) == 0
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("chaninfo", ["structured", None, "empty"])
+def test_saveset_non_dict_chaninfo(subset_ica, tmp_path, version, chaninfo):
+    indices = subset_ica["icachansind"].copy()
+    if chaninfo == "structured":
+        info = np.array([(indices.copy(), "+Y")], dtype=[("icachansind", object), ("nosedir", object)])
+    else:
+        info = None if chaninfo is None else np.array([])
+    subset_ica["chaninfo"] = info
+    path = tmp_path / "subset.set"
+    pop_saveset(subset_ica, str(path), version=version)
+    saved = scipy.io.loadmat(path, simplify_cells=True) if version == "6" else _read_set_h5(path)
+    np.testing.assert_array_equal(saved["icachansind"].ravel(), indices + 1)
+    np.testing.assert_array_equal(saved["chaninfo"]["icachansind"].ravel(), indices + 1)
+    if chaninfo == "structured":
+        assert saved["chaninfo"]["nosedir"] == "+Y"
+        np.testing.assert_array_equal(info["icachansind"][0], indices)
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
+def test_saveset_refreshes_stale_ica_channel_copy(subset_ica, tmp_path, version):
+    indices = subset_ica["icachansind"].copy()
+    stale = subset_ica["chaninfo"]["icachansind"].copy()
+    for i in range(2):
+        path = tmp_path / f"ica{i}.set"
+        pop_saveset(subset_ica, str(path), version=version)
+        if version == "6":
+            saved = scipy.io.loadmat(path, simplify_cells=True)
+            top = saved["icachansind"]
+            nested = saved["chaninfo"]["icachansind"]
+        else:
+            with h5py.File(path) as saved:
+                top = saved["icachansind"][()]
+                nested = saved["chaninfo/icachansind"][()]
+        np.testing.assert_array_equal(top.ravel(), indices + 1)
+        np.testing.assert_array_equal(nested.ravel(), indices + 1)
+        np.testing.assert_array_equal(subset_ica["icachansind"], indices)
+        np.testing.assert_array_equal(subset_ica["chaninfo"]["icachansind"], stale)
+
+
 # where the test resources
 local_url = os.path.join(os.path.dirname(__file__), '../sample_data/')
 
@@ -832,6 +883,90 @@ def test_parity_saveset_v73_loads_in_eeglab(tmp_path):
     ml_v6 = eeglab.pop_loadset('filename', v6_path.name, 'filepath', str(tmp_path))
     ml_v73 = eeglab.pop_loadset('filename', v73_path.name, 'filepath', str(tmp_path))
     _assert_dataset_equal(ml_v6, ml_v73)
+
+
+def _save_permission_dataset(target, version, savemode):
+    eeg = eeg_emptyset()
+    eeg["data"] = np.arange(20, dtype=np.float32).reshape(2, 10)
+    eeg["srate"] = 100
+    eeg["setname"] = "First"
+    eeg = eeg_checkset(eeg)
+    saved = pop_saveset(eeg, str(target), savemode=savemode, version=version)
+    return dict(saved, setname="Second", data=-eeg["data"], saved="no")
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="Requires POSIX permissions without root privileges")
+@pytest.mark.parametrize("version", ("6", "7.3"))
+@pytest.mark.parametrize(
+    ("savemode", "locked"),
+    (("onefile", "set"), ("twofiles", "set"), ("twofiles", "fdt"), ("resave", "set"), ("resave", "fdt")),
+)
+def test_saveset_refuses_read_only_regular_files(tmp_path, version, savemode, locked):
+    target = tmp_path / "real.set"
+    sidecar = target.with_suffix(".fdt")
+    updated = _save_permission_dataset(target, version, "onefile" if savemode == "onefile" else "twofiles")
+    paths = [target] if savemode == "onefile" else [target, sidecar]
+    original = {path: path.read_bytes() for path in paths}
+    locked_path = target if locked == "set" else sidecar
+    locked_path.chmod(0o444)
+    try:
+        with pytest.raises(ValueError, match="pop_saveset: could not write") as exc_info:
+            if savemode == "resave":
+                pop_saveset(updated, savemode="resave", version=version)
+            else:
+                pop_saveset(updated, str(target), savemode=savemode, version=version)
+        assert isinstance(exc_info.value.__cause__, PermissionError)
+        for path in paths:
+            assert path.read_bytes() == original[path]
+        assert stat.S_IMODE(locked_path.stat().st_mode) == 0o444
+        assert not list(tmp_path.glob("*.tmp"))
+        assert updated["saved"] == "no"
+        loaded = pop_loadset(str(target))
+        assert loaded["setname"] == "First"
+        np.testing.assert_array_equal(loaded["data"], -updated["data"])
+    finally:
+        locked_path.chmod(0o644)
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="Requires POSIX permissions without root privileges")
+@pytest.mark.parametrize("version", ("6", "7.3"))
+@pytest.mark.parametrize("linked", [False, True])
+def test_saveset_write_only_mode_200_matches_eeglab(tmp_path, version, linked):
+    target = tmp_path / "real.set"
+    sidecar = target.with_suffix(".fdt")
+    updated = _save_permission_dataset(target, version, "twofiles")
+    if linked:
+        target = tmp_path / "alias.set"
+        sidecar = target.with_suffix(".fdt")
+        target.symlink_to("real.set")
+        sidecar.symlink_to("real.fdt")
+    header = target.read_bytes()
+    samples = sidecar.read_bytes()
+    try:
+        target.chmod(0o200)
+        with pytest.raises(ValueError, match="pop_saveset: could not write") as exc_info:
+            pop_saveset(updated, str(target), savemode="twofiles", version=version)
+        assert isinstance(exc_info.value.__cause__, PermissionError)
+        assert stat.S_IMODE(target.stat().st_mode) == 0o200
+        assert updated["saved"] == "no"
+        assert not list(tmp_path.glob("*.tmp"))
+        assert sidecar.read_bytes() == samples
+        target.chmod(0o644)
+        assert target.read_bytes() == header
+
+        sidecar.chmod(0o200)
+        pop_saveset(updated, str(target), savemode="twofiles", version=version)
+        assert stat.S_IMODE(sidecar.stat().st_mode) == 0o200
+        assert not list(tmp_path.glob("*.tmp"))
+    finally:
+        target.chmod(0o644)
+        sidecar.chmod(0o644)
+    if linked:
+        assert target.readlink() == Path("real.set")
+        assert sidecar.readlink() == Path("real.fdt")
+    loaded = pop_loadset(str(target))
+    assert loaded["setname"] == "Second"
+    np.testing.assert_array_equal(loaded["data"], updated["data"])
 
 
 if __name__ == '__main__':

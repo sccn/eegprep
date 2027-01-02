@@ -1,0 +1,4 @@
+``bids_preproc`` now leaves out recordings that have no data left after
+``clean_artifacts``, records an ``Excluded`` entry in each omitted recording's
+report and in ``excluded_recordings.json``, and continues processing the
+remaining recordings.

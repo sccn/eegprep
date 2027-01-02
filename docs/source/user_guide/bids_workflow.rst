@@ -111,15 +111,20 @@ row per subject. Numeric session and run values are written without padding
 are. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
-``(STUDY, ALLEEG)``. A single file still returns that dataset. The import
-field "Import only the following participant indices" takes 1-based positions in
+``(STUDY, ALLEEG)``. A single file still returns that dataset.
+With BIDS metadata enabled, ``EEG["subject"]`` holds the BIDS folder name,
+such as ``sub-02``, and ``EEG["etc"]["BIDS"]["subject"]`` holds the label ``02``.
+The import field "Import only the following participant indices" takes 1-based positions in
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.
 The event type menu lists columns from visible event tables, with ``value``
-first. Quoted column names appear as the importer reads them.
+first. The menu shows one ``trial_type`` choice for ``trial_type`` and ``type``
+in any letter case. Choosing it reads ``trial_type`` from each file or
+``type`` if that file has no ``trial_type`` column.
+Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning
 a subdirectory. EEGPrep applies the same filter at the dataset root, so
 ``onset`` and ``duration`` stay out of the menu at every level. With no event
@@ -237,9 +242,14 @@ Common loading options:
      - Replace file events with events from the BIDS sidecar. Use ``"merge"``,
        ``"append"``, or ``False`` when your dataset needs a different policy.
    * - ``eventtype="value"``
-     - Choose the event sidecar column to use as the EEG event type.
-       ``value`` is the default. ``trial_type`` is the next fallback when
-       ``value`` is absent, and you can name either column explicitly.
+     - Choose the column in ``events.tsv`` that supplies event labels.
+       If you omit ``eventtype``, the importer looks for ``value`` first,
+       then ``trial_type``. If you request a column other than ``type``
+       and the table lacks ``trial_type``, the importer first renames
+       ``type`` to ``trial_type``. This lets ``eventtype="trial_type"`` use
+       those values as labels. If the requested column is still missing,
+       labels come from ``type`` when the table contains both ``type`` and
+       ``trial_type``. Otherwise the labels are empty.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
@@ -248,6 +258,15 @@ A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.
+
+A recognized type name in a channel label overrides the type in
+``channels.tsv``, regardless of case. For example, ``EOG1`` is imported as
+``EOG`` even when listed as ``EEG``. This means that ``bids_preproc`` with
+``OnlyModalities=["EEG"]`` excludes it. A standard electrode label such as
+``Cz`` keeps its assigned type and defaults to ``EEG`` only if the type is missing.
+When the loader looks up missing positions, it searches the shortened label
+described below, so ``Fp1-EOG1`` stays ``EEG``. With existing positions, with lookup
+disabled, or for EGI recordings, the full label counts and ``Fp1-EOG1`` becomes ``EOG``.
 
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
 When no unit is given, EEGPrep uses the largest absolute coordinate to guess
@@ -433,6 +452,27 @@ selection (``Subjects``, ``Sessions``, ``Runs``, ``Tasks``), file locations
 ``bids_preproc`` skips completed recordings without writing new reports or stage
 files. Set ``SkipIfPresent=False`` to recompute them and write the requested files.
 
+When cleaning leaves a recording with no samples, ``bids_preproc`` omits that
+recording from the derivative ``.set`` outputs and from the returned list
+instead of stopping in later stages such as ICA or epoching. Its report JSON
+records an ``Excluded`` entry with the reason and marks the remaining stages as
+``Skipped``. When ``WithReport=True`` on a BIDS root folder, ``bids_preproc``
+also writes the omitted relative paths to ``excluded_recordings.json`` inside
+``OutputDir`` (or ``OutputDir/ReportDir`` when ``ReportDir`` is set). With
+``WithReport=False``, neither file is written or updated.
+
+Later runs with ``SkipIfPresent=True`` leave out a recording whose report
+contains ``Excluded``, unless a run in between saved a cleaned file with data.
+Pass ``SkipIfPresent=False`` to force a new try, for example after changing the
+cleaning options.
+
+When such a forced run leaves out a recording that an earlier run had kept, it
+removes the earlier ``desc-cleaned``, ``desc-picard``, ``desc-iclabel``,
+``desc-epoch`` and ``desc-final`` files, so that its rejected samples are not used
+again. The ``.tsv`` and ``.json`` files of that earlier run stay in the output
+folder. Check ``excluded_recordings.json`` before you load derivative files for a
+group analysis.
+
 Batch Script Pattern
 ====================
 
@@ -608,3 +648,8 @@ If another program holds a write lock on an optional MATLAB v7.3 stage file
 in ``IntermediateDir``, ``bids_preproc`` keeps the file, logs its path as an
 error and continues processing the recording. To save that stage, close the
 file and run again with ``SkipIfPresent=False``.
+
+If ``bids_preproc`` cannot read an optional stage's ``.set`` or ``.fdt`` file,
+it keeps the stage files, logs the unreadable path as an error and continues
+processing for either value of ``SkipIfPresent``. To save that stage, restore
+read access and run again with ``SkipIfPresent=False``.

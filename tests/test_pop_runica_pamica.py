@@ -1,9 +1,9 @@
-"""``pop_runica(icatype='pamica')``: EEGLAB ICA fields, run record, and the E1 comparison with AMICA.
+"""``pop_runica(icatype='pamica')``: EEGLAB ICA fields, run record, and the comparison with AMICA.
 
-Rule E1: on ``sample_data/eeglab_data.set``, with one model, three mixture components, 2000 iterations,
+On ``sample_data/eeglab_data.set``, with one model, three mixture components, 2000 iterations,
 float64 and one thread, the Hungarian-matched absolute correlations between the rows of the sensor-space
 unmixing matrices of ``pamica`` and ``runamica15`` are compared with a minimum of 0.95 and a median of
-0.99, and their Amari distance with 0.05. The comparison is reported, not asserted: see the E1 test.
+0.99, and their Amari distance with 0.05. The comparison is reported, not asserted: see the sample recording test.
 """
 
 from __future__ import annotations
@@ -65,9 +65,9 @@ RESULT_KEYS = {
     "n_good_samples",
     "n_rejected_samples",
 }
-E1_MIN_CORRELATION = 0.95
-E1_MEDIAN_CORRELATION = 0.99
-E1_MAX_AMARI = 0.05
+MIN_MATCHED_CORRELATION = 0.95
+MEDIAN_MATCHED_CORRELATION = 0.99
+MAX_AMARI_DISTANCE = 0.05
 
 
 def _synthetic_eeg(n_channels=6, n_samples=3000):
@@ -806,30 +806,32 @@ def _matched_correlations(left, right):
     return correlation[rows, columns]
 
 
-def _e1_statistics(pamica_unmixing, amica_unmixing):
+def _comparison_statistics(pamica_unmixing, amica_unmixing):
     matched = _matched_correlations(pamica_unmixing, amica_unmixing)
     amari = amari_distance(pamica_unmixing, np.linalg.pinv(amica_unmixing))
     return float(matched.min()), float(np.median(matched)), float(amari)
 
 
-def _assert_e1(minimum, median, amari):
-    assert minimum >= E1_MIN_CORRELATION, f"E1 minimum matched correlation {minimum:.4f} < {E1_MIN_CORRELATION}"
-    assert median >= E1_MEDIAN_CORRELATION, f"E1 median matched correlation {median:.4f} < {E1_MEDIAN_CORRELATION}"
-    assert amari <= E1_MAX_AMARI, f"E1 Amari distance {amari:.4f} > {E1_MAX_AMARI}"
+def _assert_comparison(minimum, median, amari):
+    assert minimum >= MIN_MATCHED_CORRELATION, f"minimum matched correlation {minimum:.4f} < {MIN_MATCHED_CORRELATION}"
+    assert median >= MEDIAN_MATCHED_CORRELATION, (
+        f"median matched correlation {median:.4f} < {MEDIAN_MATCHED_CORRELATION}"
+    )
+    assert amari <= MAX_AMARI_DISTANCE, f"Amari distance {amari:.4f} > {MAX_AMARI_DISTANCE}"
 
 
 @pytest.mark.parametrize(
     ("statistics", "message"),
     [((0.949, 0.995, 0.01), "minimum"), ((0.96, 0.989, 0.01), "median"), ((0.96, 0.995, 0.051), "Amari")],
 )
-def test_e1_thresholds_are_the_pre_registered_numbers(statistics, message):
-    _assert_e1(0.95, 0.99, 0.05)
+def test_comparison_thresholds_are_the_pre_registered_numbers(statistics, message):
+    _assert_comparison(0.95, 0.99, 0.05)
 
     with pytest.raises(AssertionError, match=message):
-        _assert_e1(*statistics)
+        _assert_comparison(*statistics)
 
 
-def test_e1_statistics_report_the_known_matched_correlations():
+def test_comparison_statistics_report_the_known_matched_correlations():
     generator = np.random.RandomState(2)
     basis = generator.randn(10, 6)
     basis -= basis.mean(axis=0, keepdims=True)
@@ -838,33 +840,33 @@ def test_e1_statistics_report_the_known_matched_correlations():
     cosines = np.array([1.0, 0.98, 0.9])
     right = cosines[:, None] * left + np.sqrt(1 - cosines**2)[:, None] * other
 
-    minimum, median, _amari = _e1_statistics(left, right[[2, 0, 1]])
+    minimum, median, _amari = _comparison_statistics(left, right[[2, 0, 1]])
 
     assert minimum == pytest.approx(0.9)
     assert median == pytest.approx(0.98)
 
 
-def test_e1_statistics_pass_a_signed_permutation_and_fail_a_wrong_pairing():
+def test_comparison_statistics_pass_a_signed_permutation_and_fail_a_wrong_pairing():
     generator = np.random.RandomState(0)
     unmixing = generator.randn(12, 12)
     signs = np.diag(generator.choice([-1.0, 1.0], size=12))
     permuted = signs @ np.eye(12)[generator.permutation(12)] @ unmixing
 
-    _assert_e1(*_e1_statistics(unmixing, permuted))
+    _assert_comparison(*_comparison_statistics(unmixing, permuted))
 
     wrong = permuted.copy()
     wrong[[3, 7]] = wrong[[7, 3]]
     wrong[3] = wrong[7]
-    with pytest.raises(AssertionError, match="E1"):
-        _assert_e1(*_e1_statistics(unmixing, wrong))
+    with pytest.raises(AssertionError, match="minimum matched correlation"):
+        _assert_comparison(*_comparison_statistics(unmixing, wrong))
 
 
 @pytest.mark.slow
 @pytest.mark.timeout(7200)
-def test_e1_reports_pamica_against_amica_on_the_sample_recording(capsys):
+def test_report_pamica_against_amica_on_the_sample_recording(capsys):
     """Print how pamica compares with EEGLAB's AMICA binary on the sample recording; assert nothing about it.
 
-    E1 compares the Hungarian-matched absolute correlations of the sensor-space unmixing rows and the
+    The comparison uses the Hungarian-matched absolute correlations of the sensor-space unmixing rows and the
     Amari distance of ``pamica`` and ``runamica15``. The reference values 0.95, 0.99 and 0.05 are printed
     beside the measured ones so the verdict can be read by eye. The numbers are informational because the
     shipped AMICA binary seeds its random start from the clock: two runs of this code gave a minimum
@@ -885,12 +887,12 @@ def test_e1_reports_pamica_against_amica_on_the_sample_recording(capsys):
     amica_eeg = pop_runica(eeg, icatype="runamica15", maxiter=2000, max_threads=1, reorder="off")
     amica_seconds = time.perf_counter() - started
 
-    minimum, median, amari = _e1_statistics(
+    minimum, median, amari = _comparison_statistics(
         pamica_eeg["icaweights"] @ pamica_eeg["icasphere"], amica_eeg["icaweights"] @ amica_eeg["icasphere"]
     )
     with capsys.disabled():
         print(
-            f"\nE1 min={minimum:.4f} median={median:.4f} amari={amari:.4f} "
+            f"\nAMICA comparison min={minimum:.4f} median={median:.4f} amari={amari:.4f} "
             f"pamica_s={pamica_seconds:.1f} amica_s={amica_seconds:.1f} "
-            f"| reference min>={E1_MIN_CORRELATION} median>={E1_MEDIAN_CORRELATION} amari<={E1_MAX_AMARI}"
+            f"| reference min>={MIN_MATCHED_CORRELATION} median>={MEDIAN_MATCHED_CORRELATION} amari<={MAX_AMARI_DISTANCE}"
         )
