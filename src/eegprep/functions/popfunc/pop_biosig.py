@@ -1,6 +1,6 @@
 """Import EDF, BDF, and GDF with the optional BioSig Python binding.
 
-BioSig supplies the signals, calibration, record structure and annotations.
+Short EDF and BDF headers use the native reader because libbiosig rejects them.
 BioSemi Status words are read separately because BioSig omits that channel
 from its signal array. The Python binding reads into memory and has no
 mexSLOAD backend. Memory mapping is available after import from a script.
@@ -51,16 +51,26 @@ def pop_biosig(
     (default 4: rising edges of the lower 16 bits). ``importevent`` (default
     ``on``) stores those triggers, and ``rmeventchan`` (default ``on``) removes
     ``Status`` from the data. Unsupported values raise ``ValueError``.
+    EDF and BDF data start at the declared header length. A mismatch with
+    the signal count produces a warning. Without BioSemi Status, importing
+    events converts a final marker channel to events and removes it.
     Options may be keywords or positional name/value pairs.
     """
+    from eegprep.plugins.EEG_BIDS import edf_bdf
+
     path = Path(filename)
     if path.suffix.lower() not in _BIOSIG_SUFFIXES:
         raise ValueError("pop_biosig supports EDF, BDF, and GDF files. Choose a reader for the file format.")
     options = parse_key_value_args(args, kwargs, lowercase_keys=True, lowercase_kwargs=True)
     # pop_biosig.m opens the file before its dialog, to show the time span of the recording
-    opened = _read_header(path) if gui else None
-    if opened is not None:
-        header = opened[1]
+    lengths = None
+    if path.suffix.lower() in {".edf", ".bdf"} and path.is_file():
+        with path.open("rb") as stream:
+            lengths = edf_bdf._header_lengths(stream.read(256))
+    native = edf_bdf._decode_edf_bdf(path, np.float64) if lengths and lengths[0] < lengths[1] else None
+    opened = _read_header(path) if gui and native is None else None
+    header = native.header if native is not None else opened[1] if opened else None
+    if gui and header is not None:
         duration = int(header["NumberOfSamples"]) / float(header["Samplingrate"])
         result = inputgui(pop_biosig_dialog_spec(header["TYPE"] == "GDF", duration=duration), renderer=renderer)
         if result is None:
@@ -87,7 +97,12 @@ def pop_biosig(
     samples, trials = options.pop("samples", None), options.pop("trials", None)
     if options:
         raise ValueError(f"Unsupported pop_biosig options: {', '.join(options)}")
-    biosig, header = opened or _read_header(path)
+    if lengths is not None:
+        edf_bdf._warn_header_length(path, lengths)
+    if native is None:
+        biosig, header = opened or _read_header(path)
+    else:
+        header = native.header
     kind = header["TYPE"]
     rate = float(header["Samplingrate"])
     points = int(header["NumberOfSamples"])
@@ -105,7 +120,7 @@ def pop_biosig(
             raise ValueError("samples exceeds the recording or the selected blockrange")
         first, last = first + start - 1, first + stop
         samples = None
-    data = biosig.data(str(path))[first:last].T
+    data = native.data[:, first:last] if native is not None else biosig.data(str(path))[first:last].T
     signal_channels = [ch for ch in header["CHANNEL"] if ch["Label"].strip() != f"{kind} Annotations"]
     labels = [ch["Label"].strip() for ch in signal_channels]
     status_index = labels.index(_STATUS_LABEL) if kind == "BDF" and _STATUS_LABEL in labels else None
@@ -113,13 +128,21 @@ def pop_biosig(
     if len(data_channels) != data.shape[0]:
         raise ValueError("BioSig signal channel count differs from its header")
     if uncalibrated:
-        data = _digital_samples(path, data, data_channels, len(header["CHANNEL"]))
+        limits = _calibration_limits(path, data_channels, len(header["CHANNEL"]))
+        data = _digital_samples(data, limits)
     if channels and any(index < 1 or index > len(labels) for index in channels):
         raise ValueError("channels must be 1-based indices into the recording")
     selected = [index - 1 for index in channels] if channels else list(range(len(labels)))
     discontinuous = bool(header.get("discontinuous"))
     events = []
-    if import_annotations and (kind != "GDF" or import_events):
+    if import_annotations and native is not None:
+        for event in native.annotations:
+            latency = event["latency"] - first
+            if 1 <= latency < last - first + 1:
+                events.append(
+                    {**event, "latency": latency, "duration": min(event["duration"], last - first + 1 - latency)}
+                )
+    elif import_annotations and (kind != "GDF" or import_events):
         for event in header.get("EVENT", []):
             if discontinuous and int(event["TYP"], 16) == _EPOCH_START:
                 continue
@@ -135,7 +158,13 @@ def pop_biosig(
     if status_index is not None:
         keep_status = not remove_event_channel and status_index in selected
         if import_events or keep_status:
-            status, triggers = _bdf_status(path, first, last, rate, event_mode)
+            if native is not None and native.status_words is not None:
+                words = native.status_words.ravel().astype(np.int64)
+                status, triggers = _status_window(
+                    words, first, last, points / words.size, event_mode, 0, int(words[0]) & 0xFFFFFF
+                )
+            else:
+                status, triggers = _bdf_status(path, first, last, rate, event_mode)
             if import_events:
                 events = sorted([*triggers, *events], key=lambda event: event["latency"])
             if keep_status:
@@ -143,12 +172,30 @@ def pop_biosig(
         if not keep_status:
             selected = [index - int(index > status_index) for index in selected if index != status_index]
             labels.pop(status_index)
+    elif kind in {"EDF", "BDF"} and import_events and edf_bdf._is_trigger_label(labels[-1]):
+        values = data[-1]
+        if native is None and not uncalibrated:
+            # libbiosig can leave a nonzero residual at rest. Reapply sopen's calibration to the stored counts.
+            limits = _calibration_limits(path, data_channels[-1:], len(header["CHANNEL"]))[:, 0, 0]
+            digital = _digital_samples(values, limits)
+            values = edf_bdf._calibrate(digital, *limits)
+        values = values.astype(np.float32, copy=False)
+        if edf_bdf._has_trigger_values(values):
+            triggers = edf_bdf._last_channel_events(path, values)
+            events = sorted([*triggers, *events], key=lambda event: event["latency"])
+            labels.pop()
+            data = data[:-1]
+            selected = [index for index in selected if index < len(labels)]
     if discontinuous and not blockepoch:
-        from eegprep.plugins.EEG_BIDS.edf_bdf import add_edfplusd_boundaries
-
-        add_edfplusd_boundaries(path, int(header["SamplesPerRecords"]), rate, events, first=first, points=last - first)
+        if native is None:
+            edf_bdf.add_edfplusd_boundaries(
+                path, int(header["SamplesPerRecords"]), rate, events, first=first, points=last - first
+            )
+        else:
+            gaps = [(at - first, duration) for at, duration in native.gaps if 1 < at - first < last - first]
+            edf_bdf._add_gap_boundaries(events, gaps)
     if not selected:
-        raise ValueError("No signal channels remain after removing the BioSemi Status channel")
+        raise ValueError("No signal channels remain after removing the marker channel")
     if selected != list(range(data.shape[0])):
         data = data[selected]
     data = data.astype(np.float32, copy=False)
@@ -214,13 +261,17 @@ def _on_off(name: str, value: Any) -> bool:
     return value.lower() == "on"
 
 
-def _digital_samples(path: Path, data: np.ndarray, channels: list[dict], count: int) -> np.ndarray:
+def _calibration_limits(path: Path, channels: list[dict], count: int) -> np.ndarray:
     # libbiosig rounds calibration fields to six significant digits in its JSON.
     # EDF and BDF store the four original limits as eight-character fields.
     with path.open("rb") as stream:
         stream.seek(256 + (16 + 80 + 8) * count)
         limits = np.frombuffer(stream.read(32 * count), dtype="S8").astype(float).reshape(4, count)
-    phys_min, phys_max, dig_min, dig_max = limits[:, [ch["ChannelNumber"] - 1 for ch in channels], None]
+    return limits[:, [ch["ChannelNumber"] - 1 for ch in channels], None]
+
+
+def _digital_samples(data: np.ndarray, limits: np.ndarray) -> np.ndarray:
+    phys_min, phys_max, dig_min, dig_max = limits
     return np.rint((data - phys_min) * (dig_max - dig_min) / (phys_max - phys_min) + dig_min)
 
 
@@ -242,6 +293,12 @@ def _bdf_status(
     status = np.asarray(decoded["Record"][status_index][:count], dtype=np.int64)
     origin = (first_record - 1) * samples_per_record
     anchor = _status_anchor(opened, status_index, status, origin) if event_mode == 7 else 0
+    return _status_window(status, first, last, scale, event_mode, origin, anchor)
+
+
+def _status_window(
+    status: np.ndarray, first: int, last: int, scale: float, event_mode: int, origin: int, anchor: int
+) -> tuple[np.ndarray, list[dict[str, Any]]]:
     words = status[np.floor(np.arange(first, last) / scale).astype(int) - origin]
     events = []
     for event_type, index in _decode_bdf_status(status & 0xFFFFFF, event_mode, anchor=anchor):

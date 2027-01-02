@@ -1,0 +1,3 @@
+``pop_biosig`` now warns and reads EDF and BDF data from the declared header
+length when it disagrees with the channel count. It also imports triggers
+from a final marker channel when there is no BioSemi Status channel.

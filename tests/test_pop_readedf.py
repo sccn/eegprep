@@ -13,7 +13,7 @@ from unittest import mock
 import numpy as np
 import pytest
 
-from eegprep import pop_readedf
+from eegprep import pop_biosig, pop_readedf
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
 
 
@@ -312,3 +312,109 @@ def test_import_menu_entry_loads_the_file_and_records_the_command() -> None:
     assert session.EEG["data"].shape == (16, 15360)
     assert any("pop_readedf" in command for command in session.ALLCOM)
     assert session.EEG["history"].count("pop_readedf") == 1
+
+
+@pytest.mark.parametrize(
+    "name,delta,count,total",
+    [
+        ("test.bdf", -256, 1610, 24339853167.950348),
+        ("test.edf", -256, 0, 2432938.6570129395),
+        ("test.bdf", 256, 41, 96103687.04422867),
+        ("test.edf", 256, 0, 2084778.6675109863),
+    ],
+)
+def test_biosig_header_length(tmp_path, caplog, name, delta, count, total):
+    if delta > 0:
+        pytest.importorskip("biosig")
+    original = _recording(name)
+    payload = bytearray(original.read_bytes())
+    needed = int(payload[184:192])
+    signals = int(payload[252:256])
+    announced = needed + delta
+    payload[184:192] = f"{announced:<8}".encode()
+    if delta > 0:
+        payload[needed:needed] = b" " * delta
+    path = _write(tmp_path / name, payload)
+    message = f"{path} may be corrupted. Its header gives a length of {announced} bytes, but its {signals} channels need {needed} bytes."
+    for reader in (pop_readedf, pop_biosig):
+        caplog.clear()
+        eeg = reader(path)
+        assert [r.message for r in caplog.records if "may be corrupted" in r.message] == [message]
+        assert eeg["data"].shape == (16, 15360)
+        assert len(eeg["event"]) == count
+        assert np.abs(eeg["data"]).sum(dtype=np.float64) == total
+    if delta > 0:
+        caplog.clear()
+        reference = pop_biosig(original)
+        assert "may be corrupted" not in caplog.text
+        np.testing.assert_array_equal(eeg["data"], reference["data"])
+        assert eeg["event"] == reference["event"]
+        if name == "test.bdf":
+            selected = pop_biosig(path, channels=[1, 2, 3])
+            assert caplog.text.count("may be corrupted") == 1
+            np.testing.assert_array_equal(selected["data"], reference["data"][:3])
+            assert selected["event"] == reference["event"]
+
+
+def test_biosig_short_status_recording(caplog):
+    eeg = pop_biosig(_FIXTURES / "ds003343_sub-23_run-03_first2records.bdf")
+    assert caplog.text.count("may be corrupted") == 1
+    assert eeg["data"].shape == (19, 1000)
+    assert eeg["chanlocs"][-1]["labels"] == "TRIG3"
+    assert np.abs(eeg["data"]).sum(dtype=np.float64) == 1325353.9753633528
+    assert len(eeg["event"]) == 0
+
+
+def test_biosig_last_marker_channel():
+    pytest.importorskip("biosig")
+    path = _FIXTURES / "test_edf_stim_channel.edf"
+    eeg = pop_biosig(path)
+    assert eeg["data"].shape == (24, 1228)
+    assert [event["type"] for event in eeg["event"]] == [100] * 12
+    kept = pop_biosig(path, importevent="off")
+    assert kept["data"].shape == (25, 1228)
+    assert len(kept["event"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "codes"),
+    [(0, 255, [1.0000152587890625, 2.000030517578125]), (-3276.7, 3276.7, [1, 2])],
+)
+def test_biosig_trigger_returns_to_zero(tmp_path, low, high, codes):
+    pytest.importorskip("biosig")
+    highlevel = pytest.importorskip("pyedflib.highlevel")
+    path = tmp_path / "trigger.edf"
+    headers = [
+        highlevel.make_signal_header(
+            label, sample_frequency=100, physical_min=lo, physical_max=hi, digital_min=-32767, digital_max=32767
+        )
+        for label, lo, hi in [("Cz", -100, 100), ("Trigger", low, high)]
+    ]
+    trigger = np.zeros(300)
+    trigger[100:110], trigger[200:210] = 1, 2
+    assert highlevel.write_edf(
+        str(path), [np.sin(np.arange(300)), trigger], headers, highlevel.make_header(), file_type=0
+    )
+
+    eeg = pop_biosig(path)
+    assert [(event["type"], event["latency"]) for event in eeg["event"]] == list(zip(codes, [101, 201], strict=True))
+
+
+def test_biosig_short_edf_annotations(tmp_path):
+    highlevel = pytest.importorskip("pyedflib.highlevel")
+    path = tmp_path / "annotations.edf"
+    headers = highlevel.make_signal_headers([f"E{i}" for i in range(7)], sample_frequency=100)
+    header = highlevel.make_header()
+    header["annotations"] = [[1.25, 0.1, "cue"]]
+    assert highlevel.write_edf(str(path), np.zeros((7, 300)), headers, header, file_type=1)
+    payload = bytearray(path.read_bytes())
+    needed = int(payload[184:192])
+    payload[184:192] = f"{needed - 256:<8}".encode()
+    del payload[needed - 256 : needed]
+    short = _write(tmp_path / "short.edf", payload)
+    eeg = pop_biosig(short)
+    assert _events(eeg) == [("cue", 126, 10)]
+    pytest.importorskip("biosig")
+    reference = pop_biosig(path)
+    np.testing.assert_array_equal(eeg["data"], reference["data"])
+    assert _events(eeg) == _events(reference)

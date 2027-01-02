@@ -513,3 +513,25 @@ def test_upstream_readbdf_original_record_selection(eeglab_backend, request, eeg
     assert data["Valid"].shape == (1, 256 * 3)
     np.testing.assert_array_equal(data["Idx"], records)
     assert signal.shape == (256, 17)
+
+
+def test_biosig_short_bdf_digital_window(tmp_path):
+    path = tmp_path / "short.bdf"
+    counts = np.array([8388606, -8388607, 1234567, 0])
+    status = np.array([0, 7, 0, 0])
+    _write_bdf(
+        path,
+        labels=[f"E{i}" for i in range(7)] + ["Status"],
+        samples_per_record=[4] * 8,
+        records=[[counts] * 7 + [status], [-counts] * 7 + [status]],
+    )
+    payload = bytearray(path.read_bytes())
+    payload[184:192] = _field(2048, 8)
+    del payload[2048:2304]
+    path.write_bytes(payload)
+    full = pop_biosig(path)
+    window = pop_biosig(path, blockrange=[2, 4], rmeventchan="off", uncalibrated="on")
+    np.testing.assert_array_equal(window["data"][0], -counts)
+    np.testing.assert_array_equal(window["data"][-1], status)
+    assert _event_pairs(window) == [(7, 2)]
+    np.testing.assert_array_equal(pop_biosig(path, blockrange=[2, 4])["data"], full["data"][:, 4:])
