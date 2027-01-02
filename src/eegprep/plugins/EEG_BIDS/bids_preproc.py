@@ -38,7 +38,7 @@ from ...functions.popfunc.pop_loadset import _is_numeric_data, pop_loadset
 from ...functions.popfunc.pop_saveset import _save_two_files
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
-from .coords import chanloc_has_coords
+from .coords import chanloc_has_coords, coordsystem_applies, coordsystem_fields, gives_frame, recording_coordsystem
 
 # EpochBaseline is seconds; pop_rmbase timerange uses EEG["times"] milliseconds.
 pop_rmbase_in_ms = True
@@ -50,6 +50,9 @@ _CACHED_STEPS_KEY = 'bids_preproc_steps'
 
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
+
+# folders of the other modalities whose recordings can use a shared coordsystem.json file
+_COORDSYSTEM_FOLDERS = {'meg', 'emg', 'ieeg', 'nirs'}
 
 # list of all possible processing stages, in the order in which they apply
 all_stages = [
@@ -124,12 +127,35 @@ def _applies_to_eeg(file: BIDSFile, root: str) -> bool:
     return folder == os.path.abspath(root) or os.path.basename(folder).startswith(('sub-', 'ses-'))
 
 
+def _is_eeg_coordsystem(file: BIDSFile, root: str, paths: List[str]) -> bool:
+    """Return whether a coordsystem.json file only gives coordinates of EEG recordings.
+
+    A file shared by a dataset, subject or session decides by its fields, unless one
+    of the dataset's files (paths) below it belongs to another modality that can use
+    them. An unreadable shared file does not count.
+    """
+    if not _applies_to_eeg(file, root):
+        return False
+    if file.entities.get('datatype') == 'eeg':
+        return True
+    level = os.path.join(os.path.dirname(file.path), '')
+    if any(p.startswith(level) and _COORDSYSTEM_FOLDERS.intersection(p[len(level) :].split(os.sep)) for p in paths):
+        return False
+    return gives_frame(coordsystem_fields(file.path), 'EEG')
+
+
 def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     """Move miscellaneous description files from the study root to the target directory."""
     from bids.layout.models import BIDSJSONFile
 
     layout: BIDSLayout = layout_for_fpath(root)
     files = layout.get()
+    paths = [f.path for f in files]
+    recordings = [
+        (f.path, dict(f.entities))
+        for f in files
+        if f.entities.get('suffix') == 'eeg' and f.path.endswith(eeg_extensions)
+    ]
     # 1. none of the excluded files
     exclude = set(exclude)
     files = [f for f in files if f.path not in exclude]
@@ -145,6 +171,14 @@ def _copy_misc_root_files(root: str, dst: str, exclude: List[str]) -> None:
     # 4. no events, electrodes or channels files that apply to EEG recordings (since we'll rewrite those)
     no_suffixes = {'channels', 'events', 'electrodes'}
     files = [f for f in files if f.entities.get('suffix') not in no_suffixes or not _applies_to_eeg(f, root)]
+    # 5. no coordsystem files that only apply to EEG recordings, at any level (each recording gets its own)
+    files = [
+        f
+        for f in files
+        if f.entities.get('suffix') != 'coordsystem'
+        or not _is_eeg_coordsystem(f, root, paths)
+        or not any(coordsystem_applies(f, *recording) for recording in recordings)
+    ]
     filepaths = [f.path for f in files]
     for srcpath in filepaths:
         relpath = os.path.relpath(srcpath, root)
@@ -1507,6 +1541,9 @@ def bids_preproc(
                 # rewrite/update the coordsystem file
                 fpath_coordsystem = gen_derived_fpath(fn, outputdir=OutputDir, suffix='coordsystem', extension='.json')
                 coordsystem = EEG['etc'].get('BIDSCoordsystem', {})
+                inherited_coordsystem = recording_coordsystem(fn, coordsystem, ApplyChanlocs)
+                coordsystem.clear()  # the loader can take the file of a recording with another desc label
+                coordsystem.update(inherited_coordsystem)
                 coordsystem.update(
                     {
                         "EEGCoordinateSystem": "EEGLAB",
@@ -1515,7 +1552,7 @@ def bids_preproc(
                     }
                 )
                 with open(fpath_coordsystem, 'w', newline='\n') as fp:
-                    json.dump(coordsystem, fp, indent=4)
+                    json.dump(_json_safe(json_safe(coordsystem)), fp, indent=4, allow_nan=False)
 
                 # rewrite/update the _eeg.json file
                 fpath_eeg = gen_derived_fpath(fn, outputdir=OutputDir, suffix='eeg', extension='.json')

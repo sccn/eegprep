@@ -419,6 +419,31 @@ Important processing options:
      - Control multiprocessing. Use an ``if __name__ == "__main__":`` guard in
        scripts that launch multiple processes.
 
+Each processed recording gets its own ``*_coordsystem.json`` with ``EEGLAB``
+coordinates in ``mm``. Shared EEG coordinate system files from the input
+dataset are not copied into the derivatives. The recording's file keeps their
+other fields, such as anatomical landmarks. The file closest to the recording
+takes precedence, and files with another ``desc-<label>`` are not used. Landmarks
+without their own coordinate system get the one that their file gives or
+inherits. A description of a coordinate system is only inherited together with
+that system. If a subject has files for several spaces (``space-<label>``), the
+recording's file keeps the space in the recording's own name, or else the space
+of the electrode positions in use. With ``ApplyChanlocs=False``, no
+``*_electrodes.tsv`` file is in use. Fields of another space are then left out.
+If neither names a space, a file with a ``space-<label>`` only adds fields that
+the files without one do not give. Landmarks from a file with a
+``space-<label>`` keep the coordinate system given for that space, even if a
+closer file without one names another system.
+
+Two kinds of files are still copied unchanged. The first is a file shared by a
+dataset, subject or session with MEG, EMG, iEEG or NIRS data below it, because
+those recordings can use it. The file of the processed EEG recording then takes
+precedence for that recording. The second is a file that applies to no EEG
+recording, for example one for another acquisition (``acq-<label>``).
+
+Any shared copy left by an older version stays in place, so remove it by hand or
+use a fresh derivatives folder.
+
 Both folder calls and single recording calls write a derived
 ``dataset_description.json`` to ``OutputDir``. A folder call replaces any
 existing ``dataset_description.json``, while a single recording call keeps an

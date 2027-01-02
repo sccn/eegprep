@@ -1,0 +1,9 @@
+``bids_preproc`` no longer copies shared EEG ``*coordsystem.json`` files from
+the input dataset into the derivatives, because each processed recording gets
+its own ``*_coordsystem.json`` (``EEGLAB``, ``mm``). That file now keeps the
+other fields of the shared files, such as anatomical landmarks with their
+coordinate system and units. Files that MEG, EMG, iEEG or NIRS recordings can use
+are still copied. Any shared copy left in an existing derivatives folder by an
+older version stays in place, so remove it by hand or use a fresh derivatives
+folder. A rerun from a saved cleaned file no longer fails when the
+``*_coordsystem.json`` file of the recording has landmarks.

@@ -1953,6 +1953,554 @@ def test_use_hashes_ignores_report_and_stage_file_options(tmp_path):
     assert len(recordings(availableRAM_GB=1.0)) == 6
 
 
+@pytest.mark.parametrize(
+    "other_folder, kept_shared",
+    [
+        (None, set()),
+        ("sub-02/emg", {"coordsystem.json"}),
+        ("sub-01/meg", {"coordsystem.json", "sub-01/sub-01_coordsystem.json"}),
+    ],
+)
+@pytest.mark.parametrize("root_name", ["ds", "eeg"])
+def test_skips_shared_eeg_coordsystem_files(bids_recording, root_name, other_folder, kept_shared):
+    ds = bids_recording[0].rename(bids_recording[0].with_name(root_name))
+    eeg_coords = json.dumps({"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m", "MEGCoordinateUnits": "m"})
+    texts = {
+        "coordsystem.json": eeg_coords,
+        "sub-01/sub-01_coordsystem.json": eeg_coords,
+        "sub-01/eeg/sub-01_coordsystem.json": eeg_coords,
+        "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": eeg_coords,
+        "space-hand_coordsystem.json": json.dumps({"EMGCoordinateSystem": "Other", "EMGCoordinateUnits": "mm"}),
+        "sub-01/sub-01_space-damaged_coordsystem.json": "{",
+    }
+    kept = {"space-hand_coordsystem.json", "sub-01/sub-01_space-damaged_coordsystem.json", *kept_shared}
+    if other_folder:
+        other_file = f"{other_folder}/{other_folder[:6]}_coordsystem.json"
+        texts[other_file] = eeg_coords
+        kept.add(other_file)
+    for rel, text in texts.items():
+        (ds / rel).parent.mkdir(parents=True, exist_ok=True)
+        (ds / rel).write_text(text, encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        CommonAverageReference=False,
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives" / "eegprep"
+    found = {p.relative_to(derivatives).as_posix() for p in derivatives.rglob("*coordsystem.json")}
+    assert found == {"sub-01/eeg/sub-01_task-rest_coordsystem.json", *kept}
+    eeg_out = json.loads((derivatives / "sub-01/eeg/sub-01_task-rest_coordsystem.json").read_text(encoding="utf-8"))
+    assert eeg_out["EEGCoordinateSystem"] == "EEGLAB"
+    assert eeg_out["EEGCoordinateUnits"] == "mm"
+    for rel in kept:
+        assert (derivatives / rel).read_text(encoding="utf-8") == texts[rel]
+
+
+LANDMARKS = {"NAS": [0, 0.092, 0], "LPA": [-0.076, 0, 0], "RPA": [0.076, 0, 0]}
+CAPTRAK = {
+    "EEGCoordinateSystem": "CapTrak",
+    "EEGCoordinateUnits": "m",
+    "EEGCoordinateSystemDescription": "RAS",
+    "AnatomicalLandmarkCoordinates": LANDMARKS,
+    "IntendedFor": ["bids::sub-01/anat/sub-01_T1w.nii.gz", "bids::sub-01/ses-01/anat/sub-01_ses-01_T1w.nii.gz"],
+}
+OTHER = {
+    "EEGCoordinateSystem": "Other",
+    "EEGCoordinateUnits": "cm",
+    "AnatomicalLandmarkCoordinates": {"NAS": [1, 2, 3]},
+}
+ALIGNED = OTHER | {"FiducialsCoordinates": {"NAS": [1, 2, 3]}, "IntendedFor": ["bids::sub-01/anat/sub-01_T2w.nii.gz"]}
+NO_LANDMARKS = {"EEGCoordinateSystem": "Other", "EEGCoordinateUnits": "cm"}
+CAPTRAK_FRAME = {"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}
+CAPTRAK_LANDMARK_FRAME = {
+    "AnatomicalLandmarkCoordinateSystem": "CapTrak",
+    "AnatomicalLandmarkCoordinateUnits": "m",
+    "AnatomicalLandmarkCoordinateSystemDescription": "RAS",
+}
+CTF_FRAMES = {
+    "EEGCoordinateSystem": "CTF",
+    "EEGCoordinateUnits": "cm",
+    "AnatomicalLandmarkCoordinateSystem": "CTF",
+    "AnatomicalLandmarkCoordinateUnits": "cm",
+}
+
+
+@pytest.mark.parametrize(
+    "electrodes, coordsystems",
+    [
+        pytest.param(["sub-01_electrodes.tsv"], {"sub-01/sub-01_coordsystem.json": CAPTRAK}, id="subject"),
+        pytest.param(["sub-01_electrodes.tsv"], {"sub-01/eeg/sub-01_coordsystem.json": CAPTRAK}, id="eeg"),
+        pytest.param(
+            ["sub-01_electrodes.tsv"],
+            {
+                "coordsystem.json": CAPTRAK,
+                "sub-01/eeg/sub-01_coordsystem.json": {"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"},
+            },
+            id="root-and-eeg-without-landmarks",
+        ),
+        pytest.param(
+            ["sub-01_electrodes.tsv"],
+            {"coordsystem.json": OTHER, "sub-01/sub-01_coordsystem.json": CAPTRAK},
+            id="closest-landmarks",
+        ),
+        pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv"],
+            {
+                "sub-01/sub-01_space-Aligned_coordsystem.json": OTHER,
+                "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+            },
+            id="space-of-electrodes",
+        ),
+        pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv"],
+            {
+                "sub-01/eeg/sub-01_space-Aligned_coordsystem.json": ALIGNED,
+                "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+            },
+            id="space-of-electrodes-above-another-space",
+        ),
+        pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv"],
+            {"coordsystem.json": CAPTRAK, "sub-01/eeg/sub-01_space-Aligned_coordsystem.json": ALIGNED},
+            id="space-of-electrodes-and-no-label",
+        ),
+        pytest.param(
+            ["sub-01_electrodes.tsv"],
+            {"coordsystem.json": OTHER, "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK},
+            id="space-of-loaded-file",
+        ),
+        pytest.param(
+            ["sub-01_electrodes.tsv"],
+            {
+                "sub-01/eeg/sub-01_coordsystem.json": NO_LANDMARKS,
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+            },
+            id="no-label-without-landmarks",
+        ),
+        pytest.param(
+            [],
+            {
+                "sub-01/sub-01_coordsystem.json": NO_LANDMARKS | {"AnatomicalLandmarkCoordinateSystem": "Other"},
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK | CAPTRAK_LANDMARK_FRAME,
+            },
+            id="no-label-names-only-the-landmark-system",
+        ),
+        pytest.param(
+            [],
+            {
+                "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK | CAPTRAK_LANDMARK_FRAME,
+                "sub-01/eeg/sub-01_coordsystem.json": CTF_FRAMES,
+            },
+            id="closer-file-names-only-the-landmark-system",
+        ),
+        pytest.param(
+            [],
+            {"coordsystem.json": CTF_FRAMES, "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK},
+            id="no-label-names-the-landmark-system-of-an-electrode-frame",
+        ),
+        pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv"],
+            {
+                "sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK | CAPTRAK_LANDMARK_FRAME,
+                "sub-01/eeg/sub-01_coordsystem.json": CTF_FRAMES,
+            },
+            id="space-of-electrodes-and-closer-landmark-system",
+        ),
+        pytest.param(
+            ["sub-01_space-CapTrak_electrodes.tsv", "sub-01_space-Other_electrodes.tsv"],
+            {
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+                "sub-01/eeg/sub-01_space-Other_coordsystem.json": OTHER,
+            },
+            id="two-electrodes-files",
+        ),
+        pytest.param([], {"sub-01/sub-01_space-CapTrak_coordsystem.json": CAPTRAK}, id="no-electrodes"),
+        pytest.param(
+            [],
+            {"coordsystem.json": CAPTRAK, "sub-01/eeg/sub-01_space-Aligned_coordsystem.json": OTHER},
+            id="no-electrodes-and-no-label",
+        ),
+        pytest.param(
+            [],
+            {
+                "sub-01/sub-01_coordsystem.json": NO_LANDMARKS,
+                "sub-01/sub-01_space-Aligned_coordsystem.json": ALIGNED,
+                "sub-01/eeg/sub-01_space-CapTrak_coordsystem.json": CAPTRAK,
+            },
+            id="no-electrodes-closest-space",
+        ),
+    ],
+)
+@pytest.mark.parametrize("name", ["sub-01_task-rest", "sub-01_task-rest_desc-clean"], ids=["raw", "derivative"])
+def test_recording_keeps_landmarks_of_shared_coordsystem_files(bids_recording, electrodes, coordsystems, name):
+    ds, recording = bids_recording
+    if "desc-" in name:
+        description = {"Name": "Test", "BIDSVersion": "1.9.0", "DatasetType": "derivative"}
+        (ds / "dataset_description.json").write_text(json.dumps(description), encoding="utf-8")
+        recording = recording.rename(recording.with_name(f"{name}_eeg.set"))
+    for rel, fields in coordsystems.items():
+        (ds / rel).write_text(json.dumps(fields), encoding="utf-8")
+    chanlocs = pop_loadset(str(recording))["chanlocs"]
+    tables = {"sub-01_task-rest_channels.tsv": ["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)]}
+    for table in electrodes:
+        tables[table] = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    for table, rows in tables.items():
+        (recording.parent / table).write_text("\n".join(rows), encoding="utf-8")
+    options = dict(
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+    )
+    derivatives = ds / "derivatives" / "eegprep"
+    written = derivatives / f"sub-01/eeg/{name}_coordsystem.json"
+
+    for _run in ("fresh", "from the cleaned file"):
+        (result,) = bids_preproc(str(ds), ReturnData=True, **options)
+        assert result is not None
+        assert list(derivatives.rglob("*coordsystem.json")) == [written]
+        fields = json.loads(written.read_text(encoding="utf-8"))
+        assert (fields["EEGCoordinateSystem"], fields["EEGCoordinateUnits"]) == ("EEGLAB", "mm")
+        assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
+        assert fields["AnatomicalLandmarkCoordinateSystem"] == "CapTrak"
+        assert fields["AnatomicalLandmarkCoordinateUnits"] == "m"
+        assert fields["AnatomicalLandmarkCoordinateSystemDescription"] == "RAS"
+        assert fields["IntendedFor"] == CAPTRAK["IntendedFor"]
+        assert "FiducialsCoordinates" not in fields
+        written.unlink()
+        for final in derivatives.rglob("*desc-final*"):
+            final.unlink()
+
+
+def test_coordsystem_file_of_another_acquisition_is_not_used(bids_recording):
+    ds, recording = bids_recording
+    wet = recording.with_name("sub-01_acq-wet_task-rest_eeg.set")
+    pop_saveset(pop_loadset(str(recording)), str(wet))
+    (ds / "sub-01/eeg/sub-01_acq-wet_coordsystem.json").write_text(json.dumps(CAPTRAK), encoding="utf-8")
+    unused = "sub-01/sub-01_acq-dry_coordsystem.json"
+    (ds / unused).write_text(json.dumps(OTHER), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives" / "eegprep"
+    found = {
+        p.relative_to(derivatives).as_posix(): json.loads(p.read_text(encoding="utf-8"))
+        for p in derivatives.rglob("*coordsystem.json")
+    }
+    plain_file, wet_file = (f"sub-01/eeg/sub-01_{name}_coordsystem.json" for name in ("task-rest", "acq-wet_task-rest"))
+    assert set(found) == {plain_file, wet_file, unused}
+    assert "AnatomicalLandmarkCoordinates" not in found[plain_file]
+    assert found[wet_file]["AnatomicalLandmarkCoordinates"] == LANDMARKS
+    assert found[unused] == OTHER
+
+
+@pytest.mark.parametrize(
+    "subject_frame, expected_frame",
+    [
+        pytest.param({}, ("CapTrak", "m", "RAS"), id="inherited"),
+        pytest.param(
+            {"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}, ("CapTrak", "m", "RAS"), id="repeated"
+        ),
+        pytest.param({"EEGCoordinateSystem": "CTF", "EEGCoordinateUnits": "cm"}, ("CTF", "cm", None), id="eeg"),
+        pytest.param(
+            {"AnatomicalLandmarkCoordinateSystem": "CTF", "AnatomicalLandmarkCoordinateUnits": "cm"},
+            ("CTF", "cm", None),
+            id="landmarks",
+        ),
+        pytest.param({"MEGCoordinateSystem": "CTF", "MEGCoordinateUnits": "cm"}, ("CTF", "cm", None), id="meg"),
+    ],
+)
+def test_subject_landmarks_override_those_of_the_dataset(bids_recording, subject_frame, expected_frame):
+    ds, _ = bids_recording
+    dataset = CAPTRAK | {"AnatomicalLandmarkCoordinates": {"NAS": [0, 0.083, 0]}}
+    subject = {"AnatomicalLandmarkCoordinates": LANDMARKS, **subject_frame}
+    (ds / "coordsystem.json").write_text(json.dumps(dataset), encoding="utf-8")
+    (ds / "sub-01/sub-01_coordsystem.json").write_text(json.dumps(subject), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    fields = json.loads(written.read_text(encoding="utf-8"))
+    assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
+    parts = ("System", "Units", "SystemDescription")
+    assert tuple(fields.get(f"AnatomicalLandmarkCoordinate{part}") for part in parts) == expected_frame
+    assert fields["IntendedFor"] == CAPTRAK["IntendedFor"]
+
+
+@pytest.mark.parametrize(
+    "repeated",
+    [(), ("EEGCoordinateSystem",), ("EEGCoordinateUnits",), ("EEGCoordinateSystem", "EEGCoordinateUnits")],
+    ids=["inherited", "system", "units", "system-and-units"],
+)
+@pytest.mark.parametrize(
+    "shared",
+    [
+        pytest.param({"space-CapTrak_": CAPTRAK_FRAME, "space-Aligned_": OTHER}, id="two-spaces"),
+        pytest.param({"": CAPTRAK_FRAME}, id="no-space-label"),
+        pytest.param({"": CAPTRAK_FRAME, "sub-01/eeg/sub-01_": NO_LANDMARKS}, id="closer-frame"),
+    ],
+)
+def test_subject_landmarks_of_a_space_inherit_its_frame(bids_recording, shared, repeated):
+    ds, _ = bids_recording
+    for label, fields in shared.items():
+        (ds / f"{label}coordsystem.json").write_text(json.dumps(fields), encoding="utf-8")
+    subject = {"AnatomicalLandmarkCoordinates": LANDMARKS, **{field: CAPTRAK_FRAME[field] for field in repeated}}
+    (ds / "sub-01/sub-01_space-CapTrak_coordsystem.json").write_text(json.dumps(subject), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    fields = json.loads(written.read_text(encoding="utf-8"))
+    assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
+    assert fields["AnatomicalLandmarkCoordinateSystem"] == "CapTrak"
+    assert fields["AnatomicalLandmarkCoordinateUnits"] == "m"
+
+
+@pytest.mark.parametrize("dataset_type", ["raw", "derivative"])
+@pytest.mark.parametrize("electrodes", [False, True], ids=["no-electrodes", "electrodes"])
+@pytest.mark.parametrize("labels", [("_desc-cleaned#5d37ed2d", "_desc-cleaned#dd6cd8fc"), ("", "_desc-final")])
+def test_coordsystem_file_of_another_desc_label_is_not_used(bids_recording, dataset_type, electrodes, labels):
+    ds, recording = bids_recording
+    description = {"Name": "Test", "BIDSVersion": "1.9.0", "DatasetType": dataset_type}
+    (ds / "dataset_description.json").write_text(json.dumps(description), encoding="utf-8")
+    eeg = pop_loadset(str(recording))
+    recording.unlink()
+    names = [f"sub-01_task-rest{label}" for label in labels]
+    for name in names:
+        pop_saveset(eeg, str(recording.with_name(f"{name}_eeg.set")))
+    chanlocs = eeg["chanlocs"]
+    channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(channels, encoding="utf-8")
+    if electrodes:
+        rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+        recording.with_name("sub-01_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+    unmatched = "sub-01_task-rest_desc-other_coordsystem.json"
+    recording.with_name(unmatched).write_text(json.dumps(OTHER), encoding="utf-8")
+    sidecar = recording.with_name(f"{names[1]}_coordsystem.json")
+    sidecar.write_text(json.dumps(CAPTRAK), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    folder = ds / "derivatives/eegprep/sub-01/eeg"
+    found = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in folder.glob("*coordsystem.json")}
+    assert set(found) == {unmatched, *(f"{name}_coordsystem.json" for name in names)}
+    assert found[unmatched] == OTHER
+    assert "AnatomicalLandmarkCoordinates" not in found[f"{names[0]}_coordsystem.json"]
+    assert found[f"{names[1]}_coordsystem.json"]["AnatomicalLandmarkCoordinates"] == LANDMARKS
+
+
+@pytest.mark.parametrize("electrodes", [False, True], ids=["no-electrodes", "electrodes"])
+@pytest.mark.parametrize(
+    "coordsystems, expected",
+    [
+        pytest.param({"_space-CapTrak": CAPTRAK}, LANDMARKS, id="own-space"),
+        pytest.param({"_space-CapTrak": CAPTRAK, "_space-Aligned": OTHER}, LANDMARKS, id="two-spaces"),
+        pytest.param({"_space-Aligned": OTHER}, None, id="another-space"),
+        pytest.param({"": CAPTRAK, "_space-Aligned": OTHER}, LANDMARKS, id="no-space-label"),
+        pytest.param(
+            {"": NO_LANDMARKS, "_space-CapTrak": CAPTRAK},
+            LANDMARKS,
+            id="own-space-and-no-label",
+        ),
+    ],
+)
+def test_coordsystem_file_of_another_space_is_not_used(bids_recording, coordsystems, expected, electrodes):
+    ds, recording = bids_recording
+    description = {"Name": "Test", "BIDSVersion": "1.9.0", "DatasetType": "derivative"}
+    (ds / "dataset_description.json").write_text(json.dumps(description), encoding="utf-8")
+    recording = recording.rename(recording.with_name("sub-01_task-rest_space-CapTrak_eeg.set"))
+    folder = "sub-01/eeg" if electrodes else "sub-01"
+    for label, fields in coordsystems.items():
+        (ds / folder / f"sub-01{label}_coordsystem.json").write_text(json.dumps(fields), encoding="utf-8")
+    if electrodes:
+        chanlocs = pop_loadset(str(recording))["chanlocs"]
+        channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+        recording.with_name("sub-01_space-CapTrak_channels.tsv").write_text(channels, encoding="utf-8")
+        rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+        recording.with_name("sub-01_space-CapTrak_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    derivatives = ds / "derivatives/eegprep"
+    found = {
+        p.relative_to(derivatives).as_posix(): json.loads(p.read_text(encoding="utf-8"))
+        for p in derivatives.rglob("*coordsystem.json")
+    }
+    fields = found.pop("sub-01/eeg/sub-01_task-rest_space-CapTrak_coordsystem.json")
+    assert fields.get("AnatomicalLandmarkCoordinates") == expected
+    assert fields.get("AnatomicalLandmarkCoordinateSystem") == (expected and "CapTrak")
+    kept = {f"{folder}/sub-01_space-Aligned_coordsystem.json": OTHER} if "_space-Aligned" in coordsystems else {}
+    assert found == kept
+
+
+def test_coordsystem_file_of_another_space_than_the_electrodes_is_not_used(bids_recording):
+    ds, recording = bids_recording
+    (ds / "sub-01/sub-01_space-Aligned_coordsystem.json").write_text(json.dumps(ALIGNED), encoding="utf-8")
+    chanlocs = pop_loadset(str(recording))["chanlocs"]
+    channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(channels, encoding="utf-8")
+    rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    recording.with_name("sub-01_space-CapTrak_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    fields = json.loads(written.read_text(encoding="utf-8"))
+    assert set(fields) == {"EEGCoordinateSystem", "EEGCoordinateUnits", "EEGCoordinateSystemDescription"}
+
+
+@pytest.mark.parametrize(
+    "apply_chanlocs, system, unit, landmarks",
+    [(False, "CTF", "cm", {"NAS": [9, 0, 0]}), (True, "CapTrak", "m", LANDMARKS)],
+)
+def test_unused_electrodes_file_does_not_choose_the_space(bids_recording, apply_chanlocs, system, unit, landmarks):
+    ds, recording = bids_recording
+    ctf = {
+        "EEGCoordinateSystem": "CTF",
+        "EEGCoordinateUnits": "cm",
+        "AnatomicalLandmarkCoordinates": {"NAS": [9, 0, 0]},
+    }
+    (ds / "coordsystem.json").write_text(json.dumps(ctf), encoding="utf-8")
+    recording.with_name("sub-01_space-CapTrak_coordsystem.json").write_text(json.dumps(CAPTRAK), encoding="utf-8")
+    chanlocs = pop_loadset(str(recording))["chanlocs"]
+    channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(channels, encoding="utf-8")
+    rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    recording.with_name("sub-01_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        ApplyChanlocs=apply_chanlocs,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    written = ds / "derivatives/eegprep/sub-01/eeg/sub-01_task-rest_coordsystem.json"
+    fields = json.loads(written.read_text(encoding="utf-8"))
+    assert fields["AnatomicalLandmarkCoordinates"] == landmarks
+    assert fields["AnatomicalLandmarkCoordinateSystem"] == system
+    assert fields["AnatomicalLandmarkCoordinateUnits"] == unit
+
+
+def test_coordsystem_file_of_another_run_only_fills_in(bids_recording):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    recording.unlink()
+    for run in ("01", "02"):
+        pop_saveset(eeg, str(recording.with_name(f"sub-01_task-rest_run-{run}_eeg.set")))
+    chanlocs = eeg["chanlocs"]
+    channels = "\n".join(["name\ttype\tunits", *(f"{c['labels']}\tEEG\tuV" for c in chanlocs)])
+    recording.with_name("sub-01_task-rest_channels.tsv").write_text(channels, encoding="utf-8")
+    rows = ["name\tx\ty\tz", *(f"{c['labels']}\t{c['X']}\t{c['Y']}\t{c['Z']}" for c in chanlocs)]
+    recording.with_name("sub-01_electrodes.tsv").write_text("\n".join(rows), encoding="utf-8")
+    first_run = OTHER | {"FiducialsCoordinates": {"NAS": [1, 2, 3]}}
+    recording.with_name("sub-01_run-01_coordsystem.json").write_text(json.dumps(first_run), encoding="utf-8")
+    (ds / "sub-01/sub-01_coordsystem.json").write_text(json.dumps(CAPTRAK), encoding="utf-8")
+
+    bids_preproc(
+        str(ds),
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        NumJobs=1,
+        ReturnData=False,
+    )
+
+    folder = ds / "derivatives/eegprep/sub-01/eeg"
+    fields = json.loads((folder / "sub-01_task-rest_run-02_coordsystem.json").read_text(encoding="utf-8"))
+    assert fields["AnatomicalLandmarkCoordinates"] == LANDMARKS
+    assert (fields["AnatomicalLandmarkCoordinateSystem"], fields["AnatomicalLandmarkCoordinateUnits"]) == (
+        "CapTrak",
+        "m",
+    )
+    assert fields["FiducialsCoordinates"] == {"NAS": [1, 2, 3]}
+    assert (fields["FiducialsCoordinateSystem"], fields["FiducialsCoordinateUnits"]) == ("Other", "cm")
+
+
 def test_only_modalities_without_match_warns(bids_recording, caplog):
     ds, recording = bids_recording
     eeg = pop_loadset(str(recording))
