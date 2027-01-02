@@ -1017,6 +1017,11 @@ individual member maps. It aligns their signs in three passes. Each pass
 compares the interpolated maps with their current mean and reverses maps
 with a negative Pearson correlation. Changing the display radius does not
 affect this calculation.</p>
+<p>For a single cluster, <code class="docutils literal notranslate"><span class="pre">components</span></code> selects members by position, starting
+at 1. For example, <code class="docutils literal notranslate"><span class="pre">clusters=2,</span> <span class="pre">components=[14,</span> <span class="pre">1]</span></code> draws the 14th member
+followed by the first, each on its own axis in one figure. Both modes omit
+the mean panel for a numeric selection. Sign alignment and all stored maps
+still use the full cluster.</p>
 <p>Each plotted cluster stores the final signs in <code class="docutils literal notranslate"><span class="pre">topopol</span></code> in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of
 <code class="docutils literal notranslate"><span class="pre">topoall</span></code> holds the signed channel values for one member. The cluster
