@@ -23,6 +23,7 @@ from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_export import pop_export, pop_export_dialog_spec
 from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_expica import pop_expica
+from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_writeeeg import pop_writeeeg, pop_writeeeg_dialog_spec
@@ -455,6 +456,72 @@ def test_imported_bids_dataset_can_be_saved(tmp_path):
     pop_saveset(imported, saved)
     loaded = pop_loadset(saved)
     assert loaded["data"].shape == imported["data"].shape
+
+
+def _bids_electrode_runs():
+    datasets = []
+    for run, cz in ((1, 81.0), (2, 82.0)):
+        eeg = _eeg()
+        eeg.update(subject="S01", session=1, run=run, task="rest")
+        eeg["chanlocs"] = [
+            {"labels": "Fz", "X": 60.0, "Y": 0.0, "Z": 60.0},
+            {"labels": "Cz", "X": 0.0, "Y": 0.0, "Z": cz},
+        ]
+        datasets.append(eeg)
+    return datasets
+
+
+def test_pop_exportbids_keeps_electrode_positions_of_each_run(tmp_path):
+    root = Path(pop_exportbids(_bids_electrode_runs(), tmp_path / "bids"))
+    eeg_dir = root / "sub-S01" / "eeg"
+    assert sorted(path.name for path in eeg_dir.glob("*_electrodes.tsv")) == [
+        "sub-S01_run-1_electrodes.tsv",
+        "sub-S01_run-2_electrodes.tsv",
+    ]
+    assert sorted(path.name for path in eeg_dir.glob("*_coordsystem.json")) == [
+        "sub-S01_run-1_coordsystem.json",
+        "sub-S01_run-2_coordsystem.json",
+    ]
+    for run, cz in ((1, 81.0), (2, 82.0)):
+        with (eeg_dir / f"sub-S01_run-{run}_electrodes.tsv").open(encoding="utf-8", newline="") as stream:
+            positions = {row["name"]: float(row["z"]) for row in csv.DictReader(stream, delimiter="\t")}
+        assert positions["Cz"] == cz
+        eeg_file = eeg_dir / f"sub-S01_task-rest_run-{run}_eeg.set"
+        imported = pop_load_frombids(str(eeg_file), verbose=False)
+        assert imported["chanlocs"][1]["Z"] == cz
+
+
+def test_reference_pop_exportbids_run_electrode_sidecars(eeglab_matlab_engine, tmp_path):
+    engine = eeglab_matlab_engine
+    skip_without_matlab_plugin(engine, "bids_export", "EEG-BIDS")
+    datasets = _bids_electrode_runs()
+    inputs = []
+    for run, eeg in enumerate(datasets, start=1):
+        path = tmp_path / f"input{run}.set"
+        pop_saveset(eeg, str(path))
+        inputs.append(str(path))
+    out = format_history_value(tmp_path / "matlab")
+    engine.eval(
+        f"files = {format_history_value(inputs)}; "
+        "f = struct('file', {files}, 'session', [1 1], 'run', [1 2], 'task', {{'rest' 'rest'}}); "
+        f"bids_export(f, 'targetdir', {out}, 'tInfo', struct('TaskName', 'rest'), "
+        "'pInfo', {'participant_id'; 'S01'});",
+        nargout=0,
+    )
+    python_root = Path(pop_exportbids(datasets, tmp_path / "python"))
+    matlab_dir = tmp_path / "matlab" / "sub-S01" / "eeg"
+    python_dir = python_root / "sub-S01" / "eeg"
+    tsv_names = sorted(path.name for path in matlab_dir.glob("*_electrodes.tsv"))
+    json_names = sorted(path.name for path in matlab_dir.glob("*_coordsystem.json"))
+    assert len(tsv_names) == len(json_names) == 2
+    assert sorted(path.name for path in python_dir.glob("*_electrodes.tsv")) == tsv_names
+    assert sorted(path.name for path in python_dir.glob("*_coordsystem.json")) == json_names
+    for name in tsv_names:
+        assert (python_dir / name).read_bytes() == (matlab_dir / name).read_bytes()
+    for name in json_names:
+        assert json.loads((python_dir / name).read_text(encoding="utf-8")) == json.loads(
+            (matlab_dir / name).read_text(encoding="utf-8")
+        )
 
 
 def test_pop_exportbids_writes_required_sidecars_and_value_column(tmp_path):
@@ -1399,7 +1466,7 @@ def test_export_menu_uses_dialogs(monkeypatch):
 
 
 def test_electrode_basename_strips_task_and_desc():
-    assert _electrode_basename("sub-01_ses-01_task-GoNogo_desc-preproc_run-01") == "sub-01_ses-01"
+    assert _electrode_basename("sub-01_ses-01_task-GoNogo_desc-preproc_run-01") == "sub-01_ses-01_run-01"
     assert _electrode_basename("sub-01_task-oddball") == "sub-01"
 
 
