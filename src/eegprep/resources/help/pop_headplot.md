@@ -17,6 +17,7 @@ figures, com = pop_headplot(
 ```
 
 `typeplot=1` plots ERP latency maps. `typeplot=0` plots component maps.
+In `headplot_setup`, the first channel is 0 in `chaninfo["icachansind"]` and 1 in `plotchans`.
 Negative component indices invert polarity. A spline setup file is required, as
 in EEGLAB:
 
