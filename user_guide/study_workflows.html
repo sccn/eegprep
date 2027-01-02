@@ -860,7 +860,8 @@ across all maps, before interpolation.</p>
 you want to compare. To use the same scale across figures, set
 <code class="docutils literal notranslate"><span class="pre">caxis=[-7,</span> <span class="pre">14]</span></code> in each call. This overrides the measure limits
 (<code class="docutils literal notranslate"><span class="pre">ylim</span></code> for ERPs and spectra, <code class="docutils literal notranslate"><span class="pre">ersplim</span></code> for ERSP, or <code class="docutils literal notranslate"><span class="pre">itclim</span></code> for ITC).
-To hide the bar while keeping the shared scale, pass
+The limits must be two finite increasing values, or the function stops with an
+error. To hide the bar while keeping the shared scale, pass
 <code class="docutils literal notranslate"><span class="pre">topoplotopt={&quot;colorbar&quot;:</span> <span class="pre">&quot;off&quot;}</span></code>.</p>
 <p>For ITC scalp maps and time frequency plots, <code class="docutils literal notranslate"><span class="pre">std_itcplot</span></code> uses the last
 value of <code class="docutils literal notranslate"><span class="pre">itclim</span></code> to set both ends of the color scale. For example,
