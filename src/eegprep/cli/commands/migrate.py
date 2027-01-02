@@ -15,6 +15,7 @@ from eegprep.cli.core import EEGPrepCLIError, output_path
 from eegprep.cli.dataset import load_dataset
 
 
+_TRANSPOSE_PREDECESSOR = re.compile(r"[\w)\]}.']")
 _COMMAND_MAP = {
     "pop_loadset": ("import", 0.9),
     "pop_saveset": ("export", 0.8),
@@ -182,7 +183,16 @@ def convert_script(
     converted_steps = []
     unsupported = []
     input_path = ""
+    block_depth = 0
     for line in lines:
+        if line == "%{":
+            block_depth += 1
+            continue
+        if block_depth:
+            if line == "%}":
+                block_depth -= 1
+            continue
+        line = _strip_matlab_comment(line).strip()
         name = _command_name(line)
         if name is None:
             continue
@@ -236,6 +246,25 @@ def _history_lines(history_text: Any) -> list[str]:
     if history_text is None:
         return []
     return [line.strip() for line in str(history_text).splitlines() if line.strip()]
+
+
+def _strip_matlab_comment(line: str) -> str:
+    quote = ""
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if quote:
+            if char == quote:
+                if line.startswith(quote, index + 1):
+                    index += 1
+                else:
+                    quote = ""
+        elif char == "%" or line.startswith("...", index):
+            return line[:index]
+        elif char == '"' or (char == "'" and (index == 0 or not _TRANSPOSE_PREDECESSOR.match(line[index - 1]))):
+            quote = char
+        index += 1
+    return line
 
 
 def _command_name(line: str) -> str | None:

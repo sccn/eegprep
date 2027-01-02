@@ -243,6 +243,42 @@ def test_migrate_convert_script_reports_best_effort_conversion(tmp_path):
     assert "schema_version: eegprep.pipeline.v1" in output.read_text(encoding="utf-8")
 
 
+def test_migrate_convert_script_ignores_matlab_comments(tmp_path):
+    from eegprep.cli.commands import migrate as migrate_cli
+
+    script = tmp_path / "pipeline.m"
+    script.write_text(
+        "\n".join(
+            [
+                "% EEG = pop_reref(EEG, []);",
+                "EEG = pop_loadset(\"sub%01.set\"); % pop_foo(EEG)",
+                "%{",
+                "EEG = pop_runica(EEG);",
+                "  %{",
+                "  EEG = pop_epoch(EEG);",
+                "  %}",
+                "EEG = pop_iclabel(EEG);",
+                "%}",
+                "EEG = pop_resample(EEG, 128); % was 256",
+                "label = 'it''s 50%'; EEG = pop_eegfiltnew(EEG, 1, []); ... pop_bar(EEG)",
+                "data = EEG.data'; % pop_subcomp(EEG)",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    payload = migrate_cli.convert_script(script)
+
+    assert payload["converted_steps"] == [
+        {"name": "load", "path": "sub%01.set"},
+        {"name": "resample", "freq": 128.0},
+        {"name": "filter", "raw": "label = 'it''s 50%'; EEG = pop_eegfiltnew(EEG, 1, []);"},
+    ]
+    assert payload["unsupported_commands"] == []
+    assert payload["pipeline"]["input"]["path"] == "sub%01.set"
+    assert [step["name"] for step in payload["pipeline"]["steps"]] == ["resample", "filter"]
+
+
 def _eeg() -> dict:
     eeg = eeg_emptyset()
     eeg.update(
