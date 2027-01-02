@@ -1,0 +1,2 @@
+When you explicitly retain every ICA component, ``pop_subcomp`` now reports
+that all components were retained instead of saying none were specified.

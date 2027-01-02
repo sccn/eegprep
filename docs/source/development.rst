@@ -309,7 +309,10 @@ maximum p-value residuals are approximately ``6.07e-18``, ``2.78e-17``,
 matching the hybrid failures. These are retained reference fixture/platform
 discrepancies, not established EEGPrep defects. The original tolerances and
 failing assertions remain unchanged. The Python backend now runs the same
-fixtures. Cases 31-78 match, including the seeded resampling arrays. Every
+fixtures. Cases 6 and 27 to 30 predate `sccn/eeglab#1098 <https://github.com/sccn/eeglab/pull/1098>`_,
+so the Python backend puts the row effect first when comparing them until
+the new recording tracked in `sccn/eeglab_tests#25 <https://github.com/sccn/eeglab_tests/issues/25>`_
+is pinned. Cases 31-78 match, including the seeded resampling arrays. Every
 fixture input is double. Cases 1, 2, and 7-14 are t-tests. On the Python
 backend their statistic tolerance is ``n * eps``, where ``eps`` is float64
 machine epsilon and ``n`` is the accumulation length: the case count of the
@@ -737,7 +740,7 @@ or ``master`` from an ``agent/`` branch in this repository:
 * Python 3.12 on Ubuntu with MATLAB and Python 3.12 on Windows
 
 Other pull requests, including forks, also run the long checks. These cover
-Python 3.13 on Ubuntu, Python 3.12 on macOS, the E1 report and Pyodide.
+Python 3.13 on Ubuntu, Python 3.12 on macOS and Pyodide.
 Pushes to ``develop`` and ``master`` and the nightly run on ``develop``
 at 09:17 UTC run both sets except pre-commit.
 
@@ -745,9 +748,15 @@ To run the long checks and lint on a branch, use
 ``gh workflow run test.yml --ref <branch>``. The separate EEGLAB reference
 workflow runs on request with up to three shards at once.
 
-Tests, documentation, EEGLAB reference, lean wheel and synced release dry
-runs start with a **CI turn** job. For agent branches in this repository,
-it uses the ``agent-ci`` environment. Once reviewer protection is enabled,
+The AMICA comparison runs separately on macOS. It compares pAMICA with
+AMICA on pull requests and pushes to ``develop`` or ``master`` that change
+paths listed in ``.github/workflows/amica-comparison.yml``.
+
+Tests, documentation, EEGLAB reference, AMICA comparison, lean wheel and
+synced release dry runs start with a **CI turn** job. For agent branches
+in this repository, it uses the ``agent-ci`` environment. Before adding a
+reviewer, include ``amica-comparison.yml`` in the orchestrator's ``[ci]``
+workflows list so it can release the comparison. Once protection is enabled,
 the orchestrator releases checks for at most two agent pull requests at
 a time. Without that protection the gate passes immediately. Forks and
 other branches bypass the queue.

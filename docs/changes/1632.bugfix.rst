@@ -1,0 +1,3 @@
+``pop_loadset`` now reports an incomplete ``.set`` file when a flat MAT v6 or v7
+dataset contains ``times`` but lacks ``chanlocs`` or ``event``. The error names
+the file and the missing fields.

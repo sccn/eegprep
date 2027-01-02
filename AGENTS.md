@@ -116,7 +116,7 @@ Do not write comments that restate the code. Comments are only allowed to explai
   - Full suite: `uv run pytest tests`
   - No MATLAB locally: `EEGPREP_SKIP_MATLAB=1 uv run pytest tests`
 - The EEGLAB reference suite is the tests that use the `eeglab_backend` or `eeglab_matlab_engine` fixtures. Do not run it on every change or iteration. Those tests stay deselected unless `--eeglab-backend` is passed (`tests/conftest.py`).
-- On the final commit of an agent PR that changes any path below, run the long checks with `gh workflow run test.yml --ref <branch>` and report the result in the PR. These include the pAMICA and AMICA comparison and the Pyodide ICA benchmark. The EEGLAB reference requirements below still apply.
+- On the final commit of an agent PR that changes any path below, run the long checks with `gh workflow run test.yml --ref <branch>` and report the result in the PR. These include the Pyodide ICA benchmark. The separate pAMICA and AMICA comparison runs automatically for changes matching the paths in `.github/workflows/amica-comparison.yml`. The EEGLAB reference requirements below still apply.
   - GUI, ICLabel and browser tools: `src/eegprep/functions/guifunc/`, `src/eegprep/plugins/ICLabel/`, `tools/iclabel/`, `tools/pyodide/`.
   - In `src/eegprep/functions/popfunc/`: `pop_runica.py`, `eeg_runica.py`, `eeg_pamica.py`, `eeg_amica.py`, `eeg_picard.py`, `_ica_utils.py`, `_pop_utils.py`, `eeg_decodechan.py`.
   - In `src/eegprep/functions/sigprocfunc/`: `run*ica*.py`, `_runica_variants.py`, `ica_helpers.py`, `jader.py`, `sobi.py`, `__init__.py`.
