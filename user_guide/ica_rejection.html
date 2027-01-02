@@ -702,8 +702,10 @@ rejection marks. With full rank ICA, only rounding changes the data
 (about 0.000061 µV at most on the cleaned sample <code class="docutils literal notranslate"><span class="pre">eeglab_data.set</span></code>).
 With fewer components than channels, reconstruction removes any signal the
 components cannot represent, just as it does when a component is flagged.
-Explicitly listing every component with <code class="docutils literal notranslate"><span class="pre">keepcomp=1</span></code> leaves the dataset
-unchanged in EEGPrep and raises an error in EEGLAB.</p>
+If you list every component with <code class="docutils literal notranslate"><span class="pre">keepcomp=1</span></code>, <code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code> warns that all
+components were retained, leaves the data unchanged, and returns an empty
+history command when <code class="docutils literal notranslate"><span class="pre">return_com=True</span></code>. The development version of EEGLAB
+does the same since December 27, 2026. Earlier versions raise an error.</p>
 <p><code class="docutils literal notranslate"><span class="pre">pop_iclabel</span></code> stores class probabilities in
 <code class="docutils literal notranslate"><span class="pre">EEG[&quot;etc&quot;][&quot;ic_classification&quot;][&quot;ICLabel&quot;][&quot;classifications&quot;]</span></code>. The class
 order is Brain, Muscle, Eye, Heart, Line Noise, Channel Noise, and Other.</p>

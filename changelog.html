@@ -578,6 +578,8 @@ the highpass output (HP), excluding flat channels and channels removed
 on earlier calls. (#1791)</p></li>
 <li><p>Parametric <code class="docutils literal notranslate"><span class="pre">statcond</span></code> tests with <code class="docutils literal notranslate"><span class="pre">alpha</span></code> now return a significance mask
 without a confidence interval instead of raising an error. (#1789)</p></li>
+<li><p>When you explicitly retain every ICA component, <code class="docutils literal notranslate"><span class="pre">pop_subcomp</span></code> now reports
+that all components were retained instead of saying none were specified. (#1788)</p></li>
 <li><p>For unequal group sizes, <code class="docutils literal notranslate"><span class="pre">anova1_cell</span></code> and unpaired <code class="docutils literal notranslate"><span class="pre">statcond</span></code> now return
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code> for F when every observation across all groups is identical.
 The parametric p-value is also <code class="docutils literal notranslate"><span class="pre">NaN</span></code>. Previously, rounding could make
