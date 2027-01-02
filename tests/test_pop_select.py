@@ -16,6 +16,7 @@ from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.popfunc.pop_subcomp import pop_subcomp
 from eegprep.functions.popfunc.pop_epoch import pop_epoch
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg
 
@@ -1042,7 +1043,8 @@ def test_epoch_crop_uses_each_trials_time_zero(window, first, last, latencies):
     # EEGLAB issue 1107 tracks the one-sample shift in trial 1.
     expected = data[:, first - 1 : last, 1:]
     np.testing.assert_array_equal(out["data"][:, :, 1:], expected)
-    np.testing.assert_array_equal(out["icaact"][:, :, 1:], expected)
+    # Each identity projection has RMS sqrt(1/2) across the two channels.
+    np.testing.assert_array_equal(out["icaact"][:, :, 1:], expected * np.sqrt(0.5))
     assert [ev["epoch"] for ev in out["event"][1:]] == [2, 3]
     assert [ev["latency"] for ev in out["event"][1:]] == latencies
 
@@ -1248,12 +1250,20 @@ def test_nochannel_icaact_matches_matlab(eeglab_matlab_engine, tmp_path):
     eeglab_matlab_engine.eval(
         f"E = pop_select(pop_loadset('{_matlab_literal(path)}'), 'trial', 1:20); "
         "M = pop_select(E, 'nochannel', {'FPz'}); icaact = M.icaact; "
-        f"save('{_matlab_literal(mat_path)}', 'icaact', '-v7'); clear E M icaact;",
+        "H = pop_select(M, 'time', [0 0.5]); cropped = H.icaact; "
+        "S = pop_subcomp(H, [1 2], 0); cleaned = S.data; "
+        f"save('{_matlab_literal(mat_path)}', 'icaact', 'cropped', 'cleaned', '-v7'); "
+        "clear E M H S icaact cropped cleaned;",
         nargout=0,
     )
     eeg = pop_select(pop_loadset(str(path)), trial=list(range(1, 21)))
     selected = pop_select(eeg, nochannel=["FPz"])
-    np.testing.assert_allclose(selected["icaact"], scipy.io.loadmat(mat_path)["icaact"], rtol=0, atol=1e-4)
+    reference = scipy.io.loadmat(mat_path)
+    np.testing.assert_allclose(selected["icaact"], reference["icaact"], rtol=0, atol=1e-4)
+    cropped = pop_select(selected, time=[0, 0.5])
+    np.testing.assert_allclose(cropped["icaact"], reference["cropped"], rtol=0, atol=1e-4)
+    cleaned = pop_subcomp(cropped, [1, 2], 0)
+    np.testing.assert_allclose(cleaned["data"], reference["cleaned"], rtol=0, atol=1e-4)
 
 
 def test_pop_select_nochannel_keeps_unrescaled_sliced_icawinv():

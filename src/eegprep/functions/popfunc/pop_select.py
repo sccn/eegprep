@@ -501,8 +501,9 @@ def _pop_select_apply(EEG, **kwargs):
             old_pnts = pnts
             EEG['pnts'] = data.shape[1]
             pnts = EEG['pnts']
-            if _has_content(EEG.get('icaact')):
-                EEG['icaact'] = EEG['icaact'][crop]
+            # EEGLAB leaves the old sample count in icaact, triggering RMS scaling in eeg_checkset.
+            if pnts != old_pnts:
+                EEG['icaact'] = np.array([])
 
             if _has_content(EEG.get('event')):
                 lim1 = tmin * srate
