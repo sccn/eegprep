@@ -166,6 +166,14 @@ def _dataset_name_key(item: Mapping[str, Any]) -> str:
     return "" if _empty_value(item.get("setname")) else str(item.get("setname"))
 
 
+def _dataset_metadata(item: Mapping[str, Any]) -> dict[str, str]:
+    return {
+        field: str(_normalize_optional_number(item.get(field)))
+        for field in SUMMARY_FIELDS
+        if not _empty_value(item.get(field))
+    }
+
+
 def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]) -> list[int | None]:
     """Return the 0-based ``existing`` row index for each non-empty slot, or ``None`` when new."""
     occupied = [(slot_idx, slot) for slot_idx, slot in enumerate(slots) if slot]
@@ -204,6 +212,48 @@ def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]
     for name in dict.fromkeys(slot_names[pos] for pos in unmatched):
         ds_positions = [pos for pos in unmatched if slot_names[pos] == name]
         row_indices = sorted(idx for idx in free if row_names[idx] == name)
+        if not by_slot and 0 < len(row_indices) < len(ds_positions):
+            metadata = {pos: _dataset_metadata(occupied[pos][1]) for pos in ds_positions}
+            candidates = []
+            generated_in_place = set()
+            for row_idx in row_indices:
+                row = _dataset_metadata(existing[row_idx])
+                eligible = [pos for pos in ds_positions if not (slot_paths[pos] and row_paths[row_idx])]
+                exact = [pos for pos in eligible if metadata[pos] == row]
+                subject = row.pop("subject", None)
+                generated = [pos for pos in eligible if subject == f"S{pos + 1}" and metadata[pos] == row]
+                if exact:
+                    # A new subject can match a generated code without proving that the row moved.
+                    if any(own_rows[pos] == row_idx for pos in generated):
+                        generated_in_place.add(row_idx)
+                    candidates.append(exact)
+                    continue
+                # A generated subject cannot break a tie on the remaining fields,
+                # including a tie with a recording whose subject was edited.
+                partial = [pos for pos in eligible if row and row.items() <= metadata[pos].items()]
+                candidates.append(partial if generated else [])
+
+            # Appending or refilling can only shift a row forward by up to the number of new datasets.
+            extra = len(ds_positions) - len(row_indices)
+            moved = any(
+                row_idx not in generated_in_place
+                and any(ds_positions[i] <= pos <= ds_positions[i + extra] for pos in options)
+                and all(own_rows[pos] != row_idx for pos in options)
+                for i, (row_idx, options) in enumerate(zip(row_indices, candidates))
+            )
+            if not moved:
+                continue
+            positions = [options[0] for options in candidates if len(options) == 1]
+            if len(positions) != len(row_indices) or positions != sorted(set(positions)):
+                raise ValueError(
+                    f"Cannot match STUDY.datasetinfo rows for setname {name!r}. "
+                    "Subject, condition, group, session and run do not distinguish the datasets. "
+                    "Give the newly loaded dataset a different setname or rebuild the STUDY with pop_study."
+                )
+            for pos, row_idx in zip(positions, row_indices):
+                matched[pos] = row_idx
+                free.remove(row_idx)
+            continue
         if not row_indices or len(ds_positions) != len(row_indices):
             continue
         if (any(not slot_paths[pos] for pos in ds_positions) or any(not row_paths[idx] for idx in row_indices)) and all(

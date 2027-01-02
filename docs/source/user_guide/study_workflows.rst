@@ -668,6 +668,13 @@ dataset on the next STUDY check or edit. Removing datasets directly from
 ``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
 to its row, for example unsaved datasets with the same ``setname``, or a
 dataset saved under another path since the STUDY was last checked.
+When you refill a deleted slot, EEGPrep uses subject, condition, group, session
+and run to distinguish unsaved datasets with the same ``setname``. EEGPrep
+may rely on position when these fields are empty or identical, or when
+subject codes are missing and the other fields match. A refilled slot can
+then inherit another dataset's STUDY edits or trial labels. Give these
+datasets distinct names. If EEGPrep detects that a row has moved but cannot
+match all rows unambiguously, it raises a ``ValueError``.
 
 A condition, group, session or run cleared in the STUDY stays empty, even
 if you later set it in the loaded dataset. Use ``std_editset`` or the STUDY

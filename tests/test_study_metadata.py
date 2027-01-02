@@ -1062,6 +1062,173 @@ def test_std_checkset_raises_on_ambiguous_unsaved_datasets_after_direct_delete()
         std_checkset(study, alleeg)
 
 
+@pytest.fixture
+def same_name_datasets():
+    datasets = []
+    for index in range(1, 5):
+        eeg = create_test_eeg(n_channels=4, n_samples=20, n_trials=2)
+        eeg.update(setname="same", filename="", subject=f"S{index}", condition=f"c{index}")
+        for epoch in eeg["epoch"]:
+            epoch["recording"] = index
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets[:3], name="Same name")
+    return study, alleeg, datasets[3]
+
+
+def test_std_checkset_refills_same_name_slot(same_name_datasets):
+    study, alleeg, new = same_name_datasets
+    alleeg, _ = pop_delset(alleeg, [1])
+    study, _ = std_checkset(study, alleeg)
+    alleeg[0] = new
+
+    checked, _ = std_checkset(study, alleeg)
+
+    rows = [(row["subject"], row["condition"]) for row in checked["datasetinfo"]]
+    assert rows == [("S4", "c4"), ("S2", "c2"), ("S3", "c3")]
+
+
+@pytest.mark.parametrize("subjects", [("S1", ""), ("", "S1")])
+def test_std_checkset_append_keeps_trials_with_generated_subject(same_name_datasets, subjects):
+    _, alleeg, _ = same_name_datasets
+    for eeg, subject in zip(alleeg, (*subjects, "S2")):
+        eeg.update(subject=subject, condition="")
+    study, existing = pop_study(None, alleeg[:2])
+
+    checked, _ = std_checkset(study, [*existing, alleeg[2]])
+
+    assert [row["trialinfo"][0]["recording"] for row in checked["datasetinfo"]] == [1, 2, 3]
+
+
+def test_std_checkset_append_after_edit_duplicates_subject(same_name_datasets):
+    _, alleeg, _ = same_name_datasets
+    for eeg, subject in zip(alleeg, ("S1", "S9", "S2")):
+        eeg.update(subject=subject, condition="a")
+    study, existing = pop_study(None, alleeg[:2])
+    study, existing = std_editset(study, existing, commands=["index", 2, "subject", "S1"], updatedat="off")
+
+    checked, _ = std_checkset(study, [*existing, alleeg[2]])
+
+    rows = checked["datasetinfo"]
+    assert [row["subject"] for row in rows] == ["S1", "S1", "S2"]
+    assert [row["trialinfo"][0]["recording"] for row in rows] == [1, 2, 3]
+
+
+def test_std_checkset_append_after_compaction_duplicates_subject(same_name_datasets):
+    _, alleeg, new = same_name_datasets
+    for eeg, subject in zip(alleeg, ("S3", "S5", "")):
+        eeg.update(subject=subject, condition="a")
+    study, alleeg = pop_study(None, alleeg)
+    alleeg, _ = pop_delset(alleeg, [2])
+    study, alleeg = std_checkset(study, alleeg)
+    new.update(subject="S6", condition="b")
+
+    checked, _ = std_checkset(study, [*alleeg, new])
+
+    rows = checked["datasetinfo"]
+    assert [row["subject"] for row in rows] == ["S3", "S3", "S6"]
+    assert [row["trialinfo"][0]["recording"] for row in rows] == [1, 3, 4]
+
+
+def test_std_checkset_append_keeps_identical_datasets_in_order(same_name_datasets):
+    _, alleeg, new = same_name_datasets
+    for eeg in [*alleeg, new]:
+        eeg.update(subject="", condition="a")
+    study, alleeg = pop_study(None, alleeg)
+    alleeg, _ = pop_delset(alleeg, [1])
+    study, alleeg = std_checkset(study, alleeg)
+    alleeg.append(new)
+
+    checked, _ = std_checkset(study, alleeg)
+
+    assert [row["trialinfo"][0]["recording"] for row in checked["datasetinfo"]] == [2, 3, 4]
+
+
+def test_std_checkset_refill_preserves_generated_subjects(same_name_datasets):
+    _, alleeg, new = same_name_datasets
+    for eeg in alleeg:
+        eeg["subject"] = ""
+    study, alleeg = pop_study(None, alleeg)
+    alleeg, _ = pop_delset(alleeg, [1])
+    study, _ = std_checkset(study, alleeg)
+    alleeg[0] = new
+
+    checked, _ = std_checkset(study, alleeg)
+
+    rows = checked["datasetinfo"]
+    assert [(row["subject"], row["condition"]) for row in rows] == [("S4", "c4"), ("S2", "c2"), ("S3", "c3")]
+    assert [row["trialinfo"][0]["recording"] for row in rows] == [4, 2, 3]
+
+
+@pytest.mark.parametrize(("subject", "condition"), [("S1", ""), ("", "c2")])
+def test_std_checkset_refill_keeps_trials_with_exact_match(same_name_datasets, subject, condition):
+    study, alleeg, new = same_name_datasets
+    for eeg, row in zip(alleeg, study["datasetinfo"]):
+        eeg["subject"] = row["subject"] = "S1"
+    alleeg, _ = pop_delset(alleeg, [1])
+    study, _ = std_checkset(study, alleeg)
+    new.update(subject=subject, condition=condition)
+    alleeg[0] = new
+
+    checked, _ = std_checkset(study, alleeg)
+
+    rows = checked["datasetinfo"]
+    assert [(row["subject"], row["condition"]) for row in rows] == [("S1", condition), ("S1", "c2"), ("S1", "c3")]
+    assert [row["trialinfo"][0]["recording"] for row in rows] == [4, 2, 3]
+
+
+def test_std_checkset_rejects_duplicate_match_after_refill(same_name_datasets):
+    study, alleeg, new = same_name_datasets
+    alleeg, _ = pop_delset(alleeg, [1])
+    study, _ = std_checkset(study, alleeg)
+    new.update(subject="S2", condition="c2")
+    alleeg[0] = new
+
+    with pytest.raises(ValueError, match="same"):
+        std_checkset(study, alleeg)
+
+
+@pytest.mark.parametrize(("index", "edit", "subject"), [(2, "X", ""), (3, "X", ""), (2, "X", "X"), (3, "S4", "")])
+def test_std_checkset_append_keeps_study_only_edit_and_trials(same_name_datasets, index, edit, subject):
+    study, alleeg, new = same_name_datasets
+    study, alleeg = std_editset(study, alleeg, commands=["index", index, "subject", edit], updatedat="off")
+    new.update(subject=subject, condition=f"c{index}")
+    alleeg.append(new)
+
+    checked, _ = std_checkset(study, alleeg)
+
+    rows = checked["datasetinfo"]
+    assert [row["trialinfo"][0]["recording"] for row in rows] == [1, 2, 3, 4]
+    assert rows[index - 1]["subject"] == edit
+    assert rows[-1]["subject"] == (subject or "S4")
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_std_checkset_appends_same_name_dataset(same_name_datasets, compact):
+    study, alleeg, new = same_name_datasets
+    if compact:
+        alleeg, _ = pop_delset(alleeg, [1])
+        study, alleeg = std_checkset(study, alleeg)
+        study["datasetinfo"][0]["subject"] = "X"
+    alleeg.append(new)
+
+    checked, _ = std_checkset(study, alleeg)
+
+    rows = [(row["subject"], row["condition"]) for row in checked["datasetinfo"]]
+    first = [("X", "c2")] if compact else [("S1", "c1"), ("S2", "c2")]
+    assert rows == first + [("S3", "c3"), ("S4", "c4")]
+
+
+def test_std_checkset_rejects_ambiguous_same_name_refill(same_name_datasets):
+    study, alleeg, new = same_name_datasets
+    alleeg, _ = pop_delset(alleeg, [1])
+    study, _ = std_checkset(study, alleeg)
+    study["datasetinfo"][0]["subject"] = "X"
+    alleeg[0] = new
+
+    with pytest.raises(ValueError, match="same"):
+        std_checkset(study, alleeg)
+
+
 def test_std_checkset_keeps_row_metadata_when_a_file_is_renamed():
     study, alleeg = pop_study(
         None,
