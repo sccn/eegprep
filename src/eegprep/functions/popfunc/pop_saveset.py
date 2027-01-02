@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 import scipy.io
+from numpy.lib.recfunctions import drop_fields
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.storage import (
@@ -24,7 +25,7 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
-from eegprep.functions.miscfunc.matlab_inputs import struct_records
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty, struct_records
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
@@ -600,6 +601,17 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     }
 
     eeglab_dict['chaninfo']['icachansind'] = eeglab_dict['icachansind']
+
+    # eeg_checkchanlocs.m:111 also removes urchan from the excluded channels.
+    chaninfo = eeglab_dict['chaninfo']
+    if (
+        'urchanlocs' in EEG
+        and is_matlab_empty(eeglab_dict['urchanlocs'])
+        and not is_matlab_empty(eeglab_dict['chanlocs'])
+    ):
+        nodatchans = chaninfo.get('nodatchans')
+        if isinstance(nodatchans, np.ndarray) and 'urchan' in (nodatchans.dtype.names or ()):
+            chaninfo['nodatchans'] = drop_fields(nodatchans, 'urchan', usemask=False)
 
     # urchan is 0-based in memory. A structured chanlocs record compares
     # ``'urchan' in record`` against field values, which raises when a field is itself a struct.

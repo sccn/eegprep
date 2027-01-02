@@ -126,6 +126,10 @@ Practical rules:
   a missing epoch or NaN pass this check.
   It then sorts the events by ``epoch``, with NaN after numbered epochs, and by
   ``latency``.
+* When ``chanlocs`` has entries and ``urchanlocs`` exists but is empty,
+  ``pop_saveset`` omits ``urchan`` from excluded channels in
+  ``chaninfo.nodatchans``. A dataset without an ``urchanlocs`` field keeps it.
+  The excluded channels in memory stay unchanged.
 * Deleting a dataset empties its ``ALLEEG`` slot (an empty ``{}`` entry) instead
   of shifting later datasets down, so the numbers in the Datasets menu,
   ``CURRENTSET``, and the history stay valid, as in EEGLAB. New datasets fill the
