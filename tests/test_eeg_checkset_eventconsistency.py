@@ -433,6 +433,30 @@ class TestEventconsistencyOperations:
             (2, 10.0, 1.0),
         ]
 
+    @pytest.mark.parametrize(
+        ('epochs', 'kept'),
+        [
+            (['1', '1'], []),
+            ([1, 1], ['s1', 's2']),
+            (['1', 1], ['s2']),
+            ([1, '1'], ['s1']),
+            (['12'], []),
+            (['a', np.nan], ['s2']),
+            (['', 1], ['s1', 's2']),
+            ([None, 1], ['s1', 's2']),
+            ([np.nan], ['s1']),
+        ],
+    )
+    def test_single_trial_removes_events_with_text_epoch(self, epochs, kept):
+        EEG = eeg_emptyset()
+        EEG.update(nbchan=1, pnts=100, trials=1, srate=100, xmin=0, xmax=0.99, data=np.zeros((1, 100), np.float32))
+        EEG['event'] = [
+            {'type': f's{index}', 'latency': 10 * index, 'epoch': epoch} for index, epoch in enumerate(epochs, 1)
+        ]
+        checked = eeg_checkset(EEG, 'eventconsistency')
+        assert [event['type'] for event in checked['event']] == kept
+        assert all('epoch' not in event for event in checked['event'])
+
     def test_empty_event_list_stays_empty(self):
         eeg = {'event': [], 'pnts': 10, 'trials': 1}
         _eventconsistency(eeg)
@@ -466,3 +490,33 @@ class TestEventconsistencyOperations:
         selected = durations_of(pop_select(eeg, rmtime=[1, 2]))
         assert selected[0] == 129
         assert set(selected[1:]) == {0}
+
+    @pytest.mark.parametrize('nan_epoch', [np.nan, np.float32('nan')])
+    @pytest.mark.parametrize(
+        ('input_pairs', 'expected_latencies'),
+        [
+            ([(1, 1), (151, None)], [1, 151]),
+            ([(1, 1), (51, None), (151, 1)], [1, 151, 51]),
+        ],
+    )
+    def test_continuous_nan_epoch_sorts_last(self, nan_epoch, input_pairs, expected_latencies):
+        eeg = eeg_emptyset()
+        eeg.update(
+            nbchan=1,
+            srate=100,
+            pnts=1000,
+            trials=1,
+            xmin=0,
+            xmax=9.99,
+            data=np.zeros((1, 1000), np.float32),
+        )
+        eeg['event'] = np.array(
+            [
+                {'type': 'X', 'latency': latency, 'duration': 0, 'epoch': nan_epoch if epoch is None else epoch}
+                for latency, epoch in input_pairs
+            ],
+            dtype=object,
+        )
+        result = eeg_checkset(eeg, 'eventconsistency')
+        assert [ev['latency'] for ev in result['event']] == expected_latencies
+        assert all('epoch' not in ev for ev in result['event'])
