@@ -749,8 +749,12 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         # Files staged in the system temporary directory keep their private mode.
         if set_mode is not None and _same_path(Path(set_tmp).parent, set_target.parent):
             os.chmod(set_tmp, set_mode)
-        if fdt_mode is not None and _same_path(Path(fdt_tmp).parent, fdt_target.parent):
-            os.chmod(fdt_tmp, fdt_mode)
+        if fdt_mode is not None:
+            if _same_path(Path(fdt_tmp).parent, fdt_target.parent):
+                os.chmod(fdt_tmp, fdt_mode)
+            elif isinstance(data_value, np.ndarray) and not data_value.flags.owndata:
+                # A NumPy view can still reference the old offsets in the .fdt we are about to truncate.
+                EEG['data'] = np.array(data_value, copy=True, order="K")
         if save_two_files:
             with _unlocked_sidecar(data_value, fdt_target):
                 _install(fdt_tmp, fdt_target)

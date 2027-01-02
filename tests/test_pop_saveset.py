@@ -891,6 +891,32 @@ def test_saveset_overwrites_writable_files_in_read_only_folder(
 @pytest.mark.skipif(
     os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="directory mode 0o555 is not enforced here"
 )
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("as_array", [False, True])
+def test_saveset_preserves_mapped_slice_in_read_only_folder(saveset_permission_inputs, version, as_array):
+    source, target, _ = saveset_permission_inputs
+    first = _permission_test_dataset(source, 256, "Slice")
+    pop_saveset(first, str(target), version=version, savemode="twofiles")
+    eeg = pop_loadset(str(target), memmap=True)
+    data = np.asarray(eeg["data"]) if as_array else eeg["data"]
+    eeg["data"] = data[:, 10:]
+    eeg["pnts"] -= 10
+    eeg = eeg_checkset(eeg)
+    expected = first["data"][:, 10:].copy()
+
+    target.parent.chmod(0o555)
+    try:
+        for _ in range(2):
+            pop_saveset(eeg, str(target), version=version, savemode="twofiles")
+            np.testing.assert_array_equal(eeg["data"], expected)
+            np.testing.assert_array_equal(pop_loadset(str(target))["data"], expected)
+    finally:
+        target.parent.chmod(0o755)
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="directory mode 0o555 is not enforced here"
+)
 @pytest.mark.parametrize("blocked", ["set", "fdt", "missing_fdt"])
 def test_saveset_refuses_unwritable_or_missing_file_in_read_only_folder(saveset_permission_inputs, blocked):
     source, target, staging = saveset_permission_inputs
