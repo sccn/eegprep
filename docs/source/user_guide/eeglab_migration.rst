@@ -148,7 +148,6 @@ the limits. Cancelling the menu discards its changes.
        indices from ``0`` through ``EEG['nbchan'] - 1``. Subtract 1 from
        EEGLAB channel numbers before passing them to Python, or use labels
        such as ``channel=['Cz', 'Pz']``. Digit strings are labels too.
-       In mixed text such as ``"Cz 1"``, ``1`` is also a label.
        For example, ``rmchannel=["5"]`` removes the channel labeled ``"5"``,
        while ``rmchannel=[5]`` removes the sixth channel.
        The GUI uses one-based numbers
@@ -157,6 +156,10 @@ the limits. Cancelling the menu discards its changes.
        the invalid indices, current count, and both valid ranges. GUI
        errors preserve the entered channel numbers and give the valid
        one-based range.
+   * - ``eeg_decodechan`` text
+     - ``"0 4"`` selects the first and fifth channels by zero-based index.
+       With the default field, ``"Cz 1"`` looks for two channel labels,
+       ``"Cz"`` and ``"1"``.
    * - Globals
      - EEGPrep functions take explicit inputs. The shared console namespace is
        session state, not a hidden global dependency.
