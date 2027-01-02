@@ -257,15 +257,16 @@ def _preproc_dataset(tmp_path):
 
 def test_hashed_metadata_matches_each_final_recording(tmp_path):
     recording, out, options = _preproc_dataset(tmp_path)
-    labels = [ch['labels'] for ch in pop_loadset(recording)['chanlocs'][:8]]
+    eeg = pop_loadset(recording)
+    eeg['data'][3] = 0
+    pop_saveset(eeg, recording)
     bids_preproc(
         recording,
         UseHashes=True,
         SamplingRate=100,
-        Channels=labels,
         EpochEvents=['square'],
         EpochLimits=(-0.2, 0.5),
-        **options,
+        **{**options, 'FlatlineCriterion': 5},
     )
     (epoch_file,) = out.glob('*desc-epoch*_eeg.set')
     first_run = set(out.glob('*.set'))
