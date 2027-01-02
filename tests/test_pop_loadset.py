@@ -95,6 +95,8 @@ def test_pop_loadset_reports_damage_inside_a_full_length_file(tmp_path, kind, st
         (("verbose", "off"), ", 'verbose', 'off'"),
         (("loadmode", "all", "verbose", "off"), ", 'loadmode', 'all', 'verbose', 'off'"),
         (("loadmode", "info"), ", 'loadmode', 'info'"),
+        (("loadmode", 2), ", 'loadmode', 2"),
+        (("loadmode", [1, 2, 3, 7]), ", 'loadmode', [1:3 7] "),
         (("loadmode", None), ""),
         (("loadmode", ""), ""),
     ],
