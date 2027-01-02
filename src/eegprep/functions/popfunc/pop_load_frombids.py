@@ -33,19 +33,7 @@ logger = logging.getLogger(__name__)
 
 
 # bids_importeventfile.m:14 and pop_importbids.m:181 default the type column to value.
-event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code']
-
-
-def _label_column_as_trial_type(events):
-    for name in ("trial_type", "type"):
-        matches = [column for column in events.columns if column.lower() == name]
-        if matches:
-            source = name if name in matches else matches[0]
-            # A spare type field would overwrite the selected labels when extra fields are added.
-            if source != "type":
-                events = events.drop(columns="type", errors="ignore")
-            return events.rename(columns={source: "trial_type"})
-    return events
+event_type_columns = ['value', 'type', 'trial_type', 'event_type', 'HED', 'code']
 
 
 def _event_type_text(value: Any) -> Any:
@@ -72,6 +60,15 @@ def _blank_numeric(numeric_null: Any) -> Any:
     if isinstance(numeric_null, np.ndarray):
         return np.array(numeric_null, copy=True)
     return numeric_null
+
+
+def _find_column(columns, name):
+    """Prefer an exact header, then a unique case-insensitive match."""
+    if name in columns:
+        return name
+    # bids_importeventfile.m:62 matches event types against lowercased headers.
+    matches = [col for col in columns if col.lower() == name.lower()]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _fill_missing_coordinates(chanlocs: Any, numeric_null: Any) -> None:
@@ -132,9 +129,10 @@ def pop_load_frombids(
           EEG file.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
-        types. With ``eventtype="trial_type"``, each file uses ``trial_type``
-        first, then ``type`` if absent, ignoring header case. If no column
-        is specified, the importer infers it.
+        types. By default, try ``value``, then ``type``, then ``trial_type``.
+        An explicit ``trial_type`` uses ``type`` only if ``trial_type`` is absent.
+        Each candidate matches an exact header first, then a unique header
+        differing only in case.
     infer_locations : bool or str or None
         Whether to infer channel locations if necessary from the
         channel labels (if 10-20 labeling system).
@@ -462,8 +460,6 @@ def pop_load_frombids(
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
                 # Parsing onset text directly avoids rounding below a sample boundary before epoching.
                 events = read_bids_table(fo.path, dtype={'onset': str})
-                if eventtype == 'trial_type':
-                    events = _label_column_as_trial_type(events)
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
@@ -509,28 +505,28 @@ def pop_load_frombids(
 
                 # set of column names that we've already carried over into the
                 # event data structure
-                used_columns = list(event_timing_columns)
+                used_columns = set(event_timing_columns)
 
+                type_column = _find_column(events.columns, 'type')
+                has_trial_type = 'trial_type' in events.columns.str.lower()
                 if eventtype:
-                    # restrict to the specified event type only
                     probe_columns = [eventtype]
-                    # bids_importeventfile.m:55 renames a lone type column before it looks for eventtype.
-                    if eventtype != 'type' and 'type' in events and 'trial_type' not in events:
-                        events = events.rename(columns={'type': 'trial_type'})
+                    if eventtype == 'trial_type' and not has_trial_type and type_column is not None:
+                        probe_columns = [type_column]
                 else:
                     probe_columns = event_type_columns
+                    if has_trial_type and type_column is not None and events[type_column].isna().all():
+                        probe_columns = [name for name in event_type_columns if name != 'type']
 
                 for candidate_column in probe_columns:
-                    try:
-                        # preferred column for the event type
-                        ev_types = events[candidate_column].to_numpy()
-                        report['EventSourceColumn'] = candidate_column
-                        EEG['etc']['event_column'] = candidate_column
-                        used_columns.append(candidate_column)
-                        break
-                    except KeyError:
-                        # not found
+                    column = _find_column(events.columns, candidate_column)
+                    if column is None:
                         continue
+                    ev_types = events[column].to_numpy()
+                    report['EventSourceColumn'] = column
+                    EEG['etc']['event_column'] = column
+                    used_columns.update((column, 'type'))
+                    break
                 else:
                     warning(
                         f"Your BIDS file {fo.filename} does not appear to contain "
@@ -542,10 +538,12 @@ def pop_load_frombids(
                     )
                     ev_types = np.full_like(ev_lats, '', dtype=object)
 
+                # Preserve a spare type as in bids_importeventfile.m:55, after recording the original header.
+                if type_column is not None and type_column != column and not has_trial_type:
+                    events = events.rename(columns={type_column: 'trial_type'})
                 ev_types = [_event_type_text(typ) for typ in ev_types]
 
-                # this does not in
-                extra_columns = sorted(set(events.columns) - set(used_columns))
+                extra_columns = sorted(set(events.columns) - used_columns)
                 ev_extra = {col: events[col].to_numpy() for col in extra_columns}
 
                 for col in list(ev_extra):

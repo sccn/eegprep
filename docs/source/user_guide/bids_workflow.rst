@@ -243,11 +243,17 @@ Common loading options:
        ``"append"``, or ``False`` when your dataset needs a different policy.
    * - ``eventtype="value"``
      - Choose the column in ``events.tsv`` that supplies event labels.
-       If you omit ``eventtype``, the importer looks for ``value`` first,
-       then ``trial_type``. If you request a column other than ``type``
-       and the table lacks ``trial_type``, the importer first renames
-       ``type`` to ``trial_type``. This lets ``eventtype="trial_type"`` use
-       those values as labels. If the requested column is still missing,
+       If you omit ``eventtype``, EEGPrep looks for ``value``, then ``type``,
+       then ``trial_type``. If ``value`` is absent and ``type`` contains only
+       ``n/a``, EEGPrep uses ``trial_type`` when available.
+       For each candidate, EEGPrep uses an exact header first, then a unique
+       header that differs only in case. Numeric event codes keep their
+       value, including zero.
+       An explicit ``eventtype="trial_type"`` uses ``type`` only when the file
+       has no ``trial_type`` header. If another column supplies labels, EEGPrep
+       saves a spare ``type`` column as ``trial_type`` only if the file has no
+       ``trial_type`` header. This check ignores case for both headers.
+       If the requested column is missing and no fallback applies,
        labels come from ``type`` when the table contains both ``type`` and
        ``trial_type``. Otherwise the labels are empty.
    * - ``infer_locations=None``

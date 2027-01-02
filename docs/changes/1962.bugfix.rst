@@ -1,0 +1,4 @@
+``pop_load_frombids`` now reads event types from a header such as ``Trial_Type``
+when you request ``trial_type`` and no other header matches.
+Without ``eventtype``, ``Value`` now takes priority over ``trial_type`` and ``type``,
+including when the event code is zero.

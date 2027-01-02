@@ -567,6 +567,158 @@ def test_pop_load_frombids_merge_deduplicates_raw_and_tsv_events(tmp_path: Path)
     _assert_urevent_links(appended)
 
 
+_EVENT_TYPE_CASES = [
+    (
+        "onset\tduration\tTrial_Type\tSample\tlabel\n0.015\t0.015\tD\t3\ta\n0.065\t0\tE\t9\tb\n",
+        "trial_type",
+        "Trial_Type",
+        "label",
+        ["a", "b"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\ttrial_type\tValue\n0.015\t0.015\tX\tD\n0.065\t0\tY\tE\n",
+        None,
+        "Value",
+        "trial_type",
+        ["X", "Y"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tValue\ttype\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        None,
+        "Value",
+        "trial_type",
+        ["X", "Y"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tValue\ttrial_type\n0\t0\t0\tX\n1\t0\t1\tY\n",
+        None,
+        "Value",
+        "trial_type",
+        ["X", "Y"],
+        [0, 1],
+    ),
+    (
+        "onset\tduration\tTrial_Type\ttype\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        "trial_type",
+        "Trial_Type",
+        None,
+        None,
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tValue\ttype\tTrial_Type\n0\t0\tD\tX\tP\n1\t0\tE\tY\tQ\n",
+        None,
+        "Value",
+        "Trial_Type",
+        ["P", "Q"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tValue\tType\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        None,
+        "Value",
+        "trial_type",
+        ["X", "Y"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\tTrial_Type\tType\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        "trial_type",
+        "Trial_Type",
+        "Type",
+        ["X", "Y"],
+        ["D", "E"],
+    ),
+    (
+        "onset\tduration\ttrial_type\ttype\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        None,
+        "type",
+        "trial_type",
+        ["D", "E"],
+        ["X", "Y"],
+    ),
+    (
+        "onset\tduration\tTrial_Type\ttype\n0\t0\tD\tX\n1\t0\tE\tY\n",
+        None,
+        "type",
+        "Trial_Type",
+        ["D", "E"],
+        ["X", "Y"],
+    ),
+    (
+        "onset\tduration\ttrial_type\tTrial_Type\n0.015\t0.015\tD\tX\n0.065\t0\tE\tY\n",
+        "trial_type",
+        "trial_type",
+        "Trial_Type",
+        ["X", "Y"],
+        ["D", "E"],
+    ),
+]
+_EVENT_TYPE_IDS = [
+    "explicit",
+    "default",
+    "spare-type",
+    "zero",
+    "selected-trial",
+    "existing-trial",
+    "mixed-type",
+    "keep-Type",
+    "default-type",
+    "default-type-mixed",
+    "exact",
+]
+
+
+@pytest.mark.parametrize("contents,eventtype,column,extra,values,types", _EVENT_TYPE_CASES, ids=_EVENT_TYPE_IDS)
+def test_pop_load_frombids_event_type_header_case(
+    tmp_path: Path, contents, eventtype, column, extra, values, types
+) -> None:
+    recording = _write_edf_bids_dataset(tmp_path)
+    recording.with_name("sub-01_task-x_events.tsv").write_text(contents)
+    eeg, report = pop_load_frombids(str(recording), eventtype=eventtype, verbose=False, return_report=True)
+    for key in ("event", "urevent"):
+        assert [event["type"] for event in eeg[key]] == types
+        if column != "type":
+            assert all(column not in event for event in eeg[key])
+        assert all(("trial_type" in event) == (extra == "trial_type") for event in eeg[key])
+        if extra:
+            assert [event[extra] for event in eeg[key]] == values
+    assert eeg["etc"]["event_column"] == report["EventSourceColumn"] == column
+
+
+# EEGLAB cannot resolve two headers differing only in case.
+@pytest.mark.parametrize(
+    "contents,eventtype,column,extra", [case[:4] for case in _EVENT_TYPE_CASES[:-1]], ids=_EVENT_TYPE_IDS[:-1]
+)
+def test_event_type_header_case_matches_matlab(
+    tmp_path: Path, eeglab_matlab_engine, contents, eventtype, column, extra
+) -> None:
+    skip_without_matlab_plugin(eeglab_matlab_engine, "bids_importeventfile", "EEG-BIDS")
+    recording = _write_edf_bids_dataset(tmp_path)
+    events = recording.with_name("sub-01_task-x_events.tsv")
+    events.write_text(contents)
+    eeg = pop_load_frombids(str(recording), eventtype=eventtype, verbose=False)
+    output = tmp_path / "events.mat"
+    tsv, mat = (path.as_posix().replace("'", "''") for path in (events, output))
+    option = f", 'eventtype', '{eventtype}'" if eventtype else ""
+    eeglab_matlab_engine.eval(
+        f"EEG = eeg_emptyset; EEG.srate = {EDF_SRATE}; EEG.trials = 1; "
+        f"EEG.data = zeros(2, {EDF_SRATE * EDF_SECONDS}); EEG = eeg_checkset(EEG); "
+        f"EEG = bids_importeventfile(EEG, '{tsv}'{option}); "
+        "event = EEG.event; urevent = EEG.urevent; "
+        f"save('{mat}', 'event', 'urevent', '-v7'); clear EEG event urevent;",
+        nargout=0,
+    )
+    reference = scipy.io.loadmat(output, simplify_cells=True)
+    fields = {"type", "Type", "trial_type", column, extra}
+    for key in ("event", "urevent"):
+        for actual, expected in zip(eeg[key], reference[key], strict=True):
+            assert {k: actual[k] for k in fields if k in actual} == {k: expected[k] for k in fields if k in expected}
+
+
 def test_pop_load_frombids_merge_keeps_events_after_the_last_embedded_event(tmp_path: Path) -> None:
     from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 
