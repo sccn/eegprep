@@ -270,6 +270,31 @@ def test_newtimefbaseln_shared_subject_baselines(baseline_conditions):
     np.testing.assert_array_equal([a, b], originals)
 
 
+@pytest.mark.parametrize("function", [newtimefbaseln, _newtimefbaseln_list])
+@pytest.mark.parametrize(("n", "expected"), [(3, 15), (2, 13.5)])
+def test_newtimefbaseln_disabled_commonbase(function, n, expected, capsys):
+    times = np.array([-100, 0, 100])
+    a = np.arange(1.0, 7.0).reshape((1, 3, 2), order="F")
+    b = np.arange(11.0, 11 + 3 * n).reshape((1, 3, n), order="F")
+    corrected, indices, bases = function(
+        [a.copy(), b.copy()],
+        times,
+        baseline=np.nan,
+        commonbase="on",
+        singletrials="off",
+        powbase=None,
+        basenorm="off",
+        trialbase="off",
+    )
+    assert isinstance(corrected, list) and len(corrected) == 2
+    assert isinstance(bases, list)
+    np.testing.assert_array_equal(corrected[0], a)
+    np.testing.assert_array_equal(corrected[1], b)
+    np.testing.assert_array_equal(indices, [0, 1, 2])
+    np.testing.assert_array_equal(bases, [3.5, expected])
+    assert capsys.readouterr().out == "Computing the mean baseline spectrum\n" * 2
+
+
 def test_newtimefbaseln_single_condition(baseline_conditions):
     times, a, _ = baseline_conditions
     for power in (a, a.tolist()):

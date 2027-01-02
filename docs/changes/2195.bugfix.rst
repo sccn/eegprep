@@ -1,0 +1,1 @@
+Fixed ``newtimefbaseln`` so ``baseline=np.nan`` keeps each condition’s plotting mean and allows different subject counts even with ``commonbase="on"``.
