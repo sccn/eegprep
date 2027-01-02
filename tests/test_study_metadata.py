@@ -9,6 +9,7 @@ from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import _study_for_mat, _write_study_v73, pop_savestudy
@@ -16,6 +17,7 @@ from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.pop_addindepvar import pop_addindepvar
 from eegprep.functions.studyfunc.pop_importgroupvar import pop_importgroupvar
 from eegprep.functions.studyfunc.pop_listfactors import pop_listfactors
+from eegprep.functions.studyfunc.pop_studydesign import pop_studydesign
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_builddesignmat import std_builddesignmat
 from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
@@ -25,6 +27,7 @@ from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
@@ -248,8 +251,6 @@ def test_std_editset_rmclust_and_nonempty_commands_clear_clusters():
 
 
 def test_std_editset_channel_locations_savedat_and_resave(tmp_path):
-    from eegprep.functions.popfunc.pop_loadset import pop_loadset
-
     has_locs = _eeg("has", subject="S01")
     no_locs = _eeg("none", subject="S02")
     no_locs["chanlocs"] = []
@@ -301,6 +302,100 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         std_makedesign(study, alleeg, 1, variable1="filename")
     with pytest.raises(ValueError, match="Cannot select"):
         std_selectdesign(study, alleeg, 3)
+
+
+def test_std_makedesign_keeps_subjects_as_cases():
+    sample = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    datasets = [pop_loadset(str(sample)) for _ in range(2)]
+    datasets[0]["subject"], datasets[1]["subject"] = "S01", "S02"
+    study, alleeg = pop_study(None, datasets, name="sub")
+    result, command = std_makedesign(study, alleeg, 1, variable1="subject", variable2="none", return_com=True)
+    design = result["design"][0]
+    assert design["variable"] == []
+    assert design["cases"] == {"label": "subject", "value": ["S01", "S02"]}
+
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == []
+
+
+def test_std_makedesign_keeps_explicit_trial_subject(epochs):
+    datasets = [
+        dict(epochs, subject=subject, event=[dict(event, subject=subject) for event in epochs["event"]])
+        for subject in ("S01", "S02")
+    ]
+    study, alleeg = pop_study(None, datasets)
+    study, _ = std_maketrialinfo(study, alleeg)
+    result = std_makedesign(study, alleeg, 1, variable1="subject", variable2="none")
+    (variable,) = result["design"][0]["variable"]
+    assert variable["label"] == "subject"
+    assert variable["value"] == ["S01", "S02"]
+
+
+def test_pop_studydesign_reads_trial_subject_of_a_new_study(epochs):
+    datasets = [
+        dict(epochs, subject=subject, event=[dict(event, subject=subject) for event in epochs["event"]])
+        for subject in ("S01", "S02")
+    ]
+    new_study, new_alleeg = pop_study(None, datasets)
+    study, _, command = pop_studydesign(
+        new_study, new_alleeg, 1, variable1="subject", variable2="none", return_com=True
+    )
+    namespace = {
+        "STUDY": new_study,
+        "ALLEEG": new_alleeg,
+        "std_maketrialinfo": std_maketrialinfo,
+        "std_makedesign": std_makedesign,
+    }
+    exec(command, namespace)
+    for result in (study, namespace["STUDY"]):
+        (variable,) = result["design"][0]["variable"]
+        assert (variable["label"], variable["value"]) == ("subject", ["S01", "S02"])
+
+
+@pytest.mark.parametrize(
+    "subjects, options",
+    [(["S01", "S02"], {"values1": ["S01"]}), (["S01", "S02"], {"vartype1": "continuous"}), (["S01"], {})],
+)
+def test_std_makedesign_omits_subject_without_filtering_cases(subjects, options):
+    datasets = [_eeg(subject, subject=subject) for subject in subjects]
+    study, alleeg = pop_study(None, datasets)
+    result = std_makedesign(study, alleeg, 1, variable1="subject", **options)
+    assert result["design"][0]["variable"] == []
+    assert result["design"][0]["cases"]["value"] == subjects
+
+
+def test_std_makedesign_validates_subject_vartype():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01")])
+    with pytest.raises(ValueError, match="vartype"):
+        std_makedesign(study, alleeg, 1, variable1="subject", vartype1="invalid")
+
+
+@pytest.mark.parametrize("first, second", [("subject", "condition"), ("condition", "subject")])
+def test_std_makedesign_omits_subject_and_keeps_condition(first, second):
+    datasets = [_eeg("one", subject="S01", condition="pre"), _eeg("two", subject="S02", condition="post")]
+    study, alleeg = pop_study(None, datasets)
+    result = std_makedesign(study, alleeg, 1, variable1=first, variable2=second)
+    (variable,) = result["design"][0]["variable"]
+    assert variable["label"] == "condition"
+    assert variable["levelindex"] == [1, 2]
+
+
+def test_std_makedesign_default_omits_subject_when_only_subject_varies(tmp_path):
+    sample = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    datasets = []
+    for index, subject in enumerate(("S01", "S02"), start=1):
+        eeg = pop_loadset(str(sample))
+        eeg.update(subject=subject, filename=f"{subject}.set", filepath=str(tmp_path), data=index * eeg["data"])
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets)
+    assert study["design"][0]["variable"] == []
+    assert std_makedesign(study, alleeg, 1)["design"][0]["variable"] == []
+
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on")
+    _, erps, _, _ = std_erpplot(study, alleeg, channels=[1], noplot="on")
+    expected = np.column_stack([eeg["data"][0].mean(axis=1) for eeg in datasets])
+    np.testing.assert_allclose(erps, [expected], atol=1e-5)
 
 
 @pytest.mark.parametrize("designind", [1, 2])
