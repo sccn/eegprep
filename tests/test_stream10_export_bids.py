@@ -942,6 +942,36 @@ def test_import_rejects_zero_before_writing(filtered_bids_root, tmp_path, subjec
     assert not (filtered_bids_root / "derivatives").exists()
 
 
+@pytest.mark.parametrize(("id_prefix", "folder_prefix"), [("S0", "S0"), ("P-", "P-0")])
+def test_import_accepts_participant_folders_named_in_tsv(tmp_path, id_prefix, folder_prefix):
+    root = tmp_path / "bids"
+    root.mkdir()
+    (root / "dataset_description.json").write_text('{"Name": "Rest", "BIDSVersion": "1.8.0"}', encoding="utf-8")
+    (root / "participants.tsv").write_text(f"participant_id\n{id_prefix}1\n{id_prefix}2\n", encoding="utf-8")
+    for index, sample in enumerate((222, 223), start=1):
+        subject = f"{folder_prefix}{index}"
+        folder = root / subject / "eeg"
+        folder.mkdir(parents=True)
+        eeg = _eeg()
+        eeg["data"][0, 0] = sample
+        pop_saveset(eeg, folder / f"{subject}_task-rest_eeg.set")
+
+    _, datasets = pop_importbids(root, outputdir=tmp_path / "output")
+    assert [eeg["data"][0, 0] for eeg in datasets] == [222, 223]
+
+
+@pytest.mark.parametrize("filters", [{}, {"subjects": ["02"]}, {"subjects": [1]}])
+def test_import_rejects_subject_folder_before_writing(tmp_path, filters):
+    subject = _three_task_bids(tmp_path) / "sub-01"
+    (subject / "sub-01_scans.tsv").write_text("filename\neeg/sub-01_task-rest_eeg.set\n", encoding="utf-8")
+    output = tmp_path / "output"
+    with pytest.raises(ValueError, match=r"BIDS root.*sub-\*") as error:
+        pop_importbids(subject, outputdir=output, **filters)
+    assert str(subject) in str(error.value)
+    assert not output.exists()
+    assert not (subject / "derivatives").exists()
+
+
 @pytest.fixture
 def rest_only_bids_root(tmp_path):
     root = tmp_path / "bids"

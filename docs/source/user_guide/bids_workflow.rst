@@ -109,11 +109,22 @@ with ``sub-001``, ``sub-002``, and so on, and ``participants.tsv`` has one
 row per subject. Numeric session and run values are written without padding
 (``ses-1``, ``run-2``), while text labels such as ``"01"`` are kept as they
 are. The export dialog records a command you can run again in
-``eegprep-console``. EEGLAB leaves that history command empty. Importing a
-BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
-``(STUDY, ALLEEG)``. A single file still returns that dataset.
+``eegprep-console``. EEGLAB leaves that history command empty.
+
+For folder imports, select the BIDS root that directly contains the ``sub-*``
+folders or the folders named in the ``participant_id`` column of
+``participants.tsv``. When ``participant_id`` is the first column, the folder
+check also accepts up to three extra zeros after the first dash. For example,
+``P-1`` can match the folder ``P-01``.
+
+Selecting a participant folder such as ``bids_root/sub-01`` raises an error.
+To import the first participant, use
+``pop_importbids("bids_root", subjects=[1])``. The import copies each selected
+dataset into ``derivatives/eeglab`` and returns ``(STUDY, ALLEEG)``. To load
+one recording, pass its EEG file directly to ``pop_importbids``.
 With BIDS metadata enabled, ``EEG["subject"]`` holds the BIDS folder name,
 such as ``sub-02``, and ``EEG["etc"]["BIDS"]["subject"]`` holds the label ``02``.
+
 The import field "Import only the following participant indices" takes 1-based positions in
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``

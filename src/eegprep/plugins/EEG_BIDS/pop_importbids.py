@@ -19,7 +19,7 @@ from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc._study_utils import ensure_study
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
-from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table, read_bids_text
 
 _LABEL_COLUMNS = {"type", "trial_type"}
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
@@ -44,6 +44,11 @@ def pop_importbids(
     **kwargs: Any,
 ) -> Any:
     """Load one or more EEG files from a BIDS dataset.
+
+    Pass the BIDS root that directly contains the ``sub-*`` folders or
+    the participant folders named in ``participants.tsv``.
+    Use ``subjects=[1]`` at the root to select the first participant, or
+    pass a single EEG file to load one recording.
 
     EDF and BDF files are decoded without an optional library, with the
     calibration and events of ``pop_biosig``. TSV sidecars are decoded
@@ -92,10 +97,15 @@ def pop_importbids(
     if output_dir:
         history_options["outputdir"] = output_dir
     study_name = str(study_name or source.name)
-    if source.is_dir() and list_filters.get("subjects"):
-        list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
     if source.is_dir():
         import_optional_dependency("bids", feature="pop_importbids")
+        if not _has_participant_folder(source):
+            raise ValueError(
+                f"pop_importbids: {source} has no participant folders. "
+                "Select the BIDS root containing sub-* folders or folders named in participants.tsv."
+            )
+        if list_filters.get("subjects"):
+            list_filters["subjects"] = _resolve_subject_query(source, list_filters["subjects"])
         files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
     else:
         files = [str(source)]
@@ -470,6 +480,24 @@ def _participant_indices(text: str) -> list[int]:
             )
         indices.append(int(token))
     return indices
+
+
+def _has_participant_folder(source: Path) -> bool:
+    if any(child.is_dir() for child in source.glob("sub-*")):
+        return True
+    table = source / "participants.tsv"
+    if not table.is_file():
+        return False
+    rows = csv.DictReader(read_bids_text(table).splitlines(), delimiter="\t")
+    folders = {child.name for child in source.iterdir() if child.is_dir()}
+    # pop_importbids.m tries up to three extra zeros after the first dash in column one.
+    attempts = 4 if rows.fieldnames and rows.fieldnames[0] == "participant_id" else 1
+    return any(
+        name.replace("-", "-" + "0" * n, 1) in folders
+        for row in rows
+        if (name := row.get("participant_id"))
+        for n in range(attempts)
+    )
 
 
 def _indexed_participants(source: Path) -> list[str]:
