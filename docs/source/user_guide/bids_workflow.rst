@@ -121,7 +121,10 @@ uses that same list, including when the dialog's history command is run again.
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.
 The event type menu lists columns from visible event tables, with ``value``
-first. Quoted column names appear as the importer reads them.
+first. The menu shows one ``trial_type`` choice for ``trial_type`` and ``type``
+in any letter case. Choosing it reads ``trial_type`` from each file or
+``type`` if that file has no ``trial_type`` column.
+Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning
 a subdirectory. EEGPrep applies the same filter at the dataset root, so
 ``onset`` and ``duration`` stay out of the menu at every level. With no event
@@ -255,6 +258,15 @@ A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.
+
+A recognized type name in a channel label overrides the type in
+``channels.tsv``, regardless of case. For example, ``EOG1`` is imported as
+``EOG`` even when listed as ``EEG``. This means that ``bids_preproc`` with
+``OnlyModalities=["EEG"]`` excludes it. A standard electrode label such as
+``Cz`` keeps its assigned type and defaults to ``EEG`` only if the type is missing.
+When the loader looks up missing positions, it searches the shortened label
+described below, so ``Fp1-EOG1`` stays ``EEG``. With existing positions, with lookup
+disabled, or for EGI recordings, the full label counts and ``Fp1-EOG1`` becomes ``EOG``.
 
 Electrode positions end in EEGLAB's ALS frame (``+X`` nose, ``+Y`` left, ``+Z`` up).
 When no unit is given, EEGPrep uses the largest absolute coordinate to guess
@@ -596,3 +608,8 @@ If another program holds a write lock on an optional MATLAB v7.3 stage file
 in ``IntermediateDir``, ``bids_preproc`` keeps the file, logs its path as an
 error and continues processing the recording. To save that stage, close the
 file and run again with ``SkipIfPresent=False``.
+
+If ``bids_preproc`` cannot read an optional stage's ``.set`` or ``.fdt`` file,
+it keeps the stage files, logs the unreadable path as an error and continues
+processing for either value of ``SkipIfPresent``. To save that stage, restore
+read access and run again with ``SkipIfPresent=False``.

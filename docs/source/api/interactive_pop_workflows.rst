@@ -208,6 +208,12 @@ recorded position and samples. If the list also contains channels missing from
 the dataset, both functions use the supplied positions for the full montage
 and interpolate only the missing channels.
 
+When two or more channels supply the reference, ``pop_reref`` stores a space
+after each label in the channel's ``ref`` field, including the last label.
+``EEG['ref']`` holds the same text.
+For example, FPz and EOG1 give ``'FPz EOG1 '``. A single reference channel
+gives just its label, such as ``'EOG1'``.
+
 .. autosummary::
    :toctree: generated/
 
