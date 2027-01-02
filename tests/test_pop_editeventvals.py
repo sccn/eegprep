@@ -6,7 +6,9 @@ from copy import deepcopy
 import numpy as np
 import pytest
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_editeventvals import (
     pop_editeventvals,
     pop_editeventvals_dialog_spec,
@@ -45,6 +47,36 @@ def _epoched_eeg():
         "history": "",
         "saved": "no",
     }
+
+
+@pytest.mark.parametrize(
+    ("options", "types", "latencies", "epochs"),
+    [
+        (("sort", ["type", 0]), ["a", "b", "c"], [221, 121, 21], [3, 2, 1]),
+        (("sort", ["epoch", 1, "latency", 0]), ["a", "b", "c"], [221, 121, 21], [3, 2, 1]),
+        (("sort", ["latency", 1], "delete", 1), ["b", "c"], [121, 21], [2, 1]),
+        (("delete", 1, "sort", ["latency", 1]), ["a", "b"], [221, 121], [3, 2]),
+        (("delete", 1), ["b", "a"], [121, 221], [2, 3]),
+    ],
+)
+def test_command_line_event_order(options, types, latencies, epochs):
+    eeg = eeg_emptyset()
+    eeg.update(nbchan=1, srate=100, pnts=100, trials=3, xmin=-0.2, xmax=0.79, data=np.zeros((1, 100, 3)))
+    eeg["event"] = [
+        {"type": label, "latency": latency, "epoch": epoch}
+        for label, latency, epoch in [("c", 21, 1), ("b", 121, 2), ("a", 221, 3)]
+    ]
+    eeg = eeg_checkset(eeg, "eventconsistency")
+    original_epochs = deepcopy(eeg["epoch"])
+
+    result = pop_editeventvals(eeg, *options)
+    events = result["event"]
+    assert [event["type"] for event in events] == types
+    assert [event["latency"] for event in events] == latencies
+    assert [event["epoch"] for event in events] == epochs
+    if options == ("sort", ["type", 0]):
+        assert isinstance(events, np.ndarray)
+        np.testing.assert_equal(result["epoch"], original_epochs)
 
 
 def test_epoched_latency_display_matches_ms_label():

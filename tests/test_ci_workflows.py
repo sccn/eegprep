@@ -1,8 +1,8 @@
 """Keep the CI and release workflows consistent with the rest of the repository.
 
-No other module reads ``test.yml`` or ``release.yml``. These tests read them as data (and
-``uv.lock`` beside them) so a change that breaks one of the rules below fails here, in the
-fast suite, instead of in a release run or after a secret has already leaked to a job.
+These tests read ``test.yml``, ``release.yml``, ``amica-comparison.yml`` and ``uv.lock``
+as data so a change that breaks one of the rules below fails here, in the fast suite,
+instead of in a CI run or after a secret has already leaked to a job.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
+AMICA_WORKFLOW = WORKFLOWS / "amica-comparison.yml"
 RELEASE_WORKFLOW = WORKFLOWS / "release.yml"
 TEST_WORKFLOW = WORKFLOWS / "test.yml"
 UV_LOCK = REPO_ROOT / "uv.lock"
@@ -60,6 +61,18 @@ def test_release_checks_the_full_precision_network_against_the_report() -> None:
 
 def _test_workflow() -> dict:
     return yaml.safe_load(TEST_WORKFLOW.read_text(encoding="utf-8"))
+
+
+def test_slow_amica_comparison_runs_only_in_its_own_workflow() -> None:
+    test_file = "tests/test_pop_runica_pamica.py"
+    node_id = rf"{re.escape(test_file)}::(\w+)(?=\s|$)"
+    deselected = re.findall(rf"--deselect\s+{node_id}", TEST_WORKFLOW.read_text(encoding="utf-8"))
+    selected = re.findall(rf"\bpytest\s+{node_id}", AMICA_WORKFLOW.read_text(encoding="utf-8"))
+    assert len(selected) == 1
+    assert deselected == selected
+
+    test_source = (REPO_ROOT / test_file).read_text(encoding="utf-8")
+    assert re.search(rf"^def {selected[0]}\(", test_source, re.MULTILINE)
 
 
 def _pyodide_checkout() -> dict:

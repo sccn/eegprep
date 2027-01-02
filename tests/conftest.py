@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import ctypes
 from functools import partial
 import importlib
@@ -12,6 +13,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
@@ -228,6 +230,32 @@ def pytest_addoption(parser):
 def epochs() -> dict:
     """The ICA sample epochs (sample_data/eeglab_data_epochs_ica.set), loaded once per module."""
     return pop_loadset(str(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+
+
+@pytest.fixture(params=["missing", "empty", "no_ica"])
+def epochs_without_ica_indices(epochs, request):
+    eeg = deepcopy(epochs)
+    if request.param == "missing":
+        del eeg["icachansind"]
+    else:
+        eeg["icachansind"] = np.array([], dtype=int)
+    if request.param == "no_ica":
+        for key in ("icaweights", "icasphere", "icawinv", "icaact"):
+            eeg[key] = np.array([])
+        return eeg, np.array([], dtype=int)
+    return eeg, np.arange(epochs["nbchan"])
+
+
+@pytest.fixture
+def subset_ica(epochs):
+    """Recorded epochs with ICA restricted to channels 2 through 32."""
+    eeg = deepcopy(epochs)
+    eeg["icachansind"] = np.arange(1, 32)
+    eeg["icasphere"] = eeg["icasphere"][1:, 1:]
+    eeg["icaweights"] = eeg["icaweights"][:31, :31]
+    eeg["icawinv"] = eeg["icawinv"][1:, :31]
+    eeg["icaact"] = np.array([])
+    return eeg
 
 
 @pytest.fixture
