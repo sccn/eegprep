@@ -284,44 +284,82 @@ def pop_load_frombids(
 
             break
 
-        query_entities = query_for_adjacent_fpath(filename, suffix='electrodes', extension='.tsv')
-        # retrieve the list of all such files
-        elec_file_list = layout_get_lenient(
-            layout,
-            **query_entities,
-            return_type='object',
-            tolerate_missing=('desc', 'task', 'run'),
-            expect_one=True,
-        )
-        if len(elec_file_list) > 1:
-            warning(
-                f"Found multiple BIDS electrode files for {filename}: "
-                f"{', '.join([fo.filename for fo in elec_file_list])}. "
-                f"Using the first one only."
-            )
-            elec_file_list = elec_file_list[:1]
-        for elec_fo in elec_file_list:
+        eeg_recording = query_entities.get('recording')
+
+        def _location_file(source, suffix, extension):
+            query = query_for_adjacent_fpath(source, suffix=suffix, extension=extension)
+            run = query.get('run')
+            missing = bids.layout.Query.NONE
+            if suffix == 'coordsystem':
+                # EEG-BIDS electrodeUnits requires the same space, including an absent label.
+                query.setdefault('space', missing)
+            strict = query.copy()
+            for key in ('recording', 'task', 'run'):
+                strict[key] = [query[key], missing] if key in query else missing
+
+            files = layout_get_lenient(layout, **strict, return_type='object', tolerate_missing=('desc',))
+
+            def priority(candidate):
+                entities = candidate.entities
+                # PyBIDS can equate run-001 and run-1. Prefer the original spelling on a tie.
+                return (
+                    'recording' in entities,
+                    int('task' in entities) + int('run' in entities),
+                    run is not None and str(entities.get('run')) == str(run),
+                )
+
+            if files:
+                best = max(map(priority, files))
+                matches = [file for file in files if priority(file) == best]
+            else:
+                # Keep the table's recording when relaxing task and run. A shared
+                # table inherits the EEG recording constraint for its units.
+                recording = query.get('recording', eeg_recording)
+                if recording is not None:
+                    query['recording'] = [recording, missing]
+                # EEG-BIDS can use another space for orientation only after exhausting the same space.
+                relax = ('desc', 'task', 'run')
+                if suffix == 'coordsystem':
+                    relax += ('space',)
+                matches = layout_get_lenient(
+                    layout,
+                    **query,
+                    return_type='object',
+                    tolerate_missing=relax,
+                    expect_one=True,
+                )
+                if not matches:
+                    return None
+                if recording is not None:
+                    labeled = [file for file in matches if 'recording' in file.entities]
+                    matches = labeled or matches
+                if suffix == 'coordsystem' and matches[0].entities.get('space', missing) != query['space']:
+                    warning(
+                        f"Falling back to {matches[0].filename} for orientation only because its space differs "
+                        f"from {os.path.basename(source)}. Guessing units from the electrode positions."
+                    )
+                else:
+                    warning(
+                        f"Falling back to {matches[0].filename} because no {suffix} file matches "
+                        f"the recording, task and run labels of {os.path.basename(source)}."
+                    )
+
+            if len(matches) > 1:
+                warning(
+                    f"Found multiple BIDS {suffix.removesuffix('s')} files for {source}: "
+                    f"{', '.join(file.filename for file in matches)}. Using the first one only."
+                )
+            return matches[0]
+
+        elec_fo = _location_file(filename, 'electrodes', '.tsv')
+        if elec_fo is not None:
             if verbose:
                 logger.info(f"  applying BIDS electrode locations from {elec_fo.filename}...")
             report['ElectrodesFrom'] = os.path.relpath(elec_fo.path, root)
             elecs = read_bids_table(elec_fo.path, text_columns=('name',))
 
-            query_entities = query_for_adjacent_fpath(elec_fo.path, suffix='coordsystem', extension='.json')
-            coordsystem_file_list = layout_get_lenient(
-                layout,
-                **query_entities,
-                return_type='object',
-                tolerate_missing=('desc', 'task', 'run', 'space'),
-                expect_one=True,
-            )
-            if len(coordsystem_file_list) > 1:
-                warning(
-                    f"Found multiple BIDS coordsystem files for {elec_fo.filename}: "
-                    f"{', '.join([fo.filename for fo in coordsystem_file_list])}. "
-                    f"Using the first one only."
-                )
-                coordsystem_file_list = coordsystem_file_list[:1]
-            if not coordsystem_file_list:
+            coordsystem_fo = _location_file(elec_fo.path, 'coordsystem', '.json')
+            if coordsystem_fo is None:
                 # if it's a .set study, then we assume ALS for the chanlocs, otherwise RAS
                 coord_system = 'ALS' if ext == '.set' else 'RAS'
                 coord_units = 'guess'
@@ -331,20 +369,16 @@ def pop_load_frombids(
                     f"system {coord_system!r} and guessing units from the data."
                 )
             else:
-                for coordsystem_fo in coordsystem_file_list:
-                    if verbose:
-                        logger.info(f"  applying BIDS coordsystem from {coordsystem_fo.filename}...")
-                    report['CoordsystemFrom'] = os.path.relpath(coordsystem_fo.path, root)
-                    content = read_bids_json(coordsystem_fo.path)
-                    EEG['etc']['BIDSCoordsystem'] = content
-                    coord_system_name = content.get('EEGCoordinateSystem')
-                    coord_system = bids_coordsystem_orientation(content)  # None: no orientation to read
-                    coord_units = content.get(
-                        'EEGCoordinateUnits', 'guess'
-                    ).lower()  # default to 'guess' if not specified
-                    if coord_units == 'n/a':
-                        coord_units = 'guess'
-                    break
+                if verbose:
+                    logger.info(f"  applying BIDS coordsystem from {coordsystem_fo.filename}...")
+                report['CoordsystemFrom'] = os.path.relpath(coordsystem_fo.path, root)
+                content = read_bids_json(coordsystem_fo.path)
+                EEG['etc']['BIDSCoordsystem'] = content
+                coord_system_name = content.get('EEGCoordinateSystem')
+                coord_system = bids_coordsystem_orientation(content)  # None: no orientation to read
+                coord_units = content.get('EEGCoordinateUnits', 'guess').lower()  # default to 'guess' if not specified
+                if coord_units == 'n/a' or coordsystem_fo.entities.get('space') != elec_fo.entities.get('space'):
+                    coord_units = 'guess'
 
             # guess the coordinate units if not specified
             coords = np.stack((elecs['x'].to_numpy(), elecs['y'].to_numpy(), elecs['z'].to_numpy()), axis=1)

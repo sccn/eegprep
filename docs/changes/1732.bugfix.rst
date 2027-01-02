@@ -1,0 +1,6 @@
+``pop_load_frombids`` and ``pop_importbids`` now prefer the recording's
+electrode table, then a shared table, even without ``channels.tsv``.
+They warn when they fall back to a file with unmatched labels.
+When no space matches, they can use another space for the axes only
+and infer units from the positions. Recording labels cannot conflict
+with the EEG file or the selected table.

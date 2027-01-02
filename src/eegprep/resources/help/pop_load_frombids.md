@@ -40,6 +40,27 @@ the importer first renames `type` to `trial_type`. This lets
 is still missing, labels come from `type` when the table contains both
 `type` and `trial_type`. Otherwise the labels are empty.
 
+With `bidschanloc=True`, a `recording-head` file uses its own
+`electrodes.tsv` if available, then a shared table. The selected table
+determines which `coordsystem.json` applies. A head table prefers a head
+JSON file, then a shared one. A shared table prefers a shared JSON file.
+The importer first looks for a JSON file with the table's `space` label
+or with no label if the table has none. If only another space is available,
+it warns, uses that file for the axes and infers units from the positions.
+The importer prefers a matching recording label, then the most matching
+task and run labels.
+
+If no match or shared file exists, the importer can use a file for a
+different task or run. It can also use a labeled file when the source
+has no recording label. Among fallback files, a matching recording still
+takes priority over a shared file. A warning names the file used.
+A head recording never takes positions or units from a file labeled
+`recording-arm`. A labeled table never takes units from another recording.
+
+If no compatible table exists or `bidschanloc=False`, the recording keeps
+its embedded positions. Without a compatible JSON file, the importer warns
+and tries to infer units. It keeps the embedded positions if inference fails.
+
 BIDS electrode positions are converted to EEGLAB's ALS frame
 by the orientation the BIDS coordinate-systems appendix gives `EEGCoordinateSystem`.
 A frame with no orientation there, such as `Other`, leaves the positions unapplied
