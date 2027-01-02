@@ -1,0 +1,1 @@
+When a dataset mixes text and numeric event types in its first 100 events, loading it now sorts events by epoch and time. It also removes events outside the recording.
