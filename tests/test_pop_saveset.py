@@ -127,8 +127,16 @@ def test_saveset_writes_through_symbolic_links(tmp_path, linked_eeg, version, sa
     if target_exists:
         first = dict(linked_eeg, setname="First", data=-linked_eeg["data"])
         pop_saveset(first, target, version=version, savemode="twofiles" if link_fdt else "onefile")
+        target.chmod(0o664)
+        if link_fdt:
+            target.with_suffix(".fdt").chmod(0o640)
 
     saved = pop_saveset(linked_eeg, link, version=version, savemode=savemode)
+
+    if target_exists:
+        assert stat.S_IMODE(target.stat().st_mode) == 0o664
+        if link_fdt:
+            assert stat.S_IMODE(sidecar.stat().st_mode) == 0o640
 
     assert link.readlink() == Path("store/real.set")
     header = _read_set_h5(str(target)) if version == "7.3" else scipy.io.loadmat(target, simplify_cells=True)
@@ -863,6 +871,125 @@ def test_saveset_v73_rejects_unsupported_values(tmp_path):
     with_nonbmp_rows['comments'] = 'first 😀\nsecond'
     with pytest.raises(ValueError, match='version="6"'):
         pop_saveset(with_nonbmp_rows, str(tmp_path / 'nonbmp.set'), version='7.3')
+
+
+@pytest.fixture
+def saveset_permission_inputs(tmp_path, monkeypatch):
+    source = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
+    folder = tmp_path / "locked"
+    folder.mkdir()
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(staging))
+    return source, folder / "real.set", staging
+
+
+def _permission_test_dataset(source, samples, name, offset=0):
+    eeg = eeg_emptyset()
+    eeg.update(data=source["data"][:2, offset : offset + samples], srate=source["srate"], setname=name)
+    return eeg_checkset(eeg)
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="directory mode 0o555 is not enforced here"
+)
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("savemode", ["onefile", "twofiles"])
+@pytest.mark.parametrize(("old_length", "new_length"), [(32, 1024), (1024, 32)])
+@pytest.mark.parametrize("through_link", [False, True], ids=["direct", "linked"])
+def test_saveset_overwrites_writable_files_in_read_only_folder(
+    tmp_path, saveset_permission_inputs, version, savemode, old_length, new_length, through_link
+):
+    source, target, staging = saveset_permission_inputs
+    first = _permission_test_dataset(source, old_length, "First")
+    second = _permission_test_dataset(source, new_length, "Second", offset=1024)
+    pop_saveset(first, str(target), version=version, savemode=savemode)
+    data_file = target.with_suffix(".fdt") if savemode == "twofiles" else target
+    paths = sorted(target.parent.iterdir())
+    destination = target
+    if through_link:
+        destination = tmp_path / "s.set"
+        for path in paths:
+            destination.with_suffix(path.suffix).symlink_to(path.relative_to(tmp_path))
+    for path, mode in zip(paths, [0o644, 0o600]):
+        path.chmod(mode)
+    old_stats = {path: path.stat() for path in paths}
+
+    target.parent.chmod(0o555)
+    try:
+        pop_saveset(second, str(destination), version=version, savemode=savemode)
+    finally:
+        target.parent.chmod(0o755)
+
+    if through_link:
+        for path in paths:
+            assert destination.with_suffix(path.suffix).readlink() == path.relative_to(tmp_path)
+    result = pop_loadset(str(destination))
+    assert result["setname"] == "Second"
+    np.testing.assert_array_equal(result["data"], second["data"])
+    for path, old_stat in old_stats.items():
+        assert path.stat().st_ino == old_stat.st_ino
+        assert stat.S_IMODE(path.stat().st_mode) == stat.S_IMODE(old_stat.st_mode)
+    assert data_file.stat().st_size != old_stats[data_file].st_size
+    assert (data_file.stat().st_size < old_stats[data_file].st_size) == (new_length < old_length)
+    if savemode == "twofiles":
+        assert data_file.stat().st_size == second["data"].nbytes
+    assert sorted(target.parent.iterdir()) == paths
+    assert not list(tmp_path.glob("*.tmp"))
+    assert not list(staging.iterdir())
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="directory mode 0o555 is not enforced here"
+)
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("as_array", [False, True])
+def test_saveset_preserves_mapped_slice_in_read_only_folder(saveset_permission_inputs, version, as_array):
+    source, target, _ = saveset_permission_inputs
+    first = _permission_test_dataset(source, 256, "Slice")
+    pop_saveset(first, str(target), version=version, savemode="twofiles")
+    eeg = pop_loadset(str(target), memmap=True)
+    data = np.asarray(eeg["data"]) if as_array else eeg["data"]
+    eeg["data"] = data[:, 10:]
+    eeg["pnts"] -= 10
+    eeg = eeg_checkset(eeg)
+    expected = first["data"][:, 10:].copy()
+
+    target.parent.chmod(0o555)
+    try:
+        for _ in range(2):
+            pop_saveset(eeg, str(target), version=version, savemode="twofiles")
+            np.testing.assert_array_equal(eeg["data"], expected)
+            np.testing.assert_array_equal(pop_loadset(str(target))["data"], expected)
+    finally:
+        target.parent.chmod(0o755)
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, reason="directory mode 0o555 is not enforced here"
+)
+@pytest.mark.parametrize("blocked", ["set", "fdt", "missing_fdt"])
+def test_saveset_refuses_unwritable_or_missing_file_in_read_only_folder(saveset_permission_inputs, blocked):
+    source, target, staging = saveset_permission_inputs
+    first = _permission_test_dataset(source, 32, "First")
+    second = _permission_test_dataset(source, 64, "Second", offset=32)
+    pop_saveset(first, str(target), version="6", savemode="twofiles")
+    sidecar = target.with_suffix(".fdt")
+    if blocked == "missing_fdt":
+        sidecar.unlink()
+    else:
+        target.with_suffix(f".{blocked}").chmod(0o444)
+    before = {path.name: path.read_bytes() for path in target.parent.iterdir()}
+
+    target.parent.chmod(0o555)
+    try:
+        with pytest.raises(ValueError, match="pop_saveset: could not write"):
+            pop_saveset(second, str(target), version="6", savemode="twofiles")
+    finally:
+        target.parent.chmod(0o755)
+
+    assert {path.name: path.read_bytes() for path in target.parent.iterdir()} == before
+    assert not list(staging.iterdir())
 
 
 @pytest.mark.skipif(os.getenv('EEGPREP_SKIP_MATLAB') == '1', reason='MATLAB not available')

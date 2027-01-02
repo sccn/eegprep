@@ -4,6 +4,7 @@ import copy
 import errno
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -74,6 +75,39 @@ def _private_temporary(destination: str | Path) -> str:
     handle, path = tempfile.mkstemp(prefix=f"{name}.", suffix=".tmp", dir=directory)
     os.close(handle)
     return path
+
+
+def _staging_file(destination: str | Path) -> str:
+    """Stage beside the destination, or in the temporary directory if needed."""
+    try:
+        return _private_temporary(destination)
+    except PermissionError:
+        if not (os.path.isfile(destination) and os.access(destination, os.W_OK)):
+            raise
+    handle, path = tempfile.mkstemp(prefix=f"{os.path.basename(destination)}.", suffix=".tmp")
+    os.close(handle)
+    return path
+
+
+class _IncompleteOverwrite(ValueError):
+    """An error occurred while updating the existing file in place."""
+
+
+def _install(temporary: str | Path, destination: str | Path) -> None:
+    """Rename a finished file into place, or copy it into the existing file."""
+    if _same_path(Path(temporary).parent, Path(destination).parent):
+        os.replace(temporary, destination)
+        return
+    try:
+        with open(temporary, "rb") as source, open(destination, "r+b") as target:
+            shutil.copyfileobj(source, target)
+            target.truncate()
+    except OSError as exc:
+        raise _IncompleteOverwrite(
+            f"pop_saveset: could not write {destination}: {exc}. The file may be incomplete. "
+            "Save the dataset now under another name."
+        ) from exc
+    os.remove(temporary)
 
 
 class _MappedFileInUse(ValueError):
@@ -692,9 +726,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         set_mode = _existing_mode(set_target)
         fdt_mode = _existing_mode(fdt_target, set_target) if save_two_files else None
         if set_mode is not None:
-            set_tmp = _private_temporary(set_target)
+            set_tmp = _staging_file(set_target)
         if fdt_mode is not None:
-            fdt_tmp = _private_temporary(fdt_target)
+            fdt_tmp = _staging_file(fdt_target)
         if save_two_files:
             write_fdt(data_value, fdt_tmp, EEG)
         if version == '7.3':
@@ -709,15 +743,20 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
                 if '31 characters' not in str(exc):
                     raise
                 scipy.io.savemat(set_tmp, eeglab_dict, appendmat=False, long_field_names=True, **savemat_kwargs)
-        if set_mode is not None:
+        # Files staged in the system temporary directory keep their private mode.
+        if set_mode is not None and _same_path(Path(set_tmp).parent, set_target.parent):
             os.chmod(set_tmp, set_mode)
         if fdt_mode is not None:
-            os.chmod(fdt_tmp, fdt_mode)
+            if _same_path(Path(fdt_tmp).parent, fdt_target.parent):
+                os.chmod(fdt_tmp, fdt_mode)
+            elif isinstance(data_value, np.ndarray) and not data_value.flags.owndata:
+                # A NumPy view can still reference the old offsets in the .fdt we are about to truncate.
+                EEG['data'] = np.array(data_value, copy=True, order="K")
         if save_two_files:
             with _unlocked_sidecar(data_value, fdt_target):
-                os.replace(fdt_tmp, fdt_target)
-        os.replace(set_tmp, set_target)
-    except _MappedFileInUse:
+                _install(fdt_tmp, fdt_target)
+        _install(set_tmp, set_target)
+    except (_MappedFileInUse, _IncompleteOverwrite):
         for temporary in (set_tmp, fdt_tmp):
             if os.path.exists(temporary):
                 os.remove(temporary)

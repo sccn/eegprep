@@ -38,6 +38,11 @@ On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 `.fdt` inherits the permissions of the existing `.set`.
 
+On macOS and Linux, if the folder does not allow new files, EEGPrep updates
+existing writable `.set` and `.fdt` files in place.
+All files needed for the save must already exist.
+An interrupted copy can leave a file incomplete.
+
 If either `.set` or `.fdt` is a symbolic link, the save keeps the link and
 writes to its target. The dataset keeps the name you gave it. For example,
 saving through `s.set` writes `s.fdt` beside the link unless `s.fdt` is

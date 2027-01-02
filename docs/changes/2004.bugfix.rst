@@ -1,0 +1,2 @@
+On macOS and Linux, EEGPrep now updates writable dataset files in place
+when the folder does not allow new files.
