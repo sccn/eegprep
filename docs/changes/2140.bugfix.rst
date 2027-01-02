@@ -1,0 +1,2 @@
+STUDY group and condition summaries now list a blank label once as the first
+entry when any dataset has that label, as in EEGLAB.

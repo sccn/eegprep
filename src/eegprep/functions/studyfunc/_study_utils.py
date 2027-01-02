@@ -350,7 +350,11 @@ def refresh_study_summaries(study: dict[str, Any]) -> None:
     """Refresh STUDY.subject/group/condition/session/run summary fields."""
     infos = _datasetinfo_list(study.get("datasetinfo"))
     for field in SUMMARY_FIELDS:
-        study[field] = _unique_eeglab_values(info.get(field) for info in infos)
+        values = [info[field] for info in infos if field in info]
+        study[field] = _unique_eeglab_values(values)
+        # std_checkset.m collects text in cells, keeping one blank first.
+        if field in ("condition", "group") and any(_empty_value(value) for value in values):
+            study[field].insert(0, "")
 
 
 def check_datasetinfo(study: dict[str, Any], datasets: list[dict[str, Any]]) -> dict[str, Any]:
