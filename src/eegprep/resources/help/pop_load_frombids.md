@@ -33,6 +33,12 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+For an epoched recording, BIDS event onsets count from the first sample of the
+first trial with the trials end to end. Each event belongs to the trial of its
+nearest sample, `epoch = floor((latency - 0.5) / pnts) + 1`. An `epoch` column
+overrides the calculated trial. The loader removes events with invalid trial
+numbers.
+
 `eventtype` selects the column in `events.tsv` that supplies event labels.
 If you request a column other than `type` and the table lacks `trial_type`,
 the importer first renames `type` to `trial_type`. This lets

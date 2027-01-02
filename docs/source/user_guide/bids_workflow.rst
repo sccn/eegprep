@@ -291,15 +291,33 @@ regardless of case.
 ``pop_load_frombids`` converts each event ``onset`` in seconds to a latency
 of ``onset × sampling rate + 1``. An onset between samples keeps its fractional
 latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
-If the events file provides a ``sample`` column, the loader uses it instead and
-stores each event's ``latency`` as ``sample + 1``, keeping decimals so
-``128.0087`` loads as ``129.0087``.
+If a row provides a ``sample`` value, the loader uses ``sample + 1`` for that
+event's latency, keeping decimals so ``128.0087`` loads as ``129.0087``.
+If ``sample`` is ``n/a``, the loader uses that row's ``onset``.
 When timing comes from ``onset``, the loader skips rows with a missing onset.
 If the table has only a header or no usable rows, the default
 ``"replace"`` mode removes the recording's events and warns if it removes
 any. The original events in ``urevent`` remain available.
 In ``"merge"`` and ``"append"`` modes the table adds nothing.
 Use ``bidsevent=False`` to ignore the table and keep the recording's events.
+
+For a continuous recording, events stay in time order even if the table
+has an ``epoch`` column. The original values remain in ``EEG["urevent"]``.
+
+For an epoched recording, onsets count from the first sample of the first
+trial with the trials end to end. Each event belongs to the trial of its
+nearest sample, ``epoch = floor((latency - 0.5) / pnts) + 1``. For example,
+with 100 samples per trial, latency 100 stays in trial 1 and latency 100.6
+belongs to trial 2. An ``epoch`` column overrides the calculated trial.
+The loader removes events with invalid trial numbers.
+
+Events before the first sample or after the end of the recording (latencies
+outside ``0.5`` to ``pnts * trials + 1``) are removed with a warning when an
+events file is applied, while ``EEG["urevent"]`` keeps every row. With
+``bidsevent="merge"`` or ``bidsevent="append"``, this consistency check also
+covers the recording's own events. When the check removes all events,
+it clears event fields from each trial and keeps other fields such as
+condition labels.
 
 With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
 a table event unless an existing event has the same type and a latency
