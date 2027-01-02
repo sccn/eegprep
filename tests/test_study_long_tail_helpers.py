@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
 
 import numpy as np
@@ -173,6 +174,24 @@ def test_same_ica_groups_are_subject_scoped():
 
     assert clusters == [[1, 2], [3]]
     assert indices == [1, 1, 2]
+
+
+@pytest.mark.parametrize(
+    ("options", "notice_count", "expected_cases"),
+    [
+        ({"dataset": [2, 3]}, 1, ["S02", "S03"]),
+        ({"subject": ["S02", "S03"]}, 1, ["S02", "S03"]),
+        ({"dataset": [2, 3], "rmdat": "off"}, 0, ["S01", "S02", "S03"]),
+    ],
+)
+def test_substudy_warns_when_design_subjects_are_removed(options, notice_count, expected_cases, caplog):
+    study, alleeg = _long_tail_study()
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        subset, _ = std_substudy(study, alleeg, **options)
+
+    assert caplog.messages.count("Fixing STUDY design to account for removed subjects") == notice_count
+    assert subset["design"][0]["cases"]["value"] == expected_cases
 
 
 def test_substudy_and_rmdat_remap_dataset_membership_and_clear_caches():

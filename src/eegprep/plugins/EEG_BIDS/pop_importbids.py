@@ -21,6 +21,7 @@ from eegprep.functions.studyfunc._study_utils import ensure_study
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
+_LABEL_COLUMNS = {"type", "trial_type"}
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
 _FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
 _DIALOG_KEYS = {
@@ -382,6 +383,7 @@ def _event_columns(source: Path) -> tuple[str, ...]:
 
     Unquote header names and exclude empty names and timing columns. List
     ``value`` first when present, followed by the other names in sorted order.
+    List all spellings of ``type`` and ``trial_type`` once as ``trial_type``.
     Return an empty tuple when no event type columns remain.
     """
     found: set[str] = set()
@@ -393,7 +395,8 @@ def _event_columns(source: Path) -> tuple[str, ...]:
                 header = decode_bids_text(stream.readline(), suffix=".tsv")
         except OSError:
             continue
-        found.update(next(csv.reader([header], delimiter="\t")))
+        columns = next(csv.reader([header], delimiter="\t"))
+        found.update("trial_type" if column.lower() in _LABEL_COLUMNS else column for column in columns)
     fields = sorted(found - _TIMING_COLUMNS - {""})
     if "value" in fields:
         fields.remove("value")

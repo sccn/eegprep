@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.sigprocfunc.topoplot import topoplot
@@ -202,6 +203,9 @@ def std_measureplot(
             plotstderr=is_on(plotstderr),
             caxis=caxis if caxis is not None else _measure_limits(parameters, datatype),
             topoplotopt=topoplotopt,
+            factor_count=len(_design_variables(study, design)),
+            subject=subject,
+            topotime=parameters.get("topotime"),
         )
     output_data = grouped[-1].output()
     output_statistics = statistics[-1]
@@ -700,6 +704,9 @@ def _plot_channel_topographies(
     alleeg: list[dict[str, Any]] | None,
     *,
     channel_names: list[str] | None,
+    factor_count: int,
+    subject: Any,
+    topotime: Any,
     caxis: Any,
     topoplotopt: Any,
     **_options: Any,
@@ -730,6 +737,8 @@ def _plot_channel_topographies(
     show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
     images = []
     lower, upper = np.inf, -np.inf
+    subjects = _subject_values(subject)
+    subject_name = next(iter(subjects)) if len(subjects) == 1 else None
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             values = np.nanmean(grouped.cells[condition_index][group_index], axis=(0, -1))
@@ -743,7 +752,11 @@ def _plot_channel_topographies(
                 images.extend(axis.images)
             else:
                 axis.axis("off")
-            axis.set_title(f"{condition} / {group}")
+            if datatype == "erp":
+                levels = (condition, group)[:factor_count]
+                axis.set_title(_erp_topography_title(levels, topotime, subject_name))
+            else:
+                axis.set_title(f"{condition} / {group}")
     if images:
         # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
         images[0].set_clim(limits if limits.size else (lower, upper))
@@ -755,6 +768,14 @@ def _plot_channel_topographies(
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
     return fig
+
+
+def _erp_topography_title(levels: tuple[str, ...], topotime: Any, subject: str | None) -> str:
+    times = np.asarray(topotime, dtype=float).ravel()
+    endpoints = times[:1] if times[0] == times[-1] else times[:2]
+    window = "-".join(_matlab_num2str(value) for value in endpoints)
+    prefix = f"{subject} ERP, " if subject else "ERP - "
+    return prefix + ", ".join([*reversed(levels), f"{window}ms"])
 
 
 def _channel_count(values: np.ndarray) -> int:
