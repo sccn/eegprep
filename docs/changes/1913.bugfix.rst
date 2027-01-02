@@ -1,0 +1,6 @@
+``bids_preproc`` now omits ``task-``, ``desc-`` and ``run-`` from shared
+``*_electrodes.tsv`` and ``*_coordsystem.json`` filenames. Recordings with
+different montages keep separate files.
+For recordings without an ``acq-`` label, ``pop_load_frombids`` prefers unlabelled
+electrode and coordinate files. If all files are labelled,
+it prefers files matching the task and run and logs a warning.

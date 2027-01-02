@@ -254,6 +254,12 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
+For a recording without an ``acq-`` label, EEGPrep prefers an electrode table
+without that label. The same rule applies when looking up the coordinate
+system for an unlabelled electrode table. If every available file has an
+``acq-`` label, EEGPrep prefers files matching the task and run. It logs a
+warning naming the file it uses.
+
 A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
@@ -362,6 +368,12 @@ Use capitalized option names for the current EEGPrep API:
        SkipIfPresent=True,
        NumJobs=1,
    )
+
+When recordings share the same electrode positions and coordinate system,
+``bids_preproc`` writes one ``*_electrodes.tsv`` and ``*_coordsystem.json`` pair
+per subject or session. The filenames omit ``task-``, ``desc-`` and ``run-`` but
+keep ``acq-`` and ``space-`` when present. If the montages differ, each
+recording keeps its own pair, including recordings skipped on a rerun.
 
 Important processing options:
 

@@ -6,6 +6,7 @@ import errno
 import os
 import hashlib
 import json
+from collections.abc import Iterable
 from copy import deepcopy
 import contextlib
 import multiprocessing
@@ -36,7 +37,7 @@ from ...functions.miscfunc.misc import (
 from ...functions.popfunc._file_io import json_safe
 from ...functions.popfunc.pop_loadset import _is_numeric_data, pop_loadset
 from ...functions.popfunc.pop_saveset import _save_two_files
-from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
+from .bids import _electrode_basename, layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
 from .coords import chanloc_has_coords
 
@@ -357,6 +358,59 @@ def _json_safe(obj):
     return obj
 
 
+def _consolidate_electrode_sidecars(folders: Iterable[str]) -> None:
+    """Share identical electrode and coordinate files after all recordings have been written."""
+    suffixes = ("_electrodes.tsv", "_coordsystem.json")
+    for folder in set(map(Path, folders)):
+        if not folder.is_dir():
+            continue
+        names = {p.name for p in folder.iterdir()}
+        channels = {name.removesuffix("_channels.tsv") for name in names if name.endswith("_channels.tsv")}
+        recordings = {name.removesuffix("_eeg.set") for name in names if name.endswith("_eeg.set")}
+        # A stage label may be present only on the SET. Ignore channels left by obsolete stages.
+        groups: dict[str, set[str]] = {}
+        for stem in recordings or channels:
+            if stem not in channels:
+                stem = stem.rsplit("_", 1)[0]
+            if stem in channels:
+                groups.setdefault(_electrode_basename(stem), set()).add(stem)
+
+        sidecars: dict[str, list[Path]] = {}
+        for name in names:
+            if name.endswith(suffixes):
+                stem = name.rsplit("_", 1)[0]
+                sidecars.setdefault(stem, []).append(folder / name)
+
+        for shared, stems in groups.items():
+            if not any(stem != shared and stem in sidecars for stem in stems):
+                continue
+            pairs = {}
+            for stem in stems:
+                # A skipped recording may still use the previous shared pair.
+                source = stem if len(sidecars.get(stem, [])) == 2 else shared
+                if len(sidecars.get(source, [])) == 2:
+                    pairs[stem] = tuple((folder / (source + suffix)).read_bytes() for suffix in suffixes)
+            if len(pairs) != len(stems):
+                continue
+
+            if len(set(pairs.values())) == 1:
+                targets = {shared: next(iter(pairs.values()))}
+                obsolete = {stem for stem in sidecars if stem != shared and _electrode_basename(stem) == shared}
+            else:
+                logger.info("Keeping per-recording electrode files for distinct montages in %s", folder)
+                targets = pairs
+                obsolete = {shared} - stems
+
+            for stem, pair in targets.items():
+                for suffix, content in zip(suffixes, pair, strict=True):
+                    path = folder / (stem + suffix)
+                    if path.name not in names or path.read_bytes() != content:
+                        path.write_bytes(content)
+            for stem in obsolete:
+                for path in sidecars.get(stem, []):
+                    path.unlink()
+
+
 def bids_preproc(
     root: str,
     *,
@@ -432,6 +486,7 @@ def bids_preproc(
     tasks: Sequence[str | int] | str | int | None = None,
     outputdir: Optional[str] = None,
     # Reserved parameters
+    _consolidate_electrodes: bool = True,
     _lock: Optional[multiprocessing.Lock] = contextlib.nullcontext(),
     _n_skipped: Optional[multiprocessing.Value] = None,
     _k: int = 0,
@@ -1611,6 +1666,9 @@ def bids_preproc(
                 with open(fpath_eeg, 'w', newline='\n') as fp:
                     json.dump(_json_safe(json_safe(content)), fp, indent=4, allow_nan=False)
 
+                if _consolidate_electrodes and fpath_elecs.endswith("_electrodes.tsv"):
+                    _consolidate_electrode_sidecars([os.path.dirname(fpath_elecs)])
+
             return EEG if ReturnData else None
         except ExceptionUnlessDebug as e:
             logger.exception(f"Error processing {fn}: {e}")
@@ -1655,10 +1713,20 @@ def bids_preproc(
         with open(fpath_dataset_desc, 'w', newline='\n') as f:
             json.dump(desc, f, indent=4)
 
+        electrode_paths = (
+            gen_derived_fpath(fn, outputdir=OutputDir, suffix="electrodes", extension=".tsv") for fn in all_files
+        )
+        eeg_folders = {os.path.dirname(p) for p in electrode_paths if p.endswith("_electrodes.tsv")}
+        if n_jobs > 1:
+            # Workers saving different recordings can race to create the same subject folder.
+            for folder in eeg_folders:
+                os.makedirs(folder, exist_ok=True)
+
         with multiprocessing.Manager() as manager:
             n_skipped = manager.Value('i', 0)
             lock = manager.Lock()
 
+            kwargs["_consolidate_electrodes"] = False
             if n_jobs == 1:
                 # run sequentially
                 results = []
@@ -1701,6 +1769,9 @@ def bids_preproc(
                     ]
                     # wait for all jobs to finish
                     results = [result.get() for result in results]
+
+            if _consolidate_electrodes and n_skipped.value < n_total:
+                _consolidate_electrode_sidecars(eeg_folders)
 
             logger.info(
                 f"Processed {n_total - n_skipped.value} files, "

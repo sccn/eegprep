@@ -1590,7 +1590,9 @@ def test_copies_non_eeg_modality_sidecars(bids_recording, monkeypatch):
         assert (derivatives / rel).read_bytes() == content
     for rel in omitted:
         assert not (derivatives / rel).exists()
-    for suffix in ("channels", "events", "electrodes"):
+    for suffix in ("electrodes.tsv", "coordsystem.json"):
+        assert (derivatives / f"sub-01/eeg/sub-01_{suffix}").is_file()
+    for suffix in ("channels", "events"):
         assert (derivatives / f"sub-01/eeg/sub-01_task-rest_{suffix}.tsv").is_file()
 
 
@@ -1604,6 +1606,134 @@ _HASHED_RUN_OPTIONS = dict(
     BurstCriterion="off",
     WindowCriterion="off",
 )
+
+
+@pytest.fixture
+def montage_dataset(tmp_path):
+    pytest.importorskip("bids")
+    root = tmp_path / "ds"
+    folder = root / "sub-01" / "eeg"
+    folder.mkdir(parents=True)
+    (root / "dataset_description.json").write_text(json.dumps({"Name": "test", "BIDSVersion": "1.9.0"}))
+    out = tmp_path / "out"
+    options = dict(_HASHED_RUN_OPTIONS, UseHashes=False, CommonAverageReference=False, OutputDir=str(out))
+    return root, folder, out / "sub-01" / "eeg", options
+
+
+def test_shared_electrode_sidecars_load_from_bids(montage_dataset):
+    root, folder, out, options = montage_dataset
+    shutil.copyfile(
+        SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), folder / "sub-01_task-rest_desc-preproc_eeg.set"
+    )
+    bids_preproc(str(root), **options)
+
+    (recording,) = out.glob("*_eeg.set")
+    _, report = pop_load_frombids(str(recording), return_report=True)
+    for key, suffix in (("ElectrodesFrom", "electrodes.tsv"), ("CoordsystemFrom", "coordsystem.json")):
+        name = f"sub-01_{suffix}"
+        assert list(out.glob(f"*_{suffix}")) == [out / name]
+        assert report[key] == os.path.join("sub-01", "eeg", name)
+
+
+def test_shared_electrode_sidecars_match_acquisition(montage_dataset):
+    root, folder, out, options = montage_dataset
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(folder / "sub-01_task-rest_eeg.set"))
+    eeg["chanlocs"][0]["X"] += 10
+    pop_saveset(eeg, str(folder / "sub-01_task-motor_acq-hi_eeg.set"))
+    bids_preproc(str(root), **options)
+
+    for task, stem in (("rest", "sub-01"), ("motor", "sub-01_acq-hi")):
+        (recording,) = out.glob(f"sub-01_task-{task}*_eeg.set")
+        saved = pop_loadset(str(recording))
+        loaded, report = pop_load_frombids(str(recording), return_report=True)
+        assert loaded["chanlocs"][0]["X"] == pytest.approx(saved["chanlocs"][0]["X"])
+        assert report["ElectrodesFrom"] == os.path.join("sub-01", "eeg", f"{stem}_electrodes.tsv")
+        assert report["CoordsystemFrom"] == os.path.join("sub-01", "eeg", f"{stem}_coordsystem.json")
+
+
+@pytest.mark.parametrize(
+    ("recording_stem", "stem", "x", "other"),
+    [
+        ("sub-01_task-rest", "sub-01_acq-hi", 41, None),
+        ("sub-01_task-rest", "sub-01", 11, None),
+        ("sub-01_task-rest", "sub-01_acq-hi", 41, ("sub-01_acq-lo", 51)),
+        ("sub-01_task-rest_run-02", "sub-01_task-rest_acq-hi_run-02", 51, ("sub-01_task-rest_acq-hi_run-01", 41)),
+        ("sub-01_task-rest", "sub-01_task-rest_acq-lo", 51, ("sub-01_acq-hi", 41)),
+    ],
+)
+def test_acquisition_sidecar_fallback(montage_dataset, caplog, recording_stem, stem, x, other):
+    _, folder, _, _ = montage_dataset
+    recording = folder / f"{recording_stem}_eeg.set"
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(recording))
+    label = eeg["chanlocs"][0]["labels"]
+    (folder / f"{recording_stem}_channels.tsv").write_text(f"name\ttype\tunits\n{label}\tEEG\tuV\n")
+    electrodes = folder / f"{stem}_electrodes.tsv"
+    electrodes.write_text(f"name\tx\ty\tz\n{label}\t{x}\t2\t3\n")
+    coord_stem = stem if stem != "sub-01" else "sub-01_acq-hi"
+    coordsystem = folder / f"{coord_stem}_coordsystem.json"
+    coordsystem.write_text(json.dumps({"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm"}))
+    if other:
+        other_stem, other_x = other
+        (folder / f"{other_stem}_electrodes.tsv").write_text(f"name\tx\ty\tz\n{label}\t{other_x}\t2\t3\n")
+        shutil.copyfile(coordsystem, folder / f"{other_stem}_coordsystem.json")
+
+    loaded, report = pop_load_frombids(str(recording), return_report=True)
+
+    assert loaded["chanlocs"][0]["X"] == x
+    assert not report["CoordUnitsWereGuessed"]
+    assert report["ElectrodesFrom"] == os.path.join("sub-01", "eeg", electrodes.name)
+    assert report["CoordsystemFrom"] == os.path.join("sub-01", "eeg", coordsystem.name)
+    fallback = electrodes if stem != "sub-01" else coordsystem
+    assert any(r.levelno == logging.WARNING and fallback.name in r.getMessage() for r in caplog.records)
+
+
+def test_parallel_shared_electrode_sidecars(montage_dataset):
+    root, folder, out, options = montage_dataset
+    for task in ("rest_run-01", "motor_run-02"):
+        shutil.copyfile(SAMPLE_DATASET_PATH.with_name("eeglab_data_hdf5.set"), folder / f"sub-01_task-{task}_eeg.set")
+    options["NumJobs"] = 2
+    bids_preproc(str(root), **options)
+
+    assert len(list(out.glob("*_eeg.set"))) == 2
+    for suffix in ("electrodes.tsv", "coordsystem.json"):
+        assert list(out.glob(f"*_{suffix}")) == [out / f"sub-01_{suffix}"]
+
+
+@pytest.mark.parametrize("incremental", [False, True])
+def test_distinct_electrode_sidecars(montage_dataset, incremental):
+    root, folder, out, options = montage_dataset
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(folder / "sub-01_task-rest_eeg.set"))
+    reduced = pop_select(eeg, nochannel=[0])
+    pop_saveset(reduced, str(folder / "sub-01_task-motor_eeg.set"))
+    if incremental:
+        bids_preproc(str(root), Tasks=["rest"], **options)
+        assert (out / "sub-01_electrodes.tsv").exists()
+    bids_preproc(str(root), SkipIfPresent=True, **options)
+
+    assert not (out / "sub-01_electrodes.tsv").exists()
+    assert not (out / "sub-01_coordsystem.json").exists()
+    for task, data in (("rest", eeg), ("motor", reduced)):
+        (channels,) = out.glob(f"sub-01_task-{task}*_channels.tsv")
+        stem = channels.name.removesuffix("_channels.tsv")
+        rows = (out / f"{stem}_electrodes.tsv").read_text().splitlines()[1:]
+        assert [row.split("\t")[0] for row in rows] == [ch["labels"] for ch in data["chanlocs"]]
+        assert (out / f"{stem}_coordsystem.json").is_file()
+
+
+def test_single_file_refreshes_shared_electrode_sidecars(montage_dataset):
+    _, folder, out, options = montage_dataset
+    recording = folder / "sub-01_task-rest_eeg.set"
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    pop_saveset(eeg, str(recording))
+    labels = [ch["labels"] for ch in eeg["chanlocs"]]
+    for channels in (labels[1:], labels):
+        bids_preproc(str(recording), Channels=channels, SkipIfPresent=False, **options)
+        path = out / "sub-01_electrodes.tsv"
+        assert list(out.glob("*_electrodes.tsv")) == [path]
+        assert [row.split("\t")[0] for row in path.read_text().splitlines()[1:]] == channels
 
 
 def _derived_set_names(ds):

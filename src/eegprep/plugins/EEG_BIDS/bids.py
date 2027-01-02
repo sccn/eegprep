@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import TYPE_CHECKING, Sequence, Dict, Any, Optional
@@ -24,6 +25,8 @@ __all__ = [
     'query_for_adjacent_fpath',
 ]
 
+
+logger = logging.getLogger(__name__)
 
 # cache of BIDS layout objects, by root path
 layout_cache = {}
@@ -101,6 +104,10 @@ def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
     layout = layout_for_fpath(fn, feature="query_for_adjacent_fpath")
     query_entities = layout.parse_file_entities(os.path.abspath(fn)).copy()
     query_entities.update(overrides)
+    if query_entities.get('suffix') in ('electrodes', 'coordsystem'):
+        # Without a filter, PyBIDS also matches montages from other acquisitions.
+        bids = import_optional_dependency("bids", feature="query_for_adjacent_fpath")
+        query_entities.setdefault('acquisition', bids.layout.Query.NONE)
     return query_entities
 
 
@@ -120,6 +127,11 @@ def resolve_outputdir(outputdir: str, root: str) -> str:
         if os.sep not in name and name not in ('.', '..'):
             outputdir = os.path.join(root, 'derivatives', name)
     return os.path.normpath(outputdir)
+
+
+def _electrode_basename(stem: str) -> str:
+    parts = (part for part in stem.split("_") if not part.startswith(("task-", "desc-", "run-")))
+    return "_".join(parts) or stem
 
 
 def gen_derived_fpath(
@@ -299,14 +311,27 @@ def layout_get_lenient(
     list
         List of return values matching the query.
     """
-    results = []
+
+    def find_matches(query):
+        for candidate in (None,) + tuple(tolerate_missing):
+            if candidate is not None:
+                query.pop(candidate, None)
+            results = layout.get(**query, return_type=return_type)
+            if results:
+                return results
+        return []
+
     query_entities = filters.copy()
-    for candidate in (None,) + tuple(tolerate_missing):
-        if candidate is not None and candidate in query_entities:
-            del query_entities[candidate]
-        results = layout.get(**query_entities, return_type=return_type)
-        if results:
-            break
+    results = find_matches(query_entities)
+    if not results and filters.get('suffix') in ('electrodes', 'coordsystem'):
+        bids = import_optional_dependency("bids", feature="layout_get_lenient")
+        if filters.get('acquisition') is bids.layout.Query.NONE:
+            # EEG-BIDS still prefers matching task and run labels for a separate digitization.
+            query_entities = {key: value for key, value in filters.items() if key != 'acquisition'}
+            results = find_matches(query_entities)
+            if results:
+                name = results[0].filename if return_type == 'object' else results[0]
+                logger.warning("No matching file without an acq- label. Using %s.", name)
     if expect_one and len(results) > 1:
         if 'run' in query_entities:
             # (this helps disambiguate 001 vs 1 etc)
