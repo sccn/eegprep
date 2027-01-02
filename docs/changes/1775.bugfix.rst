@@ -1,0 +1,3 @@
+``pop_interp`` and ``eeg_interp`` now add a missing channel only once when
+its label repeats in a list of locations. They use the first location for
+each label and sort by label only when the list contains repeats.

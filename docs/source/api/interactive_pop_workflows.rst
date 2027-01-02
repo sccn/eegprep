@@ -224,6 +224,13 @@ array indices. An average reference with every channel excluded leaves the
 dataset unchanged and logs a warning; EEGLAB instead relabels the legacy
 ``EEG.ref`` as average and removes ICA without changing the samples.
 
+For a list of channel locations, ``pop_interp`` and ``eeg_interp`` keep the
+supplied order unless a label repeats. If it does, they keep the first
+location for each label and sort the list by label. Labels are case sensitive.
+For example, P4, C4, C4 becomes C4, P4, while P4, C4 stays in that order.
+If two recorded channels share a label, passing the dataset's own locations
+preserves both channels and their original order.
+
 When a location list contains exactly the dataset's channel labels, once each,
 ``pop_interp`` and ``eeg_interp`` follow the list order and keep each channel's
 recorded position and samples. If the list also contains channels missing from

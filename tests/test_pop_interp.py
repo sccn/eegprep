@@ -5,7 +5,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from eegprep import eeg_interp, pop_interp
+from eegprep import eeg_interp, pop_interp, pop_select
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.guifunc.qt import QtDialogRenderer
 from eegprep.functions.guifunc.spec import controls_by_tag
@@ -240,6 +240,41 @@ def test_interpolation_uses_one_based_first_and_last_channels(function):
 def test_interpolation_rejects_invalid_one_based_channels(function, value):
     with pytest.raises(ValueError, match=r"eeg_interp:.*(?:1\.\.8|1 to 8)"):
         function(_eeg(), [value])
+
+
+@pytest.mark.parametrize("function", [pop_interp, eeg_interp])
+def test_interpolation_sorts_only_repeated_location_lists(function, epochs):
+    eeg = pop_select(epochs, channel=["Fz", "Cz", "Pz", "Oz", "C3"], trial=list(range(1, 11)))
+    locations = {loc["labels"]: loc for loc in epochs["chanlocs"]}
+    c4, p4 = locations["C4"], locations["P4"]
+    requested = [p4, c4, {**c4, "X": c4["X"] + 10}]
+
+    repeated = function(eeg, requested, "spherical")
+    control = function(eeg, [c4, p4], "spherical")
+    unique = function(eeg, [p4, c4], "spherical")
+
+    assert repeated["nbchan"] == 7
+    assert [loc["labels"] for loc in repeated["chanlocs"]] == ["Fz", "C3", "Cz", "Pz", "Oz", "C4", "P4"]
+    assert repeated["chanlocs"][5]["X"] == c4["X"]
+    np.testing.assert_array_equal(repeated["data"], control["data"])
+    np.testing.assert_array_equal(repeated["data"][:5], eeg["data"])
+    assert [loc["labels"] for loc in unique["chanlocs"][5:]] == ["P4", "C4"]
+    assert [loc["labels"] for loc in requested] == ["P4", "C4", "C4"]
+
+
+@pytest.mark.parametrize("function", [pop_interp, eeg_interp])
+def test_interpolation_preserves_recorded_channels_with_repeated_labels(function, epochs):
+    eeg = pop_select(epochs, channel=["Fz", "Cz", "Pz", "Oz", "C3"], trial=list(range(1, 11)))
+    eeg["chanlocs"][1]["labels"] = "Fz"
+    samples = eeg["data"].copy()
+    ica_indices = np.copy(eeg["icachansind"])
+
+    result = function(eeg, eeg["chanlocs"], "spherical")
+
+    assert result["nbchan"] == 5
+    assert [loc["labels"] for loc in result["chanlocs"]] == ["Fz", "Fz", "Cz", "Pz", "Oz"]
+    np.testing.assert_array_equal(result["data"], samples)
+    np.testing.assert_array_equal(result["icachansind"], ica_indices)
 
 
 @pytest.mark.parametrize("as_names", [True, False], ids=["names", "indices"])

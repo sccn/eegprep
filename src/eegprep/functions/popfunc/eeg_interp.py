@@ -27,6 +27,8 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
         EEG data structure with 'data', 'chanlocs', 'nbchan', etc.
     bad_chans : list, array-like, or list of dicts
         Channel names, 1-based channel indices, or channel-location dictionaries.
+        If a location list repeats an exact label, keep the first location
+        for each label and sort by label. Otherwise, keep the supplied order.
         Channel 1 is the first channel, as in ``pop_interp`` and EEGLAB.
         If the list contains every dataset label exactly once and no others,
         its order determines the output order. Each channel keeps its recorded
@@ -397,14 +399,24 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
     if not np.issubdtype(data_dtype, np.floating):
         data_dtype = np.dtype('float64')
     new_labels = [ch['labels'] for ch in new_chanlocs]
+    new_set = set(new_labels)
+    if len(new_set) != len(new_labels):
+        # eeg_interp.m calls unique only on repeats, keeping the first location in label order.
+        first_by_label = {}
+        for loc in new_chanlocs:
+            first_by_label.setdefault(loc['labels'], loc)
+        new_labels = sorted(first_by_label)
+        new_chanlocs = [first_by_label[label] for label in new_labels]
 
     if current_labels == new_labels:
         return EEG, []
 
     current_set = set(current_labels)
-    new_set = set(new_labels)
-    # eeg_interp.m keeps the recorded locations when only the channel order changes.
-    if current_set == new_set and len(current_labels) == len(new_labels) == len(current_set):
+    if current_set == new_set:
+        # EEGLAB keeps all recorded rows when two channels share a label.
+        if len(current_labels) != len(new_labels):
+            return EEG, []
+        # A change in order alone preserves the recorded locations.
         by_label = {loc['labels']: loc for loc in current_locs}
         new_chanlocs = [by_label[label] for label in new_labels]
 
