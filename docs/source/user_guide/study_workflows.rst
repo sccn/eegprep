@@ -384,7 +384,9 @@ All channel scalp maps in a STUDY figure share one color bar with five
 evenly spaced ticks. On a symmetric scale, the middle tick marks zero.
 The same color represents the same value across conditions and groups.
 By default, the scale runs from the lowest to the highest channel value
-across all maps, before interpolation.
+across all maps, before interpolation. If a condition has no observations
+in a group, its panel stays blank without a warning. Only populated panels
+determine the color scale.
 
 For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set

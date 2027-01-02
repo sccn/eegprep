@@ -817,6 +817,8 @@ def _topography_values(
     topofreq: Any,
 ) -> np.ndarray:
     array = np.asarray(values, dtype=float)
+    if array.shape[-1] == 0:
+        return np.full(array.shape[-2], np.nan)
     if datatype in LINE_MEASURES:
         bounds = topotime if datatype == "erp" else topofreq
         mask = _nearest_or_range_mask(x_axis, bounds)
