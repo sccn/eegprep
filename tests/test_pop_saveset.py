@@ -20,6 +20,57 @@ from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5
 from eegprep.functions.popfunc.pop_mneio import pop_mneio
 
 
+@pytest.mark.parametrize("version", ["6", "7.3"])
+def test_saveset_default_ica_channels(epochs_without_ica_indices, tmp_path, version):
+    eeg, expected = epochs_without_ica_indices
+    path = tmp_path / "default.set"
+    pop_saveset(eeg, str(path), version=version)
+    saved = scipy.io.loadmat(path, simplify_cells=True) if version == "6" else _read_set_h5(path)
+    np.testing.assert_array_equal(saved["icachansind"].ravel(), expected + 1)
+    np.testing.assert_array_equal(saved["chaninfo"]["icachansind"].ravel(), expected + 1)
+    assert np.size(eeg.get("icachansind", [])) == 0
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("chaninfo", ["structured", None, "empty"])
+def test_saveset_non_dict_chaninfo(subset_ica, tmp_path, version, chaninfo):
+    indices = subset_ica["icachansind"].copy()
+    if chaninfo == "structured":
+        info = np.array([(indices.copy(), "+Y")], dtype=[("icachansind", object), ("nosedir", object)])
+    else:
+        info = None if chaninfo is None else np.array([])
+    subset_ica["chaninfo"] = info
+    path = tmp_path / "subset.set"
+    pop_saveset(subset_ica, str(path), version=version)
+    saved = scipy.io.loadmat(path, simplify_cells=True) if version == "6" else _read_set_h5(path)
+    np.testing.assert_array_equal(saved["icachansind"].ravel(), indices + 1)
+    np.testing.assert_array_equal(saved["chaninfo"]["icachansind"].ravel(), indices + 1)
+    if chaninfo == "structured":
+        assert saved["chaninfo"]["nosedir"] == "+Y"
+        np.testing.assert_array_equal(info["icachansind"][0], indices)
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
+def test_saveset_refreshes_stale_ica_channel_copy(subset_ica, tmp_path, version):
+    indices = subset_ica["icachansind"].copy()
+    stale = subset_ica["chaninfo"]["icachansind"].copy()
+    for i in range(2):
+        path = tmp_path / f"ica{i}.set"
+        pop_saveset(subset_ica, str(path), version=version)
+        if version == "6":
+            saved = scipy.io.loadmat(path, simplify_cells=True)
+            top = saved["icachansind"]
+            nested = saved["chaninfo"]["icachansind"]
+        else:
+            with h5py.File(path) as saved:
+                top = saved["icachansind"][()]
+                nested = saved["chaninfo/icachansind"][()]
+        np.testing.assert_array_equal(top.ravel(), indices + 1)
+        np.testing.assert_array_equal(nested.ravel(), indices + 1)
+        np.testing.assert_array_equal(subset_ica["icachansind"], indices)
+        np.testing.assert_array_equal(subset_ica["chaninfo"]["icachansind"], stale)
+
+
 # where the test resources
 local_url = os.path.join(os.path.dirname(__file__), '../sample_data/')
 

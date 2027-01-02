@@ -58,6 +58,56 @@ def test_batch_run_without_output_dir_preserves_config_relative_outputs(tmp_path
     assert Path(payload["results"][0]["manifest"]).is_file()
 
 
+@pytest.mark.parametrize(
+    ("overwrite", "extra_args", "expected_error"),
+    [
+        (True, (), None),
+        ("off", (), "OUTPUT_EXISTS"),
+        ("no", (), "CONFIG_SCHEMA_ERROR"),
+        ("off", ("--overwrite",), None),
+    ],
+)
+def test_batch_run_honors_pipeline_output_overwrite(tmp_path, overwrite, extra_args, expected_error):
+    config = tmp_path / "pipeline.yaml"
+    output_dir = tmp_path / "out"
+    existing_qc = output_dir / SAMPLE_DATASET_PATH.stem / "qc.json"
+    existing_qc.parent.mkdir(parents=True)
+    existing_qc.write_text("stale", encoding="utf-8")
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "eegprep.pipeline.v1",
+                "input": {"path": str(SAMPLE_DATASET_PATH), "format": "eeglab"},
+                "output": {"directory": str(output_dir), "overwrite": overwrite},
+                "steps": [{"name": "qc"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = _run_cli(
+        "batch",
+        "run",
+        str(SAMPLE_DATASET_PATH),
+        "--pipeline",
+        str(config),
+        "--output-dir",
+        str(output_dir),
+        "--json",
+        *extra_args,
+    )
+
+    payload = _json_stdout(result)
+    if expected_error is None:
+        assert result.returncode == 0, result.stderr
+        assert payload["status"] == "ok"
+        assert json.loads(existing_qc.read_text(encoding="utf-8")) == payload["results"][0]["pipeline_result"]["qc"]
+    else:
+        assert result.returncode == 1, result.stderr
+        assert payload["results"][0]["error"]["code"] == expected_error
+        assert existing_qc.read_text(encoding="utf-8") == "stale"
+
+
 def test_batch_run_reports_yaml_syntax_error(tmp_path):
     config = tmp_path / "bad.yaml"
     config.write_text("schema_version: [unclosed\n", encoding="utf-8")
@@ -86,6 +136,21 @@ def test_pipeline_file_requires_utf8(tmp_path, command):
     error = payload["error"] if command[0] == "pipeline" else payload
     assert error["path"] == str(config)
     assert "Save the pipeline file as UTF-8" in error["suggestion"]
+
+
+def test_migrate_convert_script_requires_utf8(tmp_path):
+    script = tmp_path / "old.m"
+    script.write_bytes(b"% caf\xe9\nEEG = pop_reref(EEG, []);\n")
+    output = tmp_path / "out.yaml"
+
+    result = _run_cli("migrate", "convert-script", str(script), "--output", str(output), "--json")
+
+    assert result.returncode == 2, result.stdout
+    payload = _json_stdout(result)
+    assert payload["code"] == "UNSUPPORTED_FORMAT"
+    assert payload["path"] == str(script)
+    assert "UTF-8" in payload["suggestion"]
+    assert not output.exists()
 
 
 def test_structured_command_error_preserves_non_default_exit_code(capsys):
