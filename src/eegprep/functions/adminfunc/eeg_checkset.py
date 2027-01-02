@@ -806,6 +806,14 @@ def eeg_checkset(EEG, *checks):
         logger.warning('Inconsistency between urevent (backup) and event structures, removing urevent structure')
         EEG['urevent'] = np.array([])
 
+    # eeg_checkset.m:920-922. The original records can share dicts with EEG['event'].
+    urevents = struct_records(EEG['urevent'])
+    if urevents and any('urevent' in record for record in urevents):
+        EEG['urevent'] = np.asarray(
+            [{field: value for field, value in record.items() if field != 'urevent'} for record in urevents],
+            dtype=object,
+        )
+
     # Build epoch structure from events (for epoched data)
     # This matches MATLAB's eeg_checkset behavior (lines 611-670 in eeg_checkset.m)
     try:

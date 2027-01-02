@@ -112,7 +112,10 @@ Practical rules:
   numeric 1, NaN, or an empty or missing epoch.
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
-  An empty event list leaves the original records unchanged.
+  An empty event list keeps the original records.
+* ``eeg_checkset`` removes the ``urevent`` field from records in
+  ``EEG["urevent"]`` even when the event list is empty. Events in
+  ``EEG["event"]`` keep their ``urevent`` pointers.
 * When ``eeg_checkset(EEG, "eventconsistency")`` removes the last event, it
   clears ``eventdescription`` and removes epoch fields whose names start with
   ``event``. It keeps other fields, such as condition labels, when there is
