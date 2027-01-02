@@ -1,0 +1,3 @@
+``std_topoplot`` now stops at the first numeric ``'comps'`` pair, so a later
+``'comps', 'all'`` no longer replaces the selected maps. Put the cluster
+number first or pass it with the ``clusters`` keyword.
