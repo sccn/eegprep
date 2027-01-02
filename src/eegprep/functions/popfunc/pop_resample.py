@@ -215,6 +215,8 @@ def resample_eeg(EEG, freq, method='poly', fc=0.9, df=0.2):
     output["icaact"] = np.array([])
     if output.get("setname"):
         output["setname"] = f"{output['setname']} resampled"
+    if isinstance(output.get("etc"), dict) and "oneepoch" in output["etc"]:
+        output["etc"] = {k: v for k, v in output["etc"].items() if k != "oneepoch"}
     output["saved"] = "no"
     logger.info("resampling finished")
     return output

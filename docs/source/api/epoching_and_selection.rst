@@ -12,6 +12,7 @@ The Extract data epochs dialog uses the rounded epoch boundaries as defaults for
 
    eegprep.eeg_addnewevents
    eegprep.eeg_boundarytype
+   eegprep.eeg_epochtimes
    eegprep.eeg_findboundaries
    eegprep.eeg_getepochevent
    eegprep.eeg_insertbound

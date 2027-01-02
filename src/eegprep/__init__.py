@@ -101,6 +101,7 @@ _LAZY_EXPORTS = {
     "eeg_eeg2mne": ("eegprep.functions.miscfunc.eeg_eeg2mne", "eeg_eeg2mne"),
     "eeg_eegrej": ("eegprep.functions.popfunc.eeg_eegrej", "eeg_eegrej"),
     "eeg_emptyset": ("eegprep.functions.popfunc.eeg_emptyset", "eeg_emptyset"),
+    "eeg_epochtimes": ("eegprep.functions.popfunc.eeg_epochtimes", "eeg_epochtimes"),
     "eeg_eventhist": ("eegprep.functions.popfunc.eeg_eventhist", "eeg_eventhist"),
     "eeg_eventtypes": ("eegprep.functions.popfunc.eeg_eventtypes", "eeg_eventtypes"),
     "eeg_findboundaries": ("eegprep.functions.popfunc.eeg_findboundaries", "eeg_findboundaries"),

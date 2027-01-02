@@ -22,6 +22,7 @@ from eegprep.functions.popfunc._pop_utils import (
     parse_key_value_args,
     parse_text_tokens,
 )
+from eegprep.functions.popfunc.eeg_epochtimes import _set_oneepoch
 from eegprep.functions.popfunc.eeg_findboundaries import eeg_findboundaries
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.sigprocfunc.epoch import epoch
@@ -257,6 +258,8 @@ def _pop_epoch_one(
     output["epoch"] = []
     output["saved"] = "no"
     _update_dataset_text(output, EEG, g["newname"])
+    if output["trials"] == 1:
+        _set_oneepoch(output)
     output = eeg_checkset(output, "eventconsistency")
 
     output, accepted_positions = _remove_boundary_epochs(output, accepted_positions)
