@@ -12,6 +12,7 @@ for k = 1:3
     commands{k} = {'index', k, 'subject', part.subject, 'session', 1, 'comps', 1:2};
 end
 [STUDY, ALLEEG] = std_editset([], ALLEEG, 'name', 'Subset', 'updatedat', 'on', 'commands', commands);
+[STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, 'components', 'scalp', 'on');
 [STUDY, ALLEEG] = std_preclust(STUDY, ALLEEG, 1, {'scalp','npca',2});
 [STUDY, ALLEEG] = std_substudy(STUDY, ALLEEG, 'dataset', [1 2], 'rmdat', 'off');
 sets = STUDY.cluster(1).sets;
