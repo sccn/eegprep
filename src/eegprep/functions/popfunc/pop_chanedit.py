@@ -26,6 +26,7 @@ from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_numeric_sequence
 from eegprep.functions.popfunc.pop_chancenter import pop_chancenter
 from eegprep.functions.popfunc.plot_utils import show_figures
+from eegprep.functions.popfunc.pop_reref import _format_history_struct
 from eegprep.functions.sigprocfunc.forcelocs import forcelocs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, convertlocs
@@ -62,29 +63,42 @@ def pop_chanedit(
     ``return_com=True``. Passing a list of locations returns
     ``(chanlocs, chaninfo, urchanlocs)``, and
     ``(chanlocs, chaninfo, urchanlocs, command)`` with ``return_com=True``.
+
+    Pass the returned ``chaninfo`` as the second argument to keep fiducials on the next edit.
+    When you supply edit options, the history command includes the input ``chaninfo``.
+
+    .. code-block:: python
+
+        locs, info, _ = pop_chanedit([], "load", "cap.sfp")
+        locs, info, _ = pop_chanedit(locs, info, "changefield", [1, "labels", "Test"])
     """
+    is_eeg = _is_eeg_dataset(chans)
+    is_eeg_list = _is_eeg_dataset_list(chans)
+    chaninfo_in: Mapping[str, Any] = {}
+    if args and isinstance(args[0], Mapping) and not (is_eeg or is_eeg_list):
+        chaninfo_in, args = args[0], args[1:]
     if len(args) % 2:
         raise ValueError("pop_chanedit: options must be name/value pairs. Supply a value after each option name.")
     options = [(str(key).lower(), value) for key, value in zip(args[::2], args[1::2])]
     options.extend((key.lower(), value) for key, value in kwargs.items())
-    is_eeg = _is_eeg_dataset(chans)
-    is_eeg_list = _is_eeg_dataset_list(chans)
     if gui is None:
         gui = not bool(options)
     if gui:
         gui_eeg = chans[0] if is_eeg_list else chans
-        result = _run_gui(gui_eeg if is_eeg or is_eeg_list else {"chanlocs": gui_eeg}, renderer=renderer)
+        if not (is_eeg or is_eeg_list):
+            gui_eeg = {"chanlocs": gui_eeg, "chaninfo": chaninfo_in}
+        result = _run_gui(gui_eeg, renderer=renderer)
         if result is None:
             if is_eeg or is_eeg_list:
                 return (chans, "") if return_com else chans
-            return (chans, {}, [], "") if return_com else (chans, {}, [])
+            return (chans, chaninfo_in, [], "") if return_com else (chans, chaninfo_in, [])
         options.extend(result)
     if is_eeg_list:
         outputs = [_apply_chanedit(dataset, options, is_eeg=True)[0] for dataset in chans]
         command = _history_command(options)
         return (outputs, command) if return_com else outputs
-    output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg)
-    command = _history_command(options)
+    output, chaninfo, urchans = _apply_chanedit(chans, options, is_eeg=is_eeg, chaninfo_in=chaninfo_in)
+    command = _history_command(options, None if gui else chaninfo_in) if return_com else ""
     if is_eeg:
         return (output, command) if return_com else output
     return (output, chaninfo, urchans, command) if return_com else (output, chaninfo, urchans)
@@ -752,10 +766,11 @@ def _apply_chanedit(
     options: list[tuple[str, Any]],
     *,
     is_eeg: bool,
+    chaninfo_in: Mapping[str, Any] | None = None,
 ) -> tuple[Any, dict[str, Any], list[dict[str, Any]]]:
     eeg = deepcopy(chans) if is_eeg and isinstance(chans, dict) else None
     chanlocs = deepcopy(chanlocs_as_list(eeg.get("chanlocs") if eeg is not None else chans))
-    chaninfo = deepcopy(eeg.get("chaninfo", {})) if eeg is not None else {}
+    chaninfo = deepcopy(eeg.get("chaninfo", {})) if eeg is not None else deepcopy(dict(chaninfo_in or {}))
     urchans = chanlocs_as_list(eeg.get("urchanlocs")) if eeg is not None else []
 
     chanlocs.extend({**loc, "datachan": 0} for loc in chanlocs_as_list(chaninfo.pop("nodatchans", [])))
@@ -809,6 +824,7 @@ def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False
         elif key == "load":
             chanlocs = _read_chanloc_file(value)
             if location_list:
+                chaninfo = {}
                 _mark_data_channels(chanlocs)
         elif key == "lookup":
             value = _resolve_lookup_alias(value)
@@ -1083,10 +1099,10 @@ def _wrap_degrees(value: float) -> float:
     return wrapped
 
 
-def _history_command(options: list[tuple[str, Any]]) -> str:
+def _history_command(options: list[tuple[str, Any]], chaninfo: Mapping[str, Any] | None = None) -> str:
     if not options:
         return ""
-    pieces = []
+    pieces = [_format_history_struct([dict(chaninfo)], number_formatter=_matlab_num2str)] if chaninfo else []
     for key, value in options:
         if key == "changefield":
             for item in _as_command_list(value):

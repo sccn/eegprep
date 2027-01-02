@@ -2751,6 +2751,46 @@ def test_command_after_eegh_remove_does_not_repeat_pop_newset_line():
     workspace.close()
 
 
+def test_console_chanedit_history_preserves_location_file_rows(tmp_path):
+    eeg = pop_loadset(SAMPLE_DATASET_PATH)
+    rows = eeg["chaninfo"]["filecontent"]
+    _, _, _, command = eegprep.pop_chanedit(
+        eeg["chanlocs"], eeg["chaninfo"], "changefield", [1, "labels", "Test"], return_com=True
+    )
+
+    assert "'filecontent',{strvcat(" in command
+    namespace = {"EEG": eeg["chanlocs"], "pop_chanedit": eegprep.pop_chanedit}
+    exec(console_module._console_python_command(command), namespace)
+    eeg["chanlocs"], eeg["chaninfo"], _ = namespace["EEG"]
+    np.testing.assert_array_equal(eeg["chaninfo"]["filecontent"], rows)
+    saved = tmp_path / "edited.set"
+    eegprep.pop_saveset(eeg, saved, savemode="onefile")
+    np.testing.assert_array_equal(pop_loadset(saved)["chaninfo"]["filecontent"], rows)
+
+
+def test_console_chanedit_replays_eeglab_strvcat():
+    command = (
+        "EEG = pop_chanedit(EEG, struct('filecontent',{strvcat('A','O''Brien',' ','A')}),"
+        " 'changefield', {1 'labels' 'Test'});"
+    )
+    namespace = {"EEG": [{"labels": "Cz"}], "pop_chanedit": eegprep.pop_chanedit}
+    exec(console_module._console_python_command(command), namespace)
+    _, info, _ = namespace["EEG"]
+    assert info["filecontent"] == ["A      ", "O'Brien", "       ", "A      "]
+
+
+def test_console_chanedit_history_keeps_a_single_fiducial():
+    command = (
+        "EEG = pop_chanedit(EEG, struct('nodatchans',{struct('labels',{'FidNz'},'X',5,'ref','')},"
+        "'nosedir',{'+Y'}), 'changefield', {2 'labels' 'Nz'});"
+    )
+    namespace = {"EEG": [{"labels": "Cz"}], "pop_chanedit": eegprep.pop_chanedit}
+    exec(console_module._console_python_command(command), namespace)
+    _, info, _ = namespace["EEG"]
+    assert info["nodatchans"][0]["labels"] == "Nz"
+    assert info["nodatchans"][0]["X"] == 5
+
+
 def test_console_python_command_converts_common_eeglab_history_syntax():
     commands = [
         "[ALLEEG EEG CURRENTSET] = pop_newset(ALLEEG, EEG, CURRENTSET, 'retrieve', 1);",

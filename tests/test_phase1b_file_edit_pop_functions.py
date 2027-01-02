@@ -619,6 +619,63 @@ def test_pop_chanedit_list_load_distinguishes_type_and_datachan_edits():
     assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10", "E1"]
 
 
+def test_pop_chanedit_list_second_edit_preserves_chaninfo():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+    locs, info, _ = pop_chanedit([], "load", sfp)
+    info["nosedir"] = "+Y"
+    original = deepcopy((locs, info))
+
+    edited, updated, _ = pop_chanedit(locs, info, "changefield", [1, "labels", "Test"])
+
+    assert len(edited) == 33
+    assert edited[0]["labels"] == "Test"
+    assert edited[1:] == locs[1:]
+    assert updated["nodatchans"] == info["nodatchans"]
+    assert updated["nosedir"] == "+Y"
+    assert (locs, info) == original
+
+
+def test_pop_chanedit_list_history_replays_input_chaninfo():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+    locs, info, _ = pop_chanedit([], "load", sfp)
+    info.update(nosedir="+Y", plotrad=0.8)
+    _, _, _, command = pop_chanedit(locs, info, "changefield", [1, "labels", "Test"], return_com=True)
+
+    namespace = {"EEG": locs, "pop_chanedit": pop_chanedit}
+    exec(_console_python_command(command), namespace)
+    edited, updated, _ = namespace["EEG"]
+    assert len(edited) == 33
+    assert edited[0]["labels"] == "Test"
+    assert [loc["labels"] for loc in updated["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
+    assert updated["nosedir"] == "+Y"
+    assert updated["plotrad"] == 0.8
+    # EEGLAB R2025b replays the num2str values from vararg2str, not the original doubles.
+    assert [loc["X"] for loc in updated["nodatchans"]] == [9.0716, 0.040403, 0.040403]
+    assert [loc["Z"] for loc in updated["nodatchans"]] == [-2.3598, -3.2516, -3.2516]
+
+
+def test_pop_chanedit_list_edits_fiducial_after_data_channels():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+    locs, info, _ = pop_chanedit([], "load", sfp)
+
+    edited, updated, _ = pop_chanedit(locs, info, "changefield", [34, "labels", "Nz"])
+
+    assert len(edited) == 33
+    assert [loc["labels"] for loc in updated["nodatchans"]] == ["Nz", "FidT9", "FidT10"]
+
+
+def test_pop_chanedit_list_reload_replaces_chaninfo():
+    sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
+    locs, info, _ = pop_chanedit([], "load", sfp)
+    info.update(nosedir="+Y", plotrad=0.8)
+
+    _, updated, _ = pop_chanedit(locs, info, "load", sfp)
+
+    assert len(updated["nodatchans"]) == 3
+    assert updated["nosedir"] == "+X"
+    assert updated["plotrad"] == pop_chanedit([], "load", sfp)[1]["plotrad"]
+
+
 def test_pop_chanedit_list_gui_cancel_returns_tuple():
     class CancelRenderer:
         def run(self, spec, initial_values=None):
@@ -626,6 +683,8 @@ def test_pop_chanedit_list_gui_cancel_returns_tuple():
 
     chans = [{"labels": "Cz"}]
     assert pop_chanedit(chans, gui=True, renderer=CancelRenderer()) == (chans, {}, [])
+    info = {"nodatchans": [{"labels": "FidNz"}]}
+    assert pop_chanedit(chans, info, renderer=CancelRenderer()) == (chans, info, [])
     assert pop_chanedit(chans, gui=True, renderer=CancelRenderer(), return_com=True) == (chans, {}, [], "")
 
 

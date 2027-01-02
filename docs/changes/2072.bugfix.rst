@@ -1,0 +1,2 @@
+``pop_chanedit`` now accepts ``chaninfo`` after a location list so a second
+edit keeps the fiducials. Loading a new location file resets the list metadata.
