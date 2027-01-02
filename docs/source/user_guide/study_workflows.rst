@@ -212,6 +212,15 @@ EEGPrep checks the set name, file name, folder and dataset metadata. If you
 change data in memory without changing these values, use ``recompute='on'``
 for each measure you need.
 
+For channel and component ERPs, ``rmbase`` selects the nearest sample
+to each limit in milliseconds. Ties go to the earlier sample. Each trial's
+baseline mean includes both endpoints. For example, at 128 Hz with a sample
+at 0 ms, ``[-200, 0]`` includes 27 samples from −203.125 through 0 ms.
+Use finite limits. An upper limit of Inf or NaN selects the whole epoch
+when the lower limit maps past the first sample. If both limits map to
+one sample and either limit is infinite, baseline correction raises an error.
+Use ``recompute="on"`` to refresh previously saved ERPs.
+
 The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
 ``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
 row by subject, condition, group, session and run. Removing, renaming or

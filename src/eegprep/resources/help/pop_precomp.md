@@ -57,6 +57,15 @@ Values proposed by the dialog:
 | ERSPs and ITCs | `nfreqs` | Number of frequencies | `100` |
 | ERSPs and ITCs | `ntimesout` | Number of time points | `200` |
 
+For channel and component ERPs, `rmbase` selects the nearest sample
+to each limit in milliseconds. Ties go to the earlier sample. Each trial's
+baseline mean includes both endpoints. For example, at 128 Hz with a sample
+at 0 ms, `[-200, 0]` includes 27 samples from −203.125 through 0 ms.
+Use finite limits. An upper limit of Inf or NaN selects the whole epoch
+when the lower limit maps past the first sample. If both limits map to
+one sample and either limit is infinite, baseline correction raises an error.
+Use `recompute="on"` to refresh previously saved ERPs.
+
 ERSP averages use decibels by default. In the ERSP parameters, use
 `'scale', 'abs'` for a linear power ratio or `'basenorm', 'on'` for signed
 z scores. Use `'trialbase', 'on'` to correct each trial separately, or
