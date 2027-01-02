@@ -378,6 +378,10 @@ def newtimef(
         else:
             itc_significant = np.abs(itc) >= _threshold_vector(itc_boot, itc.shape)
 
+    # Mirror newtimefbaseln's `disabled` check so powbase units always track ersp: a multi-window
+    # (nested-list) baseline flattens cleanly, `[]` stays enabled, and only NaN/None disables.
+    base_vec = np.asarray(opt.baseline, dtype=float).reshape(-1)
+    baseline_on = not (base_vec.size and np.isnan(base_vec[0]))
     figure = None
     if _is_on(plot):
         unit = newtimefpowerunit({"scale": scale_mode, "baseline": opt.baseline, "basenorm": normalize_baseline})
@@ -394,12 +398,13 @@ def newtimef(
             step = (stop - start) / (frame_count - 1)
             full_times = matlab_colon(start, step, stop + 0.000001)
         erp = erp_full[[int(np.argmin(np.abs(full_times - center))) for center in decomp.times]]
-        spectrum = np.asarray(powbase_array, dtype=float).reshape(-1)
-        baseline_spectrum = (
-            _power_to_output(spectrum, scale_mode)
-            if spectrum.size == decomp.freqs.size and np.isfinite(spectrum).any()
-            else np.zeros(decomp.freqs.size)
-        )
+        mbase = np.asarray(powbase_array, dtype=float).reshape(-1)
+        if baseline_on and str(opt.trialbase).lower() != "on":
+            mbase = _power_to_output(mbase, scale_mode)
+        drawable = mbase.size == decomp.freqs.size and np.isfinite(mbase).any()
+        baseline_spectrum = mbase if baseline_on and drawable else np.zeros(decomp.freqs.size)
+        # plottimef scales the axis to mbase even when it draws zeros for a NaN baseline.
+        limits_source = mbase if drawable and not np.isnan(mbase).any() else baseline_spectrum
         figure = _plot_time_frequency(
             ersp,
             itc,
@@ -417,6 +422,7 @@ def newtimef(
             unit=unit,
             ersp_baseval=ersp_baseval,
             powbase=baseline_spectrum,
+            spectrum_limits=_marginal_spectrum_limits(limits_source),
             erp=erp,
             ersp_boot=ersp_boot,
             itc_boot=itc_boot,
@@ -427,10 +433,6 @@ def newtimef(
             elocs=opt.elocs,
             caption=opt.caption,
         )
-    # Mirror newtimefbaseln's `disabled` check so powbase units always track ersp: a multi-window
-    # (nested-list) baseline flattens cleanly, `[]` stays enabled, and only NaN/None disables.
-    base_vec = np.asarray(opt.baseline, dtype=float).reshape(-1)
-    baseline_on = not (base_vec.size and np.isnan(base_vec[0]))
     powbase_out = np.asarray(powbase_array, dtype=float)
     if (
         scale_mode == "log"
@@ -780,6 +782,7 @@ def _plot_time_frequency(
     unit: str = "dB",
     ersp_baseval: float = 0.0,
     powbase: Any = None,
+    spectrum_limits: tuple[float, float] | None = None,
     erp: Any = None,
     ersp_boot: Any = None,
     itc_boot: Any = None,
@@ -850,7 +853,7 @@ def _plot_time_frequency(
             curve=powbase,
             overlays=_spectrum_overlays(powbase, ersp_boot, freqs.size),
             value_label=unit,
-            value_limits=_marginal_spectrum_limits(powbase),
+            value_limits=spectrum_limits,
             drop_last_tick=True,  # EEGLAB's spectrum panel keeps tick(end-1), not tick(end)
         )
     if plotitc:
