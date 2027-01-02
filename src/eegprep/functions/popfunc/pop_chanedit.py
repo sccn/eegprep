@@ -767,8 +767,8 @@ def _apply_chanedit(
     if eeg is None:
         return data_locs, chaninfo, urchans
     for record in (*data_locs, *chaninfo["nodatchans"], chaninfo):
-        if record.get("urchan", 0) is None:
-            del record["urchan"]
+        if not urchans or record.get("urchan") is None:
+            record.pop("urchan", None)
         record.update({key: np.array([]) for key, value in record.items() if value is None})
     if "data" in eeg and len(data_locs) != _data_channel_count(eeg):
         # pop_chanedit.m lines 1110-1111: the edits are ignored and the dataset is returned as it came
