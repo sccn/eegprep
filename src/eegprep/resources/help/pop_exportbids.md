@@ -3,6 +3,11 @@
 `pop_exportbids` writes one or more EEGPrep datasets to a minimal BIDS EEG
 folder with EEGLAB `.set` files and sidecar tables.
 
+The `.set` file keeps imported event columns and descriptions in
+`EEG["BIDS"]` as `eInfo` and `eInfoDesc`. Export uses the first dataset's
+mapping and descriptions. When `trial_type` supplies the labels by default,
+export keeps that column and adds `value` if you rename the event types.
+
 Usage:
 
 ```python
@@ -12,7 +17,7 @@ output_dir, com = pop_exportbids([EEG1, EEG2], "bids_out", return_com=True)
 
 The exporter writes `dataset_description.json`, `README`, `participants.tsv`,
 `*_eeg.json`, channel tables, electrode tables, `*_coordsystem.json`, event
-tables, and EEG dataset files. Event tables have `onset`, `duration`, `sample`,
+tables, and EEG dataset files. By default, event tables have `onset`, `duration`, `sample`,
 and `value`. `sample` is `latency - 1` (zero based) and keeps decimals as MATLAB
 `num2str` writes them, so latency `129.00875` is written `128.0087`. A numeric
 event type is written as `1`, not `1.0`. Electrode and

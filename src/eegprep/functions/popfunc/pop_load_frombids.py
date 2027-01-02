@@ -510,6 +510,7 @@ def pop_load_frombids(
                 # set of column names that we've already carried over into the
                 # event data structure
                 used_columns = list(event_timing_columns)
+                type_column = None
 
                 if eventtype:
                     # restrict to the specified event type only
@@ -526,7 +527,9 @@ def pop_load_frombids(
                         ev_types = events[candidate_column].to_numpy()
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
-                        used_columns.append(candidate_column)
+                        if eventtype or candidate_column == 'value':
+                            type_column = candidate_column
+                            used_columns.append(candidate_column)
                         break
                     except KeyError:
                         # not found
@@ -544,9 +547,14 @@ def pop_load_frombids(
 
                 ev_types = [_event_type_text(typ) for typ in ev_types]
 
-                # this does not in
-                extra_columns = sorted(set(events.columns) - set(used_columns))
-                ev_extra = {col: events[col].to_numpy() for col in extra_columns}
+                # bids_importeventfile.m protects a lone type column from being overwritten.
+                if not eventtype and 'type' in events and 'trial_type' not in events:
+                    events = events.rename(columns={'type': 'trial_type'})
+                extra_columns = [col for col in events if col not in used_columns]
+                # Without a mapped label, the original type takes precedence over a trial_type fallback.
+                ev_extra = {
+                    col: events[col].to_numpy() for col in extra_columns if col != 'type' or type_column is None
+                }
 
                 for col in list(ev_extra):
                     try:
@@ -599,6 +607,17 @@ def pop_load_frombids(
                     report["NumEventsFromBids"] = int(np.sum(keep))
 
                     if count := np.sum(keep):
+                        rows = [('onset', 'latency'), ('duration', 'duration')]
+                        if report['EventTimingSource'] == 'sample':
+                            rows.append(('sample', 'sample'))
+                        rows.extend((col, col) for col in extra_columns)
+                        if type_column:
+                            rows.append((type_column, 'type'))
+                        if not isinstance(EEG.get('BIDS'), dict):
+                            EEG['BIDS'] = {}
+                        EEG['BIDS'].update(
+                            eInfo=np.asarray(rows, dtype=object), eInfoDesc=metadata_for_bids_file(layout, fo.path)
+                        )
                         events_soa = {
                             'latency': ev_lats,
                             'duration': ev_durs,

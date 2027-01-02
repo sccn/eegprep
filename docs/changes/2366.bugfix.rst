@@ -1,0 +1,1 @@
+Preserve imported BIDS event columns and descriptions through ``.set`` saves and BIDS export.

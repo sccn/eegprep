@@ -3,6 +3,11 @@
 `pop_importbids` loads one or more supported EEG files from a BIDS dataset or a
 single BIDS EEG file. To import a folder from the GUI, choose **File > Import BIDS folder to STUDY**.
 
+The `.set` file keeps imported event columns and descriptions in
+`EEG["BIDS"]` as `eInfo` and `eInfoDesc`. Export uses the first dataset's
+mapping and descriptions. When `trial_type` supplies the labels by default,
+export keeps that column and adds `value` if you rename the event types.
+
 With BIDS metadata enabled, `EEG["subject"]` holds the BIDS folder name,
 such as `sub-02`, and `EEG["etc"]["BIDS"]["subject"]` holds the label `02`.
 

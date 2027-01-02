@@ -509,6 +509,7 @@ def _write_recordings(
     # bids_export.m:759-773 decides each label for the whole export from per-subject counts.
     mult_session = any(len(values) > 1 for values in sessions_by_subject.values())
     mult_run = any(len(values) > 1 for values in runs_by_subject.values())
+    columns, descriptions = _imported_event_info(datasets[0])
     for eeg, info, subject_label, (session, run) in zip(datasets, infos, exported, entities):
         eeg_dir = root / f"sub-{subject_label}"
         if mult_session:
@@ -531,9 +532,9 @@ def _write_recordings(
             )
         pop_saveset(deepcopy(eeg), str(target))
         _write_channels(eeg_dir / f"{prefix}_channels.tsv", eeg)
-        _write_events(eeg_dir / f"{prefix}_events.tsv", eeg)
+        _write_events(eeg_dir / f"{prefix}_events.tsv", eeg, columns)
         # bids_export.m writes one task events sidecar at the dataset root.
-        _write_events_json(root / f"task-{file_task}_events.json", eeg)
+        _write_events_json(root / f"task-{file_task}_events.json", eeg, descriptions)
         file_info = dict(task_info)
         file_info["TaskName"] = file_task
         _write_eeg_json(eeg_dir / f"{prefix}_eeg.json", eeg, file_info)
@@ -582,12 +583,50 @@ def _write_channels(path: Path, eeg: dict[str, Any]) -> None:
             writer.writerow([label, _channel_type(channel), "uV"])
 
 
-def _write_events(path: Path, eeg: dict[str, Any]) -> None:
+def _imported_event_info(eeg):
+    bids = eeg.get("BIDS")
+    if not isinstance(bids, dict):
+        return {}, {}
+    rows = bids.get("eInfo")
+    desc = bids.get("eInfoDesc")
+    return dict(rows) if isinstance(rows, (list, np.ndarray)) else {}, desc if isinstance(desc, dict) else {}
+
+
+def _event_cell(value):
+    if isinstance(value, (float, np.floating)) and np.isnan(value):
+        return "n/a"
+    if isinstance(value, str) and value.strip().lower() == "nan":
+        return "n/a"
+    return _matlab_num2str(value) or "n/a"
+
+
+def _write_events(path: Path, eeg: dict[str, Any], columns: dict[str, str]) -> None:
     events = events_to_records(eeg.get("event"))
-    include_trial_type = any("trial_type" in event for event in events)
-    fields = ["onset", "duration", "sample", "value"]
-    if include_trial_type:
-        fields.append("trial_type")
+    fields = ["onset", "duration"]
+    if columns:
+        present = {key for event in events for key in event}
+        if columns.get("sample", "latency") in present:
+            fields.append("sample")
+        extra = {
+            name: field
+            for name, field in columns.items()
+            if name not in ("onset", "duration", "sample", "value") and field in present
+        }
+        value = columns.get("value", "value" if "value" in present else "type")
+        # An unmapped type is either an empty placeholder or a copy of another column until edited.
+        add_value = value in present
+        if "value" not in columns and value == "type" and "type" not in columns.values():
+            labels = [_event_cell(event.get("type")) for event in events]
+            add_value = any(label != "n/a" for label in labels) and not any(
+                labels == [_event_cell(event.get(field)) for event in events] for field in extra.values()
+            )
+        if add_value:
+            extra = {"value": value, **extra}
+        fields.extend(extra)
+    else:
+        fields.extend(["sample", "value"])
+        if any("trial_type" in event for event in events):
+            fields.append("trial_type")
     srate = float(eeg.get("srate") or 1.0)
     with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
@@ -595,14 +634,15 @@ def _write_events(path: Path, eeg: dict[str, Any]) -> None:
         for event in events:
             latency = float(event.get("latency", 1) or 1)
             onset = (latency - 1) / srate
-            row = [
-                _bids_number(onset),
-                _duration_cell(event, srate),
-                _sample_cell(event),
-                _value_cell(event),
-            ]
-            if include_trial_type:
-                row.append(_text_cell(event.get("trial_type")))
+            row = [_bids_number(onset), _duration_cell(event, srate)]
+            if "sample" in fields:
+                row.append(_sample_cell(event))
+            if columns:
+                row.extend(_event_cell(event.get(field)) for field in extra.values())
+            else:
+                row.append(_value_cell(event))
+                if "trial_type" in fields:
+                    row.append(_text_cell(event.get("trial_type")))
             writer.writerow(row)
 
 
@@ -768,12 +808,21 @@ def _write_participants_json(path: Path, fields: list[str], datasets: list[dict[
     write_json(path, payload)
 
 
-def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
+def _write_events_json(path: Path, eeg: dict[str, Any], descriptions: dict) -> None:
     etc = eeg.get("etc")
     event_info = {}
     if isinstance(etc, dict) and isinstance(etc.get("bids"), dict) and isinstance(etc["bids"].get("event"), dict):
         event_info = dict(etc["bids"]["event"])
-    payload = dict(EVENT_SIDECAR_DEFAULTS)
+    allowed = {"LongName", "Levels", "Description", "Units", "TermURL", "HED"}
+    payload = (
+        {
+            name: {key: value for key, value in entry.items() if key in allowed}
+            for name, entry in descriptions.items()
+            if isinstance(entry, dict)
+        }
+        if descriptions
+        else dict(EVENT_SIDECAR_DEFAULTS)
+    )
     for key, value in event_info.items():
         if isinstance(value, dict):
             entry = {
@@ -788,9 +837,12 @@ def _write_events_json(path: Path, eeg: dict[str, Any]) -> None:
                 entry["Units"] = _format_bids_unit(str(entry["Units"]), prefix)
             if "eeglab_field" in entry:
                 entry["EEGLABField"] = entry.pop("eeglab_field")
-            payload[key] = entry or {"Description": key}
         else:
-            payload[key] = {"Description": str(value)}
+            entry = {"Description": str(value)}
+        if descriptions and key in payload:
+            payload[key].update(entry)
+        else:
+            payload[key] = entry or {"Description": key}
     write_json(path, payload)
 
 

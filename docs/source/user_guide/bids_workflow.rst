@@ -88,7 +88,8 @@ without downloading a public BIDS dataset:
 
 The export writes ``dataset_description.json``, ``README``, ``participants.tsv``,
 an EEGLAB ``.set``, ``*_channels.tsv``, ``*_events.tsv``, ``*_electrodes.tsv``,
-``*_coordsystem.json``, and ``*_eeg.json``. ``events.tsv`` uses ``onset``,
+``*_coordsystem.json``, and ``*_eeg.json``. Without imported event columns,
+``events.tsv`` uses ``onset``,
 ``duration``, ``sample``, and ``value``. ``sample`` is ``latency - 1`` (zero
 based) and keeps decimals the way MATLAB ``num2str`` writes them, so latency
 ``129.00875`` is written ``128.0087``. ``value`` is the event type, written
@@ -96,6 +97,16 @@ the way MATLAB ``num2str`` does, so a numeric type ``1`` stays ``1``. A
 ``trial_type`` column is added only when the dataset events already have that
 field. The electrodes and coordinate-system file names omit ``task-`` and
 ``desc-``.
+
+When you import events, EEGPrep keeps the column mapping in
+``EEG["BIDS"]["eInfo"]`` and the descriptions in ``EEG["BIDS"]["eInfoDesc"]``.
+Both survive saving and reopening a ``.set`` file. Export uses the first
+dataset's mapping and descriptions for the study. Edits in
+``pop_eventinfo`` override only the keys you set.
+
+For example, if ``trial_type`` supplied the labels by default, export keeps
+``trial_type`` and its description. If you rename an event type, export adds
+``value`` for the edited labels and keeps the original ``trial_type`` values.
 
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
 memory. The File menu imports BIDS but does not export it. From a script or
