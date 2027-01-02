@@ -26,8 +26,10 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     apply_studydesign_select,
     pop_studydesign,
     pop_studydesign_dialog_spec,
+    studydesign_varlist,
 )
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.studyfunc.std_getindvar import std_getindvar
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from tests.fixtures import create_test_eeg
 from tests.matlab_batch_engine import read_matlab_value
@@ -232,6 +234,52 @@ def _canonical_designs(designs: Any) -> list[dict[str, Any]]:
 
 def _matlab_quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
+
+
+@pytest.mark.skipif(os.environ.get("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")
+def test_std_getindvar_dataset_order_matches_eeglab(tmp_path):
+    trials = [{"condition": "a", "rt": 300}, {"condition": "b", "rt": 400}]
+    study = {
+        "datasetinfo": [
+            dict(index=i, subject="S1", session=i, condition=c, group=g, trialinfo=trials)
+            for i, c, g in [(1, "pre", "g1"), (2, "post", "g2")]
+        ]
+    }
+    runs = {
+        "design": [],
+        "datasetinfo": [
+            dict(subject=subject, session=session, run=run)
+            for subject, run in [("S1", 10), ("S2", 20)]
+            for session in (1, 2)
+        ],
+    }
+    engine = get_eeglab("MAT", auto_file_roundtrip=False)
+    try:
+        engine.eval(
+            "tr = struct('condition',{'a','b'},'rt',{300,400});"
+            "S = struct(); S.datasetinfo = struct('index',{1,2},'subject',{'S1','S1'},"
+            "'session',{1,2},'condition',{'pre','post'},'group',{'g1','g2'},'trialinfo',{tr,tr});"
+            "T = struct(); T.design = []; T.datasetinfo = struct('subject',{'S1','S1','S2','S2'},"
+            "'session',{1,2,1,2},'run',{10,10,20,20});",
+            nargout=0,
+        )
+        engine.eval("[f,v,s,p] = std_getindvar(S,'datinfo');", nargout=0)
+        dataset = read_matlab_value(engine, "{f,v,s,p}", tmp_path)
+        assert list(std_getindvar(study, "datinfo")) == dataset
+
+        engine.eval("[f,v,s,p] = std_getindvar(S);", nargout=0)
+        combined = read_matlab_value(engine, "{f,v,s,p}", tmp_path)
+        count = len(dataset[0])
+        assert [part[:count] for part in std_getindvar(study)] == [part[:count] for part in combined]
+
+        engine.eval("[f,v,s,p] = std_getindvar(T,'both',1);", nargout=0)
+        expected = read_matlab_value(engine, "{f,v,s,p}", tmp_path)
+        assert list(std_getindvar(runs, "both", 1)) == expected
+        choices = studydesign_varlist(runs, [])
+        assert choices["factors"] == ["None", *expected[0]]
+        assert choices["factorvals"] == [[], *expected[1]]
+    finally:
+        engine.eval("clear tr S T f v s p;", nargout=0)
 
 
 @pytest.mark.skipif(os.environ.get("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")

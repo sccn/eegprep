@@ -636,6 +636,10 @@ Select datasets or trials from STUDY metadata:
        ["target"],
    )
 
+``std_getindvar`` lists dataset variables in case-sensitive alphabetical order
+before trial variables. For example, the **Add variable** dialog lists
+``run`` before ``session`` even if ``session`` comes first in ``datasetinfo``.
+
 These helpers return EEGLAB-facing 1-based dataset and trial indices. Trial
 metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms
