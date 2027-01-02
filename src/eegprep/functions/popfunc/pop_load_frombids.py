@@ -61,9 +61,6 @@ def _event_type_text(value: Any) -> Any:
     return value
 
 
-# a list of column names that we interpret to contain event timing information
-event_timing_columns = ['onset', 'duration', 'sample']
-
 _MERGE_TOLERANCE_SAMPLES = 0.5
 _MISSING_COORD_FIELDS = ('theta', 'radius', 'X', 'Y', 'Z', 'sph_theta', 'sph_phi', 'sph_radius')
 
@@ -465,16 +462,30 @@ def pop_load_frombids(
                 if eventtype == 'trial_type':
                     events = _label_column_as_trial_type(events)
 
+                # Text under another spelling, such as stimulus names in ``Sample``, is an ordinary event field.
+                sample_columns = [
+                    col
+                    for col in events.columns
+                    if col == 'sample' or (col.lower() == 'sample' and events[col].dtype.kind in 'iuf')
+                ]
+                # Keep the exact lookup for ambiguous headers and the original name for eventtype.
+                sample_column = sample_columns[0] if len(sample_columns) == 1 else 'sample'
+
                 try:
-                    # opportunistically look for the 'sample' column, which may be present in some files
-                    # seen in the wild
-                    ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
+                    ev_lats = np.asarray(events[sample_column].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    # bids_importeventfile.m keeps the fraction of sample; rows without a sample are unchanged (#1494).
+                    missing = np.isnan(ev_lats)
+                    if missing.any():
+                        # bids_importeventfile.m:64,71-73: a row without a sample keeps onset*srate.
+                        ev_lats = np.where(missing, events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
+                        valid = ~np.isnan(ev_lats)
+                        if not valid.all():
+                            # eeg_checkset.m eventconsistency removes events with NaN latency.
+                            events = events.loc[valid]
+                            ev_lats = ev_lats[valid]
+                    # bids_importeventfile.m keeps the fraction of sample.
                     match_lats = ev_lats + 1
-                    whole_lats = ev_lats.astype(int)
-                    ev_lats = np.where(np.isnan(ev_lats), whole_lats, ev_lats)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
@@ -509,7 +520,7 @@ def pop_load_frombids(
 
                 # set of column names that we've already carried over into the
                 # event data structure
-                used_columns = list(event_timing_columns)
+                used_columns = ['onset', 'duration', sample_column]
 
                 if eventtype:
                     # restrict to the specified event type only
@@ -544,7 +555,6 @@ def pop_load_frombids(
 
                 ev_types = [_event_type_text(typ) for typ in ev_types]
 
-                # this does not in
                 extra_columns = sorted(set(events.columns) - set(used_columns))
                 ev_extra = {col: events[col].to_numpy() for col in extra_columns}
 
@@ -559,7 +569,7 @@ def pop_load_frombids(
                     # bids_importeventfile.m:70-78 keeps one-based samples and leaves missing values empty.
                     ev_extra['sample'] = [
                         _blank_numeric(numeric_null) if np.isnan(value) else value + 1
-                        for value in events['sample'].to_numpy(dtype=float)
+                        for value in events[sample_column].to_numpy(dtype=float)
                     ]
 
                 # filter out any events that are already in the EEG data structure itself

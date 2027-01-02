@@ -1,0 +1,3 @@
+``pop_load_frombids`` now reads the ``sample`` column in ``events.tsv`` regardless
+of case. Headers such as ``Sample`` now give the same one-based ``latency`` and
+``sample`` values in events and urevents as ``sample``.

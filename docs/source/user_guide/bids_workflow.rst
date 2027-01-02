@@ -294,6 +294,8 @@ latency. For example, 0.015 seconds at 100 Hz gives a latency of 2.5.
 If the events file provides a ``sample`` column, the loader uses it instead and
 stores each event's ``latency`` as ``sample + 1``, keeping decimals so
 ``128.0087`` loads as ``129.0087``.
+A row whose ``sample`` is ``n/a`` is placed from its ``onset``, and a row with
+neither value is skipped.
 When timing comes from ``onset``, the loader skips rows with a missing onset.
 If the table has only a header or no usable rows, the default
 ``"replace"`` mode removes the recording's events and warns if it removes
@@ -321,6 +323,14 @@ If ``events.tsv`` contains at least one ``sample`` value, each event keeps a
 ``sample`` field. The loader adds one to each value so that samples count
 from 1, like ``latency``. An ``n/a`` row has an empty ``sample`` field. If the
 column is absent or contains only ``n/a``, events have no ``sample`` field.
+
+In ``events.tsv``, ``pop_load_frombids`` recognizes the ``sample`` column
+regardless of case. For example, ``Sample`` values of 3 and 9 give
+``latency`` and ``sample`` values of 4 and 10 in both ``event`` and ``urevent``.
+To use the same column for event types, pass its original name, such as
+``eventtype="Sample"``. The types remain 3 and 9.
+A ``Sample`` column that holds text, such as stimulus names, stays an ordinary
+event field, and the onsets give the latencies.
 
 On a dataset whose ``dataset_description.json`` sets ``DatasetType`` to
 ``"derivative"``, ``pop_load_frombids`` stores derivative entities such as

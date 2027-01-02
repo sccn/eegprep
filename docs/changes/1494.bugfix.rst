@@ -1,0 +1,3 @@
+``pop_load_frombids`` now places an event whose ``sample`` value is ``n/a``
+from its onset instead of moving it to the first sample, and skips rows missing
+both ``sample`` and ``onset``.
