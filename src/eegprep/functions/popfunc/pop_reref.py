@@ -821,7 +821,11 @@ def _format_history_struct(values: list[dict[str, Any]], *, number_formatter=Non
     parts = []
     for field in fields:
         contents = [loc.get(field, []) for loc in values]
-        if len(contents) == 1 and _is_number_or_empty(contents[0]):
+        if field == "filecontent" and len(contents) == 1 and np.ndim(contents[0]) == 1 and len(contents[0]) > 1:
+            # vararg2str writes a character matrix as deblanked rows, keeping blank rows as one space.
+            rows = ",".join(format_value(row.rstrip() or " ") for row in contents[0])
+            parts.append(f"'{field}',{{strvcat({rows})}}")
+        elif len(contents) == 1 and _is_number_or_empty(contents[0]):
             parts.append(f"'{field}',{format_value(contents[0])}")
         elif len(contents) == 1 and isinstance(contents[0], np.ndarray) and contents[0].size == 0:
             parts.append(f"'{field}',[]")

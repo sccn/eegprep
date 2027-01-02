@@ -1516,7 +1516,12 @@ def _chanedit_history_info(info: ast.Call) -> ast.Dict:
     for value in info.args[1::2]:
         if isinstance(value, (ast.List, ast.Set)) and len(value.elts) == 1:
             value = value.elts[0]
-        if isinstance(value, ast.Call) and _console_call_name(value.func) == "struct":
+        if isinstance(value, ast.Call) and _console_call_name(value.func) == "strvcat":
+            lines = [arg.value for arg in value.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
+            if len(lines) == len(value.args):
+                width = max(map(len, lines), default=0)
+                value = ast.List(elts=[ast.Constant(line.ljust(width)) for line in lines if line], ctx=ast.Load())
+        elif isinstance(value, ast.Call) and _console_call_name(value.func) == "struct":
             # Nested cells still parse as sets. Read their ordered syntax before
             # Python can discard repeated values in a fiducial column.
             fields = value.args[::2]
