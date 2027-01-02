@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from copy import deepcopy
 from pathlib import Path
@@ -16,10 +17,12 @@ from eegprep.functions.popfunc._file_io import write_json
 from eegprep.functions.popfunc._mat73 import _mat73_header
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.popfunc.pop_saveset import _existing_mode, _private_temporary, pop_saveset
+from eegprep.functions.popfunc.pop_saveset import _existing_mode, _private_temporary, pop_saveset, raw_bids_root
 from eegprep.functions.studyfunc._study_utils import build_matlab_call, ensure_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
+
+logger = logging.getLogger(__name__)
 
 
 def pop_savestudy(
@@ -43,15 +46,9 @@ def pop_savestudy(
     The return is always ``(study, datasets, command)``.
 
     Notes:
-        With ``resavedatasets='on'``, the menu and scripts both write only
-        datasets marked ``saved='no'``. EEGLAB's ``pop_saveset.m`` checks its
-        immediate caller. Inside EEGLAB it skips ``saved='yes'`` entries in
-        the multiple-dataset loop and also skips a single ``saved='yes'``
-        dataset. A user script calling ``pop_saveset`` directly on a single
-        dataset resaves it. Calls through ``pop_savestudy`` and recursive
-        calls from the multiple-dataset loop have an EEGLAB caller.
-        EEGLAB resaves a dataset marked ``saved='justloaded'``, but EEGPrep
-        skips it because it has not changed since loading.
+        With ``resavedatasets='on'``, datasets marked ``'no'`` or ``'justloaded'``
+        are resaved because edits can preserve the loaded flag. Raw BIDS
+        recordings marked ``'justloaded'`` are skipped with a warning.
     """
     if not STUDY:
         raise ValueError("pop_savestudy cannot save an empty STUDY")
@@ -422,7 +419,8 @@ def _resave_datasets(study: dict[str, Any], datasets: list[dict[str, Any]], stud
         raise ValueError("resavedatasets='on' requires loaded ALLEEG datasets")
     infos = study.get("datasetinfo") or []
     for index, eeg in enumerate(datasets):
-        if eeg.get("saved") != "no":
+        saved = eeg.get("saved")
+        if saved not in ("no", "justloaded"):
             continue
         if isinstance(eeg.get("data"), OffloadedData):
             eeg = pop_loadset(str(eeg["data"].set_path))
@@ -435,6 +433,9 @@ def _resave_datasets(study: dict[str, Any], datasets: list[dict[str, Any]], stud
         path = Path(str(filename))
         if not path.is_absolute():
             path = Path(filepath) / path.name
+        if saved == "justloaded" and raw_bids_root(path) is not None:
+            logger.warning("Skipped raw BIDS recording %s. Save any edits under derivatives/.", path)
+            continue
         pop_saveset(eeg, path, savemode="resave")
         eeg["filename"] = path.name
         eeg["filepath"] = str(path.parent)

@@ -143,12 +143,14 @@ recompute the ERP at Cz with the full datasets loaded, run
 
 To save edited datasets with the STUDY, pass ``resavedatasets="on"`` or choose
 **Yes** when **File > Save current study** asks to resave modified datasets.
-EEGPrep writes only datasets marked ``saved="no"`` and marks each one
-``"yes"`` in the returned ``ALLEEG`` after saving it. Datasets marked
-``"yes"`` or ``"justloaded"`` are skipped, so you can save edited derivatives
-in a study that also contains raw BIDS recordings.
-EEGLAB resaves a dataset marked ``"justloaded"``, but EEGPrep skips it
-because it has not changed since loading.
+EEGPrep writes datasets marked ``saved="no"`` or ``saved="justloaded"`` and
+marks them ``"yes"`` in the returned ``ALLEEG``. This saves edits made with
+``pop_editeventvals`` after loading a dataset, even when the flag stays
+``"justloaded"``. Datasets marked ``"yes"`` are skipped.
+
+EEGPrep never overwrites raw BIDS recordings. It warns and skips raw recordings
+marked ``"justloaded"`` and refuses to resave those marked ``"no"``. Save edits
+to a copy under ``derivatives/`` before saving the STUDY.
 
 Precompute and plot STUDY measures:
 
