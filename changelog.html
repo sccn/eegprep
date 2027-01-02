@@ -525,6 +525,9 @@ among those of its subject and sets a blank run to 1, matching EEGLAB.
 Multiple datasets of one subject with blank session and run move from
 <code class="docutils literal notranslate"><span class="pre">run-01</span></code>, <code class="docutils literal notranslate"><span class="pre">run-02</span></code> to <code class="docutils literal notranslate"><span class="pre">ses-1</span></code>, <code class="docutils literal notranslate"><span class="pre">ses-2</span></code>, and recordings of one
 subject with the same session and task need distinct run numbers. (#1889)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> now sorts events with a NaN <code class="docutils literal notranslate"><span class="pre">epoch</span></code>
+after events with numbered epochs in single-trial recordings before removing the
+<code class="docutils literal notranslate"><span class="pre">epoch</span></code> field. (#1882)</p></li>
 <li><p>When <code class="docutils literal notranslate"><span class="pre">pop_chanedit</span></code> is called with a list of channel locations instead of a
 dataset, it now normalizes the list through <code class="docutils literal notranslate"><span class="pre">eeg_checkchanlocs</span></code> and returns
 <code class="docutils literal notranslate"><span class="pre">(chanlocs,</span> <span class="pre">chaninfo,</span> <span class="pre">urchanlocs)</span></code> (or
