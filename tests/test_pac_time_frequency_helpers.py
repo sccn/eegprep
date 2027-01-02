@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 import numpy as np
 import pytest
+from scipy.io import savemat
 
 import eegprep
 from eegprep.functions.adminfunc.pop_delset import pop_delset
@@ -193,6 +194,159 @@ def test_std_readpac_reads_and_slices_eegprep_owned_channel_cache():
     np.testing.assert_allclose(pacdata[0], raw[:, 1:4, 1:4])
     np.testing.assert_allclose(pactimes, [0.0, 100.0, 200.0])
     np.testing.assert_allclose(pacfreqs, [8.0, 12.0, 16.0])
+
+
+def _pac_clusters(folder, *subjects):
+    datasets = [dict(subject=name, filename=f"{name}.set", filepath=str(folder), srate=250) for name in subjects]
+    indices = list(range(1, len(subjects) + 1))
+    study = dict(
+        filename="S1.study",
+        subject=list(subjects),
+        datasetinfo=[dict(subject=name) for name in subjects],
+        cluster=[dict(name=f"C{k}", setinds=[indices], allinds=[[k] * len(subjects)]) for k in (1, 2)],
+    )
+    return study, datasets
+
+
+def _save_icapac(path, *, phase=10, offset=0, freqs=(20, 26, 34, 40), dtype=None, **pairs):
+    times = (np.arange(-200, 1001, 50) + offset).astype(dtype)
+    freqs = np.asarray(freqs, dtype=dtype)
+    parameters = np.array(["freqphase", phase, "method", "mi"], dtype=object)
+    savemat(path, dict(times=times, freqs=freqs, parameters=parameters, **pairs), appendmat=False)
+    return times, freqs
+
+
+def test_std_readpac_reads_complex_icapac_pair_without_changing_study_or_file(tmp_path):
+    study, datasets = _pac_clusters(tmp_path, "S1")
+    original = deepcopy(study)
+    path = tmp_path / "S1.icapac"
+    pair = np.arange(100, dtype=np.float32).reshape(4, 25) + 2j
+    times, freqs = _save_icapac(path, comp1_2_pac=pair, comp2_1_pac=pair.conj())
+    before = path.read_bytes()
+
+    result, data, t, f = std_readpac(study, datasets, clusters1=1, clusters2=2, forceread="on")
+    np.testing.assert_array_equal(data[0], pair[None].astype(np.complex128), strict=True)
+    np.testing.assert_array_equal(t, times)
+    np.testing.assert_array_equal(f, freqs)
+    assert result["cluster"] == original["cluster"]
+    assert study == original
+
+    _, cropped, t, f = std_readpac(result, datasets, clusters1=1, clusters2=2, timerange=[0, 100], freqrange=[26, 26])
+    np.testing.assert_array_equal(cropped[0], pair[None, 1:2, 4:7])
+    np.testing.assert_array_equal(t, [0, 50, 100])
+    np.testing.assert_array_equal(f, [26])
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("shape", [(25, 1), (1, 25)])
+def test_std_readpac_single_amplitude_frequency(tmp_path, shape):
+    study, datasets = _pac_clusters(tmp_path, "S1")
+    pair = np.arange(25, dtype=np.float32) + 2j
+    times, _ = _save_icapac(tmp_path / "S1.icapac", freqs=[20], comp1_2_pac=pair.reshape(shape))
+
+    _, data, t, f = std_readpac(study, datasets, clusters1=1, clusters2=2)
+    np.testing.assert_array_equal(data[0], pair[None, None, :])
+    np.testing.assert_array_equal(t, times)
+    np.testing.assert_array_equal(f, [20])
+
+    _, cropped, t, f = std_readpac(study, datasets, clusters1=1, clusters2=2, timerange=[0, 100])
+    np.testing.assert_array_equal(cropped[0], pair[None, None, 4:7])
+    np.testing.assert_array_equal(t, [0, 50, 100])
+    np.testing.assert_array_equal(f, [20])
+
+
+def test_std_readpac_rejects_misshapen_single_frequency_pair(tmp_path):
+    study, datasets = _pac_clusters(tmp_path, "S1")
+    _save_icapac(tmp_path / "S1.icapac", freqs=[20], comp1_2_pac=np.ones((5, 5)))
+    with pytest.raises(ValueError, match="comp1_2_pac does not match"):
+        std_readpac(study, datasets, clusters1=1, clusters2=2)
+
+
+@pytest.mark.parametrize("saved_phase", [1, 2])
+@pytest.mark.parametrize(("amp", "phase"), [(1, 1), (1, 2), (2, 1)])
+def test_std_readpac_reads_icapac_when_study_has_eeglab_cells(tmp_path, saved_phase, amp, phase):
+    study, datasets = _pac_clusters(tmp_path, "S1")
+    pairs = {f"comp{i}_{j}_pac": np.full((4, 25), i + j * 1j, np.complex64) for i, j in [(1, 1), (1, 2), (2, 1)]}
+    times, freqs = _save_icapac(tmp_path / "S1.icapac", **pairs)
+    # EEGLAB stores pacdata{phase}{condition, group} and leaves the other cluster empty.
+    cells = np.empty(saved_phase, dtype=object)
+    cells.fill([])
+    cells[-1] = np.empty(1, dtype=object)
+    cells[-1][0] = pairs[f"comp1_{saved_phase}_pac"]
+    study["cluster"][0].update(pacdata=cells, pactimes=times, pacfreqs=freqs)
+    study["cluster"][1].update(pacdata=[], pactimes=[], pacfreqs=[])
+    path = tmp_path / "S1.study"
+    savemat(path, {"STUDY": study}, appendmat=False)
+    loaded, _ = pop_loadstudy(path, load_datasets=False)
+
+    _, data, t, f = std_readpac(loaded, datasets, clusters1=amp, clusters2=phase)
+    np.testing.assert_array_equal(data[0], pairs[f"comp{amp}_{phase}_pac"][None])
+    np.testing.assert_array_equal(t, times)
+    np.testing.assert_array_equal(f, freqs)
+    with pytest.raises(NotImplementedError, match="recompute"):
+        std_readpac(loaded, datasets, clusters1=amp, clusters2=phase, recompute="on")
+
+
+def test_std_readpac_prefers_numeric_cluster_cache_unless_forced(tmp_path):
+    study, datasets = _pac_clusters(tmp_path, "S1")
+    pair = np.ones((4, 25))
+    times, freqs = _save_icapac(tmp_path / "S1.icapac", comp1_2_pac=pair)
+    cached = pair[None] + 1
+    study["cluster"][0].update(pacdata=cached, pactimes=times, pacfreqs=freqs, pacchannels2=[2])
+
+    _, data, _, _ = std_readpac(study, datasets, clusters1=1, clusters2=2)
+    np.testing.assert_array_equal(data[0], cached)
+    _, forced, _, _ = std_readpac(study, datasets, clusters1=1, clusters2=2, forceread="on")
+    np.testing.assert_array_equal(forced[0], pair[None])
+
+
+def test_std_readpac_icapac_pairs_follow_subject_then_phase_then_amplitude(tmp_path):
+    study, datasets = _pac_clusters(tmp_path, "S1", "S10")
+    study["subject"].reverse()
+    for cluster, components in zip(study["cluster"], ([1, 3, 1], [2, 4, 2]), strict=True):
+        cluster.update(setinds=[np.array([1, 1, 2])], allinds=[np.array(components)])
+    pairs = {
+        f"comp{amp}_{phase}_pac": np.full((4, 25), 10 * amp + phase, np.float32) for amp in (1, 3) for phase in (2, 4)
+    }
+    _save_icapac(tmp_path / "S1.icapac", **pairs, offset=1)
+    times, _ = _save_icapac(tmp_path / "S10.icapac", comp1_2_pac=np.ones((4, 25)))
+
+    _, data, t, _ = std_readpac(study, datasets, clusters1=1, clusters2=2)
+    np.testing.assert_array_equal(data[0][:, 0, 0], [1, 12, 32, 14, 34])
+    np.testing.assert_array_equal(t, times)
+    _, means, _, _ = std_readpac(study, datasets, clusters1=1, clusters2=2, onepersubj="on")
+    np.testing.assert_array_equal(means[0][:, 0, 0], [1, 23])
+
+
+@pytest.mark.parametrize("offsets", [(200, 201), (201, 200)])
+def test_std_readpac_joins_unsigned_times_within_one_sample(tmp_path, offsets):
+    # MATLAB v6 and v7 files store whole-number doubles as uint16, and loadmat returns them as such.
+    study, datasets = _pac_clusters(tmp_path, "S1", "S10")
+    pair = np.ones((4, 25))
+    times, freqs = _save_icapac(tmp_path / "S1.icapac", offset=offsets[0], dtype=np.uint16, comp1_2_pac=pair)
+    _save_icapac(tmp_path / "S10.icapac", offset=offsets[1], dtype=np.uint16, comp1_2_pac=2 * pair)
+
+    _, data, t, f = std_readpac(study, datasets, clusters1=1, clusters2=2)
+    np.testing.assert_array_equal(data[0], [pair, 2 * pair])
+    np.testing.assert_array_equal(t, times.astype(float), strict=True)
+    np.testing.assert_array_equal(f, freqs.astype(float), strict=True)
+
+
+def test_std_readpac_icapac_rejects_missing_pairs_incompatible_files_and_multiple_cells(tmp_path):
+    study, datasets = _pac_clusters(tmp_path, "S1", "S10")
+    pair = np.ones((4, 25))
+    _save_icapac(tmp_path / "S1.icapac", comp1_2_pac=pair)
+    path = tmp_path / "S10.icapac"
+    _save_icapac(path, comp2_1_pac=pair)
+    with pytest.raises(ValueError, match="S10.icapac.*comp1_2_pac"):
+        std_readpac(study, datasets, clusters1=1, clusters2=2)
+    for options in (dict(phase=6), dict(offset=4)):
+        _save_icapac(path, comp1_2_pac=pair, **options)
+        with pytest.raises(ValueError, match="S10"):
+            std_readpac(study, datasets, clusters1=1, clusters2=2)
+    study["condition"] = ["A", "B"]
+    with pytest.raises(NotImplementedError, match="condition"):
+        std_readpac(study, datasets, clusters1=1, clusters2=2)
 
 
 def _change_datasets(study, alleeg, subjects, removed):
