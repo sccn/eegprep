@@ -3,6 +3,13 @@
 `pop_exportbids` writes one or more EEGPrep datasets to a minimal BIDS EEG
 folder with EEGLAB `.set` files and sidecar tables.
 
+For imported BIDS data, export uses the first dataset's description and
+recording settings and the first recording of each participant for their row.
+The imported license takes precedence over `license`. Edits in the task and
+participant windows override imported values. Removing a participant column
+also removes its description from the export. The original README is kept
+without an added title. To write CHANGES, supply `changes`.
+
 Usage:
 
 ```python

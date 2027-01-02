@@ -97,6 +97,19 @@ the way MATLAB ``num2str`` does, so a numeric type ``1`` stays ``1``. A
 field. The electrodes and coordinate-system file names omit ``task-`` and
 ``desc-``.
 
+When you import a BIDS folder or a single recording, ``pop_importbids``
+stores the dataset description, participant row, column descriptions and
+recording settings in ``EEG["BIDS"]``. The fields survive saving and loading
+a ``.set`` file. Use ``bidsmetadata=False`` to skip this step. Participants
+with matching rows follow the order in ``participants.tsv``.
+
+The task and participant editors open with these values. Edits take precedence
+on export. The first recording supplies shared settings such as line frequency
+and EEG reference. Each participant's first recording supplies their table row.
+The imported license takes precedence over the ``license`` argument. An unchanged
+README keeps its text without an added title. The original CHANGES stays in
+``EEG["BIDS"]["gInfo"]``. Pass ``changes`` to write a new CHANGES file.
+
 A direct ``pop_exportbids(EEG, folder)`` call writes that one dataset from
 memory. The File menu imports BIDS but does not export it. From a script or
 ``eegprep-console``, ``pop_exportbids(EEG, gui=True)`` opens the output-folder

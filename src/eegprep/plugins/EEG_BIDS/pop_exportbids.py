@@ -17,6 +17,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.popfunc._file_io import channel_labels, events_to_records, write_json
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.plugins.EEG_BIDS.bids_info import bids_edits, bids_section, matlab_bids_name
 
 
 EVENT_SIDECAR_DEFAULTS = {
@@ -154,8 +155,9 @@ def pop_exportbids(
             bids = etc.setdefault("bids", {})
             stored = bids.setdefault("task", {})
             stored["PowerLineFrequency"] = chosen
-    _write_description(root / "dataset_description.json", task_info, license_name)
-    _write_readme(root / "README", task_info)
+    general = bids_section(datasets[0], "general") if datasets else {}
+    _write_description(root / "dataset_description.json", task_info, license_name, general)
+    _write_readme(root / "README", task_info, general)
     if changes_text:
         (root / "CHANGES").write_text(changes_text.rstrip() + "\n", encoding="utf-8", newline="\n")
     labels, used_subject = _subject_labels(datasets, study, subject=subject)
@@ -285,14 +287,12 @@ def _run_qt_export_dialog(spec: DialogSpec, datasets: list[dict[str, Any]]) -> d
     from eegprep.plugins.EEG_BIDS.bids_tools import pop_eventinfo, pop_participantinfo, pop_taskinfo
 
     _app, dialog, widgets = inputgui(spec, mode="plot")
-    holder = {"datasets": datasets}
 
     def _edit(editor) -> None:
-        current = holder["datasets"]
-        updated, command = editor(current[0], gui=True)
-        if command:
-            current[0].clear()
-            current[0].update(updated)
+        if editor is pop_eventinfo:
+            editor(datasets[0], gui=True)
+        else:
+            editor(datasets[0], gui=True, datasets=datasets)
 
     for tag, editor in (
         ("task", pop_taskinfo),
@@ -317,18 +317,11 @@ def _check_task_name(task: str) -> None:
 
 
 def _task_info(datasets: list[dict[str, Any]], task: str, study: dict[str, Any] | None = None) -> dict[str, Any]:
-    stored: dict[str, Any] = {}
-    if isinstance(study, dict):
-        study_task = ((study.get("etc") or {}).get("bids") or {}).get("task")
-        if isinstance(study_task, dict):
-            stored.update(study_task)
+    info = bids_section(datasets[0], "task") if datasets else {}
+    if study:
+        info.update(bids_edits(study, "task"))
     for dataset in datasets:
-        etc = dataset.get("etc")
-        if isinstance(etc, dict):
-            bids = etc.get("bids")
-            if isinstance(bids, dict) and isinstance(bids.get("task"), dict):
-                stored.update(bids["task"])
-    info = dict(stored)
+        info.update(bids_edits(dataset, "task"))
     info["TaskName"] = task
     info.setdefault("EEGReference", _reference(datasets[0]) if datasets else "Unknown")
     info.setdefault("PowerLineFrequency", "n/a")
@@ -343,19 +336,40 @@ def _reference(eeg: dict[str, Any]) -> str:
     return "Unknown"
 
 
-def _write_description(path: Path, task_info: dict[str, Any], license_name: str) -> None:
+def _write_description(path: Path, task_info: dict[str, Any], license_name: str, general: dict[str, Any]) -> None:
     payload: dict[str, Any] = {
         "Name": str(task_info.get("Name") or "EEGPrep export"),
         "BIDSVersion": "1.9.0",
         "DatasetType": "raw",
         "License": license_name,
     }
+    for key in (
+        "License",
+        "BIDSVersion",
+        "HEDVersion",
+        "DatasetType",
+        "Acknowledgements",
+        "HowToAcknowledge",
+        "ReferencesAndLinks",
+        "Funding",
+        "SourceDatasets",
+        "GeneratedBy",
+        "DatasetDOI",
+    ):
+        if key in general:
+            value = general[key]
+            if key in ("GeneratedBy", "SourceDatasets") and not isinstance(value, list):
+                value = [value]
+            payload[key] = value
     if task_info.get("Authors"):
         payload["Authors"] = [item.strip() for item in str(task_info["Authors"]).split(";") if item.strip()]
     write_json(path, payload)
 
 
-def _write_readme(path: Path, task_info: dict[str, Any]) -> None:
+def _write_readme(path: Path, task_info: dict[str, Any], general: dict[str, Any]) -> None:
+    if general.get("README") and task_info.get("README") == general["README"]:
+        path.write_text(general["README"], encoding="utf-8", newline="\n")
+        return
     name = str(task_info.get("Name") or "EEGPrep export")
     intro = str(task_info.get("README") or "EEG dataset exported by EEGPrep.").strip()
     path.write_text(f"# {name}\n\n{intro}\n", encoding="utf-8", newline="\n")
@@ -529,7 +543,17 @@ def _write_recordings(
                 f"pop_exportbids: {prefix}_eeg.set already exists. Set a distinct EEG['session'] "
                 "or EEG['run'] on each dataset, then export again."
             )
-        pop_saveset(deepcopy(eeg), str(target))
+        recording = deepcopy(eeg)
+        if createids and isinstance(recording.get("BIDS"), dict):
+            participant_id = f"sub-{subject_label}"
+            if "pInfo" in recording["BIDS"]:
+                table = np.asarray(recording["BIDS"]["pInfo"], dtype=object).reshape(2, -1)
+                table[1, table[0] == "participant_id"] = participant_id
+                recording["BIDS"]["pInfo"] = table
+            edits = bids_edits(recording, "participant")
+            if "participant_id" in edits:
+                edits["participant_id"] = participant_id
+        pop_saveset(recording, str(target))
         _write_channels(eeg_dir / f"{prefix}_channels.tsv", eeg)
         _write_events(eeg_dir / f"{prefix}_events.tsv", eeg)
         # bids_export.m writes one task events sidecar at the dataset root.
@@ -544,32 +568,49 @@ def _write_recordings(
 
 
 def _write_participants(path: Path, datasets: list[dict[str, Any]], subjects: list[str]) -> None:
-    extra_fields = list(("Gender", "Age", "Group", "HeadCircumference", "SubjectArtefactDescription"))
+    imported = bool(datasets and isinstance(datasets[0].get("BIDS"), dict) and datasets[0]["BIDS"])
+    extra_fields = (
+        list(bids_section(datasets[0], "participant"))
+        if imported
+        else ["Gender", "Age", "Group", "HeadCircumference", "SubjectArtefactDescription"]
+    )
     rows = []
     seen: set[str] = set()
     for dataset, subject_label in zip(datasets, subjects):
         if subject_label in seen:
             continue
         seen.add(subject_label)
-        participant = _section(dataset, "participant")
+        participant = bids_section(dataset, "participant")
         row = {"participant_id": f"sub-{subject_label}"}
         for field, value in participant.items():
             if field == "participant_id" or value in ("", None):
                 continue
             if field not in extra_fields:
                 extra_fields.append(field)
+            if imported and isinstance(value, float):
+                if np.isnan(value):
+                    value = "n/a"
+                elif np.isinf(value):
+                    value = _matlab_num2str(value)
+                else:
+                    value = str(int(value)) if value.is_integer() else f"{value:.10f}"
             row[field] = value
         rows.append(row)
     fields = ["participant_id"]
     for field in extra_fields:
-        if any(field in row for row in rows):
+        if field != "participant_id" and any(field in row for row in rows):
             fields.append(field)
     with path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", extrasaction="ignore", lineterminator="\n")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({field: row.get(field, "n/a") for field in fields})
-    _write_participants_json(path.with_suffix(".json"), fields, datasets)
+        if imported:
+            # bids_export.m writes literal quotes and tabs without CSV escaping.
+            stream.write("\t".join(fields) + "\n")
+            for row in rows:
+                stream.write("\t".join(str(row.get(field, "n/a")) for field in fields) + "\n")
+        else:
+            writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", restval="n/a", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+    _write_participants_json(path.with_suffix(".json"), fields, datasets, imported=imported)
 
 
 def _write_channels(path: Path, eeg: dict[str, Any]) -> None:
@@ -624,6 +665,19 @@ def _write_eeg_json(path: Path, eeg: dict[str, Any], task_info: dict[str, Any]) 
         "RecordingType": "continuous" if trials == 1 else "epoched",
         "RecordingDuration": duration if trials == 1 else duration * trials,
     }
+    if isinstance(eeg.get("BIDS"), dict):
+        for kind in ("EEG", "EOG", "ECG", "EMG", "Trigger", "Misc"):
+            key = f"{kind}ChannelCount"
+            count = payload[key] if key in payload else _type_count(eeg, kind.upper())
+            if count or key in task_info:
+                payload[key] = count or task_info[key]
+        notes = bids_section(eeg, "task").get("SubjectArtefactDescription") or task_info.get(
+            "SubjectArtefactDescription"
+        )
+        if notes:
+            payload["SubjectArtefactDescription"] = notes
+        if task_info.get("HeadCircumference") not in (None, ""):
+            payload["HeadCircumference"] = task_info["HeadCircumference"]
     if trials != 1:
         payload["EpochLength"] = duration
     for key in (
@@ -742,7 +796,7 @@ def _power_line_number(value: Any) -> Any:
     return int(number) if number.is_integer() else number
 
 
-def _write_participants_json(path: Path, fields: list[str], datasets: list[dict[str, Any]]) -> None:
+def _write_participants_json(path: Path, fields: list[str], datasets: list[dict[str, Any]], *, imported: bool) -> None:
     descriptions = {
         "participant_id": {"Description": "Unique participant identifier"},
         "Gender": {"Description": "Participant gender"},
@@ -751,12 +805,29 @@ def _write_participants_json(path: Path, fields: list[str], datasets: list[dict[
         "HeadCircumference": {"Description": "Head circumference", "Units": "cm"},
         "SubjectArtefactDescription": {"Description": "Subject artefact description"},
     }
-    overrides: dict[str, Any] = {}
+    overrides = bids_section(datasets[0], "participant_columns") if imported else {}
     for dataset in datasets:
-        stored = _section(dataset, "participant_columns")
-        if isinstance(stored, dict):
-            overrides.update(stored)
+        for key, value in bids_edits(dataset, "participant_columns").items():
+            if imported and isinstance(value, dict):
+                value = {**overrides.get(key, {}), **value}
+            overrides[key] = value
     payload = {}
+    if imported:
+        allowed = ("LongName", "Levels", "Description", "Units", "TermURL")
+        for field in fields:
+            name = matlab_bids_name(field)
+            if name in overrides and name not in fields:
+                raise ValueError(
+                    f"pop_exportbids: {path.name} field {name!r} has no corresponding column in participants.tsv. "
+                    f"Rename {field!r} to {name!r} in the participant table."
+                )
+            entry = overrides.get(field, {})
+            filtered = {key: entry[key] for key in allowed if entry.get(key)}
+            if filtered:
+                payload[field] = filtered
+        if payload:
+            write_json(path, payload)
+        return
     for field in fields:
         if field == "participant_id":
             continue
@@ -867,17 +938,6 @@ def _write_electrodes(path: Path, eeg: dict[str, Any]) -> None:
         for index, label in enumerate(labels):
             loc = chanlocs[index] if index < len(chanlocs) and isinstance(chanlocs[index], dict) else {}
             writer.writerow([label, _coord(loc, "X", "x"), _coord(loc, "Y", "y"), _coord(loc, "Z", "z")])
-
-
-def _section(eeg: dict[str, Any], name: str) -> dict[str, Any]:
-    etc = eeg.get("etc")
-    if not isinstance(etc, dict):
-        return {}
-    bids = etc.get("bids")
-    if not isinstance(bids, dict):
-        return {}
-    section = bids.get(name)
-    return section if isinstance(section, dict) else {}
 
 
 def _duration_cell(event: dict[str, Any], srate: float) -> str:

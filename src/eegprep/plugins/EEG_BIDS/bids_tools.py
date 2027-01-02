@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import json
+import math
+import re
 import shutil
 import subprocess
 from importlib.resources import files
@@ -19,6 +21,7 @@ from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.popfunc._pop_utils import format_history_value, parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.plugins.EEG_BIDS.bids_info import bids_edits, bids_section
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.pop_exportbids import EVENT_SIDECAR_DEFAULTS, _dataset_info, pop_exportbids
 from eegprep.plugins.EEG_BIDS.sidecar import read_bids_text
@@ -105,9 +108,21 @@ def pop_taskinfo(
     arguments still update ``etc.bids.task`` without a dialog.
     """
     if gui or renderer is not None:
-        collected = _dialog_metadata(pop_taskinfo_dialog_spec(), renderer, _task_initial(target))
+        initial = _task_initial(datasets[0]) if datasets else {}
+        initial.update(_task_initial(target))
+        collected = _dialog_metadata(pop_taskinfo_dialog_spec(), renderer, initial)
         if collected is None:
             return target, ""
+        cleared = initial.keys() - collected.keys()
+        for dataset in [target, *(datasets or [])]:
+            info = dataset.get("BIDS")
+            if not isinstance(info, dict):
+                continue
+            edits = bids_edits(dataset, "task")
+            for section in (info.get("gInfo"), info.get("tInfo"), edits):
+                if isinstance(section, dict):
+                    for key in cleared:
+                        section.pop(key, None)
         metadata = {**metadata, **collected}
     updated, command = _update_bids_metadata(target, "task", metadata, "pop_taskinfo")
     _fan_out(datasets, "task", metadata)
@@ -179,10 +194,14 @@ def pop_eventinfo(
     EEGLAB Field, Levels, LongName, Description, Units, UnitPrefix, and TermURL. Export combines
     the unit and prefix in ``*_events.json``.
     """
-    stored = _section(target, "event")
+    stored = bids_section(target, "event")
     if not stored and datasets:
         stored = next(
-            (section for dataset in datasets if isinstance(dataset, dict) and (section := _section(dataset, "event"))),
+            (
+                section
+                for dataset in datasets
+                if isinstance(dataset, dict) and (section := bids_section(dataset, "event"))
+            ),
             {},
         )
     if event_fields is not None or (gui and renderer is None):
@@ -818,21 +837,28 @@ def _participant_table(
     from PySide6 import QtWidgets
     from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QInputDialog, QLabel, QPushButton
 
-    names = list(_PARTICIPANT_COLUMNS)
+    imported = bool(datasets and isinstance(datasets[0].get("BIDS"), dict))
+    names = ["participant_id"] if imported else list(_PARTICIPANT_COLUMNS)
     descriptions = {}
     rows = []
     subjects = {}
     assignments = []
     # pop_participantinfo.m:82-85 reads EEG.subject, then STUDY.datasetinfo.subject.
     for dataset, info in zip(datasets, _dataset_info(study, len(datasets))):
-        row = _section(dataset, "participant")
+        row = bids_section(dataset, "participant")
+        for key, value in row.items():
+            if isinstance(value, float):
+                if math.isnan(value):
+                    row[key] = ""
+                elif value.is_integer():
+                    row[key] = str(int(value))
         row["participant_id"] = str(
             row.get("participant_id") or _subject_text(dataset.get("subject")) or _subject_text(info.get("subject"))
         )
         for key in row:
             if key not in names:
                 names.append(key)
-        descriptions.update(_section(dataset, "participant_columns"))
+        descriptions.update(bids_section(dataset, "participant_columns"))
         subject = _subject_text(row["participant_id"])
         position = subjects.get(subject) if subject else None
         if position is None:
@@ -847,6 +873,18 @@ def _participant_table(
     for key in descriptions:
         if key not in names:
             names.append(key)
+    if imported:
+        # pop_participantinfo.m sorts the display, while pInfo follows the original dataset order.
+        def subject_key(index):
+            return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", rows[index]["participant_id"])]
+
+        order = sorted(range(len(rows)), key=subject_key)
+        positions = {old: new for new, old in enumerate(order)}
+        rows = [rows[index] for index in order]
+        assignments = [positions[index] for index in assignments]
+        for key in _PARTICIPANT_COLUMNS:
+            if key not in names:
+                names.append(key)
     defaults = {
         "Gender": "Participant gender",
         "Age": "Participant age",
@@ -1212,6 +1250,11 @@ def _store_participant_rows(
             )
         etc = dataset.setdefault("etc", {})
         bids = etc.setdefault("bids", {})
+        info = dataset.get("BIDS")
+        if isinstance(info, dict):
+            info.pop("pInfo", None)
+            if column_info is not None:
+                info.pop("pInfoDesc", None)
         bids["participant"] = {key: value for key, value in row.items() if str(value).strip()}
         if column_info is not None:
             bids["participant_columns"] = column_info
@@ -1355,11 +1398,12 @@ def _dialog_metadata(spec: DialogSpec, renderer: Any, initial: dict[str, Any]) -
 
 
 def _task_initial(target: dict[str, Any]) -> dict[str, Any]:
-    stored = dict(_section(target, "task"))
-    frequency = str(stored.get("PowerLineFrequency") or "")
-    if frequency == "50":
+    task = bids_section(target, "task")
+    stored = {key: task[key] for key, _ in _TASK_FIELDS if key in task and not isinstance(task[key], dict)}
+    frequency = str(task.get("PowerLineFrequency") or "")
+    if frequency in ("50", "50.0"):
         stored["PowerLineFrequency"] = 2
-    elif frequency == "60":
+    elif frequency in ("60", "60.0"):
         stored["PowerLineFrequency"] = 3
     else:
         stored.pop("PowerLineFrequency", None)
@@ -1367,7 +1411,7 @@ def _task_initial(target: dict[str, Any]) -> dict[str, Any]:
 
 
 def _participant_initial(target: dict[str, Any]) -> dict[str, Any]:
-    stored = dict(_section(target, "participant"))
+    stored = bids_section(target, "participant")
     if not stored.get("participant_id"):
         subject = _subject_text(target.get("subject"))
         if subject:
@@ -1393,17 +1437,6 @@ def _subject_text(subject: Any) -> str:
     if not text:
         return ""
     return text if text.startswith("sub-") else f"sub-{text}"
-
-
-def _section(target: dict[str, Any], name: str) -> dict[str, Any]:
-    etc = target.get("etc")
-    if not isinstance(etc, dict):
-        return {}
-    bids = etc.get("bids")
-    if not isinstance(bids, dict):
-        return {}
-    section = bids.get(name)
-    return dict(section) if isinstance(section, dict) else {}
 
 
 def _update_bids_metadata(

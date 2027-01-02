@@ -3,6 +3,12 @@
 `pop_importbids` loads one or more supported EEG files from a BIDS dataset or a
 single BIDS EEG file. To import a folder from the GUI, choose **File > Import BIDS folder to STUDY**.
 
+By default, `EEG["BIDS"]` stores the dataset description, README and CHANGES
+in `gInfo`, the participant header and row in `pInfo`, column descriptions in
+`pInfoDesc`, and recording metadata in `tInfo`. The saved `.set` keeps these
+fields. Subjects follow the order in `participants.tsv`. Use
+`bidsmetadata=False` to skip importing this metadata.
+
 With BIDS metadata enabled, `EEG["subject"]` holds the BIDS folder name,
 such as `sub-02`, and `EEG["etc"]["BIDS"]["subject"]` holds the label `02`.
 

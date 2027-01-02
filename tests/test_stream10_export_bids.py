@@ -1690,3 +1690,164 @@ def test_reference_pop_writeeeg_edf_length(eeglab_backend, eeglab_working_direct
     finally:
         python_reader.close()
         matlab_reader.close()
+
+
+def _metadata_folder(root, subjects=("01", "02")):
+    datasets = [dict(_eeg(events=[{"type": "stim", "latency": 2.0, "duration": 0.0}]), subject=s) for s in subjects]
+    pop_exportbids(datasets, root, task="eeg")
+    (root / "participants.tsv").write_text(
+        "participant_id\tGender\tAge\tGroup\tMMSE\nsub-02\tF\t70\tAD\t20\nsub-01\tM\t23.5\tHC\tn/a\n"
+    )
+    columns = {key: {"Description": key} for key in ("participant_id", "Gender", "Age", "Group", "MMSE")}
+    columns["Gender"]["Levels"] = {"F": "Female", "1": "Other"}
+    (root / "participants.json").write_text(json.dumps(columns))
+    (root / "README").write_text("First line\nSecond line\n")
+    (root / "CHANGES").write_text("Initial release\n")
+    description = {"Name": "Memory", "Authors": ["A", "B"], "License": "CC-BY-4.0", "BIDSVersion": "1.9.0"}
+    (root / "dataset_description.json").write_text(json.dumps(description))
+    for path in root.rglob("*_eeg.json"):
+        task = json.loads(path.read_text())
+        task.update(PowerLineFrequency=50, EEGReference="average", SoftwareFilters={"LowPassFilter": {"cutoff": 40}})
+        path.write_text(json.dumps(task))
+
+
+def test_bids_metadata_edits(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    study, datasets = pop_importbids(root, outputdir=tmp_path / "sets")
+    pop_taskinfo(datasets[0], PowerLineFrequency="60")
+    rows = [{"participant_id": eeg["subject"], "Age": "31"} for eeg in datasets]
+    pop_participantinfo(study, datasets=datasets, rows=rows)
+    target = tmp_path / "export"
+    pop_exportbids(datasets, target, study=study)
+    assert (target / "participants.tsv").read_text().splitlines()[0] == "participant_id\tAge"
+    assert "MMSE" not in json.loads((target / "participants.json").read_text())
+    for path in target.rglob("*_eeg.json"):
+        task = json.loads(path.read_text())
+        assert task["PowerLineFrequency"] == 60
+        assert task["EEGReference"] == "average"
+        assert task["SoftwareFilters"] == {"LowPassFilter": {"cutoff": 40}}
+
+
+def test_bids_metadata_subject_matching(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root, ("009", "010"))
+    (root / "participants.tsv").write_text("participant_id\tAge\nsub-09\t70\n")
+    study, datasets = pop_importbids(root, outputdir=tmp_path / "sets")
+    assert datasets[0]["BIDS"]["pInfo"].tolist() == [["participant_id", "Age"], ["sub-009", 70]]
+    target = tmp_path / "export"
+    pop_exportbids(datasets, target, study=study)
+    assert (target / "participants.tsv").read_text() == "participant_id\tAge\nsub-009\t70\nsub-010\tn/a\n"
+
+
+@pytest.mark.parametrize("name", ["participants.json", "dataset_description.json"])
+def test_bids_metadata_error_names_file(tmp_path, name):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    (root / name).write_text("{")
+    with pytest.raises(ValueError, match=name):
+        pop_importbids(root, outputdir=tmp_path / "sets")
+
+
+@pytest.mark.parametrize("reload_sets", [False, True])
+def test_bids_metadata_round_trip(tmp_path, reload_sets):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    out = tmp_path / "sets"
+    study, datasets = pop_importbids(root, outputdir=out)
+    assert _imported_subjects(datasets) == ["sub-02", "sub-01"]
+    if reload_sets:
+        datasets = [pop_loadset(next(out.rglob(eeg["filename"]))) for eeg in datasets]
+    target = tmp_path / "export"
+    pop_exportbids(datasets, target, study=study)
+    assert (target / "participants.tsv").read_text() == (
+        "participant_id\tGender\tAge\tGroup\tMMSE\nsub-02\tF\t70\tAD\t20\nsub-01\tM\t23.5000000000\tHC\tn/a\n"
+    )
+    expected = json.loads((root / "participants.json").read_text())
+    expected["Gender"]["Levels"] = {"F": "Female", "x1": "Other"}
+    assert json.loads((target / "participants.json").read_text()) == expected
+    description = json.loads((target / "dataset_description.json").read_text())
+    assert json.loads((root / "dataset_description.json").read_text()).items() <= description.items()
+    assert (target / "README").read_text() == "First line\nSecond line"
+    assert not (target / "CHANGES").exists()
+    for eeg in datasets:
+        assert eeg["BIDS"]["gInfo"]["CHANGES"] == "Initial release"
+        assert "subject" not in eeg["BIDS"]["tInfo"]
+    for path in root.rglob("*_eeg.json"):
+        assert json.loads(path.read_text()) == json.loads((target / path.relative_to(root)).read_text())
+
+
+def test_bids_participant_numbers(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    header = "participant_id\tCode\tCount\tHigh\tMixed\n"
+    (root / "participants.tsv").write_text(
+        header + "sub-02\t03_117\t1,000\tinf\tnan\nsub-01\t04_220\t2,500\t3.5\t3.5\n"
+    )
+    (root / "participants.json").write_text("{}")
+    study, datasets = pop_importbids(root, outputdir=tmp_path / "sets")
+    target = tmp_path / "export"
+    pop_exportbids(datasets, target, study=study)
+    assert (target / "participants.tsv").read_text() == (
+        header + "sub-02\t03_117\t1000\tInf\tnan\nsub-01\t04_220\t2500\t3.5000000000\t3.5\n"
+    )
+
+
+def test_bids_participant_literal_quotes(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    table = 'participant_id\tA\tB\tC\tD\nsub-02\t"left\t5" scar\t"a b"\t"a\tb"\nsub-01\tright\t"tall" man\tc\td\n'
+    (root / "participants.tsv").write_text(table)
+    (root / "participants.json").write_text("{}")
+    study, datasets = pop_importbids(root, outputdir=tmp_path / "sets")
+    assert datasets[0]["BIDS"]["pInfo"][1, -1] == '"a\tb"'
+    target = tmp_path / "export"
+    pop_exportbids(datasets, target, study=study)
+    assert (target / "participants.tsv").read_text() == table
+
+
+def test_bids_participant_level_names(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    levels = {
+        "18-25": "young",
+        "not known": "unknown",
+        "n/a": "absent",
+        "a-b": "first",
+        "a_b": "second",
+        "🧪ok": "test",
+    }
+    (root / "participants.json").write_text(json.dumps({"Group": {"Description": "Age", "Levels": levels}}))
+    out = tmp_path / "sets"
+    study, datasets = pop_importbids(root, outputdir=out)
+    saved = [pop_loadset(next(out.rglob(eeg["filename"]))) for eeg in datasets]
+    expected = {
+        "x18_25": "young",
+        "notKnown": "unknown",
+        "n_a": "absent",
+        "a_b": "first",
+        "a_b_1": "second",
+        "x__ok": "test",
+    }
+    assert saved[0]["BIDS"]["pInfoDesc"]["Group"]["Levels"] == expected
+    target = tmp_path / "export"
+    pop_exportbids(saved, target, study=study)
+    assert json.loads((target / "participants.json").read_text())["Group"]["Levels"] == expected
+
+
+def test_bids_participant_renamed_column(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    (root / "participants.tsv").write_text("participant_id\t6MWT\nsub-02\t300\nsub-01\t301\n")
+    (root / "participants.json").write_text('{"6MWT":{"Description":"Distance"}}')
+    study, datasets = pop_importbids(root, outputdir=tmp_path / "sets")
+    with pytest.raises(ValueError, match="pop_exportbids.*6MWT"):
+        pop_exportbids(datasets, tmp_path / "export", study=study)
+
+
+def test_bids_participant_missing_id(tmp_path):
+    root = tmp_path / "source"
+    _metadata_folder(root)
+    (root / "participants.tsv").write_text("ID\tAge\nsub-02\t70\nsub-01\t23\n")
+    with pytest.raises(ValueError, match="pop_importbids.*Cannot find participant_id column.*participants.tsv"):
+        pop_importbids(root, outputdir=tmp_path / "sets")

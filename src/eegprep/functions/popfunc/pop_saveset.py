@@ -27,6 +27,7 @@ from eegprep.functions.adminfunc.storage import (
 from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
+from eegprep.plugins.EEG_BIDS.bids_info import matlab_bids_values
 
 
 default_empty = np.array([])
@@ -598,6 +599,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'run': _matlab_label(EEG, 'run'),
         'roi': _matlab_empty_struct_if_missing(EEG, 'roi'),
     }
+
+    if isinstance(EEG.get('BIDS'), dict) and EEG['BIDS']:
+        eeglab_dict['BIDS'] = matlab_bids_values(EEG['BIDS'])
 
     eeglab_dict['chaninfo']['icachansind'] = eeglab_dict['icachansind']
 
