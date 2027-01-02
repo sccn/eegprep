@@ -61,7 +61,7 @@ from eegprep.functions.studyfunc.std_readdata import (
     std_readtopo,
 )
 from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
-from eegprep.functions.studyfunc.std_topoplot import std_topoplot
+from eegprep.functions.studyfunc.std_topoplot import _draw_topography, std_topoplot
 from eegprep.functions.studyfunc.std_uniformsetinds import std_uniformsetinds
 from tests.eeglab_tests.backend import call_matlab
 from tests.fixtures import create_test_eeg, create_test_eeg_with_ica
@@ -109,6 +109,42 @@ def _study_pair():
     second.update({"setname": "two", "subject": "S02", "condition": "standard"})
     second["data"] = second["data"] * 2.0
     return pop_study(None, [first, second], name="Measure study")
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [("apart", [1.824552, 1.691160, 4.339013, 1.815906]), ("together", [2.017447])],
+)
+def test_std_topoplot_outer_channels(mode, expected):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    eeg.update(filename="", filepath="")
+    study, alleeg = pop_study(None, [eeg], name="Sample study")
+    study["datasetinfo"][0]["comps"] = [1, 2, 3, 4]
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on")
+    study["cluster"].append({"name": "Cls 2", "comps": [1, 2, 3], "sets": [[1, 1, 1]]})
+    _, fig = std_topoplot(study, alleeg, clusters=1 if mode == "apart" else 2, mode=mode, figure="off")
+    try:
+        axes = fig.axes[1:5] if mode == "apart" else fig.axes[:1]
+        # EEGLAB std_topo interpolates through radius 0.55, including FPz.
+        peaks = [np.nanmax(np.abs(ax.images[0].get_array())) for ax in axes]
+        np.testing.assert_allclose(peaks, expected, atol=1e-5, rtol=0)
+        for ax, peak in zip(axes, expected, strict=True):
+            image = ax.images[0]
+            np.testing.assert_allclose(image.get_clim(), [-peak, peak], atol=1e-5, rtol=0)
+            assert image.get_cmap().name == "turbo"
+            assert len(ax.collections) > 0
+        if mode == "apart":
+            grid = axes[2].images[0].get_array().filled(np.nan)
+            assert grid.shape == (67, 67)
+            stored = fig.add_subplot(111)
+            _draw_topography(stored, grid.ravel(), [], 0.55, grid_shape=grid.shape)
+            image = stored.images[0]
+            np.testing.assert_equal(image.get_array().filled(np.nan), grid)
+            assert image.get_clim() == axes[2].images[0].get_clim()
+            assert image.get_cmap().name == "turbo"
+            assert len(stored.collections) > 0
+    finally:
+        plt.close(fig)
 
 
 def test_std_precomp_recompute_off_preserves_cached_channel_measures():

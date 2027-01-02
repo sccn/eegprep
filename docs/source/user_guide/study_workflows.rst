@@ -591,6 +591,10 @@ A value of +1 keeps the original map and −1 reverses it. Each row of
 ``topoall`` holds the signed channel values for one member. The cluster
 centroid ``topo`` is the mean of these rows at each channel.
 
+By default, interpolation includes channels out to radius 0.55, such as
+FPz on some montages. The full map fits inside the standard head outline
+of radius 0.5.
+
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on
 different maps, so compare magnitudes only within a map.
