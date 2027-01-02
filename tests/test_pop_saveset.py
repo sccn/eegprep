@@ -141,6 +141,26 @@ def test_reference_channel_index_round_trip(tmp_path, empty_shape):
     assert [c.urchan.item() for c in channels.flat if c.labels.item() == label] == [1]
 
 
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("nested", [False, True])
+def test_structured_removed_channels_keep_other_fields(tmp_path, version, nested):
+    eeg = pop_select(_load_eeg_with_original_channels(), "nochannel", [1])
+    fields = ("labels", "urchan", "impedance")
+    if nested:  # scipy.io.loadmat with its default options
+        record = (np.array(["Cz"]), np.array([[1.0]]), np.array([[5.4]]))
+        channels = np.array([[record]], dtype=[(field, object) for field in fields])
+    else:
+        channels = np.array([("Cz", 1, 5.4)], dtype=list(zip(fields, ("U2", "f8", "f8"))))
+    eeg["chaninfo"]["removedchans"] = channels
+    path = tmp_path / "structured.set"
+    pop_saveset(eeg, str(path), savemode="onefile", version=version)
+    ((label, index),) = _raw_removed_channels(path, version)
+    assert (label, index.item()) == ("Cz", 2)
+    (loaded,) = chanlocs_as_list(pop_loadset(str(path))["chaninfo"]["removedchans"])
+    assert (loaded["urchan"], loaded["impedance"]) == (1, 5.4)
+    assert np.ravel(channels["urchan"])[0] == 1
+
+
 def test_removed_channel_indices_with_empty_value(tmp_path):
     eeg = pop_select(_load_eeg_with_original_channels(), "nochannel", [1, 3])
     eeg["chaninfo"]["removedchans"][0]["urchan"] = []

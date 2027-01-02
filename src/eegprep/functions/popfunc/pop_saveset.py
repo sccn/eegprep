@@ -479,13 +479,26 @@ def _chanlocs_to_struct_array(chanlocs_list):
     return arr
 
 
+def _one_based_index(index):
+    index = np.ravel([] if index is None else index)
+    return float(index.item()) + 1 if index.size else np.array([])
+
+
 def _one_based_urchan(chan):
-    index = chan.get('urchan')
-    if index is None:
+    if chan.get('urchan') is None:
         return chan
-    if np.size(index) == 0:
-        return {**chan, 'urchan': np.array([])}
-    return {**chan, 'urchan': float(index) + 1}
+    return {**chan, 'urchan': _one_based_index(chan['urchan'])}
+
+
+def _one_based_struct_array(channels):
+    """Return a copy of a structured array with one-based ``urchan`` and all other fields as supplied."""
+    channels = np.atleast_1d(channels)
+    names = channels.dtype.names
+    converted = channels.astype([(name, object if name == 'urchan' else channels.dtype[name]) for name in names])
+    if 'urchan' in names:
+        for position, index in np.ndenumerate(channels['urchan']):
+            converted['urchan'][position] = _one_based_index(index)
+    return converted
 
 
 def _serialize_chaninfo(chaninfo):
@@ -499,6 +512,9 @@ def _serialize_chaninfo(chaninfo):
     out = {}
     for k, v in chaninfo.items():
         if k in ('removedchans', 'nodatchans'):
+            if isinstance(v, (np.ndarray, np.void)) and v.dtype.names and v.size:
+                out[k] = _one_based_struct_array(v)
+                continue
             # Rereferencing can leave an empty row from a MATLAB 1-by-0 nodatchans array.
             records = [_one_based_urchan(chan) for chan in chanlocs_as_list(v) if isinstance(chan, dict)]
             out[k] = _chanlocs_to_struct_array(records)
