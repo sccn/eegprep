@@ -586,6 +586,9 @@ followed by the first, each on its own axis in one figure. Both modes omit
 the mean panel for a numeric selection. Sign alignment and all stored maps
 still use the full cluster.
 
+In positional pairs, put ``'clusters'`` before numeric ``'comps'`` because
+``std_topoplot`` ignores all pairs after that selection.
+
 Each plotted cluster stores the final signs in ``topopol`` in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of
 ``topoall`` holds the signed channel values for one member. The cluster

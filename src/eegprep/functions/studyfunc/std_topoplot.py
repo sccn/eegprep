@@ -39,6 +39,7 @@ def std_topoplot(
     ``components`` (or ``comps``) selects only the maps to draw, in order.
     Signs, stored maps and the centroid always cover the whole cluster.
     """
+    args = _pairs_through_selection(args, clusters)
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     clusters = options.pop("clusters", clusters)
     components = options.pop("components", options.pop("comps", components))
@@ -80,6 +81,20 @@ def std_topoplot(
         plotrad=plotrad,
     )
     return (study, output_figure, command) if return_com else (study, output_figure)
+
+
+def _pairs_through_selection(args: tuple[Any, ...], clusters: Any) -> tuple[Any, ...]:
+    """EEGLAB plots immediately at the first numeric component selection."""
+    has_clusters = not (isinstance(clusters, str) and clusters.lower() == "all")
+    for index in range(0, len(args) - 1, 2):
+        ((key, value),) = parse_key_value_args(args[index : index + 2]).items()
+        if key == "clusters":
+            has_clusters = True
+        if key in {"comps", "components"} and value is not None and not isinstance(value, str):
+            if not has_clusters:
+                raise ValueError("clusters must come before numeric comps")
+            return args[: index + 2]
+    return args
 
 
 def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster_index: int) -> dict[str, Any]:

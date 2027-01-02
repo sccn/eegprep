@@ -1056,3 +1056,32 @@ def test_std_topoplot_selection_keeps_cluster_polarity():
 
     with pytest.raises(ValueError, match="1-based cluster member positions"):
         std_topoplot(study, alleeg, clusters=2, components=[])
+
+
+def test_std_topoplot_stops_at_first_numeric_comps():
+    study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+    for name in ("Sample", "Other"):
+        study["cluster"].append({"name": name, "comps": list(range(1, 9)), "sets": [[1] * 8]})
+
+    for cluster in (0, 2):
+        with pytest.raises(ValueError, match="clusters must come before"):
+            std_topoplot(study, alleeg, "comps", [1, 8], "clusters", cluster)
+
+    selection = ("comps", [1, 8])
+    for pairs in (
+        (*selection, "comps", "all"),
+        (*selection, "comps", 3),
+        (*selection, "clusters", 3),
+        ("comps", "all", *selection),
+    ):
+        result, figure, command = std_topoplot(study, alleeg, "clusters", 2, *pairs, return_com=True)
+        plt.close(figure)
+        assert [axis.get_title() for axis in figure.axes if axis.get_visible()] == ["S1/IC1, Sample", "S1/IC8, Sample"]
+        cluster_data = result["cluster"][1]
+        assert len(cluster_data["topoall"]) == len(cluster_data["topopol"]) == 8
+        assert "components=[1, 8]" in command
+
+    _, figure = std_topoplot(study, alleeg, *selection, clusters=2)
+    plt.close(figure)
+    assert [axis.get_title() for axis in figure.axes if axis.get_visible()] == ["S1/IC1, Sample", "S1/IC8, Sample"]
