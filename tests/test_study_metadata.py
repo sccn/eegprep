@@ -426,6 +426,48 @@ def test_std_makedesign_accepts_numpy_subject_selection():
     assert all_subjects["design"][0]["cases"]["value"] == ["S01", "S02"]
 
 
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({}, ["S1", "S2", "S3"]),
+        ({"subjselect": np.array([])}, ["S1", "S2", "S3"]),
+        ({"subjselect": ["S1"]}, ["S1"]),
+        ({"subjselect": np.array(["S1"])}, ["S1"]),
+        ({"subjselect": ["S1", "S2"]}, ["S1", "S2"]),
+    ],
+)
+def test_std_makedesign_replays_subject_selection(options, expected):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S1", condition="pre", group="g1"),
+            _eeg("two", subject="S2", condition="post", group="g2"),
+        ],
+    )
+    study, command = std_makedesign(study, alleeg, 1, variable1="condition", return_com=True, **options)
+    assert study["design"][0]["cases"]["value"] == expected[:2]
+
+    third = dict(subject="S3", setname="three", filename="three.set")
+    alleeg.append({**alleeg[0], **third})
+    study["datasetinfo"].append({**study["datasetinfo"][0], **third, "index": 3})
+    study["subject"].append("S3")
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["cases"]["value"] == expected
+    assert ("subjselect" in command) == ("S3" not in expected)
+
+
+def test_std_makedesign_history_defaultdesign():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S1")])
+    _, implicit = std_makedesign(study, alleeg, return_com=True)
+    _, indexed = std_makedesign(study, alleeg, 1, return_com=True)
+    _, explicit = std_makedesign(study, alleeg, 1, defaultdesign="on", return_com=True)
+
+    assert "defaultdesign='on'" in implicit
+    assert "defaultdesign='off'" in indexed
+    assert "defaultdesign='on'" in explicit
+
+
 def test_pop_savestudy_resave_uses_existing_study_path(tmp_path):
     eeg = _eeg("saved", subject="S01", condition="target")
     study, alleeg = pop_study(None, [eeg], name="Initial study")

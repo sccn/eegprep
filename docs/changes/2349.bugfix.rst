@@ -1,0 +1,3 @@
+Replaying a new ``std_makedesign`` command now includes subjects added later
+unless you explicitly selected subjects. Previously recorded commands that
+list subjects still use that list.

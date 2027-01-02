@@ -28,6 +28,7 @@ from eegprep.functions.studyfunc.pop_studydesign import (
     pop_studydesign_dialog_spec,
 )
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from tests.fixtures import create_test_eeg
 from tests.matlab_batch_engine import read_matlab_value
@@ -314,3 +315,57 @@ def test_pop_studydesign_history_matches_eeglab_designs(tmp_path):
     python_designs = _canonical_designs(edited["design"])
     assert matlab_designs == python_designs
     assert matlab_current == int(edited["currentdesign"])
+
+
+@pytest.mark.skipif(os.environ.get("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")
+@pytest.mark.parametrize("selection", [None, ["S1"]])
+def test_std_makedesign_replay_matches_eeglab(tmp_path, selection):
+    datasets = []
+    loads = []
+    for index, condition in enumerate(("pre", "post"), start=1):
+        path = tmp_path / f"S{index}.set"
+        eeg = _dataset(path, f"S{index}", condition)
+        eeg["group"] = f"g{index}"
+        datasets.append(eeg)
+        loads.append(f"{{'index',{index},'load',{_matlab_quote(str(path))},'group','g{index}'}}")
+
+    study, alleeg = pop_study(None, datasets)
+    options = {} if selection is None else {"subjselect": selection}
+    study, command = std_makedesign(study, alleeg, 1, variable1="condition", return_com=True, **options)
+    before = _canonical_designs(study["design"])
+    third = {"subject": "S3", "setname": "S3-pre", "filename": "S3.set"}
+    alleeg.append({**alleeg[0], **third})
+    study["datasetinfo"].append({**study["datasetinfo"][0], **third, "index": 3})
+    study["subject"].append("S3")
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    after = _canonical_designs(namespace["STUDY"]["design"])
+
+    engine = get_eeglab("MAT", auto_file_roundtrip=False)
+    subset = "" if selection is None else f", 'subjselect', {_matlab_literal(selection)}"
+    try:
+        engine.eval(
+            "[STUDY, ALLEEG] = std_editset([], [], 'updatedat', 'on', 'savedat', 'off', "
+            f"'commands', {{{','.join(loads)}}});"
+            "[STUDY, ALLEEG] = std_checkset(STUDY, ALLEEG);"
+            f"[STUDY, com] = std_makedesign(STUDY, ALLEEG, 1, 'variable1', 'condition'{subset});",
+            nargout=0,
+        )
+        history = read_matlab_value(engine, "com", tmp_path)
+        matlab_before = _canonical_designs(read_matlab_value(engine, "STUDY.design", tmp_path))
+        engine.eval(
+            "ALLEEG(3) = ALLEEG(1); ALLEEG(3).subject = 'S3'; ALLEEG(3).setname = 'S3-pre'; "
+            "ALLEEG(3).filename = 'S3.set'; STUDY.datasetinfo(3) = STUDY.datasetinfo(1); "
+            "STUDY.datasetinfo(3).index = 3; STUDY.datasetinfo(3).subject = 'S3'; "
+            "STUDY.datasetinfo(3).filename = 'S3.set'; STUDY.subject{end+1} = 'S3'; eval(com);",
+            nargout=0,
+        )
+        matlab_after = _canonical_designs(read_matlab_value(engine, "STUDY.design", tmp_path))
+    finally:
+        engine.eval("clear STUDY ALLEEG com;", nargout=0)
+
+    assert before == matlab_before
+    assert after == matlab_after
+    assert ("subjselect" in command) == ("subjselect" in history)
+    assert "defaultdesign='off'" in command
+    assert "'defaultdesign','off'" in history.replace(" ", "")
