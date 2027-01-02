@@ -1,0 +1,1 @@
+``pop_rmbase`` now logs baseline removal at INFO level. For continuous data with a text first event type, it also logs the search for discontinuities when it finds a boundary event.

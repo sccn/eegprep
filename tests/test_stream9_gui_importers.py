@@ -232,6 +232,8 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
         MenuActionDispatcher(session, native_file_dialogs=False).dispatch(action)
     finally:
         timer.stop()
+    if shape:
+        assert session.EEG['history'].count(f'{action}(') == 1
     assert bridge.namespace['EEG'] is session.EEG
     assert bridge.namespace['LASTCOM'] == session.LASTCOM
     assert action in seen
@@ -252,6 +254,8 @@ def test_f10_accept_menu_import_updates_shared_session(app, tmp_path, action, sh
         assert [event['latency'] for event in session.EEG['event']] == [10]
     command = next(command for command in session.ALLCOM if expected + '(' in command)
     bridge.execute_history_command(command)
+    if shape:
+        assert session.EEG['history'].count(f'{action}(') == 2
     assert bridge.namespace['EEG'] is session.EEG
     bridge.close()
 
@@ -450,6 +454,7 @@ def test_f10_presentation_and_erplab_menu_options(app, tmp_path, monkeypatch, ac
         MenuActionDispatcher(session, native_file_dialogs=False).dispatch(action)
     finally:
         timer.stop()
+    assert session.EEG['history'].count(f'{action}(') == 1
     assert action in seen
     assert bridge.namespace['EEG'] is session.EEG
     assert action in bridge.namespace['LASTCOM']
@@ -464,6 +469,7 @@ def test_f10_presentation_and_erplab_menu_options(app, tmp_path, monkeypatch, ac
         assert event['latency'] == 2
     command = next(command for command in session.ALLCOM if action + '(' in command)
     bridge.execute_history_command(command)
+    assert session.EEG['history'].count(f'{action}(') == 2
     assert session.EEG['event'][0]['latency'] == 2
 
 
