@@ -1103,6 +1103,19 @@ def test_chanedit_standard_lookup_orientation_and_matching(tmp_path, extension):
     assert out["chaninfo"]["nosedir"] == "+X"
 
 
+def test_chanedit_bem_lookup_rejects_missing_position_on_unused_channel(tmp_path):
+    path = tmp_path / "standard_1005_partial.elc"
+    path.write_text(
+        "# ASA electrode file\nReferenceLabel avg\nUnitPosition mm\nNumberPositions= 3\n"
+        "Positions\n10 80 50\n5 -80 40\nNaN NaN NaN\nLabels\nFz\nOz\nEOG\n"
+    )
+    eeg = _eeg()
+    eeg["chanlocs"] = [{"labels": "Fz"}, {"labels": "Oz"}]
+
+    with pytest.raises(ValueError, match=r"pop_chanedit.*standard_1005_partial\.elc.*EOG.*every row needs a position"):
+        pop_chanedit(eeg, lookup=path)
+
+
 @pytest.mark.parametrize("alias", ["standard_1005.elc", "standard_1005.ced"])
 def test_chanedit_bem_lookup_aliases_turn_the_nose_to_plus_x(alias):
     eeg = _eeg()

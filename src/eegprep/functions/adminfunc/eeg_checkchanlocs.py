@@ -40,7 +40,8 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
     ``chaninfo``. Passing a channel-location container directly returns
     ``(chanlocs, chaninfo, all_locations)``; the third value retains non-data
     fiducial and ignored locations. Missing numeric fields use ``None`` and
-    missing text fields use an empty string.
+    missing text fields use an empty string. Only EEG dictionaries are rotated
+    to face ``+X``. A location container keeps its coordinates and ``nosedir``.
 
     Args:
         chans: An EEG dictionary or a channel-location container.
@@ -80,7 +81,8 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
     _move_deprecated_shared_fields(normalized, info)
     _clean_labels(normalized)
     normalized = _normalize_coordinate_systems(normalized)
-    normalized, info = _normalize_nose_direction(normalized, info, output)
+    if output is not None:
+        normalized, info = _normalize_nose_direction(normalized, info, output)
 
     strip_urchan = output is not None and not chanlocs_as_list(output.get("urchanlocs", []))
     data_locations: list[dict[str, Any]] = []
@@ -241,7 +243,7 @@ def _normalize_coordinate_systems(locations: list[dict[str, Any]]) -> list[dict[
 def _normalize_nose_direction(
     locations: list[dict[str, Any]],
     info: dict[str, Any],
-    eeg: dict[str, Any] | None,
+    eeg: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     direction = str(info.get("nosedir", "+X"))
     degrees = _NOSE_ROTATION_DEGREES.get(direction.lower())
@@ -262,16 +264,15 @@ def _normalize_nose_direction(
 
     info["originalnosedir"] = direction
     info["nosedir"] = "+X"
-    if eeg is not None:
-        transform = eeg.get("dipfit", {}).get("coord_transform") if isinstance(eeg.get("dipfit"), dict) else None
-        if transform is not None:
-            updated = np.asarray(transform, dtype=float).reshape(-1).copy()
-            if updated.size == 0:
-                updated = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
-            if updated.size < 6:
-                raise ValueError("dipfit.coord_transform must be empty or contain at least six values")
-            updated.flat[5] += radians
-            eeg["dipfit"]["coord_transform"] = updated
+    transform = eeg.get("dipfit", {}).get("coord_transform") if isinstance(eeg.get("dipfit"), dict) else None
+    if transform is not None:
+        updated = np.asarray(transform, dtype=float).reshape(-1).copy()
+        if updated.size == 0:
+            updated = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+        if updated.size < 6:
+            raise ValueError("dipfit.coord_transform must be empty or contain at least six values")
+        updated.flat[5] += radians
+        eeg["dipfit"]["coord_transform"] = updated
     return locations, info
 
 

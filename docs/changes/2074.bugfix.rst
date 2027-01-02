@@ -1,0 +1,1 @@
+Like EEGLAB, ``eeg_checkchanlocs`` now rotates only datasets toward ``+X``. A list of channel locations keeps its coordinates and nose direction.

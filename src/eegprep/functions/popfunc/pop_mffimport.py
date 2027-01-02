@@ -759,7 +759,8 @@ def _apply_mff_coordinates(eeg: dict[str, Any], path: Path, channel_types: list[
         return
 
     # Rotate before adding PNS channels, which can lack coordinates.
-    sensors, info, _ = eeg_checkchanlocs(locations, {"nosedir": "+Y", "filename": "egimff"})
+    tmp = eeg_checkchanlocs({"data": [], "chanlocs": locations, "chaninfo": {"nosedir": "+Y", "filename": "egimff"}})
+    sensors, info = tmp["chanlocs"], tmp["chaninfo"]
     indices = [i for i, kind in enumerate(channel_types) if kind == "eeg"]
     if len(sensors) != len(indices):
         logger.warning(
