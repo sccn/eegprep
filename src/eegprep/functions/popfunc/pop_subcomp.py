@@ -19,6 +19,7 @@ from eegprep.functions.popfunc.plot_utils import show_figures
 from eegprep.functions.sigprocfunc.eegplot import eegplot
 
 logger = logging.getLogger(__name__)
+_NO_FLAGS_NOTE = " % [] means removing components flagged for rejection"
 
 _REMOVE_FLAGGED_PROMPT = (
     "Do you want to remove these components?\n\n"
@@ -61,6 +62,8 @@ def pop_subcomp(
         results = [pop_subcomp(item, components, plotag, keepcomp, gui=False, return_com=True) for item in EEG]
         outputs = [result[0] for result in results]
         command = _history_command(components, plotag, keepcomp) if any(result[1] for result in results) else ""
+        if len(EEG) == 1:
+            command = results[0][1]
         return (outputs, command) if return_com else outputs
 
     output, removed = _remove_components(EEG, components, keepcomp)
@@ -69,6 +72,9 @@ def pop_subcomp(
     if gui and renderer is None and removed and not _confirm_subcomp_result(EEG, output):
         return (EEG, "") if return_com else EEG
     command = _history_command(components if components is not None else [], plotag, keepcomp) if removed else ""
+    # pop_subcomp.m tests the resolved removal list, which is empty when no component is flagged.
+    if command and not _normalize_components(components) and not _flagged_components(EEG):
+        command += _NO_FLAGS_NOTE
     return (output, command) if return_com else output
 
 

@@ -600,6 +600,20 @@ def test_pop_subcomp_removes_requested_sample_component(sample_eeg_with_ica):
     assert command == "EEG = pop_subcomp(EEG, [1], 0, 0);"
 
 
+@pytest.mark.parametrize("as_list", [False, True])
+@pytest.mark.parametrize("flagged", [False, True])
+def test_pop_subcomp_empty_list_history_for_one_dataset(epochs, as_list, flagged):
+    eeg = copy.deepcopy(epochs)
+    eeg["reject"]["gcompreject"].flat[0] = flagged
+    expected = "EEG = pop_subcomp(EEG, [], 0, 0);"
+    if not flagged:
+        expected += " % [] means removing components flagged for rejection"
+
+    _, command = pop_subcomp([eeg] if as_list else eeg, [], 0, 0, return_com=True)
+
+    assert command == expected
+
+
 def test_pop_subcomp_empty_component_list_tolerates_an_empty_reject_array(sample_eeg_with_ica):
     eeg = copy.deepcopy(sample_eeg_with_ica)
     eeg["reject"] = np.array([])
