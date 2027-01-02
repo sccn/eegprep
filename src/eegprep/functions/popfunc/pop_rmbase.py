@@ -254,7 +254,7 @@ def _remove_continuous_baseline(
     for start, stop in zip(segment_bounds[:-1], segment_bounds[1:]):
         if stop <= start:
             continue
-        segment_baseline = baseline_indices[(baseline_indices >= start) & (baseline_indices < stop)]
+        segment_baseline = np.unique(baseline_indices[(baseline_indices >= start) & (baseline_indices < stop)])
         if segment_baseline.size == 0:
             continue
         # Like pop_rmbase.m (sccn/eeglab#1330), use absolute sample indices
@@ -298,7 +298,7 @@ def _point_indices_from_values(values: list[float], pnts: int) -> np.ndarray:
     indices = indices[(indices >= 1) & (indices <= pnts)]
     if indices.size == 0:
         raise ValueError("pointrange does not overlap the data")
-    return np.unique(indices - 1)
+    return indices - 1
 
 
 def _event_list(EEG: dict[str, Any]) -> list[Any]:

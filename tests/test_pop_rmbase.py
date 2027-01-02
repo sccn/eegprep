@@ -102,6 +102,17 @@ def test_rmbase_matches_legacy_for_other_dtypes(dtype: type[np.generic]):
     assert actual.dtype == (np.dtype(np.float64) if np.issubdtype(dtype, np.integer) else dtype)
 
 
+@pytest.mark.parametrize("filename", ["eeglab_data.set", "eeglab_data_epochs_ica.set"])
+def test_pop_rmbase_preserves_repeated_points(filename):
+    eeg = pop_loadset(f"sample_data/{filename}")
+    x = eeg["data"].copy()
+    out, com = pop_rmbase(eeg, [], [6, 2, 2, 4], return_com=True)
+
+    mean = x[:, [5, 1, 1, 3], ...].mean(axis=1, keepdims=True, dtype=np.float64)
+    np.testing.assert_array_equal(out["data"], (x.astype(np.float64) - mean).astype(x.dtype))
+    assert com == "EEG = pop_rmbase( EEG, [],[6 2 2 4] );"
+
+
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 @pytest.mark.parametrize("baseline", [{"timerange": [-500, 0]}, {"pointrange": list(range(1, 66))}])
 def test_rmbase_542_double_mean_and_inclusive_baseline(dtype, baseline):
@@ -267,6 +278,17 @@ def test_pop_rmbase_progress_messages(types, latency, points, discontinuity, mon
 def test_pop_rmbase_names_a_non_dataset():
     with pytest.raises(ValueError, match=r"pop_rmbase: EEG must be a dataset dictionary"):
         pop_rmbase(np.zeros((2, 10)))
+
+
+def test_pop_rmbase_boundary_counts_repeated_points_once():
+    eeg = pop_loadset("sample_data/eeglab_data.set")
+    eeg["event"] = [{"type": "boundary", "latency": 2000.5}]
+
+    expected = pop_rmbase(eeg, [], [1, 2, 3])
+    out, com = pop_rmbase(eeg, [], [1, 1, 2, 3], return_com=True)
+
+    np.testing.assert_array_equal(out["data"], expected["data"])
+    assert com == "EEG = pop_rmbase( EEG, [],[1 1 2:3] );"
 
 
 @pytest.mark.parametrize("latencies", [(50.5,), (0.5,), (100.5,), (0.5, 100.5), ()])
