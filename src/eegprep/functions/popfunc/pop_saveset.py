@@ -21,6 +21,7 @@ from eegprep.functions.adminfunc.storage import (
     OffloadedData,
     dataset_datfile_path,
     dataset_set_path,
+    is_dat_file,
     memmap_fdt,
     write_fdt,
 )
@@ -544,6 +545,13 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     save_dir = os.path.dirname(file_name) or '.'
     save_name = os.path.basename(file_name)
     datfile_name = f"{Path(save_name).stem}.fdt"
+    if savemode == "resave":
+        source = dataset_set_path(EEG)
+        if source is not None and source.absolute() == file_path.absolute():
+            # Processing can move the memory map to a temporary .fdt file.
+            sidecar = _string_field(EEG.get("datfile")) or dataset_datfile_path(EEG)
+            if sidecar and is_dat_file(sidecar):
+                datfile_name = Path(sidecar).name
     save_two_files = _save_two_files(EEG, savemode)
     data_value = EEG.get('data', default_empty)
     if isinstance(data_value, OffloadedData):
@@ -711,7 +719,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         if fdt_mode is not None:
             fdt_tmp = _private_temporary(fdt_target)
         if save_two_files:
-            write_fdt(data_value, fdt_tmp, EEG)
+            write_fdt(data_value, fdt_tmp, EEG, transposed=is_dat_file(datfile_name))
         if version == '7.3':
             header = dict(eeglab_dict)
             sample_data = None if save_two_files else header.pop('data')

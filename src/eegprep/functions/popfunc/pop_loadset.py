@@ -42,8 +42,8 @@ def loadset(file_path):
 def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=False, **kwargs):
     """Load an EEGLAB dataset, its metadata, or selected channels.
 
-    A numeric array stored in the ``.set`` file is the dataset. A ``.fdt``
-    sidecar is read only when ``data`` names that file, or when ``data`` is
+    A numeric array stored in the ``.set`` file is the dataset. A ``.fdt`` or
+    legacy ``.dat`` sidecar is read only when ``data`` names that file, or when ``data`` is
     ``in set file`` and ``datfile`` names it.
 
     Parameters

@@ -22,8 +22,14 @@ event field as a separate object.
 `savemode="twofiles"` writes a `.set` header and an EEGLAB-style `.fdt`
 float32 sidecar. `EEG_OPTIONS["option_savetwofiles"]` is not read.
 
-Use `savemode="resave"` to keep an existing two-file dataset in its `.fdt`
-sidecar. Resave only writes a dataset that already has a `.set` filename.
+With `savemode="resave"`, saving to the original `.set` path keeps the
+existing `.fdt` or legacy `.dat` layout, even after processing mapped data.
+Saving a two-file dataset to a new `.set` path writes a new `.fdt` file.
+
+Earlier versions misread `.dat` samples.
+Recreate affected `.fdt` files from the original `.set` and `.dat` pair.
+
+Resave only writes a dataset that already has a `.set` filename.
 A dataset imported from `.vhdr`, `.edf`, or any other raw file has not been
 saved yet: pass a `.set` path, or use File > Save current dataset as. Resave
 will not replace the original recording. Any other filename is stored as

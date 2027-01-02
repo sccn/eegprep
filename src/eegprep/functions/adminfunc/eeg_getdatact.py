@@ -11,6 +11,7 @@ import warnings
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.adminfunc.storage import reshape_samples
 from eegprep.functions.miscfunc.misc import matlab_mtimes
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
@@ -164,10 +165,7 @@ def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
     if not EEG_OPTIONS["option_single"]:
         # eeg_getdatact.m:243 reads 'float32' into double without option_single.
         raw = raw.astype(np.float64)
-    if filename.suffix.lower() == ".dat":
-        frames = raw.reshape(pnts * trials, nbchan, order="F").T
-        return frames.reshape(nbchan, pnts, trials, order="F")
-    return raw.reshape(nbchan, pnts, trials, order="F")
+    return reshape_samples(raw, filename, (nbchan, pnts, trials))
 
 
 def _metadata_dimensions(EEG: dict[str, Any]) -> tuple[int, int]:
