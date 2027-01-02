@@ -247,18 +247,22 @@ def _normalize_nose_direction(
     degrees = _NOSE_ROTATION_DEGREES.get(direction.lower())
     if degrees is None or not locations:
         return locations, info
-    if not all(location["X"] is not None and location["Y"] is not None for location in locations):
-        return locations, info
 
     radians = np.deg2rad(degrees)
     for location in locations:
-        coordinate = complex(float(location["Y"]), float(location["X"])) * np.exp(-1j * radians)
-        location["Y"] = float(coordinate.real)
-        location["X"] = float(coordinate.imag)
-        if location["theta"] is not None:
-            location["theta"] = _wrap_degrees(float(location["theta"]) - degrees)
-        if location["sph_theta"] is not None:
-            location["sph_theta"] = _wrap_degrees(float(location["sph_theta"]) + degrees)
+        x, y = _numeric_value(location.get("X")), _numeric_value(location.get("Y"))
+        if x is not None and y is not None:
+            coordinate = complex(y, x) * np.exp(-1j * radians)
+            location["Y"] = float(coordinate.real)
+            location["X"] = float(coordinate.imag)
+        theta = _numeric_value(location.get("theta"))
+        sph_theta = _numeric_value(location.get("sph_theta"))
+        if theta is not None:
+            location["theta"] = _wrap_degrees(float(theta) - degrees)
+        if sph_theta is not None:
+            # eeg_checkchanlocs.m:91 subtracts 360 only above 180.
+            wrapped = _wrap_degrees(float(sph_theta) + degrees)
+            location["sph_theta"] = 180.0 if wrapped == -180.0 else wrapped
 
     info["originalnosedir"] = direction
     info["nosedir"] = "+X"

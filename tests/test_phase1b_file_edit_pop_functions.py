@@ -1104,6 +1104,56 @@ def test_chanedit_standard_lookup_orientation_and_matching(tmp_path, extension):
     assert out["chaninfo"]["nosedir"] == "+X"
 
 
+@pytest.mark.parametrize(
+    ("direction", "x", "y", "theta"),
+    [("+Y", 10, -80, 82.8749836510982), ("-X", -80, -10, 172.874983651098), ("-Y", -10, 80, -97.1250163489018)],
+)
+def test_chanedit_nose_direction(direction, x, y, theta):
+    eeg = _eeg()
+    eeg.update(nbchan=1, data=np.ones((1, 100)), chanlocs=[{"labels": "A", "X": 80, "Y": 10, "Z": 50}])
+    out = pop_chanedit(eeg, "convert", "cart2all", "nosedir", direction)
+    np.testing.assert_allclose(
+        _location_row(out["chanlocs"][0]),
+        [x, y, 50, theta, 0.32329944433678615, -theta, 31.806100019378498, 94.86832980505137],
+        rtol=0,
+        atol=1e-12,
+    )
+    assert out["chaninfo"]["nosedir"] == "+X"
+    assert out["chaninfo"]["originalnosedir"] == direction
+    assert (eeg["chanlocs"][0]["X"], eeg["chanlocs"][0]["Y"]) == (80, 10)
+
+
+def test_chanedit_nose_direction_at_180():
+    eeg = _eeg()
+    eeg.update(nbchan=1, data=np.ones((1, 100)), chanlocs=[{"labels": "A", "X": 0, "Y": -80, "Z": 50}])
+    loc = pop_chanedit(eeg, "convert", "cart2all", "nosedir", "+Y")["chanlocs"][0]
+    assert (loc["theta"], loc["sph_theta"]) == (-180, 180)
+    np.testing.assert_allclose([loc["X"], loc["Y"]], [-80, 0], rtol=0, atol=1e-12)
+
+
+def test_chanedit_nose_direction_rotates_fiducial_and_dipfit_once():
+    eeg = _eeg()
+    eeg["chanlocs"] = [{"labels": "A", "X": 80, "Y": 10, "Z": 50}, {"labels": "B"}]
+    eeg["chaninfo"]["nodatchans"] = [{"labels": "Nz", "type": "FID", "X": 0, "Y": 90, "Z": -10}]
+    eeg["dipfit"] = {"coord_transform": []}
+    out = pop_chanedit(eeg, "nosedir", "+Y")
+    a, b = out["chanlocs"]
+    (nz,) = out["chaninfo"]["nodatchans"]
+    np.testing.assert_allclose([a["X"], a["Y"], nz["X"], nz["Y"]], [10, -80, 90, 0], rtol=0, atol=1e-12)
+    assert b.get("X") in (None, "", []) and b.get("Y") in (None, "", [])
+    assert out["dipfit"]["coord_transform"][5] == pytest.approx(1.5 * np.pi, abs=1e-12)
+    edited = pop_chanedit(out, changefield=[1, "labels", "C"])
+    c = edited["chanlocs"][0]
+    assert (c["labels"], c["X"], c["Y"]) == ("C", a["X"], a["Y"])
+    assert edited["chaninfo"]["originalnosedir"] == "+Y"
+
+
+def test_chanedit_defaults_nose_direction():
+    info = pop_chanedit(_eeg(), changefield=[1, "labels", "C"])["chaninfo"]
+    assert info["nosedir"] == "+X"
+    assert "originalnosedir" not in info
+
+
 @pytest.mark.parametrize("alias", ["standard_1005.elc", "standard_1005.ced"])
 def test_chanedit_bem_lookup_aliases_turn_the_nose_to_plus_x(alias):
     eeg = _eeg()
@@ -1160,6 +1210,26 @@ def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
     assert sorted(unmatched) == ["EOG1", "EOG2"]
     assert len(python_values) == 30
     np.testing.assert_allclose(python_values, matlab_values, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("direction", ["+Y", "-X", "-Y"])
+def test_matlab_chanedit_nose_direction_matches_eeglab(eeglab_matlab_engine, direction):
+    sample_path = str(SAMPLE_DATASET_PATH.with_name("eeglab_data.set"))
+    matlab_eeg = call_matlab(eeglab_matlab_engine, "pop_loadset", sample_path)
+    matlab_out = call_matlab(eeglab_matlab_engine, "pop_chanedit", matlab_eeg, "nosedir", direction)
+    python_out = pop_chanedit(pop_loadset(sample_path), "nosedir", direction)
+    assert matlab_out["chaninfo"]["nosedir"] == python_out["chaninfo"]["nosedir"] == "+X"
+    assert matlab_out["chaninfo"]["originalnosedir"] == python_out["chaninfo"]["originalnosedir"] == direction
+    matlab_locs = np.ravel(matlab_out["chanlocs"], order="F")
+    python_locs = python_out["chanlocs"]
+    assert len(python_locs) == 32
+    assert [str(ch["labels"]) for ch in matlab_locs] == [ch["labels"] for ch in python_locs]
+    np.testing.assert_allclose(
+        [_location_row(ch) for ch in python_locs],
+        [_location_row(ch) for ch in matlab_locs],
+        rtol=0,
+        atol=1e-12,
+    )
 
 
 def test_chanedit_lookup_without_matches_preserves_locations(tmp_path):
@@ -1226,7 +1296,7 @@ _LOCATION_FIELDS = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "s
 
 def _location_row(chan: dict) -> list[float]:
     values = [chan[field] for field in _LOCATION_FIELDS]
-    return [np.nan if isinstance(value, str) or np.size(value) == 0 else float(value) for value in values]
+    return [np.nan if isinstance(value, str) or np.size(value) == 0 else np.asarray(value).item() for value in values]
 
 
 # Expected rows: sample_data/eeglab_data.set, which stores no sph_radius, after the same
