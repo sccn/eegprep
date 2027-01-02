@@ -22,6 +22,11 @@ def _query_values(values):
     return [values] if isinstance(values, (str, int)) else values
 
 
+def _recording_has_entity(files, key):
+    # A sidecar file can have a label that no recording has.
+    return any(f.entities.get(key) is not None for f in files if f.path.endswith(eeg_extensions))
+
+
 def bids_list_eeg_files(
     root: str,
     subjects: Sequence[str | int] | str | int | np.ndarray = (),
@@ -54,7 +59,7 @@ def bids_list_eeg_files(
         Recording labels or zero-based indices. A NumPy array selects the same
         files as a list. If empty, all recordings are included.
     ignore_missing_entities : bool, optional
-        By default, ignore a filter if none of the remaining EEG files has
+        By default, ignore a filter only when no EEG file in the dataset has
         that entity. Set to False to select no files in that case.
 
     Returns
@@ -93,6 +98,7 @@ def bids_list_eeg_files(
     eeg_files = layout.get(suffix='eeg', return_type='filename' if not filters else 'object')
 
     if filters:
+        all_files = eeg_files
         for key, query_values in filters.items():
             for v in query_values:
                 if isinstance(v, str) and '-' in v and v.split('-')[0] in ('sub', 'ses', 'run', 'task'):
@@ -101,11 +107,12 @@ def bids_list_eeg_files(
                         "'run-', or 'task-' prefixes. Use the raw identifiers instead."
                     )
             data_values = [f.entities.get(key, None) for f in eeg_files]
-            if not ignore_missing_entities and all(v is None for v in data_values):
-                # Like pop_importbids.m, exclude files that lack the requested entity.
-                eeg_files = []
-                continue
-            if all(v is None for v in data_values):
+            if not _recording_has_entity(eeg_files, key):
+                if not ignore_missing_entities or _recording_has_entity(all_files, key):
+                    # Like pop_importbids.m, exclude files that lack the requested entity.
+                    # By default, do so only when another recording in the dataset has it.
+                    eeg_files = []
+                    continue
                 logger.info(f"Dataset at {root} does not contain any files with the key '{key}'; ignoring the filter.")
             elif all(isinstance(v, int) for v in data_values if v is not None):
                 # numeric entity (missing values ignored), compare query values as integers

@@ -2416,6 +2416,67 @@ def test_pop_load_frombids_fractional_samples_match_matlab_bids_importeventfile(
     np.testing.assert_allclose(python_latency, matlab_latency, rtol=0, atol=1e-9)
 
 
+MIXED_ENTITY_FILES = (
+    "sub-01/eeg/sub-01_eeg.edf",
+    "sub-02/ses-pre/eeg/sub-02_ses-pre_task-a_run-1_recording-x_eeg.edf",
+)
+NO_RUN_FILES = (
+    "sub-01/eeg/sub-01_task-rest_eeg.edf",
+    "sub-02/eeg/sub-02_task-rest_eeg.edf",
+)
+JSON_ONLY_RUN_FILES = (*NO_RUN_FILES, "sub-02/eeg/sub-02_task-odd_run-01_eeg.json")
+JSON_ONLY_SUBJECT_FILES = ("sub-01/eeg/sub-01_task-rest_eeg.json", "sub-02/eeg/sub-02_task-rest_eeg.edf")
+
+
+@pytest.mark.parametrize(
+    ("rel_files", "filters", "expected"),
+    [
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "runs": [1]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "runs": ["1"]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "runs": ["01"]}, []),
+        (
+            MIXED_ENTITY_FILES,
+            {"runs": ["01"]},
+            ["sub-02/ses-pre/eeg/sub-02_ses-pre_task-a_run-1_recording-x_eeg.edf"],
+        ),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "sessions": ["pre"]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "sessions": [0]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "tasks": ["a"]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["01"], "recordings": ["x"]}, []),
+        (MIXED_ENTITY_FILES, {"subjects": ["99"], "sessions": ["pre"]}, []),
+        (
+            MIXED_ENTITY_FILES,
+            {"subjects": ["02"], "sessions": ["pre"], "runs": [1]},
+            ["sub-02/ses-pre/eeg/sub-02_ses-pre_task-a_run-1_recording-x_eeg.edf"],
+        ),
+        (
+            NO_RUN_FILES,
+            {"subjects": ["01"], "runs": [1]},
+            ["sub-01/eeg/sub-01_task-rest_eeg.edf"],
+        ),
+        (JSON_ONLY_RUN_FILES, {"subjects": ["01"], "runs": [1]}, ["sub-01/eeg/sub-01_task-rest_eeg.edf"]),
+        (JSON_ONLY_RUN_FILES, {"runs": [1]}, list(NO_RUN_FILES)),
+        (JSON_ONLY_RUN_FILES, {"subjects": ["01"], "runs": [1], "ignore_missing_entities": False}, []),
+        (JSON_ONLY_RUN_FILES, {"runs": [1], "ignore_missing_entities": False}, []),
+        # a subject without a recording still counts in the indices
+        (JSON_ONLY_SUBJECT_FILES, {"subjects": [1]}, ["sub-02/eeg/sub-02_task-rest_eeg.edf"]),
+    ],
+)
+def test_bids_list_eeg_files_keeps_entity_filter_when_other_files_have_entity(
+    tmp_path: Path, rel_files: tuple[str, ...], filters: dict[str, list | bool], expected: list[str]
+) -> None:
+    pytest.importorskip("bids")
+    from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import bids_list_eeg_files
+
+    (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
+    for rel in rel_files:
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}" if path.suffix == ".json" else "")
+
+    assert bids_list_eeg_files(str(tmp_path), **filters) == [str(tmp_path / rel) for rel in expected]
+
+
 @pytest.mark.parametrize(
     ("tsv", "eventtype", "expected_type", "expected_trial_type"),
     [
