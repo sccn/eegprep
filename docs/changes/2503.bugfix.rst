@@ -1,0 +1,1 @@
+Replay EEGLAB ``pop_mffimport`` history for one or more MFF folders, including the save and event correction options.

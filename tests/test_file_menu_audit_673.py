@@ -31,6 +31,7 @@ from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_fileio import _read_recording, pop_fileio
 from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
+from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_runscript import pop_runscript
 from eegprep.functions.popfunc.pop_saveh import pop_saveh
@@ -2196,6 +2197,53 @@ def test_studyerp_instructions_are_two_complete_rows(qt_dialogs):
     assert all(row.width() >= row.fontMetrics().horizontalAdvance(row.text()) for row in rows)
 
 
+def test_mff_history_imports_one_or_several_files_and_saves(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    source = Path(__file__).parent / "fixtures" / "testmff.mff"
+    first = shutil.copytree(source, tmp_path / "seg.mff")
+    second = shutil.copytree(source, tmp_path / "seg2.mff")
+    expected, command = pop_mffimport(first, "code", return_com=True)
+    eeg, replay = pop_mffimport([first], ["code"], 0, 0, return_com=True)
+    assert replay == command == f"EEG = pop_mffimport({{'{first.as_posix()}'}},{{'code'}},0,0);"
+    assert [e["type"] for e in eeg["event"]] == [e["type"] for e in expected["event"]]
+    np.testing.assert_array_equal(eeg["data"], expected["data"])
+
+    datasets, command = pop_mffimport((first, second), ("code",), 0, 0, return_com=True)
+    assert [e["comments"] for e in datasets] == [f"Original file: {first}", f"Original file: {second}"]
+    assert command == f"EEG = pop_mffimport({{'{first.as_posix()}','{second.as_posix()}'}},{{'code'}},0,0);"
+
+    _, command = pop_mffimport(first, "code", 1, 0, return_com=True)
+    assert command.endswith(",1,0);")
+    np.testing.assert_array_equal(pop_loadset(first.with_suffix(".set"))["data"], expected["data"])
+
+
+def test_mff_correctevents_preserves_source(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    folder = shutil.copytree(Path(__file__).parent / "fixtures" / "testmff.mff", tmp_path / "accent.mff")
+    track = folder / "Events_exported_from_EEGLAB_1.xml"
+    original = track.read_bytes().replace(b"<label/>", "<label>AéB</label>".encode(), 1)
+    track.write_bytes(original)
+    eeg, command = pop_mffimport([folder], ["label"], 0, 1, return_com=True)
+    assert eeg["event"][0]["type"] == "A B"
+    assert track.read_bytes() == original
+    assert command.endswith(",0,1);")
+
+
+def test_mff_history_without_events(tmp_path):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    folder = shutil.copytree(
+        Path(__file__).parent / "fixtures" / "testmff.mff",
+        tmp_path / "empty.mff",
+        ignore=shutil.ignore_patterns("categories.xml", "Events_*.xml"),
+    )
+    eeg, command = pop_mffimport(folder, return_com=True)
+    assert len(eeg["event"]) == 0
+    assert command == f"EEG = pop_mffimport({{'{folder.as_posix()}'}},'',0,0);"
+
+
 def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
     pytest.importorskip("mne")
     pytest.importorskip("defusedxml")
@@ -2216,7 +2264,7 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
     eeg, command = pop_mffimport(path, gui=True, renderer=Select(), return_com=True)
     labels = [e["type"] for e in eeg["event"]]
     assert labels == ["stm+_", "LRND_", "LRND_", "ULRN", "resp_", "fbk+_", "stm+_", "LRND_", "LRND_", "LRND"]
-    assert command == f"EEG = pop_mffimport({format_history_value(path)}, {{'code' 'label'}});"
+    assert command == f"EEG = pop_mffimport({{'{path.as_posix()}'}},{{'code','label'}},0,0);"
     assert list(eeg["epoch"][0]["eventtype"]) == labels[:6]
     assert list(eeg["epoch"][1]["eventtype"]) == labels[6:]
     assert isinstance(eeg["urevent"], np.ndarray)

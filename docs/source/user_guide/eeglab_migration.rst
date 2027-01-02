@@ -778,6 +778,8 @@ Both ranges include sample 5. For Neuroscan EEG, ``pop_loadeeg`` creates
 time-locking and reaction-time events. The former reader stored each sweep
 field as a separate event.
 
+Unlike EEGLAB, ``pop_mffimport`` with ``correctevents=1`` corrects event text in memory and leaves the original XML files untouched.
+
 When all trials in a segmented MFF recording have the same length,
 ``pop_mffimport`` uses ``epochs.xml`` to locate each trial and adjust event
 times. Pauses between trials add no zeros and remove no recorded samples.
