@@ -636,6 +636,11 @@ Select datasets or trials from STUDY metadata:
        ["target"],
    )
 
+For trial factors, ``std_getindvar`` returns empty subject lists and marks text
+factors as paired and numeric factors as unpaired. STUDY plots therefore use
+paired statistics for categorical text trial factors, even when the subjects
+differ across levels.
+
 These helpers return EEGLAB-facing 1-based dataset and trial indices. Trial
 metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 ``{"factor": [values...]}`` dictionaries; STUDY selectors normalize both forms
