@@ -33,6 +33,9 @@ a missing `.fdt`. An integer or sequence loads only those channels using
 EEGLAB's 1-based channel numbers and clears the ICA fields, which no longer
 describe the selected channel matrix.
 
+For every `loadmode`, `pop_loadset` copies `event.sample` to
+`event.latency` if the file has no `latency` field.
+
 A length-1 channel, sample, or trial axis is kept. A one-channel recording
 reloads as `(1, pnts)`, and a one-component or one-channel ICA matrix stays
 two-dimensional, including a 1-by-1 sphere. A multi-dimensional cell or

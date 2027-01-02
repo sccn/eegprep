@@ -1,0 +1,2 @@
+``pop_loadset`` now copies ``event.sample`` to ``event.latency`` when a file has no
+``latency`` field, as EEGLAB does.

@@ -27,6 +27,24 @@ from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process, zero_bytes
 
 
+@pytest.mark.parametrize("check", ["on", "off"])
+@pytest.mark.parametrize("loadmode", ["all", "info", 1])
+@pytest.mark.parametrize("stored, expected", [(None, [20.5, 10]), ([30, 40], [30, 40])])
+def test_pop_loadset_copies_event_sample_to_missing_latency(tmp_path, stored, expected, loadmode, check):
+    events = {"sample": [20.5, 10], "type": ["a", "b"]}
+    if stored is not None:
+        events["latency"] = stored
+    records = np.array(list(zip(*events.values())), dtype=[(name, object) for name in events])
+    eeg = {"data": np.zeros((2, 100)), "nbchan": 2, "pnts": 100, "trials": 1, "srate": 100, "xmin": 0, "xmax": 0.99}
+    path = tmp_path / "sample.set"
+    scipy.io.savemat(path, {"EEG": {**eeg_emptyset(), **eeg, "event": records}})
+
+    loaded = pop_loadset(path, loadmode=loadmode, check=check)
+
+    assert [event["latency"] for event in loaded["event"]] == expected
+    assert [event["sample"] for event in loaded["event"]] == [20.5, 10]
+
+
 @pytest.mark.parametrize(
     'invalid_shape,error,match',
     [('negative', ValueError, 'negative dimensions'), ('reference', TypeError, 'int.*argument')],
