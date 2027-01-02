@@ -107,7 +107,10 @@ to ``pre`` keeps that selection while the STUDY contains both ``pre`` and ``post
 If every dataset is now ``pre``, the rebuild removes the constant condition
 variable. If one dataset has condition ``pre`` and another has a blank condition,
 the rebuild keeps ``pre``. Empty numeric entries do not count as distinct levels.
-The rebuild also removes a variable if none of its selected levels remain.
+The rebuild removes a variable if none of its selected levels remain.
+It also drops subjects who are no longer in the STUDY. It selects all current
+subjects if the selection is empty, the first entry is blank, or none of the
+selected subjects remain. A blank later in the list is ignored.
 You can also rebuild a reloaded ``.study`` file when epochs contain different
 numbers of events.
 
@@ -213,11 +216,12 @@ The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
 ``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
 row by subject, condition, group, session and run. Removing, renaming or
 reordering datasets returns the stored rows of the current datasets in
-``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` logs
-a warning, removes child clusters while keeping stored parent component
-measures, and removes subjects that are no longer in the STUDY from design
-cases. Replacing a file under the same subject and metadata returns the old
-stored rows until ``std_precomp`` runs again. Adding an uncached dataset,
+``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` removes
+subjects who are no longer in the STUDY from design cases. It logs one warning
+per affected design. If it removes child clusters, it logs a separate warning
+and keeps stored parent component measures. Replacing a file under the same
+subject and metadata returns the old stored rows until ``std_precomp`` runs
+again. Adding an uncached dataset,
 changing ``subject`` or other metadata to an uncached combination, or reading
 measures without dataset identities raises an error that asks you to run
 ``std_precomp`` again.
@@ -265,10 +269,29 @@ before applying the cell baseline and output scale. This also works with
 ``savetrials="off"``. After changing options or loading older measures,
 rerun ``std_precomp`` with ``ersp="on", recompute="on"``.
 
-ERSP and ITC require at least two epochs per dataset, so ``std_precomp``
-stops if any dataset has only one trial or is continuous. Disregard an ITC
-of 1 stored by an earlier version for such a dataset because a single trial
-cannot show consistency across trials.
+Channel ERSP and ITC require at least two epochs per dataset.
+For component ERSP and ITC, a dataset with one epoch can come first
+if the next dataset for that subject and session has multiple epochs.
+Both must use the same sample rate, epoch limits, ICA decomposition and
+selected components. A lone or trailing single epoch raises an error.
+
+Cluster plots pool trials for each component within each design cell,
+subject, session and ICA decomposition. For example, combine conditions
+with ``values1=[["c1", "c2"]]`` in ``std_makedesign`` to pool their trials.
+Separate cells stay separate. An ITC of 1 from a cell with one epoch
+cannot show consistency across trials. Raw ``std_readdata`` rows stay
+separate by dataset. Recompute older caches with ``recompute="on"``
+to store trial counts and ITC phase.
+
+When a cluster plot pools datasets or selects trials within a dataset,
+a missing ITC value in any contributing trial leaves that frequency and
+time bin missing. For ERSP, use ``scale="log"`` and ``basenorm="off"``.
+The default ``trialbase="off"`` uses a shared baseline for the cell and
+is required when pooling whole datasets. Designs that select trials
+also support ``trialbase="on"`` with ``savetrials="on"``. Each selected
+trial then uses its own baseline before averaging.
+These plots raise an error for ``trialbase="full"``, ``scale="abs"`` or
+``basenorm="on"`` when pooling ERSP or selecting trials.
 
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
@@ -567,6 +590,20 @@ Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on
 different maps, so compare magnitudes only within a map.
 
+In both views of ``std_topoplot``, the title of a full cluster mean shows the
+number of distinct dataset indices in the first row of ``sets`` (Ss) and the
+number of components (ICs). Two indices for the same subject in that row
+count as two Ss.
+
+For channel scalp maps, ``std_erpplot`` shows the design levels and the
+requested ``topotime`` in milliseconds. For example, condition A with
+``topotime=[100, 200]`` gives ``ERP - A, 100-200ms`` even when the sample
+times differ from the requested endpoints. With two factors, the second
+factor appears first, as in ``ERP - Controls, A, 100ms``. Selecting
+``subject="S1"`` for condition A gives ``S1 ERP, A, 100-200ms``. The title
+rounds fractional times for display, for example ``33.3333-66.6667ms``
+for ``topotime=[33.33333, 66.66667]``.
+
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
 EEGLAB field names. Changing an ERP time range, spectrum frequency range, or
@@ -626,6 +663,10 @@ dataset on the next STUDY check or edit. Removing datasets directly from
 ``ALLEEG`` raises a ``ValueError`` when a remaining dataset cannot be matched
 to its row, for example unsaved datasets with the same ``setname``, or a
 dataset saved under another path since the STUDY was last checked.
+
+A condition, group, session or run cleared in the STUDY stays empty, even
+if you later set it in the loaded dataset. Use ``std_editset`` or the STUDY
+dialog to set it in the STUDY.
 
 ``std_findsameica`` groups matching ICA decompositions within each subject.
 This preserves the subject boundary used by STUDY designs instead of merging
