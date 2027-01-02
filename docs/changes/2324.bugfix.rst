@@ -1,0 +1,4 @@
+``pop_loadset`` and ``pop_loadstudy`` now refuse MAT v7.3 files that contain
+null or zeroed object references, including files from other programs that
+leave null references for empty values, raising an error that names the file
+instead of loading empty event latencies or dataset names.

@@ -36,6 +36,14 @@ def _class_bytes(value) -> bytes:
     return bytes(value)
 
 
+def _dereference(node, reference):
+    # MATLAB points every cell and struct field, even an empty one, to a #refs# object,
+    # and load() refuses a file that holds a null reference.
+    if not reference:
+        raise OSError(f'null object reference in {node.name}')
+    return node.file[reference]
+
+
 def _read_value(node, field=None):
     if isinstance(node, h5py.Group):
         children = [(key, node[key]) for key in node]
@@ -50,7 +58,7 @@ def _read_value(node, field=None):
             records = [{} for _ in range(count)]
             for key, child in children:
                 for record, reference in zip(records, child[()].reshape(-1)):
-                    record[key] = _read_value(node.file[reference], key) if reference else np.empty((0, 0))
+                    record[key] = _read_value(_dereference(child, reference), key)
             value = records[0] if count == 1 else records
         else:
             value = {key: _read_value(child, key) for key, child in children}
@@ -73,7 +81,7 @@ def _read_value(node, field=None):
     elif matlab_class == b'logical':
         value = np.asarray(raw, dtype=bool).T
     elif h5py.check_dtype(ref=node.dtype):
-        values = [_read_value(node.file[ref]) if ref else np.empty((0, 0)) for ref in raw.reshape(-1)]
+        values = [_read_value(_dereference(node, ref)) for ref in raw.reshape(-1)]
         value = np.empty(raw.size, dtype=object)
         value[:] = values
         value = value.reshape(raw.shape).T

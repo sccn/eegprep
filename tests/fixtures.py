@@ -10,10 +10,12 @@ import importlib.util
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import unittest
 
+import h5py
 import numpy as np
 
 try:
@@ -352,6 +354,14 @@ def zero_bytes(source, target, start, count=None):
     data = source.read_bytes()
     stop = len(data) if count is None else start + count
     target.write_bytes(data[:start] + bytes(stop - start) + data[stop:])
+
+
+def null_references(source, target, name):
+    """Copy a MAT v7.3 file with every object reference of dataset ``name`` set to null."""
+    shutil.copyfile(source, target)
+    with h5py.File(target, "r+") as file:
+        node = file[name]
+        node[...] = np.full(node.shape, h5py.Reference(), dtype=h5py.ref_dtype)
 
 
 @contextmanager
