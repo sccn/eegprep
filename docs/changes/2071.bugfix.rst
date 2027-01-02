@@ -1,0 +1,3 @@
+``pop_chanedit`` now replaces the previous channel information when loading
+locations. It records the supplied filename and the nonblank lines of text
+files in ``chaninfo``.

@@ -9,6 +9,11 @@ load/save, and coordinate conversion between Cartesian, spherical, and
 topographic fields. The `shrink` option records EEGLAB's display-only
 topographic shrink factor on the first channel-location record.
 
+Use `pop_chanedit(EEG, "load", filename)` to replace the locations and clear
+the previous plot radius and nose direction. EEGPrep stores the supplied path
+in `EEG["chaninfo"]["filename"]` and the nonblank lines, padded to equal width,
+in `EEG["chaninfo"]["filecontent"]` (empty for binary MAT files).
+
 Use `pop_chanedit(EEG, "lookup", filename)` to preserve the dataset's channel
 order while filling coordinates from matching, case-insensitive labels in a
 channel-location template. EEGPrep records the template filename and nose

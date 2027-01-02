@@ -176,6 +176,15 @@ channel number and press Enter to navigate; Ok applies edits from every visited
 channel and records the actions in order. You can inspect the resulting
 ``EEG["chanlocs"]``, ``EEG["chaninfo"]``, and ``LASTCOM`` in the console.
 
+When you load a text file with ``pop_chanedit(EEG, "load", filename)``,
+``EEG["chaninfo"]["filename"]`` records the path you supplied.
+``EEG["chaninfo"]["filecontent"]`` holds the nonblank lines.
+``pop_saveset`` saves them as a MATLAB character matrix with each row
+padded to the width of the longest line. Loading locations resets
+``plotrad`` and ``shrink`` to empty arrays and ``nosedir`` to ``+X``.
+The ICA channel indices in ``EEG["chaninfo"]["icachansind"]`` start at 1.
+The indices in ``EEG["icachansind"]`` start at 0.
+
 Reference labels describe the recording. To change the signal reference, use
 ``Tools > Re-reference`` or the console:
 

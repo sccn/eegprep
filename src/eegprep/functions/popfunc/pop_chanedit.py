@@ -30,6 +30,7 @@ from eegprep.functions.sigprocfunc.forcelocs import forcelocs
 from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.sigprocfunc.convertlocs import _DEFAULT_HEAD_RADIUS, convertlocs
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
+from eegprep.functions.sigprocfunc.loadtxt import loadtxt
 from eegprep.functions.sigprocfunc.readlocs import READ_FORMAT_TYPESTRINGS, readlocs
 from eegprep.functions.sigprocfunc.writelocs import writelocs
 
@@ -779,7 +780,15 @@ def _apply_chanedit(
     eeg["chaninfo"] = chaninfo
     eeg["nbchan"] = len(chanlocs)
     eeg["saved"] = "no"
-    return eeg_checkset(eeg), chaninfo, urchans
+    eeg = eeg_checkset(eeg)
+    if any(key == "load" for key, _ in options):
+        chaninfo.setdefault("plotrad", np.empty((0, 0)))
+        chaninfo.setdefault("shrink", np.empty((0, 0)))
+        chaninfo.setdefault("nosedir", "+X")
+        # eeg_checkset.m copies the ICA indices. Only the top-level Python field is zero-based.
+        indices = eeg["icachansind"]
+        chaninfo["icachansind"] = indices + 1 if indices.size else np.empty((0, 0))
+    return eeg, chaninfo, urchans
 
 
 def _mark_data_channels(chanlocs):
@@ -808,6 +817,7 @@ def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False
             _convert_locations(chanlocs, value)
         elif key == "load":
             chanlocs = _read_chanloc_file(value)
+            chaninfo = _location_file_info(_location_file_args(value)[0])
             if location_list:
                 _mark_data_channels(chanlocs)
         elif key == "lookup":
@@ -944,17 +954,31 @@ def _cart_to_all(chan: dict[str, Any]) -> None:
     )
 
 
-def _read_chanloc_file(value: Any) -> list[dict[str, Any]]:
+def _location_file_args(value: Any) -> tuple[str, list]:
     if is_cell(value):
         value = cell_items(value)
-    if isinstance(value, np.ndarray) and value.dtype.kind in "SU" and value.size == 1:
-        value = str(value.reshape(-1)[0])
+    options = []
     if isinstance(value, (list, tuple)):
-        path = value[0]
-        if isinstance(path, np.ndarray) and path.dtype.kind in "SU" and path.size == 1:
-            path = str(path.reshape(-1)[0])
-        return readlocs(Path(str(path)), *value[1:])
-    return readlocs(Path(str(value)))
+        value, *options = value
+    if isinstance(value, np.ndarray) and value.dtype.kind in "SU" and value.size == 1:
+        value = value.reshape(-1)[0]
+    return str(value), options
+
+
+def _read_chanloc_file(value: Any) -> list[dict[str, Any]]:
+    filename, options = _location_file_args(value)
+    return readlocs(Path(filename), *options)
+
+
+def _location_file_info(filename: str) -> dict[str, Any]:
+    try:
+        table = loadtxt(filename, delim=[], convert="off", verbose="off")
+    except UnicodeDecodeError:
+        # EEGLAB stores raw bytes for binary MAT files. Keep only their source path here.
+        table = []
+    rows = [str(row[0]) for row in table if str(row[0]).strip()]
+    width = max(map(len, rows), default=0)
+    return {"filename": filename, "filecontent": np.array([row.ljust(width) for row in rows], dtype=object)}
 
 
 def _lookup_chanlocs(chanlocs: list[dict[str, Any]], value: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:

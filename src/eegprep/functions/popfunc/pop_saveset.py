@@ -488,7 +488,16 @@ def _serialize_chaninfo(chaninfo):
     (chaninfo,) = struct_records(chaninfo) or [{}]
     out = {}
     for k, v in chaninfo.items():
-        if k in ('removedchans', 'nodatchans'):
+        if (
+            k == 'filecontent'
+            and isinstance(v, np.ndarray)
+            and v.dtype == object
+            and v.size
+            and all(isinstance(row, str) for row in v.flat)
+        ):
+            # MATLAB stores the source lines as a padded character matrix (strvcat).
+            out[k] = v.astype(str)
+        elif k in ('removedchans', 'nodatchans'):
             if isinstance(v, np.ndarray):
                 nonempty = v.size > 0
             else:
