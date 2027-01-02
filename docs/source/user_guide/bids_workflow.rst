@@ -112,15 +112,17 @@ are. The export dialog records a command you can run again in
 ``eegprep-console``. EEGLAB leaves that history command empty. Importing a
 BIDS folder copies each dataset into ``derivatives/eeglab`` and returns
 ``(STUDY, ALLEEG)``. A single file still returns that dataset.
+With BIDS metadata enabled, ``EEG["subject"]`` holds the BIDS folder name,
+such as ``sub-02``, and ``EEG["etc"]["BIDS"]["subject"]`` holds the label ``02``.
 
 When importing a study, EEGPrep looks for ``sub-*`` folders directly under
-the study root. Put each EEG recording directly in the ``eeg`` folder of
-its subject or session, such as ``sub-01/eeg`` or ``sub-01/ses-1/eeg``.
-EEGPrep ignores copies in folders such as ``old/sub-01`` and ``sub-01/old``
-along with their events. Shared EEG JSON files (``*_eeg.json``) at the study,
-subject and session levels still apply. Keep the events, channels and
-electrodes files next to the recording: EEGPrep does not read them from the
-levels above and gives no warning.
+the study root, and for the folders that ``participants.tsv`` names. Put each
+EEG recording directly in the ``eeg`` folder of its subject or session, such as
+``sub-01/eeg`` or ``sub-01/ses-1/eeg``. EEGPrep ignores copies in folders such as
+``old/sub-01`` and ``sub-01/old`` along with their events. Shared EEG JSON files
+(``*_eeg.json``) at the study, subject and session levels still apply. Keep the
+events, channels and electrodes files next to the recording: EEGPrep does not
+read them from the levels above and gives no warning.
 
 The import field "Import only the following participant indices" takes
 1-based positions in ``participants.tsv`` (or in the sorted ``sub-*`` folders
@@ -129,7 +131,10 @@ uses that same list, including when the dialog's history command is run again.
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.
 The event type menu lists columns from visible event tables, with ``value``
-first. Quoted column names appear as the importer reads them.
+first. The menu shows one ``trial_type`` choice for ``trial_type`` and ``type``
+in any letter case. Choosing it reads ``trial_type`` from each file or
+``type`` if that file has no ``trial_type`` column.
+Quoted column names appear as the importer reads them.
 EEGLAB filters timing and stimulus metadata when it returns from scanning
 a subdirectory. EEGPrep applies the same filter at the dataset root, so
 ``onset`` and ``duration`` stay out of the menu at every level. With no event
@@ -247,9 +252,14 @@ Common loading options:
      - Replace file events with events from the BIDS sidecar. Use ``"merge"``,
        ``"append"``, or ``False`` when your dataset needs a different policy.
    * - ``eventtype="value"``
-     - Choose the event sidecar column to use as the EEG event type.
-       ``value`` is the default. ``trial_type`` is the next fallback when
-       ``value`` is absent, and you can name either column explicitly.
+     - Choose the column in ``events.tsv`` that supplies event labels.
+       If you omit ``eventtype``, the importer looks for ``value`` first,
+       then ``trial_type``. If you request a column other than ``type``
+       and the table lacks ``trial_type``, the importer first renames
+       ``type`` to ``trial_type``. This lets ``eventtype="trial_type"`` use
+       those values as labels. If the requested column is still missing,
+       labels come from ``type`` when the table contains both ``type`` and
+       ``trial_type``. Otherwise the labels are empty.
    * - ``infer_locations=None``
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
@@ -582,6 +592,13 @@ requested. For example, if you delete the ``desc-cleaned`` files, the next run
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set ``SkipIfPresent=False``.
+
+If one of these later ``.set`` files or its ``.fdt`` file cannot be read, for
+example because of its access rights, ``bids_preproc`` removes none of the later
+files and stops that recording with an error in its report. An unreadable
+``.fdt`` file is also kept when no ``.set`` file uses it, but the other later
+files are removed. The recording then stops only if a stage you requested would
+replace that ``.fdt`` file.
 
 With either setting, if another program holds a write lock on a later
 MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports

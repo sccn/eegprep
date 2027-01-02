@@ -12,7 +12,7 @@ from eegprep.extras import import_optional_dependency
 if TYPE_CHECKING:
     import bids
 
-from .sidecar import read_bids_json
+from .sidecar import read_bids_json, read_bids_table
 
 
 __all__ = [
@@ -218,8 +218,9 @@ def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool 
         if direct_subjects_only:
             # PyBIDS matches root-relative paths with a leading separator. Keep shared sidecars at the root.
             ignore = []
+            listed = _listed_participants(bids_root)
             for entry in os.scandir(bids_root):
-                if entry.is_dir() and entry.name.startswith("sub-"):
+                if entry.is_dir() and (entry.name.startswith("sub-") or entry.name in listed):
                     continue
                 if entry.is_file() and entry.name.endswith((".json", ".tsv")):
                     continue
@@ -233,6 +234,14 @@ def layout_for_root(bids_root: str, *, feature: str, direct_subjects_only: bool 
         )
         layout_cache[key] = layout
         return layout
+
+
+def _listed_participants(bids_root: str) -> set[str]:
+    # pop_importbids.m:285 opens the folders named in participants.tsv, whatever their prefix.
+    path = os.path.join(bids_root, "participants.tsv")
+    if not os.path.isfile(path):
+        return set()
+    return set(read_bids_table(path, text_columns=("participant_id",)).get("participant_id", ()))
 
 
 def _filename_entity_count(path: str) -> int:

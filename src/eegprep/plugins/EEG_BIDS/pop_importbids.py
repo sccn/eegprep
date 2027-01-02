@@ -23,6 +23,7 @@ from eegprep.plugins.EEG_BIDS.bids import layout_for_root, root_for_fpath
 from eegprep.plugins.EEG_BIDS.bids_list_eeg_files import _list_eeg_files_in_layout, bids_list_eeg_files
 from eegprep.plugins.EEG_BIDS.sidecar import decode_bids_text, read_bids_table
 
+_LABEL_COLUMNS = {"type", "trial_type"}
 _TIMING_COLUMNS = {"onset", "duration", "sample", "stim_file", "response_time"}
 _FILTER_KEYS = {"subjects", "sessions", "runs", "tasks", "bidstask", "recordings"}
 _DIALOG_KEYS = {
@@ -79,6 +80,7 @@ def pop_importbids(
             return None
         dialog_options = selected
     loader_options = _loader_options(kwargs, dialog_options)
+    layout = None
     list_filters = _list_filters(kwargs, dialog_options)
     study_name = dialog_options.get("studyName") or _folded(kwargs, "studyName")
     output_dir = dialog_options.get("outputdir") or _folded(kwargs, "outputdir")
@@ -101,7 +103,6 @@ def pop_importbids(
         if root_for_fpath(folder) == folder:
             layout = layout_for_root(folder, feature="pop_importbids", direct_subjects_only=True)
             files = _list_eeg_files_in_layout(layout, **list_filters, ignore_missing_entities=False)
-            loader_options["_layout"] = layout
         else:
             files = bids_list_eeg_files(str(source), **list_filters, ignore_missing_entities=False)
     else:
@@ -123,7 +124,11 @@ def pop_importbids(
     if "sessions" in list_filters:
         # EEGLAB intersects session folder names (pop_importbids.m line 311).
         history_options["sessions"] = [f"ses-{label}" for label in list_filters["sessions"]]
-    eegs = [pop_load_frombids(filename, **loader_options) for filename in files]
+    eegs = []
+    for filename in files:
+        # Without sub- in its folder, a file has no subject label, and the study layout would mix events of participants.
+        in_subject = layout is not None and os.path.relpath(filename, layout.root).startswith("sub-")
+        eegs.append(pop_load_frombids(filename, **loader_options, _layout=layout if in_subject else None))
     for filename, eeg in zip(files, eegs, strict=True):
         _set_session_and_run(eeg, Path(filename).absolute())
     if source.is_dir():
@@ -390,6 +395,7 @@ def _event_columns(source: Path) -> tuple[str, ...]:
 
     Unquote header names and exclude empty names and timing columns. List
     ``value`` first when present, followed by the other names in sorted order.
+    List all spellings of ``type`` and ``trial_type`` once as ``trial_type``.
     Return an empty tuple when no event type columns remain.
     """
     found: set[str] = set()
@@ -401,7 +407,8 @@ def _event_columns(source: Path) -> tuple[str, ...]:
                 header = decode_bids_text(stream.readline(), suffix=".tsv")
         except OSError:
             continue
-        found.update(next(csv.reader([header], delimiter="\t")))
+        columns = next(csv.reader([header], delimiter="\t"))
+        found.update("trial_type" if column.lower() in _LABEL_COLUMNS else column for column in columns)
     fields = sorted(found - _TIMING_COLUMNS - {""})
     if "value" in fields:
         fields.remove("value")

@@ -21,6 +21,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.pophelp import pophelp_text
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.plugins.EEG_BIDS.pop_importbids import _event_columns, pop_importbids_dialog_spec
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
@@ -1038,9 +1039,34 @@ def test_segmented_mff_splits_categories_without_mocking_mne(tmp_path):
     assert not isinstance(caught.value, AttributeError)
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        ("type",),
+        ("trial_type",),
+        ("type\ttrial_type",),
+        ("",),
+        ("Type",),
+        ("TRIAL_TYPE",),
+        ("type", "trial_type"),
+    ],
+)
+def test_importbids_dialog_label_choices(tmp_path, headers):
+    folder = tmp_path / "sub-01" / "eeg"
+    folder.mkdir(parents=True)
+    for run, header in enumerate(headers, 1):
+        stem = f"sub-01_task-x_run-{run}"
+        (folder / f"{stem}_eeg.set").touch()
+        columns = "onset\tduration\tfeedback\tvalue"
+        if header:
+            columns += "\t" + header
+        (folder / f"{stem}_events.tsv").write_text(columns + "\n")
+    choices = controls_by_tag(pop_importbids_dialog_spec(tmp_path))["typefield"].string.split("|")
+    assert choices == (["value", "feedback", "trial_type"] if any(headers) else ["value", "feedback"])
+
+
 def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qapp, tmp_path):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.plugins.EEG_BIDS.pop_importbids import _event_columns, pop_importbids_dialog_spec
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
     eeg_dir.mkdir(parents=True)
@@ -1063,7 +1089,6 @@ def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qa
 
 def test_importbids_without_visible_event_fields_disables_type_menu(qapp, tmp_path):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids_dialog_spec
 
     cache = tmp_path / ".cache"
     cache.mkdir()
@@ -1647,6 +1672,34 @@ def test_recording_import_honours_an_explicit_format(tmp_path):
     assert imported["data"].shape[0] == 2
 
 
+@pytest.mark.parametrize("pnts", [10, 11])
+@pytest.mark.parametrize("latencies", [[], [13], [3, 13, 23]])
+def test_join_epochs(pnts, latencies):
+    from eegprep.functions.popfunc.pop_fileio import _join_epochs
+
+    eeg = eeg_emptyset()
+    samples = np.arange(1, 6 * pnts + 1, dtype=float)
+    eeg.update(
+        data=samples.reshape((2, pnts, 3), order="F"),
+        nbchan=2,
+        pnts=pnts,
+        trials=3,
+        srate=100.0,
+        xmin=0.0,
+        xmax=(pnts - 1) / 100,
+        event=[{"type": "stim", "latency": t, "epoch": (t - 1) // pnts + 1} for t in latencies],
+    )
+
+    joined = _join_epochs(eeg)
+
+    boundaries = [ev for ev in joined["event"] if ev["type"] == "boundary"]
+    assert [ev["latency"] for ev in boundaries] == [pnts + 0.5, 2 * pnts + 0.5]
+    assert all(np.isnan(ev["duration"]) for ev in boundaries)
+    assert [ev["latency"] for ev in joined["event"] if ev["type"] == "stim"] == latencies
+    assert joined["trials"] == 1
+    np.testing.assert_array_equal(joined["data"], samples.reshape((2, 3 * pnts), order="F"))
+
+
 def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
     pytest.importorskip("mne")
     pytest.importorskip("defusedxml")
@@ -1678,8 +1731,11 @@ def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
             np.testing.assert_array_equal(cropped["data"], joined[:, 50:350])
             first_stm = next(ev for ev in cropped["event"] if ev["type"] == "stm+")
             assert float(first_stm["latency"]) == pytest.approx(0.99)
-            boundaries = [float(ev["latency"]) for ev in cropped["event"] if ev["type"] == "boundary"]
-            assert (250.5 in boundaries) is is_segmented
+            boundaries = [ev for ev in cropped["event"] if ev["type"] == "boundary"]
+            assert [ev["latency"] for ev in boundaries] == ([0.5, 250.5, 300.5] if is_segmented else [0.5, 300.5])
+            np.testing.assert_array_equal(
+                [ev["duration"] for ev in boundaries], [50, np.nan, 250] if is_segmented else [50, 250]
+            )
 
     tail = _read_recording(path, blockrange=[1.2, 99])
     assert tail["pnts"] == 300
@@ -2132,6 +2188,62 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
         assert [e["type"] for e in session.EEG["event"]] == labels
     finally:
         bridge.close()
+
+
+@pytest.mark.parametrize("segmented", [True, False], ids=["segmented", "continuous"])
+def test_mff_imports_electrode_positions_and_reference(tmp_path, segmented):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
+
+    folder = tmp_path / ("seg.mff" if segmented else "cont.mff")
+    shutil.copytree(Path(__file__).parent / "fixtures" / "testmff.mff", folder)
+    if not segmented:
+        (folder / "categories.xml").unlink()
+
+    angle = np.arange(1, 258) * np.pi * (3 - np.sqrt(5))
+    z = np.linspace(8.96, -4.5, 257)
+    r = np.sqrt(9**2 - z**2)
+    positions = list(zip(r * np.cos(angle), r * np.sin(angle), z))
+    # Offset the fiducials so a transform to MNE's head frame would change the positions.
+    positions.extend([(0, 10, 0), (-8, 1, 0), (8, 1, 0)])
+    names = [""] * 256 + ["VREF", "Nasion", "Left periauricular point", "Right periauricular point"]
+    types = [0] * 256 + [1, 2, 2, 2]
+    sensors = "".join(
+        f"<sensor><name>{name}</name><number>{number}</number><type>{kind}</type>"
+        f"<x>{x}</x><y>{y}</y><z>{z}</z></sensor>"
+        for number, (name, kind, (x, y, z)) in enumerate(zip(names, types, positions), start=1)
+    )
+    (folder / "coordinates.xml").write_text(
+        '<coordinates xmlns="http://www.egi.com/coordinates_mff"><sensorLayout>'
+        f"<sensors>{sensors}</sensors></sensorLayout></coordinates>",
+        encoding="utf-8",
+    )
+
+    eeg = pop_mffimport(folder, "code")
+    assert eeg["nbchan"] == 257
+    assert eeg["data"].shape == ((257, 300, 2) if segmented else (257, 600))
+    locs = eeg["chanlocs"]
+    assert [loc["labels"] for loc in locs] == [f"E{i}" for i in range(1, 258)]
+    for index in (0, 127, 256):
+        x, y, z = map(float, np.float32(positions[index]))
+        loc = locs[index]
+        assert (loc["X"], loc["Y"], loc["Z"]) == pytest.approx((y, -x, z), abs=1e-10)
+        assert np.isfinite([loc["theta"], loc["radius"]]).all()
+    assert eeg["ref"] == "E257"
+    assert all(loc["ref"] == "E257" for loc in locs)
+    assert eeg["chaninfo"]["nosedir"] == "+X"
+    assert eeg["chaninfo"]["filename"] == "egimff"
+    assert [loc["labels"] for loc in eeg["chaninfo"]["nodatchans"]] == ["E258", "E259", "E260"]
+
+    expected_xyz = [[loc[axis] for axis in "XYZ"] for loc in locs]
+    target = folder.with_suffix(".set")
+    pop_saveset(eeg, str(target))
+    loaded = pop_loadset(target)
+    np.testing.assert_array_equal([[loc[axis] for axis in "XYZ"] for loc in loaded["chanlocs"]], expected_xyz)
+    assert loaded["ref"] == "E257"
+    assert all(loc["ref"] == "E257" for loc in loaded["chanlocs"])
+    assert len(loaded["chaninfo"]["nodatchans"]) == 3
 
 
 def test_continuous_mff_removes_acquisition_gap_like_eeglab(tmp_path):
