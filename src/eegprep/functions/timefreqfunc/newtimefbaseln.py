@@ -74,18 +74,20 @@ def _newtimefbaseln_list(
     baseln = baseline_indices(timesout, baseline)
     baselines: list[np.ndarray] = []
     stds: list[np.ndarray] = []
+    supplied = _powbase_array(powbase)
     for values in powers:
-        mean, std = _baseline_mean_std(values, baseln, powbase, singletrials=singletrials, trialbase=trialbase)
+        if len(powers) > 1:
+            print("Computing the mean baseline spectrum" if supplied is None else "Using the input baseline spectrum")
+        mean, std = _baseline_mean_std(values, baseln, supplied, singletrials=singletrials, trialbase=trialbase)
         baselines.append(mean)
         stds.append(std)
 
     baseline_values = np.asarray(baseline, dtype=float).reshape(-1)
     disabled = baseline_values.size and np.isnan(baseline_values[0])
-    if str(commonbase).lower() == "on" and baselines:
+    if str(commonbase).lower() == "on" and baselines and not disabled:
         if (
             str(singletrials).lower() == "off"
-            and not disabled
-            and _powbase_array(powbase) is None
+            and supplied is None
             and str(trialbase).lower() != "on"
             and any(base.shape != baselines[0].shape for base in baselines)
         ):
@@ -93,7 +95,7 @@ def _newtimefbaseln_list(
             counts = " ".join(str(base.shape[axis] if axis < base.ndim else 1) for base in baselines)
             raise ValueError(
                 "newtimefbaseln:SubjectCount: Common baseline requires matching dimensions "
-                f"and subject counts in all conditions. Counts were [{counts}]."
+                f"and subject counts in all cells. Counts were [{counts}]."
             )
         common_mean = sum(baselines) / len(baselines)
         common_std = sum(stds) / len(stds)
@@ -115,12 +117,11 @@ def _newtimefbaseln_list(
 def _baseline_mean_std(
     values: np.ndarray,
     baseln: np.ndarray,
-    powbase: Any,
+    supplied: np.ndarray | None,
     *,
     singletrials: str,
     trialbase: str,
 ) -> tuple[np.ndarray, np.ndarray]:
-    supplied = _powbase_array(powbase)
     if supplied is not None:
         mean = supplied
         if mean.ndim == 1:

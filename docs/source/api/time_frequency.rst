@@ -101,10 +101,14 @@ The function returns a list of corrected arrays, one array of zero-based
 baseline indices and a list of plotting baselines, even for one condition.
 A single array or nested list of numbers keeps the single-array output.
 
-With ``commonbase="on"`` and ``singletrials="off"``, the function averages
-each subject's baseline across conditions. Computed baselines must have
+With baseline correction enabled, ``commonbase="on"`` and ``singletrials="off"``
+average each subject's baseline across conditions. Computed baselines must have
 matching dimensions. Put the same subjects in the same order along the last
 axis. The function checks counts but cannot check identities.
+
+With ``baseline=np.nan``, power stays unchanged and the indices cover all
+times. Each condition keeps its own plotting mean, even with
+``commonbase="on"``. Subject counts can differ.
 
 .. autosummary::
    :toctree: generated/
