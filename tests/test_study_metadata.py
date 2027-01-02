@@ -9,6 +9,7 @@ from scipy.io.matlab._mio5_params import miUINT16, mxCHAR_CLASS
 
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.session import EEGPrepSession
+from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.studyfunc.pop_loadstudy import _normalize_loaded_study, pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import _study_for_mat, _write_study_v73, pop_savestudy
@@ -24,7 +25,9 @@ from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_editset import std_editset
 from eegprep.functions.studyfunc.std_erpplot import std_erpplot
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
+from eegprep.functions.studyfunc.std_gettrialsind import std_gettrialsind
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
+from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_rebuilddesign import std_rebuilddesign
 from eegprep.functions.studyfunc.std_saveindvar import std_saveindvar
@@ -32,8 +35,8 @@ from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg, zero_bytes
 
 
-def _eeg(setname="demo", *, subject="", condition="", group="", session=None, run=None, srate=250.0):
-    eeg = create_test_eeg(n_channels=4, n_samples=20, srate=srate)
+def _eeg(setname="demo", *, subject="", condition="", group="", session=None, run=None, srate=250.0, n_trials=1):
+    eeg = create_test_eeg(n_channels=4, n_samples=20, srate=srate, n_trials=n_trials)
     eeg.update(
         {
             "setname": setname,
@@ -301,6 +304,104 @@ def test_std_makedesign_selects_1_based_design_and_validates_variables():
         std_makedesign(study, alleeg, 1, variable1="filename")
     with pytest.raises(ValueError, match="Cannot select"):
         std_selectdesign(study, alleeg, 3)
+
+
+@pytest.mark.parametrize(
+    "second_condition, options, expected",
+    [
+        ("pre", {"variable1": "condition"}, []),
+        ("pre", {"variable1": "type"}, []),
+        ("pre", {"variable1": "condition", "values1": ["pre"]}, []),
+        ("", {"variable1": "condition", "values1": ["pre"], "variable2": "none"}, [("condition", ["pre"])]),
+        ("post", {"variable1": "condition", "values1": ["pre"], "variable2": "type"}, [("condition", ["pre"])]),
+    ],
+)
+def test_std_makedesign_omits_only_constant_variables(second_condition, options, expected):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="pre", n_trials=2),
+            _eeg("two", subject="S01", condition=second_condition, n_trials=2),
+        ],
+    )
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = [{"type": "square"}, {"type": "square"}]
+
+    result = std_makedesign(study, alleeg, 1, **options)
+
+    assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == expected
+
+
+@pytest.mark.parametrize("second_trial", [{"type": "", "score": []}, {}])
+def test_std_makedesign_partial_trial_labels(second_trial):
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01", n_trials=2)])
+    study["datasetinfo"][0]["trialinfo"] = [{"type": "square", "score": 1}, second_trial]
+
+    result = std_makedesign(study, alleeg, 1, variable1="type", values1=["square"], variable2="score", values2=[1])
+
+    assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == [("type", ["square"])]
+
+
+@pytest.mark.parametrize(
+    "second_fields, expected",
+    [
+        ({}, []),
+        ({"load": ""}, [("load", ["high"])]),
+        ({"load": []}, [("load", ["high"])]),
+        ({"load": "high"}, []),
+    ],
+)
+def test_std_makedesign_distinguishes_blank_and_absent_event_fields(second_fields, expected):
+    datasets = []
+    for name, fields in [("one", {"load": "high"}), ("two", second_fields)]:
+        eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+        eeg.update(setname=name, filename=f"{name}.set", subject="S01", condition="pre")
+        for event in eeg["event"]:
+            event.update(fields)
+            event["rt"] = 320 if name == "one" else "" if event["epoch"] % 2 else []
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets)
+    study, trials = std_maketrialinfo(study, alleeg)
+
+    result = std_makedesign(study, alleeg, 1, variable1="load", values1=["high"], variable2="none")
+
+    assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == expected
+    if expected:
+        assert std_gettrialsind(trials[1], "load", "high") == []
+    assert std_gettrialsind(trials[1], "rt", 320) == []
+    assert std_gettrialsind(trials[1], "rt", "300<380") == []
+
+
+@pytest.mark.parametrize("varies, expected", [(False, []), (True, [("block", [1, 2])])])
+def test_std_makedesign_numeric_levels_after_reloading_one_dataset(tmp_path, varies, expected):
+    datasets = []
+    for name in ("one", "two"):
+        eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+        eeg.update(setname=name, filename=f"{name}.set", subject=name)
+        for event in eeg["event"]:
+            event["block"] = 1 + int(varies and event["epoch"] % 2)
+        datasets.append(eeg)
+    pop_saveset(datasets[1], str(tmp_path / "two.set"))
+    datasets[1] = pop_loadset(str(tmp_path / "two.set"))
+    assert [type(eeg["event"][0]["block"]) for eeg in datasets] == [int, float]
+    study, alleeg = pop_study(None, datasets)
+    study, _ = std_maketrialinfo(study, alleeg)
+
+    result = std_makedesign(study, alleeg, 1, variable1="block", variable2="none")
+
+    assert [(var["label"], var["value"]) for var in result["design"][0]["variable"]] == expected
+
+
+def test_std_gettrialsind_skips_blank_entries_of_a_numeric_field():
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")))
+    for event in eeg["event"]:
+        event["code"] = "resp" if event["type"] != "square" else 5 if event["epoch"] % 2 else ""
+    study, alleeg = pop_study(None, [eeg])
+    _, trials = std_maketrialinfo(study, alleeg)
+
+    assert std_gettrialsind(trials[0], "code", 5) == list(range(1, 81, 2))
+    with pytest.raises(ValueError, match="expected numerical values for field code"):
+        std_gettrialsind(trials[0], "code", "resp")
 
 
 @pytest.mark.parametrize("designind", [1, 2])

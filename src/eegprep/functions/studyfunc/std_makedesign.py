@@ -20,6 +20,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.std_addvarlevel import std_addvarlevel
 from eegprep.functions.studyfunc.std_getindvar import std_getindvar
+from eegprep.functions.studyfunc.std_rebuilddesign import _partial_text_levels
 from eegprep.functions.studyfunc.std_selectdesign import std_selectdesign
 
 
@@ -163,10 +164,11 @@ def _design_variables(
             continue
         if label not in labels:
             raise ValueError(f"Unknown STUDY design variable: {label}")
-        parsed_values = parse_design_values(values)
-        if not parsed_values:
-            parsed_values = variable_values(study, label)
         vartype_text = _vartype(vartype)
+        observed_values = variable_values(study, label)
+        if len(observed_values) <= 1 and not _partial_text_levels(study["datasetinfo"], label):
+            continue
+        parsed_values = parse_design_values(values) or observed_values
         variable = {
             "label": label,
             "value": parsed_values,

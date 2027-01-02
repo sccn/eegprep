@@ -62,7 +62,8 @@ def _field_hits(values: list[Any], expected: Any, label: str) -> tuple[np.ndarra
     hits = []
     for value in values:
         if isinstance(value, str):
-            if any(not isinstance(item, str) for item in expected_values):
+            # std_gettrialsind.m reads a blank in a numeric field as NaN.
+            if value and any(not isinstance(item, str) for item in expected_values):
                 raise ValueError(f"Type error: expected string values for field {label}")
         elif any(isinstance(item, str) for item in expected_values):
             raise ValueError(f"Type error: expected numerical values for field {label}")
