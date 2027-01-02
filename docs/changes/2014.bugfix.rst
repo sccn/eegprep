@@ -1,0 +1,2 @@
+STUDY channel scalp maps omit conditions and groups that contain no data.
+An empty cell within the remaining grid stays blank.

@@ -728,8 +728,13 @@ def _plot_channel_topographies(
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     if limits.size and not (limits.size == 2 and np.isfinite(limits).all() and limits[0] < limits[1]):
         raise ValueError(f"scalp map color limits must be two finite increasing values, got {limits.tolist()}")
-    rows = len(grouped.conditions)
-    columns = len(grouped.groups)
+    # std_chantopo.m removes empty conditions and groups before choosing the layout.
+    present = np.array([[cell.shape[-1] > 0 for cell in row] for row in grouped.cells])
+    if not present.any():
+        raise ValueError("All conditions are empty")
+    condition_indices = np.flatnonzero(present.any(axis=1))
+    group_indices = np.flatnonzero(present.any(axis=0))
+    rows, columns = len(condition_indices), len(group_indices)
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
     topo_kwargs = _topoplot_options(topoplotopt)
     show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
@@ -737,12 +742,13 @@ def _plot_channel_topographies(
     lower, upper = np.inf, -np.inf
     subjects = _subject_values(subject)
     subject_name = next(iter(subjects)) if len(subjects) == 1 else None
-    for condition_index, condition in enumerate(grouped.conditions):
-        for group_index, group in enumerate(grouped.groups):
+    for row, condition_index in enumerate(condition_indices):
+        for column, group_index in enumerate(group_indices):
+            condition, group = grouped.conditions[condition_index], grouped.groups[group_index]
             values = _topography_values(
                 grouped.cells[condition_index][group_index], datatype, x_axis, y_axis, topotime, topofreq
             )
-            axis = axes[condition_index, group_index]
+            axis = axes[row, column]
             finite = values[np.isfinite(values)]
             if finite.size:
                 if not limits.size:

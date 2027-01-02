@@ -385,6 +385,7 @@ evenly spaced ticks. On a symmetric scale, the middle tick marks zero.
 The same color represents the same value across conditions and groups.
 By default, the scale runs from the lowest to the highest channel value
 across all maps, before interpolation.
+Conditions and groups with no data for the selected subject are left out of the figure.
 
 For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set
