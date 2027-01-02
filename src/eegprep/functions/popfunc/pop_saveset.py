@@ -76,6 +76,16 @@ def _private_temporary(destination: str | Path) -> str:
     return path
 
 
+def _require_writable(path: str | Path, *, readable: bool = True) -> None:
+    """Refuse an existing destination that MATLAB save or floatwrite could not open."""
+    flags = os.O_RDWR if readable else os.O_WRONLY
+    try:
+        handle = os.open(path, flags)
+    except FileNotFoundError:
+        return
+    os.close(handle)
+
+
 class _MappedFileInUse(ValueError):
     """The ``.fdt`` sidecar is still mapped by a live array view."""
 
@@ -687,6 +697,11 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
             os.makedirs(save_dir)
         set_target = _link_target(file_name)
         fdt_target = _link_target(fdt_final) if save_two_files else fdt_final
+        _require_writable(set_target)
+        if save_two_files and not (
+            os.name == "nt" and isinstance(data_value, MemmapData) and _same_path(data_value.path, fdt_target)
+        ):
+            _require_writable(fdt_target, readable=False)
         set_tmp = f"{set_target}.{os.getpid()}.tmp"
         fdt_tmp = f"{fdt_target}.{os.getpid()}.tmp"
         set_mode = _existing_mode(set_target)

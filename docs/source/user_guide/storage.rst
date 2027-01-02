@@ -60,6 +60,10 @@ explicitly. New datasets are saved in one file.
 On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 ``.fdt`` inherits the permissions of the existing ``.set``.
+You need read and write access to an existing ``.set`` file and write access
+to any ``.fdt`` file you replace. These checks apply to regular files and
+the targets of symbolic links. If either check fails, ``pop_saveset``
+raises ``ValueError`` and leaves both files unchanged.
 
 ``pop_saveset`` writes MATLAB v6 ``.set`` files by default
 (``EEG_OPTIONS["option_saveversion6"] == 1``) and writes MATLAB v7.3 (HDF5)

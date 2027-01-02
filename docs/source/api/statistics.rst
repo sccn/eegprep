@@ -45,6 +45,18 @@ at a time.
    eegprep.anova2_cell
    eegprep.anova2rm_cell
 
+Paired ANOVA
+------------
+
+With ``paired="on"`` and ``method="param"``, ``statcond`` evaluates each effect
+separately at each point. When both the effect and error sums of squares
+are zero, as for identical conditions, F and p are NaN. A zero effect with
+positive error gives F = 0 and p = 1. A positive effect with zero error
+gives F = +Inf and p = 0.
+
+For paired one-way ANOVA, cluster correction also keeps p as NaN wherever
+F is undefined. These points are excluded from the significance mask.
+
 Two-way factor order
 --------------------
 
