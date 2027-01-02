@@ -575,10 +575,12 @@ with a negative Pearson correlation. Changing the display radius does not
 affect this calculation.
 
 For a single cluster, ``components`` selects members by position, starting
-at 1. For example, ``clusters=2, components=[14, 1]`` draws the 14th member
-followed by the first, each on its own axis in one figure. Both modes omit
-the mean panel for a numeric selection. Sign alignment and all stored maps
-still use the full cluster.
+at 1. For example, ``clusters=2, components=[14, 1]`` opens one figure for
+the 14th member and a second figure for the first, returning them as a list
+in the requested order even when only one member is selected. As in EEGLAB,
+``figure="off"`` is ignored for a numeric selection so each map still opens
+in a new figure, and both modes omit the mean panel. Sign alignment and all
+stored maps still use the full cluster.
 
 Each plotted cluster stores the final signs in ``topopol`` in member order.
 A value of +1 keeps the original map and −1 reverses it. Each row of

@@ -1,0 +1,3 @@
+Selecting components in ``std_topoplot`` now opens one new figure per
+selected member with EEGLAB-format titles (``subject / ICn, cluster``),
+ignoring ``figure="off"``, and returns those figures as a list.

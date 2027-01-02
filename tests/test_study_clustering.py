@@ -949,22 +949,25 @@ def test_std_topoplot_color_limits_are_symmetric(mode, components, count):
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     study["cluster"].append({"name": "Cls 2", "comps": [1, 2, 3, 4], "sets": [[1] * 4]})
-    _, figure = std_topoplot(study, alleeg, clusters=2, components=components, mode=mode)
+    _, result = std_topoplot(study, alleeg, clusters=2, components=components, mode=mode)
+    figures = result if components is not None else [result]
     try:
-        images = [image for axis in figure.axes for image in axis.images]
+        images = [image for figure in figures for axis in figure.axes for image in axis.images]
         assert len(images) == count
         for image in images:
             limit = np.nanmax(np.abs(image.get_array().compressed()))
             assert image.get_clim() == (-limit, limit)
     finally:
-        plt.close(figure)
+        for figure in figures:
+            plt.close(figure)
 
 
 def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     study, alleeg = pop_study(None, [pop_loadset(str(_SAMPLE_EPOCHS))], name="Sample study")
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     winv = np.asarray(alleeg[0]["icawinv"])
-    result, figure = std_topoplot(study, alleeg, clusters=1, components=[1])
+    result, figures = std_topoplot(study, alleeg, clusters=1, components=[1])
+    [figure] = figures
     plt.close(figure)
     parent = result["cluster"][0]
     assert len(parent["topoall"]) == 32
@@ -1012,22 +1015,43 @@ def test_std_topoplot_selection_keeps_cluster_polarity():
     study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
     study["cluster"].append({"name": "Cls 2", "comps": list(range(1, 33)), "sets": [[1] * 32]})
 
-    whole, overview = std_topoplot(study, alleeg, clusters=2, mode="apart")
-    plt.close(overview)
+    whole, overview, overview_command = std_topoplot(study, alleeg, clusters=2, mode="apart", return_com=True)
+    assert overview_command.startswith("STUDY, FIGURE = std_topoplot(")
+    overview_axes_count = len(overview.axes)
     cluster = whole["cluster"][1]
     assert cluster["topopol"][13] == -1
     assert len(cluster["topoall"]) == len(cluster["topopol"]) == 32
 
-    for members, options in [([14], {}), ([14, 1], {"mode": "apart"})]:
-        result, figure = std_topoplot(study, alleeg, clusters=2, components=members, **options)
-        plt.close(figure)
-        for field in ("topo", "topoall", "topopol"):
-            np.testing.assert_array_equal(result["cluster"][1][field], cluster[field])
-        axes = [axis for axis in figure.axes if axis.get_visible()]
-        assert [axis.get_title() for axis in axes] == [f"S1/IC{member}, Cls 2" for member in members]
-        assert figure.eegprep_plot_metadata == {"mode": "components", "clusters": [2]}
-        for axis, member in zip(axes, members, strict=True):
-            np.testing.assert_array_equal(axis.images[0].get_array(), overview.axes[member].images[0].get_array())
+    try:
+        for members, options in [([14], {}), ([14, 1], {"mode": "apart"}), ([14, 1], {"figure": "off"})]:
+            plt.figure(overview.number)
+            before_fignums = set(plt.get_fignums())
+            result, figures, command = std_topoplot(
+                study, alleeg, clusters=2, components=members, return_com=True, **options
+            )
+            try:
+                assert command.startswith("STUDY, FIGURES = std_topoplot(")
+                assert isinstance(figures, list)
+                assert len(figures) == len(members)
+                after_fignums = set(plt.get_fignums())
+                assert len(after_fignums) == len(before_fignums) + len(members)
+                assert after_fignums - before_fignums == {figure.number for figure in figures}
+                assert len(overview.axes) == overview_axes_count
+                for field in ("topo", "topoall", "topopol"):
+                    np.testing.assert_array_equal(result["cluster"][1][field], cluster[field])
+                for figure, member in zip(figures, members, strict=True):
+                    assert len(figure.axes) == 1
+                    axis = figure.axes[0]
+                    assert axis.get_title() == f"S1 / IC{member}, Cls 2"
+                    assert figure.eegprep_plot_metadata == {"mode": "components", "clusters": [2]}
+                    np.testing.assert_array_equal(
+                        axis.images[0].get_array(), overview.axes[member].images[0].get_array()
+                    )
+            finally:
+                for figure in figures if isinstance(figures, list) else [figures]:
+                    plt.close(figure)
+    finally:
+        plt.close(overview)
 
     with pytest.raises(ValueError, match="1-based cluster member positions"):
         std_topoplot(study, alleeg, clusters=2, components=[])

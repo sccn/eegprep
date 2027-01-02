@@ -36,8 +36,10 @@ def std_topoplot(
     """Plot polarity-aligned cluster centroids or their component maps.
 
     Cluster indices and member positions are 1-based. For one cluster, numeric
-    ``components`` (or ``comps``) selects only the maps to draw, in order.
-    Signs, stored maps and the centroid always cover the whole cluster.
+    ``components`` (or ``comps``) opens one new figure per selected member, in
+    order, ignores ``figure="off"`` as EEGLAB does, and returns a list of
+    figures. Other calls return one figure. Signs, stored maps and the centroid
+    always cover the whole cluster.
     """
     options = parse_key_value_args(args, kwargs, lowercase_kwargs=True)
     clusters = options.pop("clusters", clusters)
@@ -63,13 +65,13 @@ def std_topoplot(
     _cache_cluster_maps(study, records)
     positions = _member_positions(components, len(records[0]["maps"])) if len(records) == 1 else None
     if positions is not None:
-        output_figure = _plot_selection(records[0], positions, datasets, figure, plotrad)
+        output_figure = _plot_selection(records[0], positions, datasets, plotrad)
     elif mode == "together":
         output_figure = _plot_centroids(records, datasets, figure, plotrad)
     else:
         output_figure = _plot_components(records, datasets, figure, plotrad)
     command = build_python_call(
-        ("STUDY", "FIGURE"),
+        ("STUDY", "FIGURES" if positions is not None else "FIGURE"),
         "std_topoplot",
         "STUDY",
         "ALLEEG",
@@ -97,22 +99,28 @@ def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     locations = {index: _ica_locations(datasets[index]) for index in np.unique(dataset_indices)}
     aligned, polarity = _align_polarity(maps, [locations[index] for index in dataset_indices])
+    name = str(cluster.get("name") or f"Cluster {cluster_index}")
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     labels = []
+    titles = []
     for position in range(len(aligned)):
         if cluster_index == 1 or position >= comps.size or sets.size == 0:
             labels.append(f"Map {position + 1}")
+            titles.append(f"Map {position + 1}, {name}")
             continue
         dataset_id = int(sets[0, position])
         subject = str((study.get("datasetinfo") or [{}])[dataset_id - 1].get("subject") or f"S{dataset_id}")
-        labels.append(f"{subject}/IC{int(comps[position])}")
+        comp = int(comps[position])
+        labels.append(f"{subject}/IC{comp}")
+        titles.append(f"{subject} / IC{comp}, {name}")
     return {
         "index": cluster_index,
-        "name": str(cluster.get("name") or f"Cluster {cluster_index}"),
+        "name": name,
         "maps": aligned,
         "centroid": np.nanmean(aligned, axis=0),
         "polarity": polarity,
         "labels": labels,
+        "titles": titles,
     }
 
 
@@ -169,19 +177,19 @@ def _plot_centroids(records: list[dict[str, Any]], datasets: list[dict[str, Any]
 
 
 def _plot_selection(
-    record: dict[str, Any], positions: np.ndarray, datasets: list[dict[str, Any]], figure: Any, plotrad: float
-) -> Any:
-    rows, columns = _grid(len(positions))
-    fig = _figure(figure, rows, columns)
-    axes = _axes(fig, rows, columns)
+    record: dict[str, Any], positions: np.ndarray, datasets: list[dict[str, Any]], plotrad: float
+) -> list[Any]:
     chanlocs = chanlocs_as_list(datasets[0].get("chanlocs"))
-    for axis, position in zip(axes.flat, positions):
+    figures = []
+    for position in positions:
+        fig = _figure("on", 1, 1)
+        axis = fig.add_subplot()
         _draw_topography(axis, record["maps"][position], chanlocs, plotrad)
-        axis.set_title(f"{record['labels'][position]}, {record['name']}")
-    _hide_unused(axes, len(positions))
-    setattr(fig, "eegprep_plot_metadata", {"mode": "components", "clusters": [record["index"]]})
-    fig.tight_layout()
-    return fig
+        axis.set_title(record["titles"][position])
+        setattr(fig, "eegprep_plot_metadata", {"mode": "components", "clusters": [record["index"]]})
+        fig.tight_layout()
+        figures.append(fig)
+    return figures
 
 
 def _plot_components(records: list[dict[str, Any]], datasets: list[dict[str, Any]], figure: Any, plotrad: float) -> Any:
