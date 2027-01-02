@@ -1,0 +1,3 @@
+``eegprep batch run`` now keeps results in a relative ``--output-dir`` under
+the current working directory. Relative output file paths in the pipeline
+still start from the pipeline file's folder when ``--output-dir`` is given.

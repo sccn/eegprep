@@ -16,12 +16,12 @@ from tests.fixtures import SAMPLE_DATASET_PATH
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+def _run_cli(*args: str, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["PYTHONPATH"] = f"{ROOT / 'src'}{os.pathsep}{env.get('PYTHONPATH', '')}"
     return subprocess.run(
         [sys.executable, "-m", "eegprep.cli", *args],
-        cwd=ROOT,
+        cwd=cwd,
         env=env,
         text=True,
         capture_output=True,
@@ -31,6 +31,82 @@ def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 def _json_stdout(result: subprocess.CompletedProcess[str]) -> dict:
     return json.loads(result.stdout)
+
+
+def test_batch_run_relative_output_dir_resolves_from_cwd(tmp_path):
+    config_dir = tmp_path / "configs"
+    config_dir.mkdir()
+    config = config_dir / "pipeline.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "eegprep.pipeline.v1",
+                "input": {"path": str(SAMPLE_DATASET_PATH), "format": "eeglab"},
+                "output": {"directory": "fromfile"},
+                "steps": [{"name": "qc"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = _run_cli(
+        "batch",
+        "run",
+        str(SAMPLE_DATASET_PATH),
+        "--pipeline",
+        str(config),
+        "--output-dir",
+        "out",
+        "--json",
+        cwd=tmp_path,
+    )
+
+    assert result.returncode == 0, result.stderr
+    payload = _json_stdout(result)
+    assert payload["status"] == "ok"
+    output_dir = tmp_path / "out" / SAMPLE_DATASET_PATH.stem
+    manifest = output_dir / "eegprep_manifest.json"
+    assert manifest.is_file()
+    assert (output_dir / "qc.json").is_file()
+    assert Path(payload["results"][0]["manifest"]).resolve() == manifest.resolve()
+
+
+def test_batch_run_output_dir_keeps_config_relative_qc_path(tmp_path):
+    config_dir = tmp_path / "configs"
+    config_dir.mkdir()
+    config = config_dir / "pipeline.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": "eegprep.pipeline.v1",
+                "input": {"path": str(SAMPLE_DATASET_PATH), "format": "eeglab"},
+                "output": {"directory": "fromfile", "qc": "custom/qc.json"},
+                "steps": [{"name": "qc"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    output_dir = tmp_path / "out"
+
+    result = _run_cli(
+        "batch",
+        "run",
+        str(SAMPLE_DATASET_PATH),
+        "--pipeline",
+        str(config),
+        "--output-dir",
+        str(output_dir),
+        "--json",
+        cwd=tmp_path,
+    )
+
+    assert result.returncode == 0, result.stderr
+    payload = _json_stdout(result)
+    assert payload["status"] == "ok"
+    manifest = output_dir / SAMPLE_DATASET_PATH.stem / "eegprep_manifest.json"
+    assert manifest.is_file()
+    assert Path(payload["results"][0]["manifest"]).resolve() == manifest.resolve()
+    assert (config_dir / "custom" / "qc.json").is_file()
 
 
 def test_batch_run_without_output_dir_preserves_config_relative_outputs(tmp_path):
