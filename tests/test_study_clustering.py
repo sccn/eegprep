@@ -10,6 +10,8 @@ import pytest
 from matplotlib import pyplot as plt
 
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.miscfunc.kmeans_st import kmeans_st
 from eegprep.functions.sigprocfunc.kmeanscluster import kmeanscluster
@@ -30,6 +32,7 @@ from eegprep.functions.studyfunc.std_mergeclust import std_mergeclust
 from eegprep.functions.studyfunc.std_movecomp import std_movecomp
 from eegprep.functions.studyfunc.std_moveoutlier import std_moveoutlier
 from eegprep.functions.studyfunc.std_precomp import std_precomp
+from eegprep.functions.studyfunc.std_readdata import std_readtopo
 from eegprep.functions.studyfunc.std_rejectoutliers import std_rejectoutliers
 from eegprep.functions.studyfunc.std_topoplot import std_topoplot
 from tests.eeglab_tests.backend import call_matlab
@@ -980,7 +983,7 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     result, figure = std_topoplot(study, alleeg, clusters=1, components=[1])
     plt.close(figure)
     parent = result["cluster"][0]
-    assert len(parent["topoall"]) == 32
+    assert np.shape(parent["topoall"]) == (32, 67, 67)
     np.testing.assert_allclose(parent["topo"], np.mean(parent["topoall"], axis=0))
     assert [axis.get_title() for axis in figure.axes] == ["Map 1, ParentCluster"]
 
@@ -1001,8 +1004,8 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     comps = study["cluster"][1]["comps"]
     result, figure = std_topoplot(study, alleeg, clusters=2, mode="apart")
     cluster = result["cluster"][1]
-    maps = np.asarray(cluster["topoall"]) * np.asarray(cluster["topopol"])[:, None]
-    np.testing.assert_allclose(maps, winv[:, np.asarray(comps) - 1].T)
+    _, maps, _ = std_readtopo(result, alleeg, clusters=2)
+    np.testing.assert_allclose(maps[0], winv[:, np.asarray(comps) - 1].T)
     titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
     assert titles == [f"{cluster['name']} (1 Ss, {len(comps)} ICs)", *(f"S1/IC{comp}" for comp in comps)]
     plt.close(figure)
@@ -1012,6 +1015,8 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
 @pytest.mark.parametrize(
     "polarity",
     [
+        [1],
+        [1] * 3,
         [1] * 8,
         [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, 1, -1, 1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 1, 1],
     ],
@@ -1027,9 +1032,20 @@ def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
 
     cluster = result["cluster"][1]
     assert cluster["topopol"] == polarity
-    signed = np.asarray(alleeg[0]["icawinv"])[:, :count].T * np.asarray(polarity)[:, None]
-    np.testing.assert_array_equal(cluster["topoall"], signed)
-    np.testing.assert_allclose(cluster["topo"], signed.mean(axis=0))
+    assert np.shape(cluster["topoall"]) == (count, 67, 67)
+    np.testing.assert_allclose(cluster["topox"], np.full((67, 1), -0.5), rtol=0, atol=1e-12)
+    np.testing.assert_allclose(cluster["topoy"], np.linspace(-0.5, 0.5, 67)[:, None], rtol=0, atol=1e-12)
+    locations = chanlocs_as_list(alleeg[0]["chanlocs"])
+    mean = np.zeros((67, 67))
+    for index, sign in enumerate(polarity):
+        values = alleeg[0]["icawinv"][:, index]
+        grid = topoplot(values, locations, noplot="on", plotrad=0.55, intrad=0.55)[1]
+        np.testing.assert_array_equal(cluster["topoall"][index], sign * grid)
+        mean += sign * grid / count
+    np.testing.assert_array_equal(cluster["topo"], mean)
+    if count == 8:
+        assert np.isfinite(mean).sum() == 3409
+        np.testing.assert_allclose(mean[24, 44], -0.25508404034800763, rtol=1e-5, atol=1e-8)
 
 
 def test_std_topoplot_selection_keeps_cluster_polarity():
@@ -1046,7 +1062,7 @@ def test_std_topoplot_selection_keeps_cluster_polarity():
     for members, options in [([14], {}), ([14, 1], {"mode": "apart"})]:
         result, figure = std_topoplot(study, alleeg, clusters=2, components=members, **options)
         plt.close(figure)
-        for field in ("topo", "topoall", "topopol"):
+        for field in ("topo", "topoall", "topopol", "topox", "topoy"):
             np.testing.assert_array_equal(result["cluster"][1][field], cluster[field])
         axes = [axis for axis in figure.axes if axis.get_visible()]
         assert [axis.get_title() for axis in axes] == [f"S1/IC{member}, Cls 2" for member in members]

@@ -587,9 +587,20 @@ the mean panel for a numeric selection. Sign alignment and all stored maps
 still use the full cluster.
 
 Each plotted cluster stores the final signs in ``topopol`` in member order.
-A value of +1 keeps the original map and −1 reverses it. Each row of
-``topoall`` holds the signed channel values for one member. The cluster
-centroid ``topo`` is the mean of these rows at each channel.
+A value of +1 keeps the original map and −1 reverses it.
+The first axis of ``topoall`` indexes members, even for a single component.
+Each member has a signed 67 × 67 scalp grid. The mean grid ``topo`` has
+a missing value wherever any member has a missing pixel. The coordinate
+columns ``topox`` and ``topoy`` each have shape ``(67, 1)``.
+
+To recover signed channel values for a child cluster, multiply each row
+from ``std_readtopo`` by the corresponding sign. For example, for cluster 2::
+
+    import numpy as np
+
+    STUDY, maps, channels = std_readtopo(STUDY, ALLEEG, clusters=2)
+    signs = np.asarray(STUDY["cluster"][1]["topopol"])
+    signed_channels = maps[0] * signs[:, None]
 
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on

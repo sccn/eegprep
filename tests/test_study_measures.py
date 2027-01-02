@@ -21,6 +21,8 @@ import eegprep
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.sigprocfunc.topoplot import topoplot
 from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -798,15 +800,19 @@ def test_std_topoplot_preserves_component_maps(distinct_ica_subjects):
     mean, aligned, polarity = plots[1]
     np.testing.assert_array_equal(mean, aligned.mean(axis=0))
     raw = original[1][0]
-    flat = raw.reshape(-1, raw.shape[-1])
-    np.testing.assert_array_equal(aligned * polarity[:, None], flat[~np.isnan(flat).all(axis=1)])
+    present = np.argwhere(~np.isnan(raw).all(axis=2))
+    for grid, sign, (dataset, component) in zip(aligned, polarity, present, strict=True):
+        locations = chanlocs_as_list(alleeg[dataset]["chanlocs"])
+        values = raw[dataset, component]
+        expected_grid = topoplot(values, locations, noplot="on", plotrad=0.55, intrad=0.55)[1]
+        np.testing.assert_array_equal(grid, sign * expected_grid)
 
     _, report = std_checkfiles(study, alleeg, return_report=True)
     assert report["measure_cache"]["checked"] == [
         {"group": "cluster", "index": 1, "field": "topodata", "shape": list(raw.shape)}
     ]
     cleared = std_rmalldatafields(study, "components")
-    assert {"topodata", "topo", "topoall", "topopol"}.isdisjoint(cleared["cluster"][0])
+    assert {"topodata", "topo", "topoall", "topopol", "topox", "topoy"}.isdisjoint(cleared["cluster"][0])
 
 
 def test_readers_after_reorder_datasets(precomputed_reader_pair, fresh_reordered_reader_study, distinct_ica_subjects):

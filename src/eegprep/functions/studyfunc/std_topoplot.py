@@ -96,7 +96,7 @@ def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster
     if maps.ndim != 2 or maps.shape[0] == 0:
         raise ValueError(f"cluster {cluster_index} contains no cached scalp maps")
     locations = {index: _ica_locations(datasets[index]) for index in np.unique(dataset_indices)}
-    aligned, polarity = _align_polarity(maps, [locations[index] for index in dataset_indices])
+    aligned, polarity, grids, topox, topoy = _align_polarity(maps, [locations[index] for index in dataset_indices])
     comps = np.asarray(cluster.get("comps") or [], dtype=int).ravel()
     name = str(cluster.get("name") or f"Cluster {cluster_index}")
     title = None if len(aligned) != sets.shape[1] else f"{name} ({np.unique(sets[0]).size} Ss, {comps.size} ICs)"
@@ -115,6 +115,9 @@ def _cluster_maps(study: dict[str, Any], datasets: list[dict[str, Any]], cluster
         "maps": aligned,
         "centroid": np.nanmean(aligned, axis=0),
         "polarity": polarity,
+        "grids": grids,
+        "topox": topox,
+        "topoy": topoy,
         "labels": labels,
     }
 
@@ -125,32 +128,42 @@ def _ica_locations(dataset: dict[str, Any]) -> list[dict[str, Any]]:
     return [locations[index] for index in indices] if indices.size else locations
 
 
-def _align_polarity(maps: np.ndarray, locations: list[list[dict[str, Any]]]) -> tuple[np.ndarray, np.ndarray]:
-    samples = []
+def _align_polarity(
+    maps: np.ndarray, locations: list[list[dict[str, Any]]]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    grids = []
     for values, locs in zip(maps, locations, strict=True):
-        grid = topoplot(values, locs, noplot="on", plotrad=_POLARITY_RADIUS, intrad=_POLARITY_RADIUS)[1]
-        # std_readtopoclust samples grid(1:4:end) in MATLAB column order.
-        samples.append(grid.ravel(order="F")[::4])
-    grids = np.stack(samples)
-    grids = grids[:, ~np.isnan(grids).any(axis=0)]
+        _, grid, _, xi, yi = topoplot(values, locs, noplot="on", plotrad=_POLARITY_RADIUS, intrad=_POLARITY_RADIUS)
+        grids.append(grid)
+    # std_readtopoclust samples grid(1:4:end) in MATLAB column order.
+    samples = np.stack([grid.ravel(order="F")[::4] for grid in grids])
+    samples = samples[:, ~np.isnan(samples).any(axis=0)]
     polarity = np.ones(len(maps), dtype=int)
     for _ in range(3):
-        reference = grids.mean(axis=0)
+        reference = samples.mean(axis=0)
         if reference.size < 2 or np.ptp(reference) == 0:
             break
-        for index, grid in enumerate(grids):
+        for index, grid in enumerate(samples):
             if np.ptp(grid) and np.corrcoef(reference, grid)[0, 1] < 0:
                 grid *= -1
                 polarity[index] *= -1
-    return maps * polarity[:, None], polarity
+    # Python topoplot returns the coordinate meshes in the opposite order to EEGLAB.
+    return maps * polarity[:, None], polarity, np.stack(grids) * polarity[:, None, None], yi[:, :1], xi[:, :1]
 
 
 def _cache_cluster_maps(study: dict[str, Any], records: list[dict[str, Any]]) -> None:
     clusters = deepcopy(cluster_list(study))
     for record in records:
         cluster = clusters[record["index"] - 1]
-        cluster["topo"] = record["centroid"].tolist()
-        cluster["topoall"] = record["maps"].tolist()
+        grids = record["grids"]
+        # Match std_readtopoclust's division order and propagate missing pixels.
+        mean = grids[0] / len(grids)
+        for grid in grids[1:]:
+            mean += grid / len(grids)
+        cluster["topo"] = mean.tolist()
+        cluster["topoall"] = grids.tolist()
+        cluster["topox"] = record["topox"].tolist()
+        cluster["topoy"] = record["topoy"].tolist()
         cluster["topopol"] = record["polarity"].tolist()
     study["cluster"] = clusters
     study["saved"] = "no"

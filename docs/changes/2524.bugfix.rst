@@ -1,0 +1,3 @@
+``std_topoplot`` now stores the mean scalp grid in ``topo``, signed member
+grids in ``topoall`` and coordinate columns in ``topox`` and ``topoy``.
+Use ``std_readtopo`` for channel values.
