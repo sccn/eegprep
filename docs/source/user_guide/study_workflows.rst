@@ -212,11 +212,23 @@ EEGPrep checks the set name, file name, folder and dataset metadata. If you
 change data in memory without changing these values, use ``recompute='on'``
 for each measure you need.
 
-The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
-``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
-row by subject, condition, group, session and run. Removing, renaming or
-reordering datasets returns the stored rows of the current datasets in
-``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` removes
+The measure readers, STUDY plots, ``pop_chanplot`` and ``std_preclust`` match
+each current dataset to its stored row by subject, condition, group, session
+and run. ``std_readdata`` and wrappers such as ``std_readerp`` follow the
+current design's subject order unless you specify another ``design``.
+By default, subjects are alphabetical. Setting ``subjselect=["S2", "S1"]``
+in ``std_makedesign`` puts S2 first. Unlisted subjects follow in alphabetical
+order. To read all subjects alphabetically regardless of the current design,
+pass ``design=np.nan`` to the reader. A ``subject`` filter preserves the chosen order.
+Datasets and cluster members within a subject keep their relative order.
+
+STUDY measure plots use the same subject order within each design cell.
+This keeps paired conditions aligned when their datasets are listed in
+different orders. Selecting a child cluster member with ``comps=[1]`` still
+selects the first stored member. ``std_readtopo`` and ``std_preclust`` continue
+to use dataset or cluster member order.
+
+After a dataset is removed, ``std_checkset`` removes
 subjects who are no longer in the STUDY from design cases. It logs one warning
 per affected design. If it removes child clusters, it logs a separate warning
 and keeps stored parent component measures. Replacing a file under the same

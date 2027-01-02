@@ -1,0 +1,4 @@
+``std_readdata``, ``std_readerp`` and STUDY measure plots now follow the
+design's subject order for channels and components. The default is
+alphabetical. Reordering datasets no longer changes which subjects
+are paired across conditions.

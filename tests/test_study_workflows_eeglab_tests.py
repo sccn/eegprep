@@ -354,7 +354,8 @@ def test_matlab_std_readdata_erpim_n400(eeglab_matlab_engine, eeglab_writable_st
     study, _ = std_precomp(study, alleeg, labels, erpim="on", erpimparams=params)
     _, data, axis, _ = std_readdata(study, datatype="erpim", channels=labels)
     np.testing.assert_array_equal(axis, times.ravel())
-    rows = {(info["subject"], info["condition"]): i for i, info in enumerate(study["datasetinfo"])}
+    datasets = sorted(study["datasetinfo"], key=lambda info: info["subject"])
+    rows = {(info["subject"], info["condition"]): i for i, info in enumerate(datasets)}
     # Fp1, lines 1, 5, 10 at samples 1, 129, 384 from EEGLAB f958b876e, MATLAB R2025b.
     held = {
         ('S02', 'non-synonyms'): [

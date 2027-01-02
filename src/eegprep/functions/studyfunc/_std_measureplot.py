@@ -32,7 +32,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS
-from eegprep.functions.studyfunc.std_readdata import std_readdata
+from eegprep.functions.studyfunc.std_readdata import _read_measure_rows
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 
 
@@ -135,7 +135,6 @@ def std_measureplot(
 
     study, grouped, x_axis, y_axis, target_titles = _read_grouped(
         STUDY,
-        ALLEEG,
         datatype,
         channels=channels,
         clusters=clusters,
@@ -296,7 +295,6 @@ def _disable_unsupported_statistics(
 
 def _read_grouped(
     study: dict[str, Any],
-    alleeg: list[dict[str, Any]] | None,
     datatype: str,
     *,
     channels: Any,
@@ -306,7 +304,7 @@ def _read_grouped(
     subject: Any,
 ) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
     if channels is not None:
-        study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
+        study, raw, x_axis, y_axis, _ = _read_measure_rows(study, datatype, channels=channels)
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
         cache_lookup = {
             str(group.get("name") or "").lower(): group
@@ -323,12 +321,8 @@ def _read_grouped(
     x_axis = np.asarray([])
     y_axis = np.asarray([])
     for cluster_index in cluster_indices:
-        study, raw, current_x, current_y = std_readdata(
-            study,
-            alleeg,
-            datatype=datatype,
-            clusters=1 if datatype in {"ersp", "itc"} else cluster_index,
-            components=None,
+        study, raw, current_x, current_y, _ = _read_measure_rows(
+            study, datatype, clusters=1 if datatype in {"ersp", "itc"} else cluster_index
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
         y_axis = _shared_axis(y_axis, current_y, "frequency")

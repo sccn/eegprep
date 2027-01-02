@@ -489,6 +489,31 @@ def _parse_stored_dataset_ids(stored_ids: Any, expected_rows: int | None) -> lis
     return parsed
 
 
+def measure_design(study: dict[str, Any], design: int | float | None) -> dict[str, Any]:
+    """Use the current design by default or an empty design for all subjects with NaN."""
+    designs = study.get("design") or []
+    if not designs or (design is not None and np.isnan(design)):
+        return {"variable": [], "cases": {"value": []}}
+    if design is None:
+        design = int(study.get("currentdesign") or 1)
+    if not 1 <= design <= len(designs) or design != int(design):
+        raise ValueError(f"design must be 1-based and within 1..{len(designs)}")
+    return designs[int(design) - 1]
+
+
+def subject_sorted_positions(study: dict[str, Any], dataset_ids: np.ndarray, design: dict[str, Any]) -> list[int]:
+    """Keep rows stable within each subject and sort unlisted subjects last by code."""
+    cases = (design.get("cases") or {}).get("value", [])
+    ranks = {str(name): i for i, name in enumerate(cases)}
+    info = study["datasetinfo"]
+
+    def subject_key(position: int) -> tuple[int, str]:
+        name = str(info[dataset_ids[position] - 1].get("subject") or "")
+        return ranks.get(name, len(cases)), name
+
+    return sorted(range(len(dataset_ids)), key=subject_key)
+
+
 def stored_dataset_positions(
     study: dict[str, Any],
     entry: dict[str, Any],

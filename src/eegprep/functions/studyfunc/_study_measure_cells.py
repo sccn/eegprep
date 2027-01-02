@@ -9,7 +9,12 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
-from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
+from eegprep.functions.studyfunc._study_utils import (
+    align_component_cache,
+    measure_design,
+    stored_dataset_positions,
+    subject_sorted_positions,
+)
 from eegprep.functions.studyfunc.std_precomp import (
     _ersp_scale,
     _power_to_db,
@@ -191,13 +196,14 @@ def _group_cases(
     trial_values: list[np.ndarray | None] | None = None,
     trialinfo: list[list[dict[str, Any]]] | None = None,
 ) -> GroupedMeasure:
-    design_info = _design(study, design)
+    design_info = measure_design(study, design)
     variables = [item for item in design_info.get("variable") or [] if isinstance(item, dict)]
     if len(variables) > 2:
         raise NotImplementedError("STUDY measure plots support at most two design variables")
     conditions = _levels(variables[0]) if variables else [("All conditions", None)]
     groups = _levels(variables[1]) if len(variables) > 1 else [("All groups", None)]
     datasetinfo = study.get("datasetinfo") or []
+    subject_order = subject_sorted_positions(study, dataset_ids, design_info)
     selected_subjects = _subject_values(subject)
     allowed_cases = {str(value) for value in (design_info.get("cases") or {}).get("value", [])}
 
@@ -211,7 +217,8 @@ def _group_cases(
             by_subject: dict[str, list[tuple[int, np.ndarray | None]]] = {}
             selected_values = []
             labels_for_cell = []
-            for position, dataset_id in enumerate(dataset_ids.tolist()):
+            for position in subject_order:
+                dataset_id = int(dataset_ids[position])
                 info = datasetinfo[dataset_id - 1]
                 subject_name = str(info.get("subject") or f"S{dataset_id}")
                 if selected_subjects and subject_name not in selected_subjects:
@@ -513,15 +520,6 @@ def _axis_position(axis: np.ndarray, value: int, label: str) -> int:
     if not found.size:
         raise ValueError(f"{label} {value} is not present in the parent cluster cache")
     return int(found[0])
-
-
-def _design(study: dict[str, Any], design: int) -> dict[str, Any]:
-    designs = study.get("design") or []
-    if not designs:
-        return {"variable": [], "cases": {"value": []}}
-    if design < 1 or design > len(designs):
-        raise ValueError(f"design must be 1-based and within 1..{len(designs)}")
-    return designs[design - 1]
 
 
 def _levels(variable: dict[str, Any]) -> list[tuple[str, Any]]:
