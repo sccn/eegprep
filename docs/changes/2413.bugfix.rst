@@ -1,0 +1,1 @@
+``pop_runica`` now updates ``chaninfo["icachansind"]`` to list the channels used in the new ICA decomposition.

@@ -136,6 +136,29 @@ def _saved_and_reloaded(eeg, folder):
     return pop_loadset(str(folder / "step.set"))
 
 
+@pytest.mark.parametrize("mode", ["subset", "all", "separate", "concatenate", "concatcond"])
+def test_pop_runica_refreshes_ica_channels_in_chaninfo(mode):
+    eeg = eeg_checkset(pop_runica(_six_channels(), icatype="runica", maxsteps=2))
+    subset = [2, 3, 4]
+    if mode == "all":
+        eeg = eeg_checkset(pop_runica(eeg, icatype="runica", chanind=subset, maxsteps=2))
+    original = eeg["chaninfo"]["icachansind"].copy()
+
+    if mode in ("subset", "all"):
+        options = {} if mode == "all" else {"chanind": subset}
+        outputs = [pop_runica(eeg, icatype="runica", maxsteps=2, **options)]
+    else:
+        options = {} if mode == "separate" else {mode: "on"}
+        outputs = pop_runica([eeg, eeg], icatype="runica", chanind=subset, dataset=[1, 2], maxsteps=2, **options)
+
+    np.testing.assert_array_equal(eeg["chaninfo"]["icachansind"], original)
+    expected = np.arange(6) if mode == "all" else [1, 2, 3]
+    for output in outputs:
+        np.testing.assert_array_equal(output["icachansind"], expected)
+        np.testing.assert_array_equal(output["chaninfo"]["icachansind"], expected)
+        assert not np.shares_memory(output["icachansind"], output["chaninfo"]["icachansind"])
+
+
 def test_pop_runica_on_a_channel_subset_equals_its_saved_and_reloaded_copy(tmp_path):
     """``pop_runica.m:655`` ends with ``eeg_checkset``, which rounds the channels left out of the ICA too."""
     eeg = pop_runica(_in_double_precision(_six_channels()), icatype="runica", chanind=[1, 2, 3, 4], maxsteps=2)

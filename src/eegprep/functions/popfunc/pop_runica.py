@@ -14,6 +14,7 @@ from eegprep.functions.adminfunc.eeg_checkset import _refresh_icaact
 from eegprep.functions.adminfunc.eeg_options import apply_option_single
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
+from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.popfunc._ica_utils import flatten_ica_data, scale_ica_to_rms_microvolt
 from eegprep.functions.popfunc._pop_utils import format_history_value, is_empty_value, is_on, parse_key_value_args
 from eegprep.functions.popfunc.eeg_amica import eeg_amica
@@ -401,6 +402,7 @@ def _copy_ica_fields(EEG, source):
     for key in ["icaweights", "icasphere", "icawinv"]:
         output[key] = copy.deepcopy(source[key])
     output["icachansind"] = copy.deepcopy(source.get("icachansind", np.arange(int(output.get("nbchan", 0)))))
+    _sync_chaninfo(output)
     # pop_runica.m:653 ends with eeg_checkset, which rounds the data and computes the activations.
     apply_option_single(output)
     _refresh_icaact(output)
@@ -440,7 +442,14 @@ def _finalize_ica_dataset(output, prepared):
                 if key in prepared_etc and key not in output_etc:
                     output_etc[key] = copy.deepcopy(prepared_etc[key])
             output_etc.pop("ic_classification", None)
+    _sync_chaninfo(output)
     return output
+
+
+def _sync_chaninfo(EEG):
+    # pop_runica.m ends with eeg_checkset.m:1171, which copies the ICA channels into chaninfo.
+    (chaninfo,) = struct_records(EEG.get("chaninfo")) or [{}]
+    EEG["chaninfo"] = {**chaninfo, "icachansind": np.array(EEG.get("icachansind", []), dtype=int)}
 
 
 def _run_ica_backend(EEG, icatype, options, *, reorder):
