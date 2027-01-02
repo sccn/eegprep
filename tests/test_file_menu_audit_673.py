@@ -1416,6 +1416,7 @@ def test_electrode_coordinates_use_six_decimals_including_negative_zero(tmp_path
 
     eeg = _continuous()
     eeg["subject"] = "01"
+    eeg["event"] = [{"type": "a", "latency": 1.0, "duration": 0.0}]
     eeg["nbchan"] = 3
     eeg["data"] = np.zeros((3, eeg["pnts"]))
     eeg["chanlocs"] = [
@@ -1431,7 +1432,7 @@ def test_electrode_coordinates_use_six_decimals_including_negative_zero(tmp_path
     assert (eeg_dir / "sub-01_task-rest_channels.tsv").read_bytes() == (
         b"name\ttype\tunits\nCz\tEEG\tuV\nPz\tEEG\tuV\nEOG1\tEOG\tuV\n"
     )
-    assert (eeg_dir / "sub-01_task-rest_events.tsv").read_bytes() == b"onset\tduration\tsample\tvalue\n"
+    assert (eeg_dir / "sub-01_task-rest_events.tsv").read_bytes() == b"onset\tduration\tsample\tvalue\n0\t0\t0\ta\n"
     assert (root / "participants.tsv").read_bytes() == b"participant_id\nsub-01\n"
     text_files = [path for path in root.rglob("*") if path.suffix in {".tsv", ".json"} or path.name == "README"]
     assert text_files

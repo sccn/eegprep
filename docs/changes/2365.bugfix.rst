@@ -1,0 +1,1 @@
+BIDS exports now omit the ``events.tsv`` file for recordings without events.

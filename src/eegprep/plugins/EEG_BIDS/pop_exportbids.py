@@ -584,6 +584,9 @@ def _write_channels(path: Path, eeg: dict[str, Any]) -> None:
 
 def _write_events(path: Path, eeg: dict[str, Any]) -> None:
     events = events_to_records(eeg.get("event"))
+    if not events:
+        # bids_writeeventfile.m writes no events.tsv when EEG.event is empty.
+        return
     include_trial_type = any("trial_type" in event for event in events)
     fields = ["onset", "duration", "sample", "value"]
     if include_trial_type:
