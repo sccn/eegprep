@@ -94,7 +94,12 @@ def pop_mffimport(
             for event in tracks:
                 event.pop("epoch", None)
             eeg["event"] = _shift_past_boundaries(tracks + boundaries)
-    _apply_mff_coordinates(eeg, path, raw.get_channel_types())
+    channel_types = raw.get_channel_types()
+    _apply_mff_coordinates(eeg, path, channel_types)
+    if (path / "pnsSet.xml").is_file():
+        for channel, kind in zip(eeg["chanlocs"], channel_types, strict=True):
+            if kind in {"ecg", "emg", "bio"}:
+                channel["type"] = "PNS"
     events = list(eeg["event"])
     excluded = {"type", "latency", "duration", "urevent", "epoch", "begintime"}
     available = sorted({key for event in events for key in event} - excluded)
@@ -721,9 +726,12 @@ def _drop_synthetic_channels(eeg: dict[str, Any]) -> dict[str, Any]:
         return eeg
     if isinstance(channels, np.ndarray):
         channels = channels.reshape(-1).tolist()
-    labels = [str(channel.get("labels") or "") for channel in channels]
-    keep = [index for index, label in enumerate(labels) if label.lower() not in _SYNTHETIC_CHANNELS]
-    if len(keep) == len(labels):
+    keep = [
+        index
+        for index, channel in enumerate(channels)
+        if channel.get("type") == "PNS" or str(channel.get("labels") or "").lower() not in _SYNTHETIC_CHANNELS
+    ]
+    if len(keep) == len(channels):
         return eeg
     data = np.asarray(eeg["data"])
     eeg["data"] = data[keep]

@@ -1,0 +1,1 @@
+``pop_mffimport`` now assigns type ``PNS`` to peripheral sensors in segmented and continuous recordings and keeps sensors whose names match event codes.
