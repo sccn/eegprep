@@ -605,9 +605,11 @@ def bids_preproc(
     Distance : str
         Distance metric for ASR processing ('euclidian'). Default 'euclidian'.
     Channels : Sequence[str] or None
-        List of channel labels to include before cleaning (pop_select). Default None.
+        Clean only these labels. Other channels keep their original values
+        at the retained samples. Default None.
     Channels_ignore : Sequence[str] or None
-        List of channel labels to exclude before cleaning. Default None.
+        Skip these labels during cleaning. The skipped channels remain in
+        the data passed to ICA. Default None.
     availableRAM_GB : float or None
         Available system RAM in GB to adjust MaxMem. Default None.
 
@@ -647,6 +649,8 @@ def bids_preproc(
         Stages loaded from existing files are not saved again. Set SkipIfPresent=False
         to save all stages. If another program has a MATLAB v7.3 stage file
         open for writing, bids_preproc keeps it and logs its path as an error.
+        It also keeps the stage and logs the path as an error if it cannot
+        read the .set or .fdt file.
     IntermediateDir : str or None
         Directory for the extra stage files. If None (default), no extra files are saved.
 
@@ -1013,6 +1017,7 @@ def bids_preproc(
                         stage_path = os.path.join(IntermediateDir, stage_file)
                         try:
                             _check_not_open_for_writing(stage_path)
+                            _check_read_access(stage_path)
                             pop_saveset(EEG, stage_path)
                             logger.info(f"Saved stage {stage_num} ({stage_name}) to {stage_path}")
                         except Exception as e:
@@ -1085,9 +1090,6 @@ def bids_preproc(
                         report["ChannelSelection"] = {"Applied": False}
                     return EEG
 
-                if SkipIfPresent and not os.path.exists(fpath_cln):
-                    # an .fdt left without its .set may hold the only copy of the samples
-                    _check_read_access(fpath_cln)
                 if reuse_cleaned:
                     logger.info(f"Found {fpath_cln}, skipping clean_artifacts stage.")
                     try:

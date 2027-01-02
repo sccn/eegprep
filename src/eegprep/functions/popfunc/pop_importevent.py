@@ -71,7 +71,6 @@ def pop_importevent(
     with strict_mode(False):
         out = eeg_checkset(out)
     command = _history_command(event_source, options, event_expression)
-    out["history"] = _append_history(out.get("history", ""), command)
     return (out, command) if return_com else out
 
 
@@ -453,10 +452,6 @@ def _history_command(event_source: Any, options: dict[str, Any], event_expressio
 
 def _history_number(value: Any) -> str:
     return "float('nan')" if isinstance(value, Real) and math.isnan(value) else format_history_value(value)
-
-
-def _append_history(history: str, command: str) -> str:
-    return command if not history else f"{history.rstrip()}\n{command}"
 
 
 # Tooltip of pop_importevent.m (helpfields).

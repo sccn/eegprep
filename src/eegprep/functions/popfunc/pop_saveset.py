@@ -26,6 +26,7 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
+from eegprep.functions.miscfunc.matlab_inputs import struct_records
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
@@ -504,11 +505,7 @@ def _serialize_chaninfo(chaninfo):
     savemat would serialize as a cell array of structs.  MATLAB's pop_interp
     expects a struct array, so we convert it here.
     """
-    if chaninfo is None or (isinstance(chaninfo, np.ndarray) and chaninfo.size == 0):
-        return np.array([])
-    if not isinstance(chaninfo, dict):
-        return chaninfo
-
+    (chaninfo,) = struct_records(chaninfo) or [{}]
     out = {}
     for k, v in chaninfo.items():
         if k in ('removedchans', 'nodatchans'):
@@ -573,6 +570,10 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         mat_data = np.asarray(data_value)
         if isinstance(data_value, str) or (mat_data.size == 0 and all(eeg_data_shape(EEG))):
             raise ValueError("Load the samples before saving a one-file dataset.")
+    # pop_saveset.m calls eeg_checkset before saving (eeg_checkset.m:965-977).
+    indices = np.asarray(_matlab_empty_if_missing(EEG, 'icachansind'))
+    if not indices.size and np.size(_matlab_empty_if_missing(EEG, 'icaweights')):
+        indices = np.arange(EEG['nbchan'], dtype=int)
     eeglab_dict = {
         'setname': _string_field(EEG.get('setname', '')),
         'filename': save_name,
@@ -595,7 +596,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'icawinv': _matlab_empty_if_missing(EEG, 'icawinv'),
         'icasphere': _matlab_empty_if_missing(EEG, 'icasphere'),
         'icaweights': _matlab_empty_if_missing(EEG, 'icaweights'),
-        'icachansind': _matlab_empty_if_missing(EEG, 'icachansind').copy(),
+        'icachansind': indices + 1,
         'chanlocs': _matlab_empty_or_copy(EEG, 'chanlocs'),
         'urchanlocs': _matlab_empty_if_missing(EEG, 'urchanlocs'),
         'chaninfo': _serialize_chaninfo(EEG.get('chaninfo', {})),
@@ -619,11 +620,7 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         'roi': _matlab_empty_struct_if_missing(EEG, 'roi'),
     }
 
-    # add 1 to EEG['icachansind'] to make it 1-based
-    if isinstance(eeglab_dict['icachansind'], list):
-        eeglab_dict['icachansind'] = np.array(eeglab_dict['icachansind'])
-    if 'icachansind' in eeglab_dict and eeglab_dict['icachansind'].size > 0:
-        eeglab_dict['icachansind'] = eeglab_dict['icachansind'] + 1
+    eeglab_dict['chaninfo']['icachansind'] = eeglab_dict['icachansind']
 
     # urchan is 0-based in memory. A structured chanlocs record compares
     # ``'urchan' in record`` against field values, which raises when a field is itself a struct.

@@ -224,6 +224,46 @@ def test_pop_rmbase_returns_an_empty_dataset_unchanged(caplog):
     assert "no events" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("types", "latency", "points", "discontinuity"),
+    [
+        ((65, -99), 50.5, range(21, 41), False),
+        (("stim", "boundary"), 50.5, range(1, 31), True),
+        (("stim", "rt"), 50.5, range(1, 31), False),
+        (("stim", "boundary"), 0.5, range(1, 31), True),
+    ],
+)
+def test_pop_rmbase_progress_messages(types, latency, points, discontinuity, monkeypatch, caplog):
+    monkeypatch.setitem(EEG_OPTIONS, "option_boundary99", 1)
+    before = np.arange(300, dtype=np.float32).reshape(3, 100)
+    eeg = {
+        "data": before.copy(),
+        "nbchan": 3,
+        "pnts": 100,
+        "trials": 1,
+        "srate": 100,
+        "times": np.arange(100) * 10,
+        "event": [{"type": types[0], "latency": 10}, {"type": types[1], "latency": latency}],
+    }
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.popfunc.pop_rmbase"):
+        out, command = pop_rmbase(eeg, [], points, [1, 3], return_com=True)
+
+    samples = slice(points[0] - 1, points[-1])
+    baseline = before[[0, 2], samples]
+    np.testing.assert_array_equal(out["data"][[0, 2], samples], baseline - baseline.mean(axis=1, keepdims=True))
+    np.testing.assert_array_equal(out["data"][1], before[1])
+    np.testing.assert_array_equal(eeg["data"], before)
+    assert out["data"].dtype == before.dtype
+    assert command == f"EEG = pop_rmbase( EEG, [],[{points[0]}:{points[-1]}] ,[1 3] );"
+    if types[1] == "boundary" and latency == 50.5:
+        np.testing.assert_array_equal(out["data"][:, 30:], before[:, 30:])
+
+    expected = ["pop_rmbase(): Removing baseline..."]
+    if discontinuity:
+        expected.append("Pop_rmbase(): finding continuous data discontinuities")
+    assert [record.getMessage() for record in caplog.records] == expected
+
+
 def test_pop_rmbase_names_a_non_dataset():
     with pytest.raises(ValueError, match=r"pop_rmbase: EEG must be a dataset dictionary"):
         pop_rmbase(np.zeros((2, 10)))
