@@ -885,6 +885,10 @@ renames the cleaned file of <code class="docutils literal notranslate"><span cla
 only a new ICA file is written. The hash of cleaned files changes once, so
 cleaning runs once more for files saved earlier, and the old cleaned files can
 then be deleted. (#1537)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pop_loadset</span></code> and <code class="docutils literal notranslate"><span class="pre">pop_loadstudy</span></code> now name the file and explain how to
+recover when compressed MAT data cannot be decompressed or the HDF5 structure
+of a MAT v7.3 file cannot be read, even if the file is still its original
+size. The <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> keeps the original error as its cause. (#1536)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_load_frombids</span></code> and <code class="docutils literal notranslate"><span class="pre">metadata_for_bids_file</span></code> now apply only
 <code class="docutils literal notranslate"><span class="pre">_eeg.json</span></code> sidecars with the recording’s full <code class="docutils literal notranslate"><span class="pre">desc-</span></code> label, including
 any hash, or shared sidecars without a <code class="docutils literal notranslate"><span class="pre">desc-</span></code> label. (#1534)</p></li>
