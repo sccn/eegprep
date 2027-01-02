@@ -24,7 +24,8 @@ from eegprep.functions.adminfunc.storage import (
     memmap_fdt,
     write_fdt,
 )
-from eegprep.functions.miscfunc.matlab_inputs import struct_records
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty, struct_records
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._mat73 import write_mat73
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 
@@ -488,6 +489,17 @@ def _chanlocs_to_struct_array(chanlocs_list):
     return arr
 
 
+def _with_urchan_field(channels):
+    fields = channels.dtype.names
+    if not fields or 'urchan' in fields:
+        return channels
+    result = np.empty(channels.shape, dtype=[*channels.dtype.descr, ('urchan', object)])
+    for name in fields:
+        result[name] = channels[name]
+    result['urchan'].fill(default_empty)
+    return result
+
+
 def _serialize_chaninfo(chaninfo):
     """Prepare chaninfo dict so savemat produces MATLAB struct arrays.
 
@@ -498,6 +510,8 @@ def _serialize_chaninfo(chaninfo):
     (chaninfo,) = struct_records(chaninfo) or [{}]
     out = {}
     for k, v in chaninfo.items():
+        if k == 'nodatchans' and isinstance(v, dict):
+            v = [v]
         if k in ('removedchans', 'nodatchans'):
             if isinstance(v, np.ndarray):
                 nonempty = v.size > 0
@@ -523,8 +537,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     its activations; ``pop_loadset`` recomputes them. An event ``urevent`` is
     stored one-based only when that event has one. ``None`` and ``[]`` are
     written empty, the same as a missing field. The same rule applies to a
-    channel's ``urchan``. With original channel locations, an explicitly
-    supplied ``urchan`` field is kept even when every index is empty.
+    channel's ``urchan``. With original channel locations, data and
+    excluded channels share the ``urchan`` field if either group supplies it.
+    Missing indices stay empty.
 
     Parameters
     ----------
@@ -652,17 +667,22 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
     # primary channel struct uses the same schema as chaninfo.removedchans.
     if 'chanlocs' in EEG and len(EEG['chanlocs']) > 0:
         channels = _chanlocs_to_struct_array(chanlocs)
-        # EEGLAB keeps an explicitly empty urchan column when the original table exists.
         fields = channels.dtype.names or ()
-        if has_urchan and len(eeglab_dict['urchanlocs']) and 'urchan' not in fields:
-            empty_indices = np.empty(len(chanlocs), dtype=object)
-            empty_indices.fill(default_empty)
-            columns = [channels[name] for name in fields]
-            channels = np.rec.fromarrays([*columns, empty_indices], names=[*fields, 'urchan'])
-        # Mixed empty and populated indices use an object field inside a struct,
-        # which the final _matlab_double pass leaves untouched.
-        elif 'urchan' in fields and channels['urchan'].dtype == object:
+        # The final _matlab_double pass skips object fields inside structs.
+        if 'urchan' in fields and channels['urchan'].dtype == object:
             channels['urchan'] = _matlab_double(channels['urchan'])
+
+        # eeg_checkchanlocs joins both groups before splitting them. Check
+        # the input since conversion drops columns with only empty values.
+        raw_info = EEG.get('chaninfo')
+        excluded = chanlocs_as_list(raw_info.get('nodatchans')) if isinstance(raw_info, dict) else []
+        no_originals = 'urchanlocs' in EEG and is_matlab_empty(EEG['urchanlocs'])
+        in_excluded = any(isinstance(chan, dict) and 'urchan' in chan for chan in excluded)
+        if not no_originals and (has_urchan or 'urchan' in fields or in_excluded):
+            channels = _with_urchan_field(channels)
+            if excluded:
+                info = eeglab_dict['chaninfo']
+                info['nodatchans'] = _with_urchan_field(info['nodatchans'])
         eeglab_dict['chanlocs'] = channels
 
     # Normalize event latencies to float before saving so MATLAB loads them

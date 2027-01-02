@@ -1,0 +1,1 @@
+With original channels present, ``pop_saveset`` now keeps ``urchan`` on both data and excluded channels when either group supplies it. Missing indices stay empty.
