@@ -1,0 +1,2 @@
+``eeg_interp`` with ``method='sphericalfast'`` and no ``params`` now uses the
+spherical defaults ``(0, 4, 7)`` instead of raising ``TypeError``.
