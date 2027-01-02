@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
 from eegprep.functions.popfunc.plot_utils import (
     channel_labels,
@@ -189,9 +190,9 @@ def _std_pac_study(
 ) -> Any:
     if components1 is not None or components2 is not None:
         raise NotImplementedError("STUDY component PAC caches require a component-clustering contract")
-    if interp not in (None, "", [], ()):
+    if not is_empty_value(interp):
         raise NotImplementedError("std_pac STUDY interpolation should be run explicitly with std_interp first")
-    if rmcomps not in (None, "", [], ()):
+    if not is_empty_value(rmcomps):
         raise NotImplementedError("std_pac STUDY ICA-component removal is not silently applied")
     datasets = as_alleeg_list(ALLEEG)
     if not datasets:
