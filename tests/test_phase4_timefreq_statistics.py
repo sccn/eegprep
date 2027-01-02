@@ -465,6 +465,35 @@ def test_newtimef_supplied_powbase_shifts_ersp_by_db_offset():
     np.testing.assert_allclose(np.ravel(base3.powbase), np.full(nfreq, 3.0), rtol=1e-9)
 
 
+@pytest.mark.parametrize(
+    ("options", "fifth", "limits"),
+    [
+        ({}, 30.455951, (0.188404, 42.483189)),
+        ({"trialbase": "on"}, 1.0, (2 / 3, 4 / 3)),
+        ({"trialbase": "full"}, 0.267941, (-0.300733, 0.573864)),
+        ({"baseline": np.nan}, 0.0, (-428.794568, 1758.652417)),
+        ({"trialbase": "on", "baseline": np.nan}, 0.0, (2 / 3, 4 / 3)),
+        ({"baseline": np.nan, "scale": "abs"}, 0.0, (-428.794568, 1758.652417)),
+    ],
+)
+def test_newtimef_baseline_spectrum_panel(epochs, options, fifth, limits):
+    result = newtimef(
+        np.asarray(epochs["data"], dtype=float)[:1],
+        epochs["pnts"],
+        [epochs["xmin"] * 1000, epochs["xmax"] * 1000],
+        epochs["srate"],
+        [3, 0.5],
+        plotitc="off",
+        **options,
+    )
+    try:
+        panel = next(ax for ax in result.figure.axes if ax.get_ylabel() == "Frequency (Hz)")
+        np.testing.assert_allclose(panel.lines[0].get_xdata()[4], fifth, rtol=1e-6, atol=5e-7)
+        np.testing.assert_allclose(panel.get_xlim(), limits, rtol=1e-6, atol=5e-7)
+    finally:
+        plt.close(result.figure)
+
+
 def test_newtimef_baseline_forms_control_powbase_units():
     # The baseline guard must accept every EEGLAB baseline form. A multi-window (nested-list)
     # baseline and an empty-list baseline are both enabled, so log-scale powbase comes back in dB

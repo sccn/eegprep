@@ -357,7 +357,7 @@ def test_report_names_failed_stage_after_cached_stages(tmp_path):
     ("events", "modalities", "numpy_events", "numpy_modalities", "retained"),
     [
         (["square", "rt"], ["EEG", "EOG"], np.array(["square", "rt"]), np.array(["EEG", "EOG"]), 31),
-        ("rt", ["EEG"], np.array("rt"), np.array("EEG"), 30),
+        ("rt", ["EEG"], np.array("rt"), np.array("EEG"), 28),
     ],
     ids=["arrays", "zero_dimensional_arrays"],
 )
@@ -405,6 +405,32 @@ def test_numpy_name_options_match_lists(tmp_path, events, modalities, numpy_even
     assert report["ChannelSelection"]["Applied"] is True
     assert len(report["ChannelSelection"]["Retain"]) == retained
     assert run(numpy_options, numpy_events, numpy_modalities) == (report, filenames)
+
+
+def test_eeg_selection_keeps_channel_referenced_to_eog(bids_recording):
+    ds, recording = bids_recording
+    eeg = pop_loadset(str(recording))
+    # The file has no positions, so the import looks them up from the labels.
+    eeg["chanlocs"] = [{"labels": channel["labels"], "type": "EEG"} for channel in eeg["chanlocs"]]
+    eeg["chanlocs"][0]["labels"] = "Fp1-EOG1"
+    pop_saveset(eeg, str(recording))
+
+    result = bids_preproc(
+        str(recording),
+        OutputDir=str(ds / "derivatives" / "eegprep"),
+        NumJobs=1,
+        OnlyModalities=["EEG"],
+        ReturnData=True,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+
+    assert result["nbchan"] == 30
+    assert result["chanlocs"][0]["labels"].startswith("Fp1")
 
 
 @unittest.skipIf(os.getenv('EEGPREP_SKIP_MATLAB') == '1', "MATLAB not available")
@@ -1733,7 +1759,8 @@ def test_only_modalities_string_matches_list(bids_recording):
     eeg["chanlocs"][-2]["type"] = "EOG"
     eeg["chanlocs"][-1]["type"] = "MISC"
     pop_saveset(eeg, str(recording))
-    expected_labels = [ch["labels"] for ch in eeg["chanlocs"][:-2]]
+    # The loader types EOG1 and EOG2 by their label, whatever the file says.
+    expected_labels = [ch["labels"] for ch in eeg["chanlocs"][:-2] if ch["labels"] not in {"EOG1", "EOG2"}]
 
     def run(folder_name, modalities):
         out = ds / "derivatives" / folder_name
@@ -1760,7 +1787,7 @@ def test_only_modalities_string_matches_list(bids_recording):
     list_report, list_labels, list_files = run("list", ["EEG"])
     str_report, str_labels, str_files = run("string", "EEG")
 
-    assert len(expected_labels) == 30
+    assert len(expected_labels) == 28
     assert list_report["Errors"] == []
     assert list_report["ChannelSelection"] == {"Applied": True, "Retain": expected_labels}
     assert list_labels == expected_labels
