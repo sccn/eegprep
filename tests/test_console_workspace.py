@@ -1132,6 +1132,42 @@ def test_console_chanedit_reopens_empty_prompt():
         workspace.close()
 
 
+@pytest.mark.modal_dialogs
+def test_console_chanedit_menu_records_unchanged_editor():
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog
+
+    _app = QApplication.instance() or QApplication([])
+    seen = []
+
+    def accept():
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, QDialog):
+            seen.append(dialog.windowTitle())
+            dialog.accept()
+
+    eeg = _demo_eeg()
+    for loc, theta in zip(eeg["chanlocs"], [0.0, 180.0], strict=True):
+        loc.update(theta=theta, radius=0.25)
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    timer = QTimer()
+    timer.timeout.connect(accept)
+    timer.start(20)
+    try:
+        MenuActionDispatcher(session).dispatch("pop_chanedit")
+        command = "EEG=pop_chanedit(EEG, []);"
+        assert seen == ["Edit channel info -- pop_chanedit()"]
+        assert session.ALLCOM[-1:] == [command]
+        assert command in session.EEG["history"]
+        assert workspace.namespace["LASTCOM"] == command
+    finally:
+        timer.stop()
+        workspace.close()
+
+
 def test_execute_history_command_rejects_text_outside_session_history():
     session = EEGPrepSession()
     workspace = EEGPrepConsoleWorkspace(session, exports={})

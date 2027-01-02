@@ -1,0 +1,2 @@
+Clicking **Ok** in the channel editor without making changes now records
+``EEG=pop_chanedit(EEG, []);`` in history.

@@ -98,7 +98,9 @@ If the channels have labels but no coordinates, click **Ok** to look up
 the labels in the selected template. To use your own file, click **Cancel**
 and then **Read locations** in the editor.
 
-In ``eegprep-console``, replaying the history entry with ``eegh(1)`` applies
+Clicking **Ok** without changes records ``EEG=pop_chanedit(EEG, []);``.
+Clicking **Cancel** in the editor adds no history entry.
+In ``eegprep-console``, replaying a history entry with ``eegh(1)`` applies
 the file before any edits. A history entry with only ``[]`` after ``EEG``
 reopens the same dialog you would see with ``pop_chanedit(EEG)``.
 
