@@ -67,6 +67,12 @@ column-major order for EEGLAB-compatible numerical workflows. A missing
 ``icaact``, an empty ``icaact``, and ``icaact`` set to ``None`` all compute
 component activity from ``icaweights``, ``icasphere``, and the channel data.
 
+For a list of datasets with ``reshape="2d"``, ``eeg_getdatact`` flattens the
+selected trials of each dataset before selecting columns. Sample numbers
+restart at 1 for each dataset. With ``return_boundaries=True``, each join
+offset counts the columns returned so far. For example, selecting two
+columns from each of two datasets places the join at 2.
+
 In ``eeg_getdatact``, omit ``channel`` or pass an empty list to select all
 channels. Otherwise, use positive channel numbers. The function returns
 each available channel once in ascending order and ignores numbers beyond

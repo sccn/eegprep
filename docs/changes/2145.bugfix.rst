@@ -1,0 +1,2 @@
+With ``reshape="2d"``, ``eeg_getdatact`` now selects samples from each flattened
+dataset in a list and reports where the returned columns join.
