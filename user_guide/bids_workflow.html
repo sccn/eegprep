@@ -1077,6 +1077,12 @@ requested. For example, if you delete the <code class="docutils literal notransl
 repeats cleaning and removes the old ICA and ICLabel files, even if you do not
 request those stages. Deleting other stage files does not always start a
 rebuild. To repeat everything, set <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>.</p>
+<p>If one of these later <code class="docutils literal notranslate"><span class="pre">.set</span></code> files or its <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> file cannot be read, for
+example because of its access rights, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> removes none of the later
+files and stops that recording with an error in its report. An unreadable
+<code class="docutils literal notranslate"><span class="pre">.fdt</span></code> file is also kept when no <code class="docutils literal notranslate"><span class="pre">.set</span></code> file uses it, but the other later
+files are removed. The recording then stops only if a stage you requested would
+replace that <code class="docutils literal notranslate"><span class="pre">.fdt</span></code> file.</p>
 <p>With either setting, if another program holds a write lock on a later
 MATLAB v7.3 <code class="docutils literal notranslate"><span class="pre">.set</span></code> file, <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> keeps all later files and reports
 the recording as failed. Close the file in the other program and run again.

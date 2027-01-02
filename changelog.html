@@ -870,6 +870,12 @@ recording’s <code class="docutils literal notranslate"><span class="pre">*_eeg
 <code class="docutils literal notranslate"><span class="pre">PowerLineFrequency</span></code> field wrote <code class="docutils literal notranslate"><span class="pre">&quot;n/a&quot;</span></code> and hid a value set higher in the
 dataset. To update existing derivatives, run <code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> again with
 <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=False</span></code>. (#1517)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bids_preproc</span></code> with <code class="docutils literal notranslate"><span class="pre">SkipIfPresent=True</span></code> no longer replaces an unreadable
+<code class="docutils literal notranslate"><span class="pre">.fdt</span></code> file of the cleaned, ICA, ICLabel, epoch or final stage. It reports the
+denied access for that recording and leaves the file as it was. When cleaning, ICA or
+ICLabel runs again, unreadable files of later stages are no longer removed.
+New epochs are not saved next to a final file that cannot be read, so the next
+run computes both again. (#1514)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_mffimport</span></code> now works with MNE 1.13, checks <code class="docutils literal notranslate"><span class="pre">mffpy</span></code> on MNE 1.13 and
 newer with the <code class="docutils literal notranslate"><span class="pre">eegprep[mne]</span></code> install message, and reads MFF event codes such
 as <code class="docutils literal notranslate"><span class="pre">DIN1</span></code> into events rather than adding them as channels. The <code class="docutils literal notranslate"><span class="pre">mne</span></code> extra
