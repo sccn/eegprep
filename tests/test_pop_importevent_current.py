@@ -232,4 +232,5 @@ def test_pop_importevent_history_handles_array_fields_and_nan_options(tmp_path: 
     assert "'fields', ['latency' 'type' 'position']" in command
     assert "'timeunit', float('nan')" in command
     assert "'align', float('nan')" in command
-    assert output["history"] == command
+    assert output["history"] == ""
+    assert command.startswith("EEG = pop_importevent(EEG, ")

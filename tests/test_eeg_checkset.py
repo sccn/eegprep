@@ -8,6 +8,7 @@ EEG data structures, ensuring required fields exist and have correct types.
 import copy
 import logging
 import math
+from pathlib import Path
 import unittest
 import sys
 import numpy as np
@@ -32,6 +33,36 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.sigprocfunc.ica_helpers import eeg_getica
 from eegprep.utils.testing import DebuggableTestCase
+from tests.eeglab_tests.backend import call_matlab
+
+
+def test_ica_channel_copy_after_load_and_selection(epochs):
+    for eeg in (epochs, pop_select(copy.deepcopy(epochs), nochannel=[0])):
+        indices = eeg["chaninfo"]["icachansind"]
+        np.testing.assert_array_equal(indices, eeg["icachansind"])
+        assert not np.shares_memory(indices, eeg["icachansind"])
+
+
+def test_checkset_default_ica_channels(epochs_without_ica_indices):
+    eeg, expected = epochs_without_ica_indices
+    checked = eeg_checkset(eeg)
+    np.testing.assert_array_equal(checked["icachansind"], expected)
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], expected)
+    assert not np.shares_memory(checked["icachansind"], checked["chaninfo"]["icachansind"])
+
+
+def test_ica_channel_copy_leaves_shared_chaninfo_unchanged(subset_ica):
+    original = subset_ica["chaninfo"]["icachansind"].copy()
+    checked = eeg_checkset(subset_ica.copy())
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], subset_ica["icachansind"])
+    np.testing.assert_array_equal(subset_ica["chaninfo"]["icachansind"], original)
+
+
+def test_ica_channel_copy_preserves_structured_chaninfo(epochs):
+    info = np.array([("+Y",)], dtype=[("nosedir", "U2")])
+    checked = eeg_checkset(dict(epochs, chaninfo=info))
+    assert checked["chaninfo"]["nosedir"] == "+Y"
+    np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], epochs["icachansind"])
 
 
 def create_minimal_eeg():
@@ -42,6 +73,60 @@ def create_minimal_eeg():
         'xmin': 0.0,
         'xmax': 4.0,
     }
+
+
+@pytest.fixture(
+    params=[
+        ('common', ('Cz', 'Cz'), 'Cz'),
+        ('common', ('EOG1', 'Cz'), 'EOG1'),
+        ('common', ('average', 'average'), 'average'),
+        ('common', ('02', '02'), '02'),
+        ('Fz', ('Cz', 'Cz'), 'Cz'),
+        ('common', ('', 'Cz'), 'common'),
+        ('Fz', None, 'Fz'),
+        ('averef', None, 'average'),
+        ('averef', (), 'averef'),
+    ]
+)
+def reference_case(request):
+    ref, channel_refs, expected = request.param
+    recording = pop_loadset('sample_data/eeglab_data.set', loadmode=[1, 2])
+    data = recording['data'][:, :32]
+    srate = recording['srate']
+    # MATLAB linspace in eeg_checkset needs floating point time limits.
+    eeg = {
+        'data': data,
+        'nbchan': 2.0,
+        'pnts': 32.0,
+        'trials': 1.0,
+        'srate': srate,
+        'xmin': 0.0,
+        'xmax': 31 / srate,
+        'ref': ref,
+    }
+    if channel_refs != ():
+        fields = [('labels', object)]
+        if channel_refs is not None:
+            fields.append(('ref', object))
+        channels = np.empty(2, dtype=fields)
+        channels['labels'] = [loc['labels'] for loc in recording['chanlocs']]
+        if channel_refs is not None:
+            channels['ref'] = channel_refs
+        eeg['chanlocs'] = channels
+    return eeg, expected
+
+
+def test_first_channel_reference(reference_case):
+    eeg, expected = reference_case
+    assert eeg_checkset(eeg)['ref'] == expected
+
+
+def test_first_channel_reference_matches_matlab(reference_case, eeglab_matlab_engine):
+    eeg, _ = reference_case
+    matlab_eeg = call_matlab(eeglab_matlab_engine, 'eeg_emptyset')
+    matlab_eeg.update(eeg)
+    matlab = call_matlab(eeglab_matlab_engine, 'eeg_checkset', matlab_eeg)
+    assert eeg_checkset(eeg)['ref'] == matlab['ref']
 
 
 class TestEegChecksetTypeConversion(DebuggableTestCase):
@@ -601,6 +686,49 @@ def test_checkset_accepts_nested_list_icaact():
 
     assert np.array_equal(checked['icaweights'], icaweights)
     assert np.array_equal(checked['icaact'], expected_icaact)
+
+
+_reference_defaults = pytest.mark.parametrize(
+    'ref, with_locations, expected',
+    [
+        pytest.param(None, True, 'common', id='missing'),
+        pytest.param('', True, 'common', id='empty-text'),
+        pytest.param(np.array([]), True, 'common', id='empty-array'),
+        pytest.param(np.array([]), False, 'common', id='no-locations'),
+        pytest.param(' ', True, ' ', id='space'),
+        pytest.param('Fz', True, 'Fz', id='named'),
+    ],
+)
+
+
+def _prepare_reference(eeg, ref, with_locations):
+    if ref is None:
+        del eeg['ref']
+    else:
+        eeg['ref'] = ref
+    if not with_locations:
+        eeg['chanlocs'] = np.array([])
+
+
+@_reference_defaults
+def test_reference_default(ref, with_locations, expected):
+    eeg = pop_loadset('sample_data/eeglab_data.set')
+    _prepare_reference(eeg, ref, with_locations)
+    samples = eeg['data'].copy()
+    checked = eeg_checkset(eeg)
+    assert checked['ref'] == expected
+    np.testing.assert_array_equal(checked['data'], samples)
+
+
+@_reference_defaults
+def test_reference_default_matches_matlab(ref, with_locations, expected, eeglab_matlab_engine):
+    eeg = pop_loadset('sample_data/eeglab_data.set')
+    _prepare_reference(eeg, ref, with_locations)
+    sample_path = str(Path('sample_data/eeglab_data.set').resolve())
+    matlab_eeg = call_matlab(eeglab_matlab_engine, 'pop_loadset', sample_path)
+    _prepare_reference(matlab_eeg, ref, with_locations)
+    matlab = call_matlab(eeglab_matlab_engine, 'eeg_checkset', matlab_eeg)
+    assert eeg_checkset(eeg)['ref'] == matlab['ref'] == expected
 
 
 def test_onefile_info_mode_keeps_in_set_file_until_loaddata(tmp_path, caplog):
