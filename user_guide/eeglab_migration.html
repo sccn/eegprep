@@ -1030,20 +1030,29 @@ input becomes <code class="docutils literal notranslate"><span class="pre">[4,</
 EEGPrep order.</p></td>
 </tr>
 <tr class="row-odd"><td><p>Baseline across a boundary</p></td>
-<td><p>On continuous data with a boundary event, <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> subtracts
-each segment’s mean of the requested samples. When <code class="docutils literal notranslate"><span class="pre">pointrange</span></code>
-starts after sample 1, EEGLAB shifts the segment indices by that
-offset and removes the mean of the shifted span (<code class="docutils literal notranslate"><span class="pre">pop_rmbase.m</span></code>
-lines 183-196). EEGPrep writes only the listed baseline samples
-inside each original segment (<code class="docutils literal notranslate"><span class="pre">pop_rmbase.py</span></code> lines 230-231).
-<code class="docutils literal notranslate"><span class="pre">test_pop_rmbase_continuous_boundary_pointrange_can_span_boundary</span></code>
-locks the EEGPrep result. EEGLAB uses <code class="docutils literal notranslate"><span class="pre">nan_mean</span></code> and boundary
+<td><p>Without a boundary event, <code class="docutils literal notranslate"><span class="pre">pop_rmbase</span></code> subtracts the baseline mean
+from the whole continuous recording. With a boundary event and a
+text first event type, it corrects only the requested samples, even
+if all boundaries are at the start or end. If the range crosses a
+boundary, each segment uses the mean of its own selected samples.
+EEGLAB revision <code class="docutils literal notranslate"><span class="pre">7620314bc</span></code> can apply a range starting after sample
+1 to the wrong points. For example, after a start cut it corrects
+points 1 to 20 for a request of 21 to 40. EEGPrep and EEGLAB revision
+<code class="docutils literal notranslate"><span class="pre">311d2fede</span></code> use points 21 to 40.</p>
+<p>With a numeric first event type and <code class="docutils literal notranslate"><span class="pre">option_boundary99</span></code> enabled,
+a cut can leave a <code class="docutils literal notranslate"><span class="pre">-99</span></code> boundary. If all boundaries are at the
+edges, both programs subtract the baseline mean from the whole
+recording. With an interior numeric boundary, EEGPrep still
+corrects only the selected samples, while EEGLAB shifts the whole
+recording.</p>
+<p>EEGLAB uses <code class="docutils literal notranslate"><span class="pre">nan_mean</span></code> and boundary
 segments only on continuous data whose first event type is text
 (<code class="docutils literal notranslate"><span class="pre">pop_rmbase.m</span></code> lines 176-198, <code class="docutils literal notranslate"><span class="pre">rmbase.m</span></code> lines 108-110).
 Otherwise (a numeric first type, no events, or epoched data) it uses
 plain <code class="docutils literal notranslate"><span class="pre">mean()</span></code> at <code class="docutils literal notranslate"><span class="pre">pop_rmbase.m</span></code> line 202, so one baseline NaN
-turns the channel NaN and boundaries are ignored. EEGPrep always
-ignores NaN and always respects boundaries.</p></td>
+turns the channel NaN and boundaries are ignored. EEGPrep ignores
+NaNs when computing the baseline mean.</p>
+</td>
 </tr>
 <tr class="row-even"><td><p>BDF <code class="docutils literal notranslate"><span class="pre">bdfeventmode</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pop_biosig</span></code> decodes modes 1-8 and 99. EEGLAB passes the mode to
