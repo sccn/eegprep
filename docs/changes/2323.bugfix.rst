@@ -1,0 +1,1 @@
+Loading and saving a dataset with an empty event table now preserves the original ``epoch.event`` and ``epoch.eventurevent`` indices in the SET file.
