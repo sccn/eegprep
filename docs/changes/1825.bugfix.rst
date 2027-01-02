@@ -1,0 +1,2 @@
+``pop_savestudy`` can now overwrite a writable ``.study`` file in a read-only
+folder in both MATLAB v6 and v7.3 formats.
