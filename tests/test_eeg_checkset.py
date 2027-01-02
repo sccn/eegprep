@@ -65,6 +65,58 @@ def test_ica_channel_copy_preserves_structured_chaninfo(epochs):
     np.testing.assert_array_equal(checked["chaninfo"]["icachansind"], epochs["icachansind"])
 
 
+@pytest.mark.parametrize(
+    "nchan,nloc,last_type,existing,empty,kept,moved,warnings",
+    [
+        (4, 4, "FID", False, False, 0, [], "B"),
+        (4, 4, "ignore", False, False, 0, [], "B"),
+        (4, 4, "FID ", False, False, 4, [], ""),
+        (4, 5, "fid", False, False, 4, ["Nz"], ""),
+        (4, 5, "FID", True, False, 4, ["Nz", "LPA"], ""),
+        (4, 5, "", False, False, 0, [], "B"),
+        (4, 6, "", False, False, 0, [], "AEB"),
+        (4, 2, "", False, False, 0, [], "AEB"),
+        (1, 3, "", False, False, 1, [], "AE"),
+        (4, 4, "", False, True, 4, [], ""),
+    ],
+)
+def test_check_channel_count(nchan, nloc, last_type, existing, empty, kept, moved, warnings, caplog):
+    messages = {
+        "A": "eeg_checkset warning: number of channels different in data and channel file/struct: channel file/struct removed",
+        "E": "channel labels should not be empty, creating unique labels",
+        "B": "Warning: the size of the channel location structure does not match with\n"
+        "         number of channels. Channel information have been removed.",
+    }
+    locs = [{"labels": label} for label in ("Fz", "Oz", "C3", "Cz", "Pz")[: nloc - 1]]
+    locs.append({"labels": "Nz", "type": last_type})
+    info = {"nosedir": "+X"}
+    if existing:
+        info["nodatchans"] = [{"labels": "LPA", "datachan": 0}]
+    original = copy.deepcopy((locs, info))
+    eeg = eeg_emptyset()
+    eeg.update(
+        data=np.empty(0) if empty else np.zeros((nchan, 10)),
+        nbchan=nchan,
+        pnts=10,
+        trials=1,
+        srate=100.0,
+        xmax=0.09,
+        chanlocs=locs,
+        chaninfo=info,
+    )
+    out = eeg_checkset(eeg)
+    assert (locs, info) == original
+    assert len(out["chanlocs"]) == kept
+    if kept == 1:
+        assert out["chanlocs"][0]["labels"] == "E1"
+    if not kept:
+        assert set(out["chaninfo"]) == {"icachansind"}
+    others = out["chaninfo"].get("nodatchans", [])
+    assert [loc["labels"] for loc in others] == moved
+    assert all(loc["datachan"] == 0 for loc in others)
+    assert caplog.messages == [messages[key] for key in warnings]
+
+
 def create_minimal_eeg():
     """Create a minimal EEG structure with only required fields."""
     return {

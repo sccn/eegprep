@@ -102,7 +102,8 @@ FIDUCIAL_LABELS = {
     "rht",
     "lhj",
     "rhj",
-    "fiducial",
+    "cms",
+    "drl",
 }
 
 
@@ -205,6 +206,7 @@ def _read_locs(source: Any, options: dict[str, Any]) -> list[dict[str, Any]]:
             locs = convertlocs(locs, "cart2all")
     elif filetype == "elc":
         locs = readeetraklocs(path)
+        _normalize_labels(locs)
     else:
         locs = _read_text_locations(path, filetype, options)
 
@@ -268,6 +270,16 @@ def _read_text_locations(path: Path, filetype: str, options: dict[str, Any]) -> 
     return locs
 
 
+def _normalize_labels(locs: list[dict[str, Any]]) -> None:
+    if all("labels" not in loc or loc.get("labels") in ("", None) for loc in locs):
+        for index, loc in enumerate(locs, start=1):
+            loc["labels"] = f"E{index}"
+    for loc in locs:
+        loc["labels"] = str(loc.get("labels", "")).replace(".", "")
+        if loc["labels"].lower() in FIDUCIAL_LABELS:
+            loc["type"] = "FID"
+
+
 def _postprocess_locations(locs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if not locs:
         return []
@@ -280,13 +292,7 @@ def _postprocess_locations(locs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     elif any("theta" in loc for loc in locs):
         locs = convertlocs(locs, "topo2all")
 
-    if all("labels" not in loc or loc.get("labels") in ("", None) for loc in locs):
-        for index, loc in enumerate(locs, start=1):
-            loc["labels"] = f"E{index}"
-    for loc in locs:
-        loc["labels"] = str(loc.get("labels", "")).replace(".", "")
-        if loc["labels"].lower() in FIDUCIAL_LABELS:
-            loc["type"] = "FID"
+    _normalize_labels(locs)
 
     if all("channum" in loc for loc in locs):
         if not all(isinstance(loc["channum"], (int, float)) for loc in locs):

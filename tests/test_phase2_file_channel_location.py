@@ -781,6 +781,21 @@ def test_readlocs_custom_format_reorders_and_applies_one_based_readchans(tmp_pat
     assert [loc["labels"] for loc in selected_array] == ["Fp2"]
 
 
+def test_readlocs_elc_fiducials(tmp_path):
+    template = files("eegprep") / "resources/dipfit/standard_BEM/elec/standard_1005.elc"
+    locs = readlocs(template)
+    assert len(locs) == 348
+    assert [loc["labels"] for loc in locs if loc.get("type") == "FID"] == ["LPA", "RPA", "Nz"]
+    assert locs == [dict(loc, type="FID") if i < 3 else loc for i, loc in enumerate(readeetraklocs(template))]
+
+    path = tmp_path / "small.elc"
+    path.write_text(
+        "NumberPositions 5\nUnitPosition mm\nPositions\n1 2 3\n4 5 6\n7 8 9\n2 3 4\n3 4 5\n"
+        "Labels\nFz\nOz\nNz\nCMS\nfiducial\n"
+    )
+    assert [loc["labels"] for loc in readlocs(path) if loc.get("type") == "FID"] == ["Nz", "CMS"]
+
+
 def test_readeetraklocs_accepts_upstream_exchanged_section_order(tmp_path: Path) -> None:
     """Strengthen the upstream script, whose intended call is currently empty."""
     path = tmp_path / "exchanged.elc"

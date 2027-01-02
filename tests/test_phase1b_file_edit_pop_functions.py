@@ -1130,6 +1130,39 @@ def test_chanedit_bem_lookup_puts_o9_left_and_o10_right():
     assert occipital[0, 1] > 0 > occipital[1, 1]
 
 
+def _lookup_dataset(last):
+    return dict(
+        _eeg(),
+        data=np.zeros((4, 10)),
+        nbchan=4,
+        pnts=10,
+        xmax=0.09,
+        times=np.arange(10) * 10.0,
+        chanlocs=[{"labels": label} for label in ("Fz", "Oz", "C3", last)],
+    )
+
+
+@pytest.mark.parametrize("last,expected", [("Nz", 0), ("Cz", 4)])
+def test_chanedit_fiducial_lookup(last, expected, caplog):
+    path = files("eegprep") / "resources/dipfit/standard_BEM/elec/standard_1005.elc"
+    out = pop_chanedit(_lookup_dataset(last), lookup=str(path))
+    assert len(out["chanlocs"]) == expected
+    assert ("Channel information have been removed." in caplog.text) == (last == "Nz")
+
+
+@pytest.mark.parametrize("last", ["Nz", "Cz"])
+def test_matlab_chanedit_fiducial_lookup(eeglab_matlab_engine, last):
+    path = str(files("eegprep") / "resources/dipfit/standard_BEM/elec/standard_1005.elc")
+    eeg = _lookup_dataset(last)
+    reference = call_matlab(eeglab_matlab_engine, "eeg_emptyset")
+    for key in ("data", "nbchan", "pnts", "trials", "srate", "xmax"):
+        reference[key] = eeg[key]
+    reference["chanlocs"] = np.array([(c["labels"],) for c in eeg["chanlocs"]], dtype=[("labels", object)])
+    result = call_matlab(eeglab_matlab_engine, "pop_chanedit", reference, "lookup", path)
+    out = pop_chanedit(eeg, lookup=path)
+    assert [c["labels"] for c in out["chanlocs"]] == [str(c["labels"]) for c in np.ravel(result["chanlocs"])]
+
+
 # MATLAB R2025b, both aliases: max absolute difference 7.11e-14, max relative difference 2.35e-13.
 @pytest.mark.parametrize("alias", ["standard_1005.elc", "standard_1005.ced"])
 def test_matlab_chanedit_bem_lookup_matches_eeglab(eeglab_matlab_engine, alias):
