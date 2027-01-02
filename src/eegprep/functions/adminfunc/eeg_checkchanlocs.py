@@ -40,7 +40,8 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
     ``chaninfo``. Passing a channel-location container directly returns
     ``(chanlocs, chaninfo, all_locations)``; the third value retains non-data
     fiducial and ignored locations. Missing numeric fields use ``None`` and
-    missing text fields use an empty string.
+    missing text fields use an empty string. A dataset rotates toward +X
+    only if its input channels already have X, Y, theta and sph_theta fields.
 
     Args:
         chans: An EEG dictionary or a channel-location container.
@@ -63,6 +64,11 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
     locations = chanlocs_as_list(output.get("chanlocs", [])) if output is not None else chanlocs_as_list(chans)
     locations = [deepcopy(location) for location in locations]
 
+    # eeg_checkchanlocs.m:71 checks the input struct array, where a field on one channel exists on all.
+    has_angle_fields = all(
+        any(field in location for location in locations) for field in ("X", "Y", "theta", "sph_theta")
+    )
+
     existing_no_data = chanlocs_as_list(info.pop("nodatchans", []))
     tagged_locations = [
         (
@@ -80,7 +86,8 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
     _move_deprecated_shared_fields(normalized, info)
     _clean_labels(normalized)
     normalized = _normalize_coordinate_systems(normalized)
-    normalized, info = _normalize_nose_direction(normalized, info, output)
+    if output is None or has_angle_fields:
+        normalized, info = _normalize_nose_direction(normalized, info, output)
 
     strip_urchan = output is not None and not chanlocs_as_list(output.get("urchanlocs", []))
     data_locations: list[dict[str, Any]] = []
@@ -263,6 +270,10 @@ def _normalize_nose_direction(
     info["originalnosedir"] = direction
     info["nosedir"] = "+X"
     if eeg is not None:
+        logger.info(
+            "Note for expert users: Nose direction is now set from '%s' to default +X in EEG.chanlocs",
+            direction.upper(),
+        )
         transform = eeg.get("dipfit", {}).get("coord_transform") if isinstance(eeg.get("dipfit"), dict) else None
         if transform is not None:
             updated = np.asarray(transform, dtype=float).reshape(-1).copy()

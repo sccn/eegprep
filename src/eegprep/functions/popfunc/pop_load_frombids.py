@@ -666,7 +666,8 @@ def pop_load_frombids(
     try:
         from eegprep import eeg_checkchanlocs
 
-        EEG = eeg_checkchanlocs(EEG)
+        # pop_loadset.m runs eeg_checkset repeatedly, so XYZ-only channels rotate before import returns.
+        EEG = eeg_checkchanlocs(eeg_checkchanlocs(EEG))
         chaninfo = EEG.get("chaninfo")
         if isinstance(chaninfo, dict):
             for key in ("plotrad", "shrink"):

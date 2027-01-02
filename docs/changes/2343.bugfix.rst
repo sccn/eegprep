@@ -1,0 +1,1 @@
+With XYZ positions alone, the first call to ``eeg_checkchanlocs`` now adds angles without rotating the dataset. The next call rotates it toward ``+X`` and updates the DIPFIT transform.
