@@ -8,6 +8,7 @@ import copy
 import pytest
 import scipy.io
 
+from eegprep.functions.adminfunc.console import _console_python_command
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.miscfunc.pinv import pinv
@@ -104,6 +105,34 @@ def test_digit_labels_match_matlab(digit_label_eeg, option, label, eeglab_matlab
 
     assert _chan_labels(out) == _matlab_strings(saved["labels"])
     np.testing.assert_array_equal(out["data"], saved["data"])
+
+
+@pytest.mark.parametrize("labels", [["F3"], ["F3", "Cz"]])
+def test_rmchannel_history_matches_matlab(labels, eeglab_matlab_engine, tmp_path):
+    out, command = pop_select(pop_loadset(str(SAMPLE_DATASET_PATH)), rmchannel=labels, return_com=True)
+    namespace = {"EEG": pop_loadset(str(SAMPLE_DATASET_PATH)), "pop_select": pop_select}
+    exec(_console_python_command(command), namespace)
+    replay = namespace["EEG"]
+    assert _chan_labels(replay) == _chan_labels(out)
+    np.testing.assert_array_equal(replay["data"], out["data"])
+
+    mat_path = tmp_path / "history.mat"
+    channel = ",".join(f"'{label}'" for label in labels)
+    load = f"EEG = pop_loadset('filename', '{_matlab_literal(SAMPLE_DATASET_PATH)}'); "
+    eeglab_matlab_engine.eval(
+        f"{load}[OUT, com] = pop_select(EEG, 'rmchannel', {{{channel}}}); "
+        f"{load}{command} "
+        "labels = {OUT.chanlocs.labels}; data = OUT.data; "
+        "replay_labels = {EEG.chanlocs.labels}; replay_data = EEG.data; "
+        f"save('{_matlab_literal(mat_path)}', 'com', 'labels', 'data', 'replay_labels', 'replay_data', '-v7'); "
+        "clear EEG OUT com labels data replay_labels replay_data;",
+        nargout=0,
+    )
+    saved = scipy.io.loadmat(mat_path)
+    assert command == saved["com"].item()
+    for prefix in ("", "replay_"):
+        assert _chan_labels(out) == _matlab_strings(saved[prefix + "labels"])
+        np.testing.assert_array_equal(out["data"], saved[prefix + "data"])
 
 
 @pytest.mark.matlab_oracle
