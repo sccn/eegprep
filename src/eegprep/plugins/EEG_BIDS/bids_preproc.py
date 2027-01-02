@@ -92,7 +92,7 @@ def _stage_file_complete(fpath: str, stages: Optional[Sequence[str]] = None) -> 
         logger.warning(f"Cannot read {fpath}: {e}. Recomputing.")
         return False
     if stages is not None and not _went_through(info, stages):
-        logger.warning(f"{fpath} did not go through exactly these stages: {', '.join(stages)}. It is not reused.")
+        logger.warning(f"{fpath} did not go through exactly these stages: {', '.join(stages)}. Replacing it.")
         return False
 
     # Embedded samples can leave datfile as an empty MATLAB array.
@@ -969,11 +969,12 @@ def bids_preproc(
                 last_file_readable = False
 
         try:
-            reuse_cleaned = reusable(fpath_cln, 'CleanArtifacts')
-            others_complete = reuse_cleaned and all(
-                reusable(fpath, stage) for fpath, stage in zip(needed_files[:-1], saved_stages) if fpath != fpath_cln
-            )
-            if others_complete and last_file_readable and reusable(last_file, file_stages[-1]):
+            needed_stages = saved_stages + file_stages[-1:] * need_final
+            # every file is checked, so each one that this run replaces gets its warning
+            files_reusable = [reusable(fpath, stage) for fpath, stage in zip(needed_files, needed_stages, strict=True)]
+            reuse_cleaned = files_reusable[0]
+            others_complete = all(files_reusable[:-1])
+            if last_file_readable and all(files_reusable):
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
                 WithReport = False  # Keep the original report when skipping the recording.
                 with _lock:

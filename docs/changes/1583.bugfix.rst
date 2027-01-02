@@ -1,4 +1,4 @@
 ``bids_preproc`` no longer returns the result of an earlier call that used
 other stages. With ``SkipIfPresent=True``, it compares the stages recorded in
 each file (cleaning, ICA, ICLabel, epoching) with the requested ones, and
-computes the file again when they differ.
+replaces the file with a warning when they differ.

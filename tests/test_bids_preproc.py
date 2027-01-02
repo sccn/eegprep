@@ -761,7 +761,7 @@ _EPOCHS = {"EpochEvents": ["square"], "EpochLimits": [-0.2, 0.5]}
     [{"FinalDesc": "desc-x", "CommonAverageReference": False}, {}],
     ids=["final_desc", "default_names"],
 )
-def test_file_of_other_stages_is_recomputed(sidecar_recording, first, second, names):
+def test_file_of_other_stages_is_recomputed(sidecar_recording, first, second, names, caplog):
     pytest.importorskip("picard")
     pytest.importorskip("onnxruntime")
     root, src, common = sidecar_recording
@@ -770,8 +770,14 @@ def test_file_of_other_stages_is_recomputed(sidecar_recording, first, second, na
     fresh = bids_preproc(str(src), OutputDir=str(root / "derivatives" / "fresh"), **second, **kw)
 
     bids_preproc(str(src), OutputDir=str(out), **first, **kw)
-    returned = bids_preproc(str(src), OutputDir=str(out), **second, **kw)
     (final,) = out.rglob(f"*_{names.get('FinalDesc', 'desc-final')}_eeg.set")
+    old = {path: path.stat().st_mtime_ns for path in out.rglob("*.set")}
+    caplog.clear()
+    returned = bids_preproc(str(src), OutputDir=str(out), **second, **kw)
+    replaced = {path for path, mtime in old.items() if path.exists() and path.stat().st_mtime_ns != mtime}
+    assert final in replaced
+    for path in replaced:
+        assert f"{path} did not go through exactly these stages" in caplog.text
 
     for eeg in (returned, pop_loadset(str(final))):
         np.testing.assert_allclose(eeg["data"], fresh["data"], rtol=0, atol=1e-3)
