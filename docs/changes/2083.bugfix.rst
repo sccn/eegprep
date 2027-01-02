@@ -1,0 +1,2 @@
+``pop_chanedit`` now replays lookup and load commands recorded by EEGLAB's
+first window, including commands with ``addfiducials`` and subsequent edits.

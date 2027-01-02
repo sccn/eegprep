@@ -66,14 +66,12 @@ def pop_chanedit(
     Without options, empty locations prompt for a file unless a stored fiducial
     has a theta value.
     """
-    # The opening prompt contributes one cell (or []) before any editor commands.
+    # EEGLAB records the first window as one leading cell, or [] if left blank (pop_chanedit.m, bug 843).
     initial = None
-    if args and isinstance(args[0], (list, tuple)):
-        first = args[0]
-        if not first or (len(first) == 2 and first[0] in ("load", "lookup")):
-            initial = list(first)
-            args = args[1:]
-    if len(args) % 2:
+    if args and isinstance(args[0], (list, tuple)) and (not args[0] or isinstance(args[0][0], str)):
+        initial = list(args[0])
+        args = args[1:]
+    if len(args) % 2 or len(initial or []) % 2:
         raise ValueError("pop_chanedit: options must be name/value pairs. Supply a value after each option name.")
     options = [(str(key).lower(), value) for key, value in zip(args[::2], args[1::2])]
     options.extend((key.lower(), value) for key, value in kwargs.items())
@@ -92,7 +90,7 @@ def pop_chanedit(
         options.extend(edits)
     command = _history_command(options, initial)
     if initial:
-        options.insert(0, (initial[0], initial[1]))
+        options[:0] = [(str(key).lower(), value) for key, value in zip(initial[::2], initial[1::2])]
     placeholder = initial is not None
     if is_eeg_list:
         outputs = [_apply_chanedit(dataset, options, is_eeg=True, placeholder=placeholder)[0] for dataset in chans]
@@ -857,6 +855,9 @@ def _edit_locations(chanlocs, chaninfo, urchans, options, *, location_list=False
             chanlocs = _read_chanloc_file(value)
             if location_list:
                 _mark_data_channels(chanlocs)
+        elif key == "addfiducials":
+            # Only EEGLAB's lookupgui uses this option.
+            continue
         elif key == "lookup":
             value = _resolve_lookup_alias(value)
             chanlocs, nose = _lookup_chanlocs(chanlocs, value)

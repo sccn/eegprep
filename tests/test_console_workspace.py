@@ -59,6 +59,7 @@ from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.popfunc import pop_erpimage as pop_erpimage_module
+from eegprep.functions.popfunc.pop_chanedit import pop_chanedit
 from eegprep.functions.popfunc.pop_erpimage import pop_erpimage
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_newtimef import pop_newtimef
@@ -1068,6 +1069,41 @@ def test_console_eegh_positive_index_replays_command_through_workspace():
     assert session.LASTCOM == "EEG = pop_reref(EEG, []);"
     assert session.ALLCOM == ["EEG = pop_reref(EEG, []);"]
     workspace.close()
+
+
+@pytest.mark.parametrize(
+    ("key", "prefix", "edit"),
+    [
+        ("lookup", "'addfiducials','no',", False),
+        ("load", "'addfiducials','no',", False),
+        ("lookup", "", False),
+        ("lookup", "'addfiducials','no',", True),
+    ],
+)
+def test_console_eegh_replays_chanedit_first_window(tmp_path, key, prefix, edit):
+    path = tmp_path / "three.locs"
+    path.write_text("1 -45 0.3 C3\n2 45 0.3 C4\n3 0 0.5 Nz\n")
+    eeg = _demo_eeg()
+    eeg["chanlocs"] = [{"labels": "C3"}, {"labels": "C4"}]
+    expected = pop_chanedit(eeg, key, str(path))
+    options = f"{{{prefix}'{key}','{path}'}}"
+    if edit:
+        options += ", 'changefield',{1 'type' 'EEG'}"
+        expected = pop_chanedit(expected, "changefield", [1, "type", "EEG"])
+
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True)
+    workspace = EEGPrepConsoleWorkspace(session)
+    try:
+        session.add_history(f"EEG = pop_chanedit(EEG, {options});")
+        workspace.namespace["eegh"](1)
+        np.testing.assert_equal(session.EEG["chanlocs"], expected["chanlocs"])
+        nodatchans = session.EEG["chaninfo"]["nodatchans"]
+        np.testing.assert_equal(nodatchans, expected["chaninfo"]["nodatchans"])
+        assert [chan["labels"] for chan in nodatchans] == (["Nz"] if key == "load" else [])
+        assert [chan["theta"] for chan in session.EEG["chanlocs"]] == [-45, 45]
+    finally:
+        workspace.close()
 
 
 @pytest.mark.parametrize("action, edit", [("load", False), ("load", True), ("lookup", False)])
