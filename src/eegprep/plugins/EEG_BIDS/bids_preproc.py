@@ -747,7 +747,8 @@ def bids_preproc(
         ``SkipIfPresent=True``, unless a later run saved a cleaned file with data.
         When a run with ``SkipIfPresent=False`` leaves a recording out, the cleaned, ICA,
         ICLabel, epoch and final files of an earlier run are removed. Its ``.tsv`` and
-        ``.json`` files stay.
+        ``.json`` files stay. If the input name has a ``desc-`` label, only those of
+        the cleaned file stay.
     """
     import_optional_dependency("bids", feature="bids_preproc")
     if isinstance(OnlyModalities, str) and OnlyModalities:

@@ -494,8 +494,9 @@ When such a forced run leaves out a recording that an earlier run had kept, it
 removes the earlier ``desc-cleaned``, ``desc-picard``, ``desc-iclabel``,
 ``desc-epoch`` and ``desc-final`` files, so that its rejected samples are not used
 again. The ``.tsv`` and ``.json`` files of that earlier run stay in the output
-folder. Check ``excluded_recordings.json`` before you load derivative files for a
-group analysis.
+folder. If the input name has a ``desc-`` label, those of the ICA, ICLabel, epoch
+and final files are removed with them. Check ``excluded_recordings.json`` before
+you load derivative files for a group analysis.
 
 Batch Script Pattern
 ====================
