@@ -1,0 +1,4 @@
+The migration guide and the ``pop_precomp`` help now state that a reversed
+ERP baseline, such as ``rmbase=[0, -200]``, raises an error when EEGPrep
+computes the ERP, while EEGLAB can use the whole epoch without a warning. They
+also state that new limits apply to a stored ERP only with ``recompute="on"``.
