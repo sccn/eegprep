@@ -1,0 +1,3 @@
+``eegprep migrate convert-script`` now ignores MATLAB comment lines, trailing ``%`` comments,
+nested ``%{ ... %}`` blocks and text after ``...``. Commented commands no longer become
+pipeline steps or appear in ``unsupported_commands``.
