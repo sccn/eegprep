@@ -109,6 +109,9 @@ Practical rules:
   when every index is empty. Populated channel indices are saved as MATLAB doubles.
   Removed channels in ``chaninfo.removedchans`` keep an explicitly supplied
   ``urchan`` field even when ``urchanlocs`` is empty.
+* With one trial, ``eeg_checkset(EEG, "eventconsistency")`` removes events
+  whose ``epoch`` is nonempty text, including ``"1"``. It keeps events with
+  numeric 1, NaN, or an empty or missing epoch.
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
   An empty event list leaves the original records unchanged.
