@@ -74,6 +74,22 @@ def _blank_numeric(numeric_null: Any) -> Any:
     return numeric_null
 
 
+def _add_to_urevent(EEG: dict[str, Any], rows: list[dict[str, Any]], numeric_null: Any) -> None:
+    """Append table rows to EEG['urevent'], started from EEG['event'] when it is empty."""
+    originals = np.asarray(EEG['urevent'], dtype=object).reshape(-1).tolist()
+    if not originals:
+        originals = copy.deepcopy(np.asarray(EEG['event'], dtype=object).tolist())
+        for i, event in enumerate(EEG['event']):
+            event['urevent'] = i
+    originals += rows
+    fields = dict.fromkeys(field for original in originals for field in original)
+    for original in originals:
+        for field in fields:
+            original.setdefault(field, _blank_numeric(numeric_null))
+        original.pop('urevent', None)
+    EEG['urevent'] = np.array(originals, dtype=object)
+
+
 def _fill_missing_coordinates(chanlocs: Any, numeric_null: Any) -> None:
     if chanlocs is None:
         return
@@ -471,16 +487,16 @@ def pop_load_frombids(
                     ev_lats = np.asarray(events['sample'].to_numpy(), dtype=float)
                     if ev_lats.size == 0 or np.all(np.isnan(ev_lats)):
                         raise ValueError(f"sample column in {fo.filename} is all NaN; falling back to onsets.")
-                    # bids_importeventfile.m keeps the fraction of sample; rows without a sample are unchanged (#1494).
+                    missing = np.isnan(ev_lats)
+                    if missing.any():
+                        # bids_importeventfile.m:64,71-73: a row without a sample keeps onset*srate.
+                        ev_lats = np.where(missing, events['onset'].to_numpy(dtype=float) * Fs, ev_lats)
+                    # bids_importeventfile.m keeps the fraction of sample.
                     match_lats = ev_lats + 1
-                    whole_lats = ev_lats.astype(int)
-                    ev_lats = np.where(np.isnan(ev_lats), whole_lats, ev_lats)
                     report['EventTimingSource'] = 'sample'
                 except (KeyError, ValueError):
                     # otherwise get it from the onsets, which is expected to be always present
                     try:
-                        # eeg_checkset.m eventconsistency removes events with missing latencies.
-                        events = events.dropna(subset=['onset'])
                         onsets = events['onset'].to_numpy(dtype=float)
                     except (KeyError, ValueError):
                         raise ValueError(
@@ -498,6 +514,12 @@ def pop_load_frombids(
                     match_lats = ev_lats + 1
                 # convert to 1-based indexes for MATLAB compat
                 ev_lats = ev_lats + 1
+                usable = ~np.isnan(ev_lats)
+                if usable.any() and not usable.all():
+                    warning(
+                        f"{fo.filename}: removed {np.sum(~usable)} event(s) without a latency. "
+                        f"The original rows stay in EEG['urevent']."
+                    )
 
                 try:
                     durations = events['duration'].to_numpy(dtype=float)
@@ -566,7 +588,7 @@ def pop_load_frombids(
                 # noinspection PyBroadException
                 try:
                     if bidsevent in ('replace', True):
-                        if len(events) == 0 and (num_cleared := len(EEG['event'])):
+                        if not usable.any() and (num_cleared := len(EEG['event'])):
                             warning(
                                 f"{fo.filename} has no usable event; removed the {num_cleared} events "
                                 f"stored in {basename}."
@@ -596,21 +618,23 @@ def pop_load_frombids(
                             f"Expected one of 'replace', 'merge', 'append', or False/None."
                         )
 
-                    report["NumEventsFromBids"] = int(np.sum(keep))
+                    keep = np.asarray(keep, dtype=bool)
+                    count = int(np.sum(keep & usable))
+                    report["NumEventsFromBids"] = count
 
-                    if count := np.sum(keep):
-                        events_soa = {
-                            'latency': ev_lats,
-                            'duration': ev_durs,
-                            'type': ev_types,
-                            'urevent': np.zeros_like(ev_lats),
-                        }
-                        events_soa.update(ev_extra)
+                    events_soa = {
+                        'latency': ev_lats,
+                        'duration': ev_durs,
+                        'type': ev_types,
+                        'urevent': np.zeros_like(ev_lats),
+                    }
+                    events_soa.update(ev_extra)
 
-                        new_events = [
-                            {key: values[i] for key, values in events_soa.items()} for i, kp in enumerate(keep) if kp
-                        ]
+                    new_events = [
+                        {key: values[i] for key, values in events_soa.items()} for i, kp in enumerate(keep) if kp
+                    ]
 
+                    if count:
                         EEG_events = np.asarray(EEG['event'], dtype=object).tolist()
 
                         for col in ev_extra:
@@ -627,6 +651,11 @@ def pop_load_frombids(
                             original.pop('urevent', None)
                             EEG['event'][i]['urevent'] = i
 
+                        # eeg_checkset.m eventconsistency removes events with NaN latency, after makeur.
+                        active = np.ones(len(EEG['event']), dtype=bool)
+                        active[-len(new_events) :] = usable[keep]
+                        EEG['event'] = EEG['event'][active]
+
                         lats = [ev['latency'] for ev in EEG['event']]
                         EEG['event'] = EEG['event'][np.argsort(lats, kind='stable')]
 
@@ -635,7 +664,11 @@ def pop_load_frombids(
                             f"into the EEG file {basename}."
                         )
 
-                    report["NumEventsFromEEGFile"] = len(EEG['event']) - int(np.sum(keep))
+                    elif new_events and usable.any():
+                        # Every timed row matched a stored event, so only rows without a latency are new.
+                        _add_to_urevent(EEG, new_events, numeric_null)
+
+                    report["NumEventsFromEEGFile"] = len(EEG['event']) - count
 
                 except ExceptionUnlessDebug:
                     logger.exception(
