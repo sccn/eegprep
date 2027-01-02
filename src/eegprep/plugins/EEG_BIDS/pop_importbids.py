@@ -593,6 +593,10 @@ def _session_folder(eeg_folder: Path) -> Path | None:
 
 
 def _set_session_and_run(eeg: dict[str, Any], path: Path) -> None:
+    if ".." in path.parts:
+        # Follow directory links through the last ".." but keep the BIDS names of linked recordings.
+        parent = next(folder for folder in path.parents if folder.name == "..")
+        path = parent.resolve() / path.relative_to(parent)
     folder = _session_folder(path.parent)
     if folder is not None:
         # pop_importbids.m:736 uses iFold. Count all sessions so filtering keeps the same positions.

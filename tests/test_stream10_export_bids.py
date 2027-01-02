@@ -887,9 +887,42 @@ def test_import_bids_session_and_run_by_filename(tmp_path, monkeypatch):
     _, selected = pop_importbids(root, sessions=["pre"], outputdir=tmp_path / "filtered")
     assert {row["filename"]: row["session"] for row in selected} == {name: 2 for name in expected if "ses-pre" in name}
 
+    full = pop_importbids(root / recording)
+    reference = (full["session"], full["run"])
+    assert reference == (2, 2)
+
+    session_dir = root / recording.parent.parent
+    (session_dir / "anat").mkdir()
+    monkeypatch.chdir(session_dir / "anat")
+    sibling = pop_importbids(f"../eeg/{recording.name}")
+    monkeypatch.chdir(session_dir)
+    nested = pop_importbids(f"eeg/../eeg/{recording.name}")
+    assert [(eeg["session"], eeg["run"]) for eeg in (sibling, nested)] == [reference, reference]
+
     monkeypatch.chdir(root / recording.parent)
     single = pop_importbids(recording.name)
     assert (single["session"], single["run"]) == (2, 2)
+
+
+def test_import_bids_parent_of_linked_session(tmp_path, monkeypatch):
+    subject = tmp_path / "bids" / "sub-01"
+    post = subject / "ses-post"
+    post.mkdir(parents=True)
+    recording = subject / "ses-pre" / "eeg" / "sub-01_ses-pre_task-rest_run-2_eeg.set"
+    recording.parent.mkdir(parents=True)
+    target = tmp_path / "recording.set"
+    pop_saveset(pop_loadset(SAMPLE_DATASET_PATH), target, savemode="onefile")
+    try:
+        (tmp_path / "post").symlink_to(post, target_is_directory=True)
+        recording.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"Cannot create symbolic links: {exc}")
+
+    monkeypatch.chdir(tmp_path)
+    path = Path("post/../ses-pre/eeg") / recording.name
+    eeg = pop_importbids(path)
+    assert (eeg["session"], eeg["run"]) == (2, 2)
+    assert path.as_posix() in eeg["history"]
 
 
 @pytest.fixture

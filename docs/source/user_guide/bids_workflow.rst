@@ -150,7 +150,9 @@ folder among all of the participant's ``ses-*`` folders, sorted by name
 and numbered from 1. It reads ``EEG["run"]`` from the filename. Both
 numbers appear in ``STUDY["datasetinfo"]``. The original session label
 stays in ``EEG["etc"]["BIDS"]["session"]``. Derivatives keep the source
-layout, either ``sub-XX/ses-YY/eeg`` or ``sub-XX/eeg``.
+layout, either ``sub-XX/ses-YY/eeg`` or ``sub-XX/eeg``. From ``ses-pre/anat``,
+importing ``../eeg/sub-01_ses-pre_task-rest_run-2_eeg.set`` gives the same
+session and run as importing the full path.
 
 With ``ses-post`` and ``ses-pre``, selecting only ``sessions=["pre"]`` still
 gives session 2. EEGLAB numbers sessions after filtering, so it gives

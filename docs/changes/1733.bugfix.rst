@@ -1,0 +1,1 @@
+Fix the session number when importing a single BIDS recording through a relative path such as ``../eeg/<file>``.
