@@ -52,7 +52,8 @@ def std_stat(
     """Compute EEGLAB-style condition, group, and interaction statistics.
 
     ``data`` is a rectangular ``condition x group`` grid. Each numeric cell
-    stores observations on its last axis. Parametric, permutation, and
+    stores observations on its last axis. Statistics are skipped when any
+    cell has a single case. Parametric, permutation, and
     bootstrap methods are delegated to :func:`eegprep.statcond`. Each map is
     corrected separately with ``mcorrect="fdr"``, ``"bonferoni"`` or ``"holms"``.
     Bonferroni and Holm count undefined tests and warn when too few
@@ -60,6 +61,11 @@ def std_stat(
     """
     config = _statistics_options(options, kwargs)
     grid = _condition_grid(data)
+    # std_stat.m checks dimension 2, which is time in ERSP and ITC cells. Cases are on the last axis here.
+    enabled = _enabled(config.get("condstats")) or _enabled(config.get("groupstats"))
+    if enabled and any(cell.shape[-1] == 1 for row in grid for cell in row):
+        logger.warning("No statistics: at least one design cell has a single case")
+        config["condstats"] = config["groupstats"] = "off"
     if not _enabled(config.get("condstats")) and not _enabled(config.get("groupstats")):
         result = StudyStatistics(
             [],

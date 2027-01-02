@@ -1460,6 +1460,39 @@ def test_std_stat_rejects_unknown_correction(epochs):
         std_stat([data[:, :10], data[:, 10:]], condstats="on", mcorrect="unknown")
 
 
+@pytest.mark.parametrize("shape", [(6,), (4, 5)])
+def test_std_stat_skips_single_case_cell(shape, caplog):
+    x = np.random.default_rng(0).standard_normal((*shape, 8))
+    data = [[x[..., :1], x[..., 1:]], [x[..., :1] + 0.3, x[..., 1:] * 1.1]]
+
+    result = std_stat(data, paired=["on", "off"], condstats="on", groupstats="on")
+
+    assert result == ([], [], [])
+    assert caplog.messages == ["No statistics: at least one design cell has a single case"]
+
+
+@pytest.mark.gui
+def test_std_erpplot_draws_single_person_group_without_statistics():
+    study, alleeg = _factorial_study()
+    study, alleeg = std_precomp(study, alleeg, [1], erp="on", recompute="on")
+
+    _, cells, _, pgroup, pcond, pinter, figure = std_erpplot(
+        study,
+        alleeg,
+        channels=[1],
+        subject=["C01", "P01", "P02"],
+        condstats="on",
+        groupstats="on",
+        threshold=0.05,
+        return_stats=True,
+    )
+
+    assert len(figure.axes) == 4
+    assert [[cell.shape for cell in row] for row in cells] == [[(64, 1), (64, 2)]] * 2
+    assert (pgroup, pcond, pinter) == ([], [], [])
+    plt.close(figure)
+
+
 @pytest.mark.gui
 def test_std_erpplot_groups_design_cells_and_returns_statistics_and_masks():
     study, alleeg = _factorial_study()

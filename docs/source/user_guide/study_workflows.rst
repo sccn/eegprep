@@ -514,6 +514,12 @@ or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
 of tests (N) in each map. Without a threshold, Bonferroni can return
 adjusted p-values above 1.
 
+A case is one person in a channel plot or one component in a cluster plot.
+Two components from the same person count as two cases. If any design cell
+has a single case, EEGPrep still draws the plot. If you request statistics,
+EEGPrep logs a warning and returns empty lists for ``pgroup``, ``pcond``,
+and ``pinter``.
+
 All four plots return three empty statistics lists when you request several
 clusters. With ``singletrials="off"``, they also skip statistics when you
 select one subject or specific components. Use ``components="all"`` to

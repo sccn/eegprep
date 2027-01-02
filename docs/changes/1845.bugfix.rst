@@ -1,0 +1,2 @@
+STUDY plots now draw when a design cell contains a single case.
+If statistics are requested, ``std_stat`` logs a warning and returns three empty lists.
