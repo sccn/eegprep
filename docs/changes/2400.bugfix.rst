@@ -1,0 +1,2 @@
+``pop_eventinfo`` now marks the edited recording as changed after OK, so EEGPrep knows it must be saved again.
+Cancel leaves it unchanged.
