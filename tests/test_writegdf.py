@@ -85,7 +85,7 @@ def test_pop_writeeeg_gdf_history_and_free_text_event_mapping(tmp_path: Path) ->
 
     assert list(raw.annotations.description) == ["32768", "32768", "32769"]
     assert list(raw.annotations.onset * eeg["srate"] + 1) == pytest.approx([20, 40, 60], abs=1e-3)
-    # MNE normalizes zero-duration GDF events to one sample when reading.
+    # MNE reports both stored 0 and stored 1 as one sample. Check the raw durations separately.
     assert list(raw.annotations.duration) == [1 / eeg["srate"]] * 3
     assert command == f"pop_writeeeg(EEG, '{output.as_posix()}', 'TYPE', 'GDF');"
 
@@ -144,6 +144,22 @@ def test_writegdf_keeps_integer_endpoints_inside_digital_limits(tmp_path: Path) 
 
     assert np.all(digital_min < data.min(axis=1))
     assert np.all(digital_max > data.max(axis=1))
+
+
+@pytest.mark.parametrize(("second", "expected"), [({}, [1, 1]), ({"duration": 0}, [1, 0])])
+def test_pop_writeeeg_gdf_defaults_only_missing_durations_to_one_sample(
+    tmp_path: Path, second: dict, expected: list[int]
+) -> None:
+    eeg = _eeg()
+    eeg["event"] = [
+        {"type": "boundary", "latency": 100.5},
+        {"type": "boundary", "latency": 201, **second},
+    ]
+    output = tmp_path / "missing.gdf"
+
+    pop_writeeeg(eeg, output, "TYPE", "GDF")
+
+    np.testing.assert_array_equal(np.frombuffer(output.read_bytes()[-8:], "<u4"), expected)
 
 
 def test_pop_writeeeg_gdf_stores_unknown_duration_as_zero(tmp_path: Path) -> None:

@@ -815,6 +815,8 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
   The MATLAB erpssimport plugin leaves ``EEG.chanlocs`` empty.
 * ``pop_writeeeg(eeg, path, "TYPE", "GDF")`` writes GDF 1.25 and keeps
   the original sample count. Text event types receive numeric codes.
+  As in EEGLAB, a missing event duration defaults to one sample. An explicit
+  zero or NaN is stored as zero.
   For ``eeglab_data.set``, MATLAB's ``writeeeg`` writes GDF 2.11 with
   one second per block. It pads the last block with 88 NaN samples per
   channel and rescales the data to the digital range 0 to 100. With
