@@ -69,12 +69,12 @@ def pop_limo(
 
     study = ensure_study(STUDY)
     _active_design(study)
-    # std_checkset can fill missing rows from epoch fields before event labels are built.
+    # std_checkset can fill missing rows from epoch fields, so the labels are checked before it runs.
     slots = _alleeg_slots(ALLEEG)
     existing = _datasetinfo_list(study["datasetinfo"])
     saved_rows = datasetinfo_rows(existing, slots)
     complete = all(
-        row is not None and len(trialinfo_rows(existing[row].get("trialinfo"))) == int(eeg.get("trials", 1) or 1)
+        row is not None and _has_trial_labels(existing[row].get("trialinfo"), eeg)
         for row, eeg in zip(saved_rows, (slot for slot in slots if slot), strict=True)
     )
     study, datasets = std_checkset(study, ALLEEG)
@@ -173,6 +173,14 @@ def _active_design(study: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(design, dict):
         raise ValueError("the active STUDY design is invalid")
     return design
+
+
+def _has_trial_labels(trialinfo: Any, eeg: dict[str, Any]) -> bool:
+    """Return whether ``trialinfo`` has one row per trial with more than the fields of ``EEG.epoch``."""
+    rows = trialinfo_rows(trialinfo)
+    epoch_fields = {field for entry in trialinfo_rows(eeg.get("epoch")) for field in entry}
+    labels = {field for row in rows for field in row} - epoch_fields
+    return bool(labels) and len(rows) == int(eeg.get("trials", 1) or 1)
 
 
 def _model_data(eeg: dict[str, Any], mode: str, timelim: Any) -> tuple[np.ndarray, np.ndarray]:

@@ -7,6 +7,9 @@ import pytest
 
 from eegprep import (
     pop_limo,
+    pop_loadstudy,
+    pop_saveset,
+    pop_savestudy,
     pop_select,
     std_checkconsist,
     std_checkdesign,
@@ -285,3 +288,24 @@ def test_pop_limo_preserves_saved_trial_labels(epochs, factor, form):
         for level in levels:
             column = model["parameter_names"].index(f"{factor}={level}")
             np.testing.assert_array_equal(model["design"][:, column], [value == level for value in values])
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_pop_limo_labels_a_dataset_added_after_the_event_design(epochs, tmp_path, reload):
+    for index in range(3):
+        trials = list(range(20 * index + 1, 20 * index + 21))
+        eeg = pop_select(epochs, trial=trials, channel=["Fz", "Cz", "Pz"])
+        eeg["subject"] = f"s{index + 1:02d}"
+        pop_saveset(eeg, str(tmp_path / f"d{index + 1}.set"))
+    load = [["index", index, "load", str(tmp_path / f"d{index}.set")] for index in (1, 2, 3)]
+    study, datasets = std_editset(None, [], name="p", commands=load[:2])[:2]
+    study, _ = std_maketrialinfo(study, datasets)
+    study, datasets = std_editset(study, datasets, commands=load[2:])[:2]
+    study = std_makedesign(study, datasets, 1, variable1="position")
+    if reload:
+        pop_savestudy(study, datasets, filename="p.study", filepath=str(tmp_path))
+        study, datasets = pop_loadstudy(filename="p.study", filepath=str(tmp_path))[:2]
+
+    _, _, results = pop_limo(study, datasets, "dat", measure="daterp", method="OLS")
+    # EEGLAB e387145d: std_maketrialinfo gives 10 trials per position in each dataset
+    assert [np.sum(model["design"][:, :2], axis=0).tolist() for model in results["models"]] == [[10, 10]] * 3
