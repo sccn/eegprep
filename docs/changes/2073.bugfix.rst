@@ -1,0 +1,2 @@
+``pop_chanedit(EEG, "rplurchanloc", 1)`` now backs up only data channels in
+``EEG["urchanlocs"]``. Fiducials stay in ``EEG["chaninfo"]["nodatchans"]``.
