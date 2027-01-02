@@ -44,6 +44,7 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.pop_erpimparams import ERPIMAGE_FIELDS
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_combtrialinfo import std_combtrialinfo
 from eegprep.functions.studyfunc.std_findsameica import std_findsameica
 from eegprep.functions.timefreqfunc.newtimef import TimeFrequencyResult, _power_to_output, newtimef
 from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
@@ -130,7 +131,9 @@ def std_precomp(
     ``logtrials`` averages the decibels of the trials (``'on'``, default for
     ``'fft'``) or their power (``'off'``). A dataset with one trial (continuous
     data) is cut into 1 s epochs, one every 0.5 s, before its spectrum is
-    computed, and these epochs are its trials. ``savetrials='on'`` also
+    computed. For epoched data, set ``continuous='on'`` in ``specparams`` to
+    use the same windows, excluding those that span epoch boundaries.
+    Otherwise each original epoch remains one trial. ``savetrials='on'`` also
     retains baseline-corrected ERP trials, linear spectra, ERSP trial values,
     and ITC phase. Field names follow EEGLAB's cached-measure names without
     runtime sidecar dependencies.
@@ -207,6 +210,7 @@ def std_precomp(
             name: _current_measures(group, dataset_ids) for name, group in _cached_by_name(study.get("changrp")).items()
         }
         groups = _precompute_channels(
+            study,
             datasets,
             chanorcomp,
             computed,
@@ -402,6 +406,7 @@ def _merge_channel_groups(
 
 
 def _precompute_channels(
+    study: dict[str, Any],
     datasets: list[dict[str, Any]],
     chanorcomp: Any,
     computed: list[str],
@@ -511,7 +516,8 @@ def _precompute_channels(
                 entry["specdata"], entry["specfreqs"] = specdata, specfreqs
                 if savetrials:
                     entry["specdatatrials"] = spectrials
-                    entry["spectrialinfo"] = _trialinfo_metadata(datasets, spectrials)
+                    window_counts = [len(values[0]) for values in spectrials]
+                    entry["spectrialinfo"] = _spec_trialinfo(study, datasets, window_counts, specparams)
                     entry["speclogtrials"] = _spec_logtrials(specparams)
         ersp_cached = (
             _keep_cached(prior, "erspdata", force) and (not savetrials or "erspdatatrials" in prior)
@@ -667,7 +673,8 @@ def _precompute_components(
             cluster["specdata"], cluster["specfreqs"] = specdata, specfreqs
             if savetrials:
                 cluster["specdatatrials"] = spectrials
-                cluster["spectrialinfo"] = _component_trialinfo_metadata(datasets, spectrials)
+                window_counts = [_first_serialized_trial_count(values) for values in spectrials]
+                cluster["spectrialinfo"] = _spec_trialinfo(study, datasets, window_counts, specparams)
                 cluster["speclogtrials"] = _spec_logtrials(specparams)
     ersp_cached = (
         same_components and _keep_cached(cached, "erspdata", force) and (not savetrials or "erspdatatrials" in cached)
@@ -943,7 +950,7 @@ def _single_trial_spectra(
     specmode = _specmode(params)
     if specmode not in {"fft", "psd"}:
         raise ValueError(f"std_precomp: the spectral method '{specmode}' is not available, use 'fft' or 'psd'")
-    if data.shape[-1] == 1:
+    if data.shape[-1] == 1 or is_on(params.get("continuous", "off")):
         data = _one_second_epochs(data, eeg)
     if specmode == "fft":
         return _fft_trial_power(data, float(eeg.get("srate", 1.0) or 1.0), _optional_int(params.get("nfft")))
@@ -964,24 +971,25 @@ def _single_trial_spectra(
 
 
 def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
-    """Cut a dataset with one trial into the 1 s epochs of std_spec.m (lines 265 to 304).
-
-    One epoch starts every 0.5 s. As in EEGLAB, only the boundary events are kept
-    for the epoching, which drops the epochs that contain one or run past the end.
-    When no epoch is left, EEGLAB stops with an error that depends on the recording
-    (eeg_regepochs.m line 106, pop_select.m line 278, std_spec.m lines 444 and 486).
-    """
-    events = events_as_list(eeg.get("event"))
+    """Cut one dataset into overlapping windows without crossing boundaries."""
+    channels, points, trials = data.shape
+    if trials == 1:
+        events = events_as_list(eeg.get("event"))
+        latencies = [events[index]["latency"] for index in boundary_event_indices(events)]
+    else:
+        # std_spec discards epoched events. eeg_epoch2continuous places each
+        # join halfway between the last sample of one epoch and the first of the next.
+        latencies = [index * points + 0.5 for index in range(1, trials)]
     continuous = eeg_emptyset()
     continuous.update(
-        data=data[:, :, 0],
-        nbchan=data.shape[0],
-        pnts=data.shape[1],
+        data=data.reshape(channels, points * trials, order="F"),
+        nbchan=channels,
+        pnts=points * trials,
         trials=1,
         srate=float(eeg["srate"]),
         xmin=0.0,
-        xmax=(data.shape[1] - 1) / float(eeg["srate"]),
-        event=[{"type": "boundary", "latency": events[index]["latency"]} for index in boundary_event_indices(events)],
+        xmax=(points * trials - 1) / float(eeg["srate"]),
+        event=[{"type": "boundary", "latency": latency} for latency in latencies],
     )
     try:
         epochs = eeg_epoch_data(eeg_regepochs(continuous, _SPEC_EPOCH_RECURRENCE, _SPEC_EPOCH_LIMITS))
@@ -990,6 +998,21 @@ def _one_second_epochs(data: np.ndarray, eeg: dict[str, Any]) -> np.ndarray:
     if epochs.shape[-1] == 0:
         raise ValueError(_NO_SPEC_EPOCH_ERROR)
     return epochs
+
+
+def _spec_trialinfo(
+    study: dict[str, Any], datasets: list[dict[str, Any]], counts: list[int], params: dict[str, Any]
+) -> list[list[dict[str, Any]]]:
+    continuous = is_on(params.get("continuous", "off"))
+    rows = []
+    for index, (eeg, count) in enumerate(zip(datasets, counts), start=1):
+        if continuous and eeg["trials"] > 1:
+            # std_spec assigns every window the first combined row of its dataset.
+            first = std_combtrialinfo(study["datasetinfo"], index)[0]
+            rows.append([deepcopy(first) for _ in range(count)])
+        else:
+            rows.append(_dataset_trialinfo(eeg, count))
+    return rows
 
 
 def _specmode(params: dict[str, Any]) -> str:

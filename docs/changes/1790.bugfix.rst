@@ -1,0 +1,3 @@
+``std_precomp`` now honors ``continuous='on'`` in ``specparams`` for epoched
+channel and component spectra. It uses 1 s windows every 0.5 s, drops windows
+containing an epoch join and keeps each dataset's labels on its saved windows.
