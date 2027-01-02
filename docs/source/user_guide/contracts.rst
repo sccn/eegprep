@@ -63,7 +63,11 @@ data, or component backprojections without mutating the dataset. Its selector
 arguments are 1-based at the public API boundary, while stored
 ``icachansind`` values remain 0-based. The default result is always
 ``(signals, samples, trials)``; ``reshape="2d"`` concatenates trials in
-column-major order for EEGLAB-compatible numerical workflows. A missing
+column-major order for EEGLAB-compatible numerical workflows.
+For one dataset, ``samples`` selects points 1 through ``pnts`` within each
+trial in 3D or columns starting at 1 across the selected trials joined
+in order with ``reshape="2d"``.
+A missing
 ``icaact``, an empty ``icaact``, and ``icaact`` set to ``None`` all compute
 component activity from ``icaweights``, ``icasphere``, and the channel data.
 

@@ -28,6 +28,9 @@ def eeg_getdatact(EEG: Any, *args: Any, return_boundaries: bool = False, **kwarg
     ``icachansind`` remains an internal 0-based EEGPrep field. By
     default the result has shape ``(signals, samples, trials)``; pass
     ``reshape="2d"`` to concatenate trials along the sample axis.
+    For one dataset, ``samples`` selects points 1 through ``pnts`` within
+    each trial in 3D or columns starting at 1 across the concatenated
+    selected trials in 2D.
     A missing, empty, or ``None`` ``icaact`` is computed from the ICA
     weights and sphere.
 
@@ -118,13 +121,15 @@ def _extract_one(EEG: dict[str, Any], options: dict[str, Any]) -> tuple[np.ndarr
     trial_indices = _zero_based_selection(
         _indices(options.get("trialindices"), name="trialindices"), trials, "trialindices"
     )
-    sample_indices = _zero_based_selection(_indices(options.get("samples"), name="samples"), pnts, "samples")
-    selected = selected[:, sample_indices, :][:, :, trial_indices]
+    selected = selected[:, :, trial_indices]
 
     reshape = str(options.get("reshape", "3d")).lower()
     if reshape == "2d":
         selected = selected.reshape(selected.shape[0], selected.shape[1] * selected.shape[2], order="F")
-    return selected, _continuous_boundaries(EEG, options.get("samples"))
+    sample_indices = _zero_based_selection(
+        _indices(options.get("samples"), name="samples"), selected.shape[1], "samples"
+    )
+    return selected[:, sample_indices], _continuous_boundaries(EEG, options.get("samples"))
 
 
 def dataset_data(EEG: dict[str, Any]) -> np.ndarray:
