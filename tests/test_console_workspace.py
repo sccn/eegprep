@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import copy
 from contextlib import redirect_stderr
 import gc
 import io
@@ -67,7 +68,13 @@ from eegprep.functions.studyfunc.std_checkconsist import std_checkconsist
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_findgroupvars import std_findgroupvars
 from eegprep.plugins.ICLabel.iclabel import iclabel
-from tests.fixtures import SAMPLE_DATASET_PATH, create_erpimage_epochs, gate_iclabel_backend, opened_dialog_values
+from tests.fixtures import (
+    SAMPLE_DATASET_PATH,
+    create_erpimage_epochs,
+    gate_iclabel_backend,
+    opened_dialog_values,
+    questdlg2_button,
+)
 from tests.test_cnt_eeglab_tests import _write_cnt
 from tests.test_legacy_signal_io_eeglab_tests import _write_neuroscan_eeg
 
@@ -561,6 +568,85 @@ def test_console_async_iclabel_preserves_ordered_multi_dataset_selection(sample_
     assert all(dataset["etc"]["ic_classification"]["ICLabel"]["version"] == "default" for dataset in session.ALLEEG)
     assert session.ALLCOM == [ICLABEL_ASYNC_COMMAND]
     workspace.close()
+
+
+class _BlankSubcompDialog:
+    opened = False
+
+    def run(self, spec, initial_values=None):
+        self.opened = True
+        return {"remove": "", "retain": ""}
+
+
+@pytest.mark.parametrize("prefix", ["", "EEG = "])
+@pytest.mark.parametrize(
+    ("arguments", "flags", "changed"),
+    [
+        ("list(range(1, 33)), 0, 1", "false", False),
+        ("[], 0, 0", "empty", False),
+        pytest.param("", "flagged", True, marks=pytest.mark.modal_dialogs),
+        ("[], 0, 0", "false", True),
+    ],
+)
+def test_console_subcomp_saved_and_history(epochs, prefix, arguments, flags, changed):
+    session = EEGPrepSession()
+    session.store_current(copy.deepcopy(epochs), new=True, mark_saved=True)
+    if flags == "flagged":
+        session.store_current(copy.deepcopy(epochs), new=True, mark_saved=True)
+        session.ALLEEG[1]["reject"]["gcompreject"].flat[0] = True
+        session.retrieve([1, 2])
+    elif flags == "empty":
+        session.EEG["reject"]["gcompreject"] = []
+
+    workspace = EEGPrepConsoleWorkspace(session)
+    args = f", {arguments}" if arguments else ""
+    source = f"{prefix}pop_subcomp(EEG{args})"
+    before = [dataset["data"].copy() for dataset in session.ALLEEG]
+    try:
+        if flags == "flagged":
+            qt_core = pytest.importorskip("PySide6.QtCore")
+            qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+            app = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+            qt_core.QTimer.singleShot(10, lambda: questdlg2_button(app.activeModalWidget(), "Yes").click())
+        exec(source, workspace.namespace)
+        workspace.after_execute(source)
+        assert len(session.ALLCOM) == int(changed)
+        for dataset, original in zip(session.ALLEEG, before, strict=True):
+            assert dataset["saved"] == ("no" if changed else "yes")
+            if not changed:
+                np.testing.assert_array_equal(dataset["data"], original)
+        if flags == "flagged":
+            assert session.ALLEEG[1]["icaweights"].shape[0] == 31
+    finally:
+        workspace.close()
+
+
+@pytest.mark.parametrize("prefix", ["", "EEG = "])
+def test_console_subcomp_unflagged_group_warns_without_changes(epochs, prefix, qt_dialogs):
+    session = EEGPrepSession()
+    for _ in range(2):
+        session.store_current(copy.deepcopy(epochs), new=True, mark_saved=True)
+    session.retrieve([1, 2])
+    workspace = EEGPrepConsoleWorkspace(session)
+    dialog = _BlankSubcompDialog()
+    workspace.namespace["dialog"] = dialog
+    source = f"{prefix}pop_subcomp(EEG, renderer=dialog)"
+    try:
+        exec(source, workspace.namespace)
+        workspace.after_execute(source)
+        assert qt_dialogs.messages == [
+            (
+                "Warning",
+                "You have multiple datasets selected and no components\nflagged for rejection. Flag components first.",
+            )
+        ]
+        assert not dialog.opened
+        assert session.ALLCOM == []
+        for dataset in session.ALLEEG:
+            assert dataset["saved"] == "yes"
+            np.testing.assert_array_equal(dataset["data"], epochs["data"])
+    finally:
+        workspace.close()
 
 
 class _DefaultIclabelDialog:

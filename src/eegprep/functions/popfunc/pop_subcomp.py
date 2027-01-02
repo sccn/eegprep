@@ -13,6 +13,7 @@ from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.questdlg2 import questdlg2
 from eegprep.functions.guifunc.spec import ControlSpec, DialogSpec
+from eegprep.functions.guifunc.warndlg2 import warndlg2
 from eegprep.functions.miscfunc.misc import finite_pinv, matlab_mtimes
 from eegprep.functions.popfunc._pop_utils import format_history_value, is_on as _is_on
 from eegprep.functions.popfunc.plot_utils import show_figures
@@ -97,7 +98,12 @@ def pop_subcomp_dialog_spec(EEG: dict | list[dict]) -> DialogSpec:
 
 
 def _run_gui(EEG: dict | list[dict], renderer: Any | None = None) -> dict[str, Any] | None:
-    if isinstance(EEG, list) and len(EEG) > 1 and any(_flagged_components(item) for item in EEG):
+    if isinstance(EEG, list) and len(EEG) > 1:
+        if not any(_flagged_components(item) for item in EEG):
+            warndlg2(
+                "You have multiple datasets selected and no components\nflagged for rejection. Flag components first."
+            )
+            return None
         answer = questdlg2(
             "Components flagged for rejection detected in some datasets.\n" + _REMOVE_FLAGGED_PROMPT,
             "Remove components from data",
@@ -132,15 +138,15 @@ def _run_gui(EEG: dict | list[dict], renderer: Any | None = None) -> dict[str, A
 
 def _remove_components(EEG: dict, components: Any, keepcomp: int | bool) -> tuple[dict, bool]:
     _require_ica(EEG)
-    output = copy.deepcopy(EEG)
-    n_comps = int(np.asarray(output["icaweights"]).shape[0])
-    remove_components = _components_to_remove(output, components, keepcomp, n_comps)
+    n_comps = int(np.asarray(EEG["icaweights"]).shape[0])
+    remove_components = _components_to_remove(EEG, components, keepcomp, n_comps)
     if remove_components is None:
         retained_all = _is_on(keepcomp) and _normalize_components(components) is not None
         reason = "all components retained" if retained_all else "No components specified"
         logger.warning("%s, no rejection performed", reason)
-        return output, False
+        return EEG, False
 
+    output = copy.deepcopy(EEG)
     zero_based = np.asarray([component - 1 for component in remove_components], dtype=int)
     keep_mask = np.ones(n_comps, dtype=bool)
     keep_mask[zero_based] = False
