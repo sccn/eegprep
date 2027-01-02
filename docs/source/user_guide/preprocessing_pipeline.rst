@@ -488,6 +488,9 @@ Display options
   phase angle in degrees.
 - ``erspmax`` sets a symmetric ERSP color scale (``[-erspmax, erspmax]``) and
   ``itcmax`` the ITC image maximum; leave them unset to auto-scale.
+  With ``baseline`` set to NaN, the ERSP image uses its own minimum and maximum
+  if the lower color limit is negative, even when you set ``erspmax`` to a single
+  value or a pair with a negative lower limit.
 
 Two-condition comparisons (contrasting two datasets in a single figure) are not
 yet part of the standalone wrapper.

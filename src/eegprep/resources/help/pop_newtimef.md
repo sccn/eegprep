@@ -30,6 +30,9 @@ The "ERSP color limits" and "ITC color limits" dialog fields (options `erspmax`
 and `itcmax`) set the image color-scale maxima. `erspmax` is applied symmetrically
 as `[-erspmax, erspmax]`; `itcmax` sets the ITC image upper limit. Leave a field
 empty to auto-scale.
+With `baseline` set to NaN, the ERSP image uses its own minimum and maximum
+if the lower color limit is negative, even when you set `erspmax` to a single
+value or a pair with a negative lower limit.
 
 The "plot ITC phase" checkbox (option `plotphase`) colors the ITC image by the sign
 of the coherence phase; leave it unchecked to show coherence magnitude only. Scripts

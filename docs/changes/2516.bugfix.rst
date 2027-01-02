@@ -1,0 +1,1 @@
+With ``baseline`` set to NaN, ``newtimef`` now uses the ERSP image range when the lower color limit would be negative. This restores contrast in plots of uncorrected power.

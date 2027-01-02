@@ -1024,6 +1024,35 @@ def test_newtimef_itctype_overrides_type_unless_phasecoher():
     assert not np.allclose(overridden.itc, coher.itc)
 
 
+@pytest.mark.parametrize(
+    ("divisor", "options", "limits"),
+    [
+        (1, {}, (7.8511964, 35.285446)),
+        (1, {"scale": "abs"}, (6.0970484, 3377.1052)),
+        (50, {"scale": "abs"}, (0.64915791, 1.3508421)),
+        (1, {"erspmax": 10}, (7.8511964, 35.285446)),
+        (1, {"erspmax": [-5, 20]}, (7.8511964, 35.285446)),
+        (1, {"erspmax": [0, 40]}, (0, 40)),
+    ],
+)
+def test_newtimef_ersp_limits_without_baseline(epochs, divisor, options, limits):
+    result = newtimef(
+        np.asarray(epochs["data"][:1], dtype=float) / divisor,
+        epochs["pnts"],
+        [epochs["xmin"] * 1000, epochs["xmax"] * 1000],
+        epochs["srate"],
+        [3, 0.5],
+        baseline=np.nan,
+        plotitc="off",
+        **options,
+    )
+    assert result.figure is not None
+    try:
+        np.testing.assert_allclose(result.figure.axes[0].images[0].get_clim(), limits, rtol=1e-6)
+    finally:
+        plt.close(result.figure)
+
+
 def test_pop_newtimef_history_passes_chaninfo_and_ntimesout(sample_epoch):
     chaninfo = {"nosedir": "+X"}
     result, command = pop_newtimef(

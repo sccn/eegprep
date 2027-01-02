@@ -418,6 +418,7 @@ def newtimef(
             itc_significant=itc_significant,
             vertical_markers=vertical_markers,
             erspmax=opt.erspmax,
+            baseline_on=baseline_on,
             itcmax=opt.itcmax,
             unit=unit,
             ersp_baseval=ersp_baseval,
@@ -778,6 +779,7 @@ def _plot_time_frequency(
     itc_significant: np.ndarray | None,
     vertical_markers: np.ndarray | None,
     erspmax: Any = None,
+    baseline_on: bool = True,
     itcmax: Any = None,
     unit: str = "dB",
     ersp_baseval: float = 0.0,
@@ -819,7 +821,7 @@ def _plot_time_frequency(
         ersp_ordinate = itc_ordinate = 0.1
         height = 0.9
     if plotersp:
-        vmin, vmax = _ersp_color_axis(ersp, erspmax, ersp_baseval)
+        vmin, vmax = _ersp_color_axis(ersp, erspmax, ersp_baseval, baseline_on=baseline_on)
         _draw_image_panel(
             fig,
             ersp,
@@ -916,16 +918,19 @@ def _plot_time_frequency(
     return fig
 
 
-def _ersp_color_axis(ersp: np.ndarray, erspmax: Any, baseval: float) -> tuple[float, float]:
-    """EEGLAB ERSP color limits: user ``erspmax`` or an auto symmetric scale."""
+def _ersp_color_axis(ersp: np.ndarray, erspmax: Any, baseval: float, *, baseline_on: bool) -> tuple[float, float]:
+    """EEGLAB ERSP color limits: user ``erspmax`` or an auto scale, or the data range without a baseline."""
     vmin, vmax = _color_limits(erspmax)
-    if vmax is not None:
-        return vmin, vmax
-    peak = float(np.nanmax(np.abs(ersp))) if np.size(ersp) else 0.0
-    if baseval == 1.0:  # abs power as % of baseline: EEGLAB centers the scale on 1
-        return (2.0 - peak, peak) if peak > 1.0 else (peak, 2.0 - peak)
-    half = peak / 2.0 if peak else 1.0
-    return -half, half
+    if vmax is None:
+        peak = float(np.nanmax(np.abs(ersp))) if np.size(ersp) else 0.0
+        if baseval == 1.0:  # abs power as % of baseline: EEGLAB centers the scale on 1
+            vmin, vmax = (2.0 - peak, peak) if peak > 1.0 else (peak, 2.0 - peak)
+        else:
+            vmax = peak / 2.0 if peak else 1.0
+            vmin = -vmax
+    if not baseline_on and vmin < 0:  # newtimef.m plottimef: also replaces a user erspmax
+        return float(np.nanmin(ersp)), float(np.nanmax(ersp))
+    return vmin, vmax
 
 
 def _itc_color_axis(itc: np.ndarray, itcmax: Any) -> tuple[float, float]:
