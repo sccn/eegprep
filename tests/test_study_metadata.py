@@ -1,6 +1,8 @@
 import io
+import warnings
 from pathlib import Path
 
+import h5py
 import numpy as np
 import pytest
 from scipy.io import savemat
@@ -533,6 +535,57 @@ def test_pop_loadstudy_keeps_ragged_measure_cells(tmp_path):
     erp_shapes = [entry["shape"] for entry in report["measure_cache"]["checked"] if entry["field"] == "erpdata"]
     assert erp_shapes == [[2], [5]]
     assert report["measure_cache"]["problems"] == []
+
+
+def _write_pac_study_h5(path, planes):
+    with h5py.File(path, "w", userblock_size=512) as file:
+        study = file.create_group("STUDY")
+        cluster = study.create_group("cluster")
+        study.attrs["MATLAB_class"] = cluster.attrs["MATLAB_class"] = np.bytes_("struct")
+        refs = file.create_group("#refs#")
+        empty = refs.create_dataset("empty", data=np.array([0, 0], dtype=np.uint64))
+        empty.attrs["MATLAB_class"] = np.bytes_("double")
+        empty.attrs["MATLAB_empty"] = np.uint8(1)
+        conditions = refs.create_dataset("conditions", (1, 2), dtype=h5py.ref_dtype)
+        conditions.attrs["MATLAB_class"] = np.bytes_("cell")
+        for index, plane in enumerate(planes):
+            raw = np.empty(plane.T.shape, dtype=[("real", "<f8"), ("imag", "<f8")])
+            raw["real"], raw["imag"] = plane.real.T, plane.imag.T
+            data = refs.create_dataset(str(index), data=raw)
+            data.attrs["MATLAB_class"] = np.bytes_("double")
+            conditions[0, index] = data.ref
+        pacdata = cluster.create_dataset("pacdata", (3, 1), dtype=h5py.ref_dtype)
+        pacdata.attrs["MATLAB_class"] = np.bytes_("cell")
+        pacdata[:, 0] = [empty.ref, empty.ref, conditions.ref]
+    with path.open("r+b") as stream:
+        stream.write(b"MATLAB 7.3 MAT-file")
+
+
+@pytest.mark.parametrize("version", ["v6", "v7.3"])
+def test_pop_loadstudy_keeps_nested_complex_pac(tmp_path, version):
+    planes = [np.arange(12 * n).reshape(4, 3, n) * (1 - 2j) for n in (2, 5)]
+    planes[0].imag[1, 2, 0] = np.inf
+    path = tmp_path / "pac.study"
+    if version == "v7.3":
+        _write_pac_study_h5(path, planes)
+    else:
+        conditions = np.empty((2, 1), dtype=object)
+        conditions[0, 0], conditions[1, 0] = planes
+        pacdata = np.empty((1, 3), dtype=object)
+        pacdata[0] = [np.empty((0, 0)), np.empty((0, 0)), conditions]
+        savemat(path, {"STUDY": {"cluster": {"pacdata": pacdata}}})
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        study, alleeg = pop_loadstudy(path, load_datasets=False)
+        _, report = std_checkfiles(study, alleeg, return_report=True)
+
+    saved = study["cluster"][0]["pacdata"][2]
+    for actual, expected in zip(saved, planes, strict=True):
+        np.testing.assert_array_equal(actual, expected, strict=True)
+    checked = report["measure_cache"]["checked"]
+    pac_shapes = [entry["shape"] for entry in checked if entry["field"] == "pacdata"]
+    assert pac_shapes == [[0, 0], [0, 0], [4, 3, 2], [4, 3, 5]]
 
 
 def test_pop_loadstudy_rebases_a_moved_study_onto_its_new_directory(tmp_path):

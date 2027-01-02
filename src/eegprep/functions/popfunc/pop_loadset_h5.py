@@ -80,6 +80,11 @@ def _read_value(node, field=None):
         if value.ndim <= 2 and 1 in value.shape:
             value = list(value.reshape(-1))
     else:
+        if raw.dtype.names == ('real', 'imag'):
+            # Assign separately so an infinite imaginary part cannot turn the real part into NaN.
+            values = np.empty(raw.shape, dtype=np.result_type(raw.dtype['real'], np.complex64))
+            values.real, values.imag = raw['real'], raw['imag']
+            raw = values
         # MATLAB reverses every axis in HDF5, including square and cubic arrays.
         value = np.asarray(raw).T
     return apply_field_rules(field, value)
