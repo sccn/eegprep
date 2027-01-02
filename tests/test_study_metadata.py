@@ -1,3 +1,4 @@
+import ast
 import io
 from pathlib import Path
 
@@ -342,11 +343,69 @@ def test_std_makedesign_group_default_and_history(designind, variable2):
 
 
 @pytest.mark.parametrize(
+    ("options", "slots"),
+    [
+        ({"variable1": "condition", "variable3": "session"}, ("condition", "group", "session")),
+        ({"variable2": "none"}, ("condition", "none")),
+        ({"variable2": "group"}, ("condition", "group")),
+        ({"variable1": "none"}, ("none", "group")),
+        ({"variable1": "condition", "defaultdesign": "forceoff"}, ("condition", "group")),
+        ({"variable1": "group"}, ("group", "none")),
+        ({"variable3": "group"}, ("condition", "none", "group")),
+        ({"values1": ["pre"]}, ("condition", "group")),
+    ],
+)
+def test_std_makedesign_omitted_variables_and_history(options, slots):
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="pre", group="g1", session=1),
+            _eeg("two", subject="S01", condition="post", group="g1", session=2),
+            _eeg("three", subject="S02", condition="pre", group="g2", session=2),
+            _eeg("four", subject="S02", condition="post", group="g2", session=1),
+        ],
+    )
+    result, command = std_makedesign(study, alleeg, 1, return_com=True, **options)
+    variables = result["design"][0]["variable"]
+    assert [variable["label"] for variable in variables] == [slot for slot in slots if slot != "none"]
+    if "values1" in options:
+        assert variables[0]["value"] == ["pre"]
+
+    recorded = {word.arg: ast.literal_eval(word.value) for word in ast.parse(command).body[0].value.keywords}
+    assert tuple(recorded.get(f"variable{slot}") for slot in range(1, len(slots) + 1)) == slots
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command, namespace)
+    assert namespace["STUDY"]["design"][0]["variable"] == variables
+
+
+def test_std_makedesign_history_keeps_values_of_second_slot():
+    study, alleeg = pop_study(
+        None,
+        [
+            _eeg("one", subject="S01", condition="pre", group="g1"),
+            _eeg("two", subject="S01", condition="post", group="g1"),
+            _eeg("three", subject="S02", condition="pre", group="g2"),
+            _eeg("four", subject="S02", condition="post", group="g2"),
+        ],
+    )
+    _, command = std_makedesign(study, alleeg, 1, variable1="none", values2=["g2"], return_com=True)
+    assert command.count("values2=['g2']") == 1
+
+    namespace = {"STUDY": study, "ALLEEG": alleeg, "std_makedesign": std_makedesign}
+    exec(command.replace("values2=['g2']", "values2=['g1']"), namespace)
+    assert [variable["value"] for variable in namespace["STUDY"]["design"][0]["variable"]] == [["g1"]]
+
+
+def test_std_makedesign_only_session_varies():
+    study, alleeg = pop_study(None, [_eeg("one", subject="S01", session=1), _eeg("two", subject="S01", session=2)])
+    assert std_makedesign(study, alleeg)["design"][0]["variable"] == []
+
+
+@pytest.mark.parametrize(
     ("groups", "options", "expected"),
     [
         (("", ""), {"variable1": "condition"}, "condition"),
         (("g1", "g1"), {"variable1": "condition"}, "condition"),
-        (("g1", "g2"), {"variable1": "condition", "defaultdesign": "forceoff"}, "condition"),
         (("g1", "g2"), {"variable1": "group"}, "group"),
     ],
 )

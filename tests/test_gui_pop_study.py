@@ -1258,7 +1258,8 @@ def test_pop_studydesign_add_rename_and_delete_match_std_makedesign():
         copy.deepcopy(alleeg),
         2,
         name="Only S01",
-        defaultdesign="forceoff",
+        variable1="none",
+        variable2="none",
         subjselect=["S01"],
         return_com=True,
     )[0]
