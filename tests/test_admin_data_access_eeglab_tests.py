@@ -468,3 +468,38 @@ def test_eeg_checkchanlocs_missing_position(missing, direction):
         assert isinstance(value, np.ndarray) and value.size == 0
     if direction == "+X":
         np.testing.assert_array_equal([locs[1][key] for key in fields], [1, 0, 0, 0, 0.5, 0, 0, 1, 90, 90])
+
+
+def test_eeg_checkchanlocs_discards_besa_angles_after_rotation():
+    channels = [
+        dict(
+            labels=label,
+            type="EEG",
+            ref="",
+            X=x,
+            Y=y,
+            Z=0.0,
+            theta=[],
+            radius=[],
+            sph_theta=[],
+            sph_phi=[],
+            sph_radius=[],
+        )
+        for label, x, y in (("A", 1.0, 0.0), ("B", 0.0, 1.0))
+    ]
+    eeg = dict(data=np.zeros((2, 10)), chanlocs=channels, chaninfo={"nosedir": "+Y"}, urchanlocs=[])
+
+    locs = eeg_checkchanlocs(eeg)["chanlocs"]
+
+    np.testing.assert_allclose([[loc["X"], loc["Y"]] for loc in locs], [[0, -1], [1, 0]], atol=1e-12)
+    for loc in locs:
+        assert "sph_theta_besa" not in loc and "sph_phi_besa" not in loc
+
+
+@pytest.mark.parametrize("field", ["plotrad", "shrink"])
+def test_eeg_checkchanlocs_preserves_empty_text_in_chaninfo(field):
+    channels = [dict(labels="A", X=10, Y=20, Z=80), dict(labels="B", X=-30, Y=40, Z=60)]
+
+    _, info, _ = eeg_checkchanlocs(channels, {field: ""})
+
+    assert isinstance(info[field], str) and info[field] == ""

@@ -106,7 +106,7 @@ def eeg_checkchanlocs(chans: Any, chaninfo: dict[str, Any] | None = None) -> Any
         target.append(location)
 
     for field in ("plotrad", "shrink"):
-        if is_matlab_empty(info.get(field)):
+        if info.get(field) is None:
             info[field] = np.array([])
     info.setdefault("nosedir", "+X")
     info["nodatchans"] = no_data_locations
@@ -259,6 +259,9 @@ def _normalize_nose_direction(
 
     radians = np.deg2rad(degrees)
     for location in locations:
+        if eeg is not None:
+            location.pop("sph_theta_besa", None)
+            location.pop("sph_phi_besa", None)
         coordinate = complex(float(location["Y"]), float(location["X"])) * np.exp(-1j * radians)
         location["Y"] = float(coordinate.real)
         location["X"] = float(coordinate.imag)
