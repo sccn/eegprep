@@ -1,0 +1,4 @@
+``pop_addindepvar(STUDY)`` now offers trial variables and keeps dataset and
+trial levels separate. Selecting ``subject`` or a constant field now raises
+``ValueError``. If you omit ``var``, the first variable returned by
+``std_getindvar`` is selected.

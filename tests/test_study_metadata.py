@@ -783,6 +783,28 @@ def test_design_variable_helpers_build_factors_and_matrices():
 
 
 @pytest.mark.parametrize(
+    ("conditions", "expected"),
+    [(("pre", "pre"), ["a", "b"]), (("pre", "post"), ["post", "pre"])],
+)
+def test_pop_addindepvar_study_offers_std_getindvar_levels(conditions, expected):
+    trials = [{"condition": "a", "rt": np.int64(300)}, {"condition": "b", "rt": np.int64(400)}]
+    study, _ = pop_study(None, [_eeg(f"d{i}", subject="S1", condition=c) for i, c in enumerate(conditions)])
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = trials
+
+    assert pop_addindepvar(study, var="condition") == ("condition", expected, 1)
+    assert pop_addindepvar(study, var="rt") == ("rt", [], 0)
+
+
+@pytest.mark.parametrize("gui", [False, True])
+def test_pop_addindepvar_study_without_varying_factor_is_reported(gui):
+    study, _ = pop_study(None, [_eeg("one", subject="S1", condition="pre")])
+
+    with pytest.raises(ValueError, match="No STUDY independent variables are available"):
+        pop_addindepvar(study, gui=gui, renderer=object())
+
+
+@pytest.mark.parametrize(
     ("selected", "expected"),
     [
         (["S01", "S02"], ["S01"]),
