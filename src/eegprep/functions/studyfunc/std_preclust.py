@@ -158,7 +158,7 @@ def _measure_matrix(
         if data_field not in parent:
             raise ValueError(
                 f"Precomputed component measure '{measure}' is missing; "
-                f"run pop_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
+                f"run std_precomp(STUDY, ALLEEG, 'components', {measure}='on') before std_preclust"
             )
         cached_data = np.asarray(parent[data_field], dtype=float)
         if cached_data.ndim < 3:

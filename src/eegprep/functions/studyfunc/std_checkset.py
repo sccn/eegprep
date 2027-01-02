@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.studyfunc._cluster_utils import sets_array, shared_cluster_components
+from eegprep.functions.studyfunc._cluster_utils import shared_cluster_components
 from eegprep.functions.studyfunc._study_utils import store_consistency, sync_study_datasets
 from eegprep.functions.studyfunc.std_makedesign import std_makedesign
 
@@ -32,7 +32,6 @@ def std_checkset(
     elif study.get("design") and not study.get("currentdesign"):
         study["currentdesign"] = 1
     _prune_removed_design_subjects(study)
-    _reset_out_of_range_clusters(study)
     study = store_consistency(study, datasets)
     for i, name_i, j, name_j, shared in shared_cluster_components(study):
         dataset, component = shared[0]
@@ -84,21 +83,6 @@ def _prune_removed_design_subjects(study: dict[str, Any]) -> None:
         if any(str(item) not in allowed for item in values):
             logger.warning("Fixing STUDY design to account for removed subjects")
             cases["value"] = [item for item in values if str(item) in allowed]
-
-
-def _reset_out_of_range_clusters(study: dict[str, Any]) -> None:
-    dataset_count = len(study.get("datasetinfo") or [])
-    if not dataset_count:
-        return
-    clusters = study.get("cluster")
-    if isinstance(clusters, dict):
-        clusters = [clusters]
-    if not isinstance(clusters, list) or not clusters or not isinstance(clusters[0], dict):
-        return
-    parent_sets = sets_array(clusters[0].get("sets"))
-    if parent_sets.size and float(np.nanmax(parent_sets)) > dataset_count:
-        logger.warning("Some datasets had been removed from the STUDY, clusters have been reinitialized")
-        study["cluster"] = [{**clusters[0], "sets": [], "comps": [], "child": []}]
 
 
 __all__ = ["std_checkdatasetinfo", "std_checkset"]

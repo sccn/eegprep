@@ -142,7 +142,7 @@ def std_readtopo(
     cluster = clusters_list[cluster_index - 1]
     source = clusters_list[0] if cluster_index > 1 else cluster
     if "topodata" not in source:
-        raise ValueError("component scalp topographies have not been precomputed")
+        raise ValueError("component scalp topographies have not been precomputed. Run std_precomp first.")
     aligned = align_component_cache(study, source, np.asarray(source["topodata"], dtype=float), "scalp topography")
     data = aligned.data
     if cluster_index > 1:
@@ -351,7 +351,7 @@ def _parent_cluster_requested(clusters: Any) -> bool:
 def _data_array(group: dict[str, Any], measure: str) -> np.ndarray:
     field = MEASURE_DATA_FIELDS[measure]
     if field not in group:
-        raise ValueError(f"{measure.upper()} measures have not been precomputed")
+        raise ValueError(f"{measure.upper()} measures have not been precomputed. Run std_precomp first.")
     return np.asarray(group[field], dtype=float)
 
 

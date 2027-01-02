@@ -703,6 +703,17 @@ preclustering row. ``algorithm="kmeans"`` numbers ``Cls k`` from centroid
 ``k`` of the lowest-SSE seeded start. The same ``random_state`` reproduces
 the ``kmeans`` numbering.
 
+Removing a dataset with ``pop_delset``, the menu or a direct ``ALLEEG`` edit
+changes the dataset numbers that the clusters use. Run
+``STUDY, ALLEEG = std_checkset(STUDY, ALLEEG)`` before you read stored measures,
+because ``std_readerp``, ``std_readtopo`` and the other readers still return the
+removed dataset until then. The call empties the parent cluster, removes the
+child clusters, clears ``STUDY["etc"]["preclust"]`` and logs a warning. Clustering
+functions such as ``std_mergeclust`` do the same before they start. Stored
+component measures are kept. Precluster and cluster again, or use
+``std_substudy`` or ``std_rmdat`` instead to keep the clusters with new dataset
+numbers.
+
 DIPFIT Source Localization
 ==========================
 

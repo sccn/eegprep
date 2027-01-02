@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from matplotlib import pyplot as plt
 
+from eegprep.functions.adminfunc.pop_delset import pop_delset
 from eegprep.functions.guifunc.spec import controls_by_tag
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.miscfunc.kmeans_st import kmeans_st
@@ -1030,6 +1031,65 @@ def test_std_topoplot_matches_eeglab_cluster_polarity(polarity):
     signed = np.asarray(alleeg[0]["icawinv"])[:, :count].T * np.asarray(polarity)[:, None]
     np.testing.assert_array_equal(cluster["topoall"], signed)
     np.testing.assert_allclose(cluster["topo"], signed.mean(axis=0))
+
+
+@pytest.mark.parametrize("removed", [1, 3])
+@pytest.mark.parametrize("emptied_slot", [True, False])
+def test_removing_a_dataset_resets_the_clusters(removed, emptied_slot, caplog):
+    study, alleeg = pop_study(None, [_ica_eeg("s1"), _ica_eeg("s2", 4.0), _ica_eeg("s3", 8.0)], name="Clusters")
+    study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 2, "norm": 1, "weight": 1}])
+    study = std_createclust(study, alleeg, clusterind=[1, 1, 2, 1, 2, 2, 1, 2, 2])
+    if emptied_slot:
+        alleeg, _ = pop_delset(alleeg, removed)
+    else:
+        del alleeg[removed - 1]
+
+    with caplog.at_level(logging.WARNING):
+        study, alleeg = std_checkset(study, alleeg)
+        study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+
+    assert [cluster["name"] for cluster in study["cluster"]] == ["ParentCluster"]
+    assert study["cluster"][0]["sets"] == [[1, 1, 1, 2, 2, 2]]
+    assert study["cluster"][0]["comps"] == [1, 2, 3, 1, 2, 3]
+    assert "preclust" not in study["etc"]
+    assert caplog.text.count("clusters have been reinitialized") == 1
+
+
+@pytest.mark.parametrize("shape", [(1, 3), (3, 1)])
+def test_removing_a_dataset_resets_clusters_in_a_matrix(shape):
+    study, alleeg = pop_study(None, [_ica_eeg("s1"), _ica_eeg("s2", 4.0), _ica_eeg("s3", 8.0)], name="Clusters")
+    study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 2, "norm": 1, "weight": 1}])
+    study = std_createclust(study, alleeg, clusterind=[1, 1, 2, 1, 2, 2, 1, 2, 2])
+    study["cluster"] = np.asarray(study["cluster"], dtype=object).reshape(shape)
+    del alleeg[0]
+
+    study, alleeg = std_checkset(study, alleeg)
+    study, alleeg = std_precomp(study, alleeg, "components", scalp="on", allcomps="on")
+
+    assert [cluster["name"] for cluster in study["cluster"]] == ["ParentCluster"]
+    assert study["cluster"][0]["sets"] == [[1, 1, 1, 2, 2, 2]]
+
+
+@pytest.mark.parametrize("emptied_slot", [True, False])
+def test_clusters_never_use_old_dataset_numbers(emptied_slot):
+    study, alleeg = pop_study(None, [_ica_eeg("s1"), _ica_eeg("s2", 4.0), _ica_eeg("s3", 8.0)], name="Clusters")
+    study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 2, "norm": 1, "weight": 1}])
+    study = std_createclust(study, alleeg, clusterind=[1, 1, 2, 1, 2, 2, 1, 2, 2])
+
+    def without(removed):
+        if emptied_slot:
+            return pop_delset(alleeg, removed)[0]
+        return [eeg for number, eeg in enumerate(alleeg, start=1) if number != removed]
+
+    with pytest.raises(ValueError):
+        std_mergeclust(study, without(1), [2, 3])
+
+    for cluster in study["cluster"]:
+        keep = np.asarray(cluster["sets"])[0] < 3
+        cluster["sets"] = np.asarray(cluster["sets"])[:, keep].tolist()
+        cluster["comps"] = np.asarray(cluster["comps"])[keep].tolist()
+    assert [cluster["name"] for cluster in std_checkset(study, without(1))[0]["cluster"]] == ["ParentCluster"]
+    assert std_checkset(study, without(3))[0]["cluster"] == study["cluster"]
 
 
 def test_std_topoplot_selection_keeps_cluster_polarity():
