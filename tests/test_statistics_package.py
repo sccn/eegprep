@@ -236,6 +236,75 @@ def test_unpaired_anova_preserves_nearly_constant_complex_precision(case_id, gro
     npt.assert_allclose(result.pvalue, [0.05715722641719018], rtol=1e-12, atol=0)
 
 
+@pytest.mark.parametrize("counts", [((6, 8, 11), (13, 12, 10)), ((8, 11, 6), (12, 10, 13)), ((13, 12, 10), (6, 8, 11))])
+def test_statcond_unpaired_unequal_cells_type_iii(counts):
+    grid = [[np.arange(1, n + 1, dtype=np.float32) for n in row] for row in counts]
+    result = statcond(grid, paired="off")
+
+    # EEGLAB PR 1270, in Python effect order.
+    expected_f = [3.63965613215129, 0.108241252550884, 1.80493631942544]
+    npt.assert_allclose(list(result.stat), expected_f, rtol=1e-12)
+    assert list(result.df) == [(1, 54), (2, 54), (2, 54)]
+    npt.assert_allclose(list(result.pvalue), [0.0617420323677914, 0.897605277562519, 0.174266860500352], rtol=1e-12)
+    npt.assert_allclose([cell.item() for cell in result.matlab_stat.flat], expected_f, rtol=1e-12)
+
+
+def test_anova2_unequal_cells_preserve_feature_axes():
+    rng = np.random.default_rng(1650)
+    grid = [[rng.normal(size=(3 + 4 * i + j, 4, 5)) for j in range(4)] for i in range(3)]
+    result = anova2_cell(grid, axis=0)
+    for i, j in np.ndindex(4, 5):
+        point = anova2_cell([[cell[:, i, j] for cell in row] for row in grid])
+        npt.assert_allclose([effect[i, j] for effect in result.as_effects()], list(point.as_effects()), rtol=1e-12)
+
+    grid[0][0] = grid[0][0][:, :1, :]
+    with pytest.raises(ValueError, match="feature shape"):
+        anova2_cell(grid, axis=0)
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
+def test_unequal_two_way_anova_keeps_the_digits_of_nearly_constant_cells(order):
+    # Adapted from check_statcond_unequal_groups.m in EEGLAB.
+    eps = np.finfo(float).eps
+    levels = [-9.0, 0, 9], [-6.0, 3, 3, 3, 12], [-2.0, 6, 6, 6, 6, 6, 14]
+    integers = [[np.array(levels[i]) for i in order]] * 2
+    expected = statcond(integers, paired="off", verbose="off")
+    for phase in (1, 1j):
+        near = [[phase * (1 + eps * cell) for cell in row] for row in integers]
+        result = statcond(near, paired="off", verbose="off")
+        npt.assert_allclose(list(result.stat), list(expected.stat), rtol=1e-12, atol=1e-12)
+
+    # Both rows hold the same three means, so only the row effect is null.
+    first = [np.full(6, 0.1), np.full(8, 0.4), np.full(11, 1e-17)]
+    second = [np.full(13, 0.4), np.full(12, 1e-17), np.full(10, 0.1)]
+    second[1][1:3] += np.array([-1, 1]) * np.spacing(1e-17)
+    result = statcond([[row[i] for i in order] for row in (first, second)], paired="off", alpha=0.05, verbose="off")
+    assert (result.stat.rows, result.pvalue.rows) == (0, 1)
+    assert list(result.mask) == [False, True, True]
+
+
+def test_statcond_unpaired_single_observation():
+    groups = [np.array([3]), np.arange(1, 13), np.arange(1, 18)]
+    result = statcond(groups, paired="off")
+    assert result.df == (2, 27)
+    npt.assert_allclose(result.stat, 1.66116152450091, rtol=1e-12)
+
+    grid = [groups[:2], [groups[2], np.arange(1, 6)]]
+    perm = statcond(grid, paired="off", method="perm", naccu=12, rng=1650)
+    assert np.isfinite(list(perm.stat)).all()
+    assert np.isfinite(list(perm.pvalue)).all()
+
+    single = groups[0]
+    with pytest.raises(ValueError):
+        statcond(groups[:2], paired="off")
+    with pytest.raises(ValueError):
+        statcond([single] * 3, paired="off")
+    with pytest.raises(ValueError):
+        statcond([[single, single], [single, single]], paired="off")
+    with pytest.raises(ValueError):
+        statcond([[np.array([]), groups[1]], grid[1]], paired="off")
+
+
 def test_statcond_arraycomp_off_streams_the_same_seeded_statistics():
     rng = np.random.default_rng(30)
     data = [rng.normal(size=(3, 8)), rng.normal(size=(3, 8))]

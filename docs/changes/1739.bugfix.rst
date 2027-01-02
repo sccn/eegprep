@@ -1,0 +1,4 @@
+Unpaired two-way ANOVA now uses Type III sums of squares for unequal cell
+sizes. STUDY plots can report interaction statistics for unequal groups.
+Unpaired one-way and two-way ANOVAs also accept a single observation in a
+cell when residual degrees of freedom remain.
