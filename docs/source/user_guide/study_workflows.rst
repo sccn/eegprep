@@ -255,7 +255,7 @@ With ``savetrials='on'`` the stored trials are these epochs. The spectrum of a
 continuous dataset stored by an earlier version of EEGPrep was a Welch estimate
 over the whole recording: recompute it with ``recompute='on'``.
 
-Set the ERSP units in ``erspparams``. The default, ``scale="log"``, reports
+Set the units of ERSP plots in ``erspparams``. The default, ``scale="log"``, reports
 decibels. Use ``scale="abs"`` for a linear power ratio to baseline, or
 ``basenorm="on"`` for signed z scores. With ``trialbase="on"``, each trial
 uses its own baseline and the average needs no second correction. With
@@ -285,13 +285,10 @@ to store trial counts and ITC phase.
 
 When a cluster plot pools datasets or selects trials within a dataset,
 a missing ITC value in any contributing trial leaves that frequency and
-time bin missing. For ERSP, use ``scale="log"`` and ``basenorm="off"``.
-The default ``trialbase="off"`` uses a shared baseline for the cell and
-is required when pooling whole datasets. Designs that select trials
-also support ``trialbase="on"`` with ``savetrials="on"``. Each selected
-trial then uses its own baseline before averaging.
-These plots raise an error for ``trialbase="full"``, ``scale="abs"`` or
-``basenorm="on"`` when pooling ERSP or selecting trials.
+time bin missing. ERSP is pooled in linear power, weighted by trial count.
+The plot then applies the baseline and the scale to the pooled cell, so every
+``scale``, ``basenorm`` and ``trialbase`` setting works. Designs that select
+trials need ``savetrials="on"``.
 
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
@@ -376,6 +373,54 @@ dialog and leaves the dialog open so you can inspect several channels or
 measures one after another. **Ok** closes the window and records one
 ``pop_chanplot`` history line for each plot you opened, while **Cancel** records
 no history and leaves open figures on screen.
+
+ERSP units and baselines
+------------------------
+
+``std_readdata(..., datatype="ersp")`` and ``std_readersp`` return **linear power**
+by default for channels and components. Component preclustering uses the
+reader values.
+To get decibels without drawing a figure, call
+``std_erspplot(STUDY, ALLEEG, channels=["Pz"], noplot="on")``.
+
+The plot averages the selected trials in each design cell. For each
+frequency, the default baseline is the mean power at the selected times
+before 0 ms. The plot returns ``10 * log10(power / baseline)``. Channels and cases
+stay separate. Statistics use the same values as the plot.
+
+With ``subbaseline="on"``, EEGPrep averages each subject's available
+cell baselines across both design factors before taking the logarithm.
+For example, a subject with two conditions in each of two sessions
+shares one baseline across all four cells. A subject in just one cell
+keeps that cell's baseline. For components, EEGPrep matches both the
+subject and the component number.
+
+Different subjects never share a baseline, also when groups are compared,
+and missing observations stay out of the plot.
+
+Set ``erspparams={"baseline": [-500, -100]}`` in ``std_precomp`` to use a
+specific interval in milliseconds. With ``baseline`` set to ``np.nan``, the
+plot returns ``10 * log10(power)`` without dividing by a baseline.
+Neither setting changes the default linear reader output.
+
+With ``basenorm="on"``, the plot returns signed z-scores when baseline
+correction is active. It skips the logarithm. By default the plot
+standardizes the trial mean. If you also set ``trialbase="on"``,
+``std_precomp`` standardizes each trial over its baseline instead.
+With ``trialbase="full"``, it standardizes each trial over the full epoch
+and the plot standardizes the mean over the selected baseline. Both trial
+modes change the reader values to averages of trial z-scores, or averages
+of power ratios if ``basenorm="off"``.
+
+With ``trialbase`` set to ``"on"`` or ``"full"``, a ``timerange`` in a reader
+or plot, or a ``timewindow`` in ``std_preclust``, is applied before each trial
+is normalized. Only the selected times count. If none of them is before 0 ms,
+the default baseline is all of them. ``std_precomp`` keeps the trials of these
+modes in the cache for this, even with ``savetrials="off"``.
+
+For caches with missing or inconsistent units, rerun ``std_precomp`` with
+``ersp="on", recompute="on"`` and your original settings. Older dB caches
+cannot be read or used for preclustering until you recompute them.
 
 Channel scalp maps
 ------------------
@@ -560,11 +605,11 @@ each trial's power to decibels before averaging. With ``logtrials="off"``
 decibels. In both cases, ``specdatatrials`` stores linear power (spectral
 density for ``'psd'``, squared FFT magnitude for ``'fft'``).
 
-``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials``
-stores power ratios, signed z scores or raw power, depending on the baseline
-settings. EEGPrep averages these values before any conversion to decibels.
-ITC uses circular averaging of the phases in ``itcdatatrials``,
-stored in radians. These EEGPrep-owned cache fields remain
+``erpdatatrials`` stores baseline-corrected amplitudes. ``erspdatatrials`` stores
+linear power before any baseline. EEGPrep normalizes these trials if ``trialbase``
+asks for it, then averages them in each cell before the plot applies the baseline
+and the scale. ITC uses circular averaging of the phases in
+``itcdatatrials``, stored in radians. These EEGPrep-owned cache fields remain
 independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.

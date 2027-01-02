@@ -16,14 +16,17 @@ from eegprep.functions.studyfunc._study_utils import (
     all_channels_requested,
     axis_position,
     channel_groups_holding,
+    ersp_trials_in_range,
     component_dataset_axis as _shared_component_dataset_axis,
     component_measure_axis as _shared_component_measure_axis,
     dataset_identities,
     ensure_study,
     pac_dataset_identities,
+    normalizes_ersp_trials,
     pac_request,
     range_mask,
     stored_dataset_positions,
+    valid_ersp_units,
 )
 
 
@@ -43,6 +46,11 @@ def std_readdata(
     **kwargs: Any,
 ) -> tuple[dict[str, Any], list[np.ndarray], np.ndarray, np.ndarray]:
     """Read precomputed STUDY measures from EEGPrep's in-memory cache.
+
+    ERSP values are linear power by default. Trial normalization returns
+    power ratios or z-scores, computed over the times in ``timerange``. Use ``std_erspplot(..., noplot="on")`` for
+    the plotted values. Recompute older ERSP caches
+    with ``std_precomp`` before reading them.
 
     For ``datatype='erpim'``, the axes are times in ms and image line numbers.
     Smoothed sort values remain in the channel or cluster's ``erpimevents``.
@@ -69,7 +77,7 @@ def std_readdata(
                 )
         data = []
         for group in groups:
-            raw = _data_array(group, measure)
+            raw = _data_array(group, measure, timerange)
             positions = stored_dataset_positions(study, group, measure.upper(), expected_rows=raw.shape[0])
             data.append(
                 _slice_measure_data(
@@ -89,7 +97,7 @@ def std_readdata(
         clusters_list = cluster_list(study)
         cluster = clusters_list[cluster_index - 1]
         source = clusters_list[0] if cluster_index > 1 else cluster
-        aligned = align_component_cache(study, source, _data_array(source, measure), measure.upper())
+        aligned = align_component_cache(study, source, _data_array(source, measure, timerange), measure.upper())
         data = aligned.data
         if cluster_index > 1 and _subject_values(subject):
             raise ValueError("subject filter requires a parent component cache with a dataset axis")
@@ -117,7 +125,7 @@ def std_readspec(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]] | None = No
 
 
 def std_readersp(STUDY: dict[str, Any], ALLEEG: list[dict[str, Any]] | None = None, **kwargs: Any):
-    """Read cached STUDY ERSP measures."""
+    """Read ERSP power or trial-normalized values before the cell baseline."""
     return std_readdata(STUDY, ALLEEG, datatype="ersp", **kwargs)
 
 
@@ -348,11 +356,27 @@ def _parent_cluster_requested(clusters: Any) -> bool:
     return clusters is None or (isinstance(clusters, str) and clusters in {"", "components"})
 
 
-def _data_array(group: dict[str, Any], measure: str) -> np.ndarray:
+def _data_array(group: dict[str, Any], measure: str, timerange: Any = None) -> np.ndarray:
+    """Return a stored measure. ERSP with trial normalization is only valid inside ``timerange``, and NaN outside."""
     field = MEASURE_DATA_FIELDS[measure]
     if field not in group:
         raise ValueError(f"{measure.upper()} measures have not been precomputed")
-    return np.asarray(group[field], dtype=float)
+    if measure == "ersp" and not valid_ersp_units(group):
+        raise ValueError("Unknown ERSP units. Run std_precomp with ersp='on' to recompute the cache.")
+    values = np.asarray(group[field], dtype=float)
+    if measure != "ersp" or not normalizes_ersp_trials(group["measureinfo"]["ersp"]):
+        return values
+    mask = _range_mask(_x_axis(group, measure), timerange)
+    if np.all(mask):
+        return values
+    averages = np.full_like(values, np.nan)
+    for index in np.ndindex(values.shape[:-2]):
+        trials = group["erspdatatrials"][index[0]]
+        if len(index) == 2:
+            trials = trials[index[1]]
+        if trials is not None:
+            averages[index][:, mask] = np.mean(ersp_trials_in_range(trials, group, timerange), axis=-1)
+    return averages
 
 
 def _slice_measure_data(

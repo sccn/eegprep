@@ -230,6 +230,50 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
                 np.testing.assert_array_equal(actual, expected_values)
 
 
+@pytest.mark.parametrize("common", ["off", "on"])
+def test_ersp_baseline_follows_trial_selection_per_subject_and_channel(common):
+    study, alleeg = _trial_factor_study()
+    params = {"cycles": 0, "nfreqs": 4, "timesout": 5, "baseline": [250, 500]}
+    study, alleeg = std_precomp(study, alleeg, [1, 2], ersp="on", savetrials="on", erspparams=params)
+    study, alleeg = std_precomp(study, alleeg, [1, 2], spec="on")
+    _, cells, times, *_ = std_erspplot(study, alleeg, channels=[1, 2], subbaseline=common, noplot="on")
+    trials = np.stack([group["erspdatatrials"] for group in study["changrp"]])
+    for cache, channel_trials in zip(study["changrp"], trials, strict=True):
+        np.testing.assert_allclose(channel_trials.mean(axis=-1), cache["erspdata"], atol=1e-12)
+    selected = (times >= 250) & (times <= 500)
+    for group in range(2):
+        values = trials[:, 2 * group : 2 * group + 2]
+        power = np.stack([values[..., index::2].mean(axis=-1) for index in range(2)])
+        base = power[..., selected].mean(axis=-1, keepdims=True)
+        if common == "on":
+            base = base.mean(axis=0, keepdims=True)
+        expected = 10 * np.log10(power / base)
+        for condition in range(2):
+            np.testing.assert_allclose(cells[condition][group], expected[condition].transpose(2, 3, 0, 1), atol=1e-12)
+
+
+@pytest.mark.parametrize("savetrials", ["off", "on"])
+@pytest.mark.parametrize("trialbase", ["on", "full"])
+@pytest.mark.parametrize("target", [[1, 2], "components"], ids=["channels", "cluster"])
+def test_ersp_time_range_precedes_trial_normalization_in_trial_factor_cells(target, trialbase, savetrials):
+    window = [328.125, 421.875, 500, 578.125, 671.875]
+    grids = ({"timesout": [250, *window, 750]}, {"timesout": window})
+    results = []
+    for grid in grids:
+        params = {"cycles": 0, "nfreqs": 4, "baseline": [240, 510], "trialbase": trialbase, **grid}
+        study, alleeg = std_precomp(*_trial_factor_study(), target, ersp="on", savetrials=savetrials, erspparams=params)
+        selection = {"channels": target}
+        if target == "components":
+            study["cluster"].append({"name": "IC1", "sets": [[1, 2, 3, 4]], "comps": [1, 1, 1, 1], "child": []})
+            selection = {"clusters": 2}
+        _, cells, times, *_ = std_erspplot(study, alleeg, timerange=[300, 700], noplot="on", **selection)
+        results.append((times, cells))
+    (cropped_times, cropped), (only_times, only) = results
+    np.testing.assert_array_equal(cropped_times, window)
+    np.testing.assert_array_equal(only_times, window)
+    np.testing.assert_allclose(cropped, only, atol=1e-11)
+
+
 def _pooled_study(split, factor, savetrials, **params):
     eeg = pop_loadset(str(Path(__file__).parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
     datasets = []
@@ -274,21 +318,25 @@ def test_pooled_channel_cells_match_unsplit_recording(double_precision, savetria
     np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
 
 
-@pytest.mark.parametrize("field", ["ntrials", "erspparams", "erspmean"])
+@pytest.mark.parametrize("field", ["ntrials", "ersp"])
 def test_pooled_ersp_requires_current_cache(field):
     study, alleeg = _pooled_study(True, "", "off", basenorm="on")
     cache = study["changrp"][0]
-    (cache if field == "erspmean" else cache["measureinfo"]).pop(field, None)
-    with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
+    del cache["measureinfo"][field]
+    with pytest.raises(ValueError, match="std_precomp.*recompute"):
         std_erspplot(study, alleeg, channels=["Cz"], noplot="on")
 
 
-def test_pooled_ersp_omits_missing_power_and_its_baseline():
+def test_pooled_ersp_omits_missing_power():
     study, alleeg = _pooled_study(True, "", "off")
     cache = study["changrp"][0]
+    first, second = np.asarray(cache["erspdata"])
     cache["erspdata"][0][0][0] = np.nan
+    pooled = (4 * first + 5 * second) / 9
+    pooled[0, 0] = second[0, 0]
+    base = pooled[:, np.asarray(cache["ersptimes"]) < 0].mean(axis=1, keepdims=True)
     cells = std_erspplot(study, alleeg, channels=["Cz"], noplot="on")[1]
-    np.testing.assert_allclose(cells[0][0, 0, 0], cache["erspdata"][1][0][0], rtol=0, atol=1e-12)
+    np.testing.assert_allclose(cells[0][..., 0], 10 * np.log10(pooled / base), rtol=0, atol=1e-12)
 
 
 @pytest.mark.parametrize("component", [False, True], ids=["channel", "cluster"])

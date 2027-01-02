@@ -32,8 +32,10 @@ from eegprep.functions.studyfunc._study_utils import (
 )
 from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS
-from eegprep.functions.studyfunc.std_readdata import std_readdata
+from eegprep.functions.studyfunc.std_precomp import _power_to_db
+from eegprep.functions.studyfunc.std_readdata import _channel_groups, std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
+from eegprep.functions.timefreqfunc.newtimefbaseln import _newtimefbaseln_list
 
 
 logger = logging.getLogger(__name__)
@@ -142,12 +144,20 @@ def std_measureplot(
         components=components,
         design=design,
         subject=subject,
+        # EEGLAB cuts ERSP trials in time before it normalizes them.
+        timerange=timerange if datatype == "ersp" else None,
     )
     channel_names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype]) if channels is not None else None
     grouped = [_apply_group_ranges(item, datatype, x_axis, y_axis, timerange, freqrange) for item in grouped]
     x_axis = _axis_subset(x_axis, timerange if datatype != "spec" else freqrange)
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
+
+    if datatype == "ersp":
+        caches = _channel_groups(study, channel_names) if channel_names else [cluster_list(study)[0]]
+        settings = [cache["measureinfo"]["ersp"] for cache in caches]
+        for item in grouped:
+            _convert_ersp_cells(item, x_axis, settings, common=is_on(parameters.get("subbaseline", "off")))
 
     stats_config = _statistics_config(study, statistic_options, design=design)
     _disable_unsupported_statistics(
@@ -232,6 +242,59 @@ def std_measureplot(
     )
 
 
+def _ersp_plot_values(
+    powers: list[np.ndarray], times: np.ndarray, params: dict[str, Any], *, common: bool = False
+) -> list[np.ndarray]:
+    # newtimefbaseln expects time on the penultimate axis, with cases kept separate.
+    baseline = params.get("baseline", 0)
+    trialbase = str(params.get("trialbase", "off")).lower()
+    basenorm = str(params.get("basenorm", "off")).lower()
+    corrected, _, _ = _newtimefbaseln_list(
+        powers,
+        times,
+        baseline=baseline,
+        trialbase=trialbase,
+        basenorm=basenorm,
+        powbase=None,
+        singletrials="off",
+        commonbase="on" if common else "off",
+    )
+    # std_erspplot.m zscorescale: a disabled baseline still permits trial normalization.
+    limits = np.asarray(baseline, dtype=float).ravel()
+    disabled = limits.size and np.isnan(limits[0])
+    zscored = basenorm == "on" and (trialbase != "off" or not disabled)
+    if zscored or str(params.get("scale", "log")).lower() != "log":
+        return corrected
+    return [_power_to_db(values) for values in corrected]
+
+
+def ersp_preview(power: np.ndarray, times: np.ndarray, params: dict[str, Any]) -> np.ndarray:
+    """Scale a channel or component preview with time on the last axis."""
+    return _ersp_plot_values([power[..., None]], times, params)[0][..., 0]
+
+
+def _convert_ersp_cells(
+    grouped: GroupedMeasure, times: np.ndarray, settings: list[dict[str, Any]], *, common: bool
+) -> None:
+    if common:
+        # Either design factor can vary within a subject, including session.
+        by_case: dict[str, list[np.ndarray]] = {}
+        for row, labels in zip(grouped.cells, grouped.cases, strict=True):
+            for cell, cases in zip(row, labels, strict=True):
+                for index, label in enumerate(cases):
+                    by_case.setdefault(label, []).append(cell[..., index : index + 1])
+        batches = list(by_case.values())
+    else:
+        batches = [[cell] for row in grouped.cells for cell in row if cell.size]
+
+    for batch in batches:
+        for channel, params in enumerate(settings):
+            powers = [cell if cell.ndim == 3 else cell[:, :, channel, :] for cell in batch]
+            plotted = _ersp_plot_values(powers, times, params, common=common)
+            for power, values in zip(powers, plotted, strict=True):
+                power[...] = values
+
+
 def _plot_options(
     study: dict[str, Any], datatype: str, options: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -304,9 +367,12 @@ def _read_grouped(
     components: Any,
     design: int,
     subject: Any,
+    timerange: Any,
 ) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
     if channels is not None:
-        study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
+        study, raw, x_axis, y_axis = std_readdata(
+            study, alleeg, datatype=datatype, channels=channels, timerange=timerange
+        )
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
         cache_lookup = {
             str(group.get("name") or "").lower(): group
@@ -314,7 +380,9 @@ def _read_grouped(
             if isinstance(group, dict)
         }
         caches = [cache_lookup[name.lower()] for name in names]
-        grouped = group_channel_measures(study, raw, datatype, design=design, subject=subject, caches=caches)
+        grouped = group_channel_measures(
+            study, raw, datatype, design=design, subject=subject, caches=caches, timerange=timerange
+        )
         return study, [grouped], x_axis, y_axis, [", ".join(names)]
 
     cluster_indices = _cluster_indices(study, clusters)
@@ -329,6 +397,7 @@ def _read_grouped(
             datatype=datatype,
             clusters=1 if datatype in {"ersp", "itc"} else cluster_index,
             components=None,
+            timerange=timerange,
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
         y_axis = _shared_axis(y_axis, current_y, "frequency")
@@ -341,6 +410,7 @@ def _read_grouped(
                 components=components,
                 design=design,
                 subject=subject,
+                timerange=timerange,
             )
         )
         target_titles.append(str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))

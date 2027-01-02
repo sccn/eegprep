@@ -9,18 +9,12 @@ import numpy as np
 
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
-from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
-from eegprep.functions.studyfunc.std_precomp import (
-    _ersp_scale,
-    _power_to_db,
-    _raw_power,
-    _session_key,
-    _trial_average_db,
-    ersp_average,
-    needs_ersp_mean,
+from eegprep.functions.studyfunc._study_utils import (
+    align_component_cache,
+    ersp_trials_in_range,
+    stored_dataset_positions,
 )
-from eegprep.functions.timefreqfunc.newtimef import _power_to_output
-from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
+from eegprep.functions.studyfunc.std_precomp import _session_key, _trial_average_db
 
 
 @dataclass(frozen=True)
@@ -47,8 +41,12 @@ def group_channel_measures(
     design: int,
     subject: Any = None,
     caches: list[dict[str, Any]] | None = None,
+    timerange: Any = None,
 ) -> GroupedMeasure:
-    """Combine selected channel caches and split their dataset axis by design."""
+    """Combine selected channel caches and split their dataset axis by design.
+
+    ``timerange`` is the one that ERSP ``data`` was read with.
+    """
     arrays = [np.asarray(values) for values in data]
     if not arrays:
         raise ValueError("No channel measure data were selected")
@@ -59,7 +57,7 @@ def group_channel_measures(
     if len(arrays) == 1:
         raw = raw[:, 0, ...]
     dataset_ids = np.arange(1, raw.shape[0] + 1, dtype=int)
-    trial_values, trialinfo = _channel_trial_cases(study, caches or [], datatype, raw.shape[0])
+    trial_values, trialinfo = _channel_trial_cases(study, caches or [], datatype, raw.shape[0], timerange)
     return _group_cases(
         study,
         raw,
@@ -84,8 +82,12 @@ def group_component_measures(
     design: int,
     subject: Any = None,
     source_cache: dict[str, Any] | None = None,
+    timerange: Any = None,
 ) -> GroupedMeasure:
-    """Split parent or child component measures by STUDY design cells."""
+    """Split parent or child component measures by STUDY design cells.
+
+    ``timerange`` is the one that ERSP ``data`` was read with.
+    """
     clusters = cluster_list(study)
     source = clusters[0]
     cache = source_cache or source
@@ -153,7 +155,7 @@ def group_component_measures(
         case_labels.append(_component_label(study, dataset, comp))
         position = (int(aligned.dataset_positions[row]), int(aligned.comp_positions[col]))
         positions.append(position)
-        trial_value, trial_rows = _component_trial_case(cache, datatype, *position)
+        trial_value, trial_rows = _component_trial_case(cache, datatype, *position, timerange)
         trial_values.append(trial_value)
         trialinfo.append(trial_rows)
     if not rows:
@@ -272,24 +274,8 @@ def _component_tf_mean(
     info = cache["measureinfo"]
     counts = info.get("ntrials", {}).get(datatype, [])
     missing = 'Pooling component measures requires current metadata. Rerun std_precomp with recompute="on".'
-    params = info.get("erspparams")
-    if datatype == "ersp":
-        if params is None:
-            raise ValueError(missing)
-        for key, default in (("scale", "log"), ("basenorm", "off")):
-            if str(params.get(key, default)).lower() != default:
-                raise ValueError(f'Pooling ERSP requires {key}="{default}". Rerun std_precomp with recompute="on".')
-        trialbase = str(params.get("trialbase", "off")).lower()
-        if trialbase != "off" and not (masked and trialbase == "on"):
-            raise ValueError('Pooling ERSP requires trialbase="off". Rerun std_precomp with recompute="on".')
-        baseline = params.get("baseline", 0)
-        limits = np.asarray(baseline, dtype=float).ravel()
-        # With trialbase on, each cached trial already has its own baseline correction.
-        normalize = trialbase == "off" and not (limits.size and np.isnan(limits[0]))
-
     values = []
     weights = []
-    references = []
     for pos, mask in members:
         row, col = positions[pos]
         if row >= len(info.get("ica_groups", [])) or row >= len(counts) or not counts[row]:
@@ -303,31 +289,15 @@ def _component_tf_mean(
             value = np.mean(np.exp(1j * selected), axis=-1) if datatype == "itc" else np.nanmean(selected, axis=-1)
         else:
             weights.append(counts[row])
+            value = raw[pos]
             if datatype == "itc":
                 if row >= len(cache.get("itcangle", [])):
                     raise ValueError(missing)
-                value = raw[pos] * np.exp(1j * np.asarray(cache["itcangle"][row][col]))
-            else:
-                value = 10.0 ** (raw[pos] / 10.0)
-        if datatype == "ersp" and normalize:
-            if row >= len(cache.get("erspbase", [])):
-                raise ValueError(missing)
-            # Undo each dataset's divisor before computing the cell baseline.
-            base = np.asarray(cache["erspbase"][row][col]).reshape(-1, 1)
-            reference = np.maximum(10.0 ** (base / 10.0), np.finfo(float).tiny)
-            value = value * reference
-            references.append(reference)
+                value = value * np.exp(1j * np.asarray(cache["itcangle"][row][col]))
         values.append(value)
     mean = np.average(values, axis=0, weights=weights)
-    if datatype == "itc":
-        return np.abs(mean)
-    if references:
-        if masked:
-            corrected, _, _ = newtimefbaseln(mean[..., None], cache["ersptimes"], baseline=baseline, singletrials="off")
-            mean = corrected[..., 0]
-        else:
-            mean /= np.average(references, axis=0, weights=weights)
-    return _power_to_db(mean)
+    # ERSP stays in linear power here. The plot applies the baseline of the pooled cell.
+    return np.abs(mean) if datatype == "itc" else mean
 
 
 def _case_selection(
@@ -373,13 +343,7 @@ def _aggregate_trials(values: np.ndarray, datatype: str, caches: list[dict[str, 
         return _trial_average_db(values, {"logtrials": next(iter(logtrials))})
     if datatype == "itc":
         return np.abs(np.nanmean(np.exp(1j * values), axis=-1))
-    mean = np.nanmean(values, axis=-1)
-    if datatype == "ersp":
-        scales = [_ersp_scale(cache["measureinfo"].get("erspparams", {})) for cache in caches]
-        if len(scales) == 1:
-            return _power_to_output(mean, scales[0])
-        return np.stack([_power_to_output(row, scale) for row, scale in zip(mean, scales, strict=True)])
-    return mean
+    return np.nanmean(values, axis=-1)
 
 
 def _subject_mean(
@@ -400,7 +364,7 @@ def _subject_mean(
         return raw[selections[0][0]]
     positions = [position for position, _ in selections]
     if not caches:
-        raise ValueError('Pooling ERSP requires current channel measures. Rerun std_precomp with recompute="on".')
+        raise ValueError('Pooling ERSP requires trial counts. Rerun std_precomp with recompute="on".')
     if len(caches) == 1:
         return _pool_stored(study, raw[positions], positions, caches[0])
     return np.stack(
@@ -409,33 +373,12 @@ def _subject_mean(
 
 
 def _pool_stored(study: dict[str, Any], values: np.ndarray, positions: list[int], cache: dict[str, Any]) -> np.ndarray:
-    info = cache["measureinfo"]
-    counts = info.get("ntrials", {}).get("ersp", [])
-    params = info.get("erspparams")
+    # The cache holds the mean power of the trials, so counts are enough. The plot applies the baseline afterwards.
+    counts = cache["measureinfo"].get("ntrials", {}).get("ersp", [])
     stored = stored_dataset_positions(study, cache, "ERSP")[positions]
-    error = 'Pooling ERSP requires current channel measures. Rerun std_precomp with recompute="on".'
-    if not params or not {"baseline", "scale", "basenorm", "trialbase"}.issubset(params):
-        raise ValueError(error)
     if any(i >= len(counts) or not counts[i] for i in stored):
-        raise ValueError(error)
-    weights = [counts[i] for i in stored]
-    if needs_ersp_mean(params):
-        if max(stored) >= len(cache.get("erspmean", [])):
-            raise ValueError(error)
-        power = np.asarray([cache["erspmean"][i] for i in stored])
-        power[np.isnan(values)] = np.nan
-        return ersp_average(_weighted_mean(power, weights), cache["ersptimes"], params)
-
-    # Recover default power and omit each missing bin from its baseline as well.
-    if max(stored) >= len(cache.get("erspbase", [])):
-        raise ValueError(error)
-    if _raw_power(params):
-        return _power_to_output(_weighted_mean(10.0 ** (values / 10.0), weights), "log")
-    base = np.asarray([cache["erspbase"][i] for i in stored]).reshape(len(stored), -1, 1)
-    base = np.maximum(base, 10.0 * np.log10(np.finfo(float).tiny))
-    power = 10.0 ** ((values + base) / 10.0)
-    reference = np.where(np.isnan(power), np.nan, 10.0 ** (base / 10.0))
-    return _power_to_output(_weighted_mean(power, weights) / _weighted_mean(reference, weights), "log")
+        raise ValueError('Pooling ERSP requires trial counts. Rerun std_precomp with recompute="on".')
+    return _weighted_mean(values, [counts[i] for i in stored])
 
 
 def _weighted_mean(values: np.ndarray, weights: list[int]) -> np.ndarray:
@@ -444,7 +387,7 @@ def _weighted_mean(values: np.ndarray, weights: list[int]) -> np.ndarray:
 
 
 def _channel_trial_cases(
-    study: dict[str, Any], caches: list[dict[str, Any]], datatype: str, dataset_count: int
+    study: dict[str, Any], caches: list[dict[str, Any]], datatype: str, dataset_count: int, timerange: Any
 ) -> tuple[list[np.ndarray | None], list[list[dict[str, Any]]]]:
     field = _trial_field(datatype)
     info_field = _trialinfo_field(datatype)
@@ -465,7 +408,7 @@ def _channel_trial_cases(
                 channel_trials = []
                 break
             stored_position = int(positions[current_position])
-            channel_trials.append(np.asarray(stored[stored_position], dtype=float))
+            channel_trials.append(_trial_array(stored[stored_position], cache, datatype, timerange))
             cached_rows = cache.get(info_field)
             if isinstance(cached_rows, list) and stored_position < len(cached_rows):
                 rows = [row for row in cached_rows[stored_position] if isinstance(row, dict)]
@@ -481,19 +424,25 @@ def _channel_trial_cases(
 
 
 def _component_trial_case(
-    source: dict[str, Any], datatype: str, dataset_position: int, component_position: int
+    source: dict[str, Any], datatype: str, dataset_position: int, component_position: int, timerange: Any
 ) -> tuple[np.ndarray | None, list[dict[str, Any]]]:
     stored = source.get(_trial_field(datatype))
     value = None
     if isinstance(stored, list) and dataset_position < len(stored):
         dataset = stored[dataset_position]
         if isinstance(dataset, list) and component_position < len(dataset) and dataset[component_position] is not None:
-            value = np.asarray(dataset[component_position], dtype=float)
+            value = _trial_array(dataset[component_position], source, datatype, timerange)
     stored_rows = source.get(_trialinfo_field(datatype))
     rows = []
     if isinstance(stored_rows, list) and dataset_position < len(stored_rows):
         rows = [row for row in stored_rows[dataset_position] if isinstance(row, dict)]
     return value, rows
+
+
+def _trial_array(trials: Any, cache: dict[str, Any], datatype: str, timerange: Any) -> np.ndarray:
+    if datatype == "ersp":
+        return ersp_trials_in_range(trials, cache, timerange)
+    return np.asarray(trials, dtype=float)
 
 
 def _trial_field(datatype: str) -> str:
