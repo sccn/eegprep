@@ -601,7 +601,8 @@ times differ from the requested endpoints. With two factors, the second
 factor appears first, as in ``ERP - Controls, A, 100ms``. Selecting
 ``subject="S1"`` for condition A gives ``S1 ERP, A, 100-200ms``. The title
 rounds fractional times for display, for example ``33.3333-66.6667ms``
-for ``topotime=[33.33333, 66.66667]``.
+for ``topotime=[33.33333, 66.66667]``. A level that merges conditions A and B
+gives ``ERP - A & B, 100ms`` for ``topotime=100``.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using

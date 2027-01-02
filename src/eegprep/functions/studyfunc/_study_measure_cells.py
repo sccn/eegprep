@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.popfunc.plot_utils import numeric_vector
 from eegprep.functions.studyfunc._cluster_utils import cluster_list, sets_array
 from eegprep.functions.studyfunc._study_utils import align_component_cache, stored_dataset_positions
@@ -532,9 +533,12 @@ def _levels(variable: dict[str, Any]) -> list[tuple[str, Any]]:
 
 
 def _level_label(value: Any) -> str:
-    if isinstance(value, (list, tuple)):
-        return " + ".join(str(item) for item in value)
-    return str(value)
+    """Format a design level like ``value2str`` in EEGLAB's ``std_figtitle.m``."""
+    if not isinstance(value, (list, tuple)):
+        return _matlab_num2str(value)
+    if len(value) > 5:
+        value = [*value[:2], "..."]
+    return " & ".join(_matlab_num2str(item) for item in value)
 
 
 def _matches(actual: Any, level: Any) -> bool:
