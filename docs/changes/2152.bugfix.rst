@@ -1,0 +1,4 @@
+After filtering, ``pop_importbids`` now imports one format per EEG folder,
+preferring SET, then BrainVision, EDF and BDF. This prevents duplicate
+imports but can leave out recordings stored only in another format.
+A warning names those files and explains how to import them separately.
