@@ -7,7 +7,9 @@ from dataclasses import replace
 import logging
 from typing import Any
 
+from matplotlib.cm import ScalarMappable
 from matplotlib.collections import LineCollection
+from matplotlib.colors import ListedColormap, Normalize
 import matplotlib.pyplot as plt
 from matplotlib.ticker import ScalarFormatter
 import numpy as np
@@ -149,12 +151,20 @@ def std_measureplot(
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
 
+    topography = _topography_requested(parameters, datatype)
+    if topography:
+        if channels is None:
+            raise ValueError("topotime/topofreq scalp maps require channel measures")
+        grouped = [
+            _topography_cells(item, datatype, x_axis, y_axis, parameters.get("topotime"), parameters.get("topofreq"))
+            for item in grouped
+        ]
+
     stats_config = _statistics_config(study, statistic_options, design=design)
     maskdata = is_on(parameters.get("maskdata", "off"))
     effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
     if effect not in {"main", "marginal"}:
         raise ValueError("effect must be 'main' or 'marginal'")
-    topography = _topography_requested(parameters, datatype)
     averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
     statistics = []
     warned = False
@@ -173,8 +183,6 @@ def std_measureplot(
         else:
             result = std_stat(item.cells, stats_config, return_result=True)
         statistics.append(result)
-    if topography and channels is None:
-        raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
     if not is_on(noplot) and plotmode != "none":
         figure = _plot_grouped_measures(
@@ -188,9 +196,11 @@ def std_measureplot(
             topography=topography,
             maskdata=maskdata,
             effect=effect,
+            factor_labels=tuple(
+                str(variable.get("label") or default)
+                for variable, default in zip(_design_variables(study, design), ("condition", "group"))
+            ),
             channel_names=channel_names,
-            topotime=parameters.get("topotime"),
-            topofreq=parameters.get("topofreq"),
             plotconditions=plotconditions,
             plotgroups=plotgroups,
             averagemode=averagemode,
@@ -201,6 +211,7 @@ def std_measureplot(
             topoplotopt=topoplotopt,
             factor_count=len(_design_variables(study, design)),
             subject=subject,
+            topotime=parameters.get("topotime"),
         )
     output_data = grouped[-1].output()
     output_statistics = statistics[-1]
@@ -372,7 +383,7 @@ def _plot_grouped_measures(
     **options: Any,
 ) -> Any:
     if options.pop("topography"):
-        return _plot_channel_topographies(targets[0], datatype, x_axis, y_axis, statistics[0], alleeg, **options)
+        return _plot_channel_topographies(targets[0], datatype, statistics[0], alleeg, **options)
     if len(targets) > 1:
         return _plot_multiple_targets(targets, datatype, x_axis, y_axis, statistics, target_titles, **options)
     grouped = targets[0]
@@ -695,16 +706,15 @@ def _plot_multiple_targets(
 def _plot_channel_topographies(
     grouped: GroupedMeasure,
     datatype: str,
-    x_axis: np.ndarray,
-    y_axis: np.ndarray,
     statistics: StudyStatistics,
     alleeg: list[dict[str, Any]] | None,
     *,
+    effect: str,
+    factor_labels: tuple[str, ...],
     channel_names: list[str] | None,
     factor_count: int,
     subject: Any,
     topotime: Any,
-    topofreq: Any,
     caxis: Any,
     topoplotopt: Any,
     **_options: Any,
@@ -712,7 +722,7 @@ def _plot_channel_topographies(
     datasets = list(alleeg or [])
     if not datasets:
         raise ValueError("channel topographies require ALLEEG channel locations")
-    channel_count = _channel_count(grouped.cells[0][0], datatype)
+    channel_count = _channel_count(grouped.cells[0][0])
     if channel_names is None or len(channel_names) != channel_count:
         raise ValueError("channel topographies require names for every selected channel")
     available = {
@@ -728,9 +738,29 @@ def _plot_channel_topographies(
     limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     if limits.size and not (limits.size == 2 and np.isfinite(limits).all() and limits[0] < limits[1]):
         raise ValueError(f"scalp map color limits must be two finite increasing values, got {limits.tolist()}")
-    rows = len(grouped.conditions)
-    columns = len(grouped.groups)
-    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
+    nc, ng = len(grouped.conditions), len(grouped.groups)
+    cond_stats, group_stats, _ = statistics.output()
+    add_cond = nc > 1 and bool(cond_stats)
+    add_group = ng > 1 and bool(group_stats)
+    # std_chantopo.m lines 104 to 112: conditions run across columns when nc >= ng, counting levels with data.
+    present = np.array([[cell.shape[-1] > 0 for cell in row] for row in grouped.cells])
+    conditions_across = present.any(axis=1).sum() >= present.any(axis=0).sum()
+    rows, columns = nc + add_cond, ng + add_group
+    if conditions_across:
+        rows, columns = columns, rows
+    fig = plt.figure(figsize=(4 * columns, 3.8 * rows), layout="constrained")
+    # Half-cell steps center main effects between two maps without enlarging the head.
+    step = 2 if add_cond or add_group else 1
+    grid = fig.add_gridspec(step * rows, step * columns)
+
+    def add_map(row, col):
+        return fig.add_subplot(grid[row : row + step, col : col + step])
+
+    data_rows, data_columns = (ng, nc) if conditions_across else (nc, ng)
+    data_axes = [add_map(step * row, step * col) for row in range(data_rows) for col in range(data_columns)]
+    axes = np.asarray(data_axes).reshape(data_rows, data_columns)
+    if conditions_across:
+        axes = axes.T
     topo_kwargs = _topoplot_options(topoplotopt)
     show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
     images = []
@@ -739,9 +769,7 @@ def _plot_channel_topographies(
     subject_name = next(iter(subjects)) if len(subjects) == 1 else None
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
-            values = _topography_values(
-                grouped.cells[condition_index][group_index], datatype, x_axis, y_axis, topotime, topofreq
-            )
+            values = np.nanmean(grouped.cells[condition_index][group_index], axis=(0, -1))
             axis = axes[condition_index, group_index]
             finite = values[np.isfinite(values)]
             if finite.size:
@@ -757,14 +785,36 @@ def _plot_channel_topographies(
                 axis.set_title(_erp_topography_title(levels, topotime, subject_name))
             else:
                 axis.set_title(f"{condition} / {group}")
+    stat_axes = []
+    stat_images = []
+    panels = _topography_stat_panels(grouped, statistics, effect, factor_labels, add_cond, add_group)
+    for c, g, raw, title in panels:
+        axis = add_map(g, c) if conditions_across else add_map(c, g)
+        stat_axes.append(axis)
+        values = np.asarray(raw, dtype=float).ravel()
+        if statistics.alpha is not None:
+            topoplot(values, chanlocs, axes=axis, style="blank")
+        else:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                values = np.maximum(-np.log10(values), 0.0)
+            if np.isfinite(values).sum() >= 2:
+                topoplot(values, chanlocs, axes=axis, colorbar=False, **topo_kwargs)
+                for image in axis.images:
+                    image.set_clim(-3, 3)
+                    stat_images.append(image)
+            else:
+                axis.axis("off")
+        axis.set_title(title)
     if images:
         # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
         images[0].set_clim(limits if limits.size else (lower, upper))
         for image in images[1:]:
             image.set_norm(images[0].norm)
         if show_colorbar:
-            bar = fig.colorbar(images[0], ax=axes, shrink=0.7, aspect=30)
+            bar = fig.colorbar(images[0], ax=data_axes, shrink=0.7, aspect=30)
             bar.set_ticks(np.linspace(*images[0].get_clim(), 5))
+    if show_colorbar and stat_images:
+        _add_significance_colorbar(fig, stat_axes, topo_kwargs.get("colormap") or "turbo")
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
     return fig
@@ -778,31 +828,90 @@ def _erp_topography_title(levels: tuple[str, ...], topotime: Any, subject: str |
     return prefix + ", ".join([*reversed(levels), f"{window}ms"])
 
 
-def _channel_count(values: np.ndarray, datatype: str) -> int:
-    array = np.asarray(values)
-    expected = 3 if datatype in LINE_MEASURES else 4
-    if array.ndim != expected:
+def _topography_stat_panels(grouped, statistics, effect, factor_labels, add_cond, add_group):
+    nc, ng = len(grouped.conditions), len(grouped.groups)
+    cond, group, inter = statistics.output()
+    first = factor_labels[0] if factor_labels else "condition"
+    second = factor_labels[1] if len(factor_labels) > 1 else "group"
+    if effect == "main" and nc > 1 and ng > 1 and len(inter) >= 3:
+        if add_cond and np.size(inter[0]):
+            yield 2 * nc, ng - 1, inter[0], _stat_panel_title(first, statistics)
+        if add_group and np.size(inter[1]):
+            yield nc - 1, 2 * ng, inter[1], _stat_panel_title(second, statistics)
+        if add_cond and add_group and np.size(inter[2]):
+            yield 2 * nc, 2 * ng, inter[2], _stat_panel_title("Interaction", statistics)
+        return
+
+    if add_cond:
+        for g, label in enumerate(grouped.groups):
+            name = f"{first}, {label}" if effect == "marginal" and len(factor_labels) > 1 else first
+            yield 2 * nc, 2 * g, cond[g], _stat_panel_title(name, statistics)
+    if add_group:
+        for c, label in enumerate(grouped.conditions):
+            name = f"{second}, {label}" if effect == "marginal" and factor_labels else second
+            yield 2 * c, 2 * ng, group[c], _stat_panel_title(name, statistics)
+
+
+def _stat_panel_title(name: str, statistics: StudyStatistics) -> str:
+    alpha = statistics.alpha
+    label = "p-value"
+    if alpha is not None:
+        thresholds = (alpha,) if isinstance(alpha, float) else sorted(alpha, reverse=True)
+        parts = []
+        for t, color in zip(thresholds, ("red", "brown", "black")):
+            if abs(round(t * 100) - t * 100) < 1e-12:
+                precision = 2
+            elif abs(round(t * 1000) - t * 1000) < 1e-12:
+                precision = 3
+            else:
+                precision = max(0, int(-np.round(np.log10(t))) + 1)
+            part = f"p<{t:.{precision}f}"
+            parts.append(f"{part} {color}" if len(thresholds) > 1 else part)
+        label = ";".join(parts[:2])
+        if len(parts) == 3:
+            label += ";\n" + parts[2]
+    title = f"{name} ({label})"
+    if statistics.method:
+        title += f" {statistics.method}"
+    if statistics.mcorrect and statistics.mcorrect != "none":
+        title += f" with {statistics.mcorrect}"
+    return title
+
+
+def _add_significance_colorbar(fig, axes, colormap):
+    cmap = plt.get_cmap(colormap)
+    upper_half = ListedColormap(cmap(np.linspace(0.5, 1.0, 129)))
+    scale = ScalarMappable(norm=Normalize(0, 3), cmap=upper_half)
+    bar = fig.colorbar(scale, ax=axes, shrink=0.7, aspect=30)
+    bar.set_ticks([0, 1, 2, 3], labels=["1", "0.1", "0.01", "0.001"])
+    bar.ax.invert_yaxis()
+
+
+def _channel_count(values: np.ndarray) -> int:
+    if values.ndim != 3:
         raise ValueError("scalp-map plotting requires two or more selected channels")
-    return int(array.shape[-2])
+    return int(values.shape[1])
 
 
-def _topography_values(
-    values: np.ndarray,
+def _topography_cells(
+    grouped: GroupedMeasure,
     datatype: str,
     x_axis: np.ndarray,
     y_axis: np.ndarray,
     topotime: Any,
     topofreq: Any,
-) -> np.ndarray:
-    array = np.asarray(values, dtype=float)
+) -> GroupedMeasure:
+    x_mask = _nearest_or_range_mask(x_axis, topofreq if datatype == "spec" else topotime)
     if datatype in LINE_MEASURES:
-        bounds = topotime if datatype == "erp" else topofreq
-        mask = _nearest_or_range_mask(x_axis, bounds)
-        return np.nanmean(array[mask, ...], axis=(0, -1))
-    time_mask = _nearest_or_range_mask(x_axis, topotime)
-    frequency_mask = _nearest_or_range_mask(y_axis, topofreq)
-    selected = array[frequency_mask, ...][:, time_mask, ...]
-    return np.nanmean(selected, axis=(0, 1, -1))
+        cells = [[cell[x_mask].mean(axis=0, keepdims=True) for cell in row] for row in grouped.cells]
+    else:
+        frequency_mask = _nearest_or_range_mask(y_axis, topofreq)
+        # std_erspplot averages frequencies first, then times, retaining each subject.
+        cells = [
+            [cell[frequency_mask][:, x_mask].mean(axis=0).mean(axis=0, keepdims=True) for cell in row]
+            for row in grouped.cells
+        ]
+    return GroupedMeasure(cells, grouped.conditions, grouped.groups, grouped.cases)
 
 
 def _nearest_or_range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:

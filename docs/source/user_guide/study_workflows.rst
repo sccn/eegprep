@@ -380,11 +380,11 @@ no history and leaves open figures on screen.
 Channel scalp maps
 ------------------
 
-All channel scalp maps in a STUDY figure share one color bar with five
+The data maps in a STUDY figure share one color bar with five
 evenly spaced ticks. On a symmetric scale, the middle tick marks zero.
 The same color represents the same value across conditions and groups.
 By default, the scale runs from the lowest to the highest channel value
-across all maps, before interpolation.
+across all data maps, before interpolation.
 
 For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set
@@ -398,6 +398,16 @@ For ITC scalp maps and time frequency plots, ``std_itcplot`` uses the last
 value of ``itclim`` to set both ends of the color scale. For example,
 ``itclim=[0, 0.5]`` and ``itclim=0.5`` both give a scale from −0.5 to 0.5,
 with zero in the middle. To start the scale at zero, use ``caxis=[0, 0.5]``.
+
+Set ``condstats="on"`` or ``groupstats="on"`` to add a scalp map comparing
+conditions or groups. The separate color bar shows p values from 1 to
+0.001 on a logarithmic scale. Set ``alpha=0.05`` to mark channels with
+p below 0.05 instead of drawing an interpolated map.
+
+With two factors, ``effect="main"`` centers each main effect beside the
+data maps. When both tests are on, the corner map shows their interaction.
+Use ``effect="marginal"`` to compare conditions within each group and
+groups within each condition.
 
 ERP images
 ----------
@@ -545,6 +555,14 @@ The images have no significance masks. With ``return_stats=True``, ``pgroup``,
 ``pcond`` and ``pinter`` are empty lists. The saved statistics settings stay
 in effect for later plots.
 
+For channel scalp maps, set ``topotime`` for ERPs, ``topofreq`` for spectra,
+or both for ERSP and ITC. Each condition and group returns an array of
+shape ``(1, channels, subjects)``. The functions average the selected samples
+for each subject before computing statistics. Each set of p-values or
+significance masks has shape ``(1, channels)``. The returned time and
+frequency axes still cover the full ranges selected by ``timerange`` and
+``freqrange``. Omit the scalp map ranges to get the individual samples.
+
 Use ``savetrials="on"`` when a design factor varies between trials within one
 dataset. The measure plots select trials from ``datasetinfo[*]["trialinfo"]``
 and aggregate them within each subject before forming condition and group
@@ -563,6 +581,10 @@ independent of an EEGLAB installation. A trial-level design without matching
 single-trial caches raises an error instructing you to rerun ``std_precomp``
 with ``savetrials="on"`` instead of silently grouping dataset averages.
 
+Channel scalp maps show conditions from left to right and groups from top
+to bottom when there are at least as many conditions as groups. When there
+are more groups, groups run from left to right and conditions run from top
+to bottom. Only conditions and groups with data are counted.
 With ``scalp="on"``, ``std_precomp`` stores the original component maps in
 ``STUDY["cluster"][0]["topodata"]``. You can plot the parent cluster again
 or use ``std_readtopo`` to read the original maps for the parent or a child

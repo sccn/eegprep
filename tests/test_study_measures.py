@@ -25,10 +25,10 @@ from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.sigprocfunc.topoplot import topo_screen_coords, topoplot
 from eegprep.functions.studyfunc._std_measureplot import (
     _nearest_or_range_mask,
     _plot_grouped_images,
-    _topography_values,
     plot_measure_data,
 )
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
@@ -53,7 +53,7 @@ from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_specplot import std_specplot
-from eegprep.functions.studyfunc.std_stat import StudyStatistics
+from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes, std_preclust
 from eegprep.functions.studyfunc.std_readdata import (
     std_readdata,
@@ -3057,11 +3057,11 @@ def scalp_ranges():
         ("ersp", std_erspplot, [0, 600], [8.1, 19.9]),
         ("itc", std_itcplot, [0, 600], [8.1, 19.9]),
     ):
-        _, cells, x, *rest = plotter(
-            study, alleeg, channels=labels, topotime=times, topofreq=freqs, subbaseline="off", noplot="on"
-        )
+        options = dict(channels=labels, subbaseline="off", noplot="on")
+        _, cells, x, *rest = plotter(study, alleeg, **options)
         y = rest[0] if datatype in ("ersp", "itc") else np.array([])
-        maps = np.stack([_topography_values(cell, datatype, x, y, times, freqs) for cell in cells])
+        mapped = plotter(study, alleeg, topotime=times, topofreq=freqs, **options)[1]
+        maps = np.stack([cell[0, :, 0] for cell in mapped])
         results[datatype] = maps, cells, x, y
     return labels, results
 
@@ -3080,10 +3080,10 @@ def test_scalp_ranges_average_nearest_bins(scalp_ranges, datatype):
     else:
         np.testing.assert_array_equal(x[1:3], [-125, 500])
         np.testing.assert_array_equal(y[:3], [8, 12, 20])
-        # Sum the six bins in time order, then frequency, to keep float64 rounding identical.
-        selected = [cell[:3, 1:3].swapaxes(0, 1) for cell in cells]
-    for actual, samples in zip(maps, selected, strict=True):
-        np.testing.assert_array_equal(actual, samples.copy().reshape(-1, 32).mean(axis=0))
+        selected = [cell[:3, 1:3].mean(axis=0) for cell in cells]
+    # A copy in C order sums the bins in the same order as the plotting code.
+    expected = [samples.copy(order="C").mean(axis=0)[:, 0] for samples in selected]
+    np.testing.assert_array_equal(maps, expected)
 
 
 @pytest.mark.parametrize(
@@ -3480,10 +3480,11 @@ def _sample_topography_study(*, constant=False):
 def test_std_erpplot_topography_shares_channel_limits(options):
     study, alleeg, labels = _sample_topography_study()
     window = [101.5625, 203.125]
-    _, cells, times, figure = std_erpplot(study, alleeg, channels=labels, topotime=window, **options)
+    _, samples, times, _ = std_erpplot(study, alleeg, channels=labels, noplot="on")
+    *_, figure = std_erpplot(study, alleeg, channels=labels, topotime=window, **options)
     try:
         mask = (times >= window[0]) & (times <= window[1])
-        means = [cell[mask].mean(axis=(0, 2)) for cell in cells]
+        means = [cell[mask].mean(axis=0) for cell in samples]
         limits = [-7, 14] if "caxis" in options or "ylim" in options else [np.min(means), np.max(means)]
         for axis in figure.axes[:2]:
             np.testing.assert_array_equal(axis.images[0].get_clim(), limits)
@@ -3568,6 +3569,263 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
         assert len(panels) == 2
         for axis in panels:
             assert axis.collections[0].get_clim() == limits
+    finally:
+        plt.close(figure)
+
+
+@pytest.mark.parametrize(
+    ("conditions", "groups", "recorded", "expected"),
+    [
+        (["A", "B"], ["G1"], "AB", [[1, 2]]),
+        (["A", "B"], ["G1", "G2"], "AB", [[1, 2], [3, 4]]),
+        (["A"], ["G1", "G2"], "A", [[1, 2]]),
+        (["A", "B"], ["G1", "G2", "G3"], "AB", [[1, 3, 5], [2, 4, 6]]),
+        (["A", "B"], ["G1", "G2"], "A", [[1, 2]]),
+    ],
+)
+def test_std_erpplot_topography_places_larger_factor_across(conditions, groups, recorded, expected):
+    sample = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for subject, group in enumerate(groups, start=1):
+        for condition in recorded:
+            eeg = deepcopy(sample)
+            eeg.update(subject=f"S{subject}", condition=condition, group=group, icaact=[])
+            eeg["data"] = eeg["data"] * (len(datasets) + 1)
+            datasets.append(eeg)
+
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    factors = {"variable2": "group", "values2": groups} if len(groups) > 1 else {}
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=conditions, **factors)
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
+    *_, figure = eegprep.std_erpplot(study, alleeg, channels=labels, topotime=[100, 200])
+    try:
+        figure.canvas.draw()
+        maps = [axis for axis in figure.axes if axis.get_label() != "<colorbar>" and axis.images]
+        rows = {}
+        for axis in maps:
+            position = axis.get_position()
+            values = axis.images[0].get_array()
+            peak = np.max(np.abs(values[np.isfinite(values)]))
+            rows.setdefault(round(position.y0, 6), []).append((position.x0, peak))
+
+        assert len(rows) == len(expected)
+        smallest = min(peak for row in rows.values() for _, peak in row)
+        actual = [[round(peak / smallest) for _, peak in sorted(rows[y])] for y in sorted(rows, reverse=True)]
+        assert actual == expected
+        (bar,) = [axis for axis in figure.axes if axis.get_label() == "<colorbar>"]
+        assert bar.get_position().x0 > max(axis.get_position().x1 for axis in maps)
+    finally:
+        plt.close(figure)
+
+
+def _scalp_study(scale=1):
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index in range(6):
+        start = 13 * index + 1
+        block = pop_select(eeg, trial=list(range(start, start + 13)))
+        if index % 2 and scale != 1:
+            block.update(data=scale * block["data"], icaact=[])
+        block.update(subject=f"S{index // 2 + 1}", condition="AB"[index % 2])
+        datasets.append(block)
+    study, alleeg = pop_study(None, datasets, name="Scalp values")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A", "B"])
+    study, alleeg = std_precomp(
+        study, alleeg, "channels", erp="on", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID
+    )
+    labels = [channel["labels"] for channel in eeg["chanlocs"]]
+    return study, alleeg, labels
+
+
+@pytest.fixture(scope="module")
+def scalp_study():
+    return _scalp_study()
+
+
+@pytest.fixture(scope="module")
+def scalp_values(scalp_study):
+    study, alleeg, labels = scalp_study
+    options = dict(channels=labels, subbaseline="off", noplot="on", condstats="on", method="param", return_stats=True)
+    results = {}
+    for datatype, plotter, times, freqs in (
+        ("erp", std_erpplot, [101.5625, 203.125], []),
+        ("spec", eegprep.std_specplot, [], [8, 12]),
+        ("ersp", std_erspplot, [-125, 500], [8, 20]),
+        ("itc", std_itcplot, [-125, 500], [8, 20]),
+    ):
+        full = plotter(study, alleeg, **options)
+        mapped = plotter(study, alleeg, topotime=times, topofreq=freqs, **options)
+        results[datatype] = full, mapped
+    return labels, results
+
+
+@pytest.mark.parametrize("datatype", ["erp", "spec", "ersp", "itc"])
+def test_scalp_values_before_statistics(scalp_values, datatype):
+    _, results = scalp_values
+    full, mapped = results[datatype]
+    _, cells, *axes, pgroup, pcond, pinter, figure = mapped
+    assert not pgroup and not pinter and figure is None
+    for axis, original in zip(axes, full[2:-4], strict=True):
+        np.testing.assert_array_equal(axis, original)
+    assert len(cells) == 2
+    for actual, samples in zip(cells, full[1], strict=True):
+        assert actual.shape == (1, 32, 3)
+        if datatype == "erp":
+            expected = samples[141:155].mean(axis=0, keepdims=True)
+        elif datatype == "spec":
+            expected = samples[8:13].mean(axis=0, keepdims=True)
+        else:
+            expected = samples[:3, 1:3].mean(axis=(0, 1))[None]
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=8 * np.spacing(np.max(np.abs(expected))))
+    assert pcond[0].shape == (1, 32)
+    assert np.isfinite(pcond[0]).all()
+
+
+# MATLAB R2025b, EEGLAB 7620314b: max absolute map error 2.11e-6, max relative error 4.24e-5.
+def test_matlab_scalp_values(eeglab_matlab_engine, scalp_values):
+    labels, results = scalp_values
+    maps, probabilities, channels = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_scalp_values", str(_SAMPLE_EPOCHS), nargout=3
+    )
+    assert channels.split(",") == labels
+    assert maps.shape == (4, 2)
+    for (datatype, (_, mapped)), row, (p_ref,) in zip(results.items(), maps, probabilities, strict=True):
+        cells, pcond = mapped[1], mapped[-3]
+        bounds = []
+        for actual, reference in zip(cells, row, strict=True):
+            assert actual.shape == reference.shape == (1, 32, 3)
+            peak = np.float32(np.max(np.abs(reference)))
+            bound = 3 * float(np.spacing(peak))
+            np.testing.assert_allclose(actual, reference, rtol=0, atol=bound, err_msg=datatype)
+            bounds.append(bound)
+        assert pcond[0].shape == p_ref.shape == (1, 32)
+        isolated, _, _ = std_stat(list(row), condstats="on", method="param", paired=["on", "off"])
+        # Allow single precision rounding in the paired t statistic and its two-sided tail.
+        rounding = 8 * np.finfo(np.float32).eps
+        np.testing.assert_allclose(isolated[0], p_ref, rtol=0, atol=rounding, err_msg=datatype)
+        # With three pairs, p = 1 - abs(sum(d)) / (sqrt(3) * norm(d)). Normalizing
+        # the difference vector d changes it by at most 2 * norm(error) / norm(d).
+        norm = np.linalg.norm(row[0].astype(float) - row[1], axis=-1)
+        propagated = 2 * np.sqrt(3) * sum(bounds) / norm
+        assert np.all(np.abs(pcond[0] - p_ref) <= rounding + propagated), datatype
+
+
+def _check_stat_map(axis, probabilities, locations):
+    values = np.maximum(-np.log10(probabilities.ravel()), 0)
+    expected = topoplot(values, locations, noplot="on")[1]
+    assert axis.images[0].get_clim() == (-3, 3)
+    np.testing.assert_allclose(axis.images[0].get_array(), expected)
+
+
+@pytest.mark.parametrize(
+    "plotter,window",
+    [
+        (std_erpplot, dict(topotime=[101.5625, 203.125])),
+        (std_specplot, dict(topofreq=[8, 12])),
+        (std_erspplot, dict(topotime=[-125, 500], topofreq=[8, 20])),
+        (std_itcplot, dict(topotime=[-125, 500], topofreq=[8, 20])),
+    ],
+)
+def test_topography_condition_statistics(scalp_study, plotter, window):
+    study, alleeg, labels = scalp_study
+    _, cells, *_, pcond, _, figure = plotter(
+        study, alleeg, channels=labels, condstats="on", method="param", return_stats=True, **window
+    )
+    try:
+        figure.canvas.draw()
+        first, second, stat, data_bar, sig_bar = figure.axes
+        assert stat.get_title() == "condition (p-value) param"
+        assert data_bar.get_label() == sig_bar.get_label() == "<colorbar>"
+        assert first.get_position().x1 < second.get_position().x0
+        assert second.get_position().x1 < data_bar.get_position().x0 < stat.get_position().x0
+        assert stat.get_position().x1 < sig_bar.get_position().x0
+        assert sig_bar.yaxis_inverted()
+        assert [tick.get_text() for tick in sig_bar.get_yticklabels()] == ["1", "0.1", "0.01", "0.001"]
+        means = [cell.mean(axis=(0, 2)) for cell in cells]
+        assert first.images[0].get_clim() == second.images[0].get_clim() == (np.min(means), np.max(means))
+        _check_stat_map(stat, pcond[0], alleeg[0]["chanlocs"])
+    finally:
+        plt.close(figure)
+
+
+def test_topography_threshold_markers():
+    study, alleeg, labels = _scalp_study(scale=4)
+    *_, masks, _, figure = std_erpplot(
+        study,
+        alleeg,
+        channels=labels,
+        topotime=[101.5625, 203.125],
+        condstats="on",
+        method="param",
+        alpha=0.05,
+        return_stats=True,
+    )
+    try:
+        _, _, stat, bar = figure.axes
+        assert bar.get_label() == "<colorbar>"
+        assert stat.get_title() == "condition (p<0.05) param"
+        assert not stat.images
+        selected = np.flatnonzero(masks[0])
+        np.testing.assert_array_equal(selected + 1, [32])
+        (red,) = [c for c in stat.collections if np.array_equal(c.get_facecolor(), [[1, 0, 0, 1]])]
+        loc = alleeg[0]["chanlocs"][31]
+        expected = topo_screen_coords(np.asarray(loc["theta"]).item(), np.asarray(loc["radius"]).item())
+        np.testing.assert_allclose(red.get_offsets(), [expected])
+    finally:
+        plt.close(figure)
+
+
+@pytest.fixture(scope="module")
+def two_factor_scalp_study():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for i in range(8):
+        block = pop_select(eeg, trial=list(range(9 * i + 1, 9 * i + 10)))
+        block.update(subject=f"S{i // 2 + 1}", condition="AB"[i % 2], group=f"G{i // 4 + 1}")
+        datasets.append(block)
+    study, alleeg = pop_study(None, datasets, name="Two factors")
+    study = std_makedesign(
+        study, alleeg, 1, variable1="condition", values1=["A", "B"], variable2="group", values2=["G1", "G2"]
+    )
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on")
+    return study, alleeg, [loc["labels"] for loc in eeg["chanlocs"]]
+
+
+@pytest.mark.parametrize("effect,groups", [("main", "on"), ("main", "off"), ("marginal", "on")])
+def test_topography_two_factor_statistics(two_factor_scalp_study, effect, groups):
+    study, alleeg, labels = two_factor_scalp_study
+    *_, pgroup, pcond, pinter, figure = std_erpplot(
+        study,
+        alleeg,
+        channels=labels,
+        topotime=[101.5625, 203.125],
+        condstats="on",
+        groupstats=groups,
+        effect=effect,
+        method="param",
+        mcorrect="fdr",
+        return_stats=True,
+    )
+    try:
+        if effect == "main":
+            expected = [("condition", 1, 4, pinter[0])]
+            if groups == "on":
+                expected.extend([("group", 4, 1, pinter[1]), ("Interaction", 4, 4, pinter[2])])
+        else:
+            expected = [
+                ("condition, G1", 0, 4, pcond[0]),
+                ("condition, G2", 2, 4, pcond[1]),
+                ("group, A", 4, 0, pgroup[0]),
+                ("group, B", 4, 2, pgroup[1]),
+            ]
+        assert len(figure.axes) == 4 + len(expected) + 2
+        for name, row, col, values in expected:
+            (axis,) = [a for a in figure.axes if a.get_title() == f"{name} (p-value) param with fdr"]
+            spec = axis.get_subplotspec()
+            assert spec.rowspan == range(row, row + 2)
+            assert spec.colspan == range(col, col + 2)
+            _check_stat_map(axis, values, alleeg[0]["chanlocs"])
     finally:
         plt.close(figure)
 
