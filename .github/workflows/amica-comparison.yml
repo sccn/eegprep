@@ -49,11 +49,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  turn:
+    name: CI turn
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    environment: ${{ startsWith(github.head_ref || github.ref_name, 'agent/') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'agent-ci' || '' }}
+    steps:
+      - run: echo "turn granted"
+
   # This job compares pAMICA with the shipped AMICA binary on the sample recording and prints one line. It asserts
   # nothing about the numbers: the binary seeds its random start from the clock, so they vary between runs.
   # The binary launches on the macOS runner (x86_64 under Rosetta) and not on the ubuntu-22.04 or Windows
   # runners, so this job runs on macOS and fails only if the binary cannot launch.
   compare:
+    needs: turn
     name: Compare pAMICA with AMICA (macOS)
     runs-on: macos-latest
     timeout-minutes: 90
