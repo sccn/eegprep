@@ -1,0 +1,2 @@
+``std_limodesign`` now raises ``ValueError`` for a standalone blank text level
+instead of silently leaving those trials unassigned in the design matrix.

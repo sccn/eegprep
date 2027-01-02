@@ -9,8 +9,9 @@ from typing import Any
 import numpy as np
 
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
-from eegprep.functions.studyfunc._study_utils import build_python_call, equal_value, trialinfo_rows, value_matches
+from eegprep.functions.studyfunc._study_utils import build_python_call, equal_value, trialinfo_rows
 from eegprep.functions.studyfunc.pop_listfactors import pop_listfactors
+from eegprep.functions.studyfunc.std_gettrialsind import std_gettrialsind
 
 
 def std_limodesign(
@@ -151,14 +152,9 @@ def _continuous_matrix(
     fill = np.nan if splitreg else 0.0
     matrix = np.full((len(rows), len(design)), fill, dtype=float)
     for column, option in enumerate(design):
-        continuous_label = str(option[0][0])
-        hits = _matching_rows(rows, option[1:])
-        for row_index, row in enumerate(rows):
-            if not hits[row_index]:
-                continue
-            value = row.get(continuous_label)
-            if value not in (None, ""):
-                matrix[row_index, column] = float(value)
+        indices, values = std_gettrialsind(rows, *(item for pair in option for item in pair), return_values=True)
+        if indices:
+            matrix[np.asarray(indices, dtype=int) - 1, column] = values[0]
         if splitreg:
             finite = np.isfinite(matrix[:, column])
             if np.any(finite):
@@ -173,19 +169,10 @@ def _continuous_matrix(
 
 
 def _matching_rows(rows: list[dict[str, Any]], option: list[tuple[str, Any]]) -> np.ndarray:
-    if not option:
-        return np.ones(len(rows), dtype=bool)
-    hits = np.ones(len(rows), dtype=bool)
-    for label, expected in option:
-        if expected == "":
-            hits &= np.asarray([row.get(label) not in (None, "") for row in rows], dtype=bool)
-        else:
-            hits &= np.asarray([_value_matches(row.get(label), expected) for row in rows], dtype=bool)
+    indices = std_gettrialsind(rows, *(item for pair in option for item in pair))
+    hits = np.zeros(len(rows), dtype=bool)
+    hits[np.asarray(indices, dtype=int) - 1] = True
     return hits
-
-
-def _value_matches(value: Any, expected: Any) -> bool:
-    return value_matches(value, expected)
 
 
 def _equal(left: Any, right: Any) -> bool:
