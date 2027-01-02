@@ -37,7 +37,7 @@ _EPOCH_BIT = 0x10000
 _FALL_BIT = 0x8000
 _EPOCH_START = 0x7FFE
 _EPOCH_END = 0xFFFE
-_CHANNEL_ARRAY = '\t"CHANNEL"\t: ['
+_PATIENT_OBJECT = '\t"Patient"\t: {'
 _EVENT_ARRAY = '\t"EVENT"\t: ['
 _LABEL_BYTES = 16
 
@@ -399,17 +399,16 @@ def _read_header(path: Path) -> tuple[Any, dict[str, Any]]:
 
 
 def _parse_header(text: str, path: Path) -> dict[str, Any]:
-    """Parse libbiosig's JSON header without its CHANNEL array, and read the channel labels from the file.
+    """Skip Patient, Manufacturer and CHANNEL in libbiosig's JSON and read channel labels from the file.
 
-    libbiosig writes the channel fields into this JSON without escaping them, and its Windows build ends each
-    Transducer at the next NUL in memory, which can hold an earlier header. The text before the CHANNEL array
-    and the EVENT array after it are written from the recording itself.
+    libbiosig does not escape these strings. It can read past the end of the Manufacturer serial number
+    and, on Windows, past the end of each Transducer.
     """
-    channels = text.index(_CHANNEL_ARRAY)
+    patient = text.index(_PATIENT_OBJECT)
     events = text.rfind(_EVENT_ARRAY)
     # Each channel ends with its PhysicalUnit, so an EVENT array that comes before the last one was read from memory.
     tail = text[events:] if events > text.rfind('"PhysicalUnit"') else '"CHANNEL"\t: []\n}'
-    header = json.loads(text[:channels] + tail, strict=False)
+    header = json.loads(text[:patient] + tail, strict=False)
     count = int(header["NumberOfChannels"])
     with path.open("rb") as stream:
         # EDF, BDF and GDF store one 16-byte label per channel after their 256-byte fixed header.

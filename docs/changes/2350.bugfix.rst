@@ -1,0 +1,1 @@
+``pop_biosig`` now reads GDF, EDF and BDF files when quotes or stray bytes in BioSig's patient or manufacturer text would cause a JSON decoding error.
