@@ -576,8 +576,14 @@ cannot detect damaged ones.
 Stale Derivative Results
 ------------------------
 
-``SkipIfPresent=True`` skips files that already have matching derivatives. When
-changing preprocessing parameters, either remove the old derivative folder, set
+``SkipIfPresent=True`` skips files that already have matching derivatives.
+Even when all requested files exist, ``bids_preproc`` refreshes the sidecars
+from the last requested recording. Saved processing steps take precedence
+over the current options. If the output is read only, ``bids_preproc`` logs
+the write error and still reuses the recording. It reads only the header
+when ``ReturnData=False``.
+
+When changing preprocessing parameters, either remove the old derivative folder, set
 ``SkipIfPresent=False``, or enable ``UseHashes=True`` so parameter changes are
 reflected in intermediate file names.
 

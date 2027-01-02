@@ -930,6 +930,135 @@ def test_rerun_sidecar_filters_match_fresh_run(sidecar_recording, prior):
     assert rerun == fresh | extra
 
 
+@pytest.mark.parametrize("return_data", [True, False])
+def test_cached_run_preserves_fiducials(sidecar_recording, return_data):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    common.update(OutputDir=str(out), CommonAverageReference=False, ReturnData=return_data)
+    src.with_name("sub-01_task-rest_channels.tsv").write_text("name\ttype\tunits\nFPz\tEEG\tuV\n")
+    src.with_name("sub-01_electrodes.tsv").write_text("name\tx\ty\tz\nFPz\t80\t30\t5\n")
+    fiducials = {"NAS": [90, 0, 0], "LPA": [0, 75, 0], "RPA": [0, -75, 0]}
+    coords = {"EEGCoordinateSystem": "EEGLAB", "EEGCoordinateUnits": "mm", "FiducialsCoordinates": fiducials}
+    src.with_name("sub-01_coordsystem.json").write_text(json.dumps(coords))
+    sidecar = out / src.parent.relative_to(root) / "sub-01_task-rest_coordsystem.json"
+
+    bids_preproc(str(src), **common)
+    original = _strict_loads(sidecar.read_text())
+    assert original["FiducialsCoordinates"] == fiducials
+    sidecar.unlink()
+    cached = bids_preproc(str(src), **common)
+    assert (cached is not None) == return_data
+    assert _strict_loads(sidecar.read_text()) == original
+
+
+def test_cached_run_restores_sidecars(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    common.update(OutputDir=str(out), CommonAverageReference=False)
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    events = sidecar.with_name("sub-01_task-rest_events.tsv")
+    channels = sidecar.with_name("sub-01_task-rest_channels.tsv")
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+
+    assert bids_preproc(str(src), WithICA=True, **common) is not None
+    a = json.loads(sidecar.read_text())
+    assert "eeg_runica" in a["SoftwareFilters"]
+    assert "pop_epoch" not in a["SoftwareFilters"]
+    assert "EpochLength" not in a
+    original_events = events.read_bytes()
+    original_channels = channels.read_bytes()
+
+    assert bids_preproc(str(src), **epoch, **common) is not None
+    b = json.loads(sidecar.read_text())
+    assert b["RecordingType"] == "epoched"
+    assert "pop_epoch" in b["SoftwareFilters"]
+    assert "EpochLength" in b
+
+    eeg = bids_preproc(str(src), WithICA=True, **common)
+    assert eeg["trials"] == 1
+    assert eeg["icaweights"].size > 0
+    assert json.loads(sidecar.read_text()) == a
+    assert events.read_bytes() == original_events
+    assert channels.read_bytes() == original_channels
+
+    assert bids_preproc(str(src), **epoch, **common) is not None
+    assert json.loads(sidecar.read_text()) == b
+
+    common["ReturnData"] = False
+    assert bids_preproc(str(src), WithICA=True, **common) is None
+    assert json.loads(sidecar.read_text()) == a
+
+
+@pytest.mark.parametrize("step", ["pop_resample", "pop_epoch+pop_rmbase", "pop_epoch"])
+def test_cached_sidecar_keeps_recorded_steps(sidecar_recording, step):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "cached"
+    common.update(OutputDir=str(out), CommonAverageReference=False)
+    sidecar = out / src.relative_to(root).with_suffix(".json")
+    epoch = dict(EpochEvents=["square"], EpochLimits=[-0.2, 0.5])
+    if step == "pop_resample":
+        first, second = dict(SamplingRate=64), {}
+    elif step == "pop_epoch+pop_rmbase":
+        first, second = dict(EpochBaseline=[-0.2, 0], **epoch), epoch
+    else:
+        common["CommonAverageReference"] = True
+        first, second = epoch, {}
+
+    original = bids_preproc(str(src), **common, **first)
+    filters = json.loads(sidecar.read_text())["SoftwareFilters"]
+    assert step in filters
+    cached = bids_preproc(str(src), **common, **second)
+    np.testing.assert_array_equal(cached["data"], original["data"])
+    assert json.loads(sidecar.read_text())["SoftwareFilters"] == filters
+
+
+def test_cached_final_drops_previous_average_reference(sidecar_recording):
+    root, src, common = sidecar_recording
+    sidecar = root / "derivatives/eegprep" / src.relative_to(root).with_suffix(".json")
+    assert bids_preproc(str(src), CommonAverageReference=True, **common) is not None
+    assert "pop_reref" in json.loads(sidecar.read_text())["SoftwareFilters"]
+
+    common.update(CommonAverageReference=False, WithInterp=True)
+    fresh = bids_preproc(str(src), SkipIfPresent=False, **common)
+    filters = json.loads(sidecar.read_text())["SoftwareFilters"]
+    assert "pop_reref" not in filters
+
+    cached = bids_preproc(str(src), SkipIfPresent=True, **common)
+    np.testing.assert_array_equal(cached["data"], fresh["data"])
+    assert json.loads(sidecar.read_text())["SoftwareFilters"] == filters
+
+
+def test_cached_run_without_events_removes_old_events_file(sidecar_recording):
+    root, src, common = sidecar_recording
+    eeg = pop_loadset(str(src))
+    eeg["event"] = []
+    eeg["urevent"] = []
+    pop_saveset(eeg, str(src))
+    events = src.with_name("sub-01_task-rest_events.tsv")
+    events.write_text("onset\tduration\ttrial_type\n1\t0\tA\n2\t0\tB\n")
+    output = root / "derivatives/eegprep" / events.relative_to(root)
+    common["UseHashes"] = True
+
+    assert len(bids_preproc(str(src), ApplyEvents=False, **common)["event"]) == 0
+    assert not output.exists()
+    assert len(bids_preproc(str(src), ApplyEvents=True, **common)["event"]) == 2
+    assert output.exists()
+    assert len(bids_preproc(str(src), ApplyEvents=False, **common)["event"]) == 0
+    assert not output.exists()
+
+
+def test_cached_cleaned_sidecar_after_hashed_epochs(sidecar_recording):
+    root, src, common = sidecar_recording
+    out = root / "derivatives" / "hashed"
+    common.update(OutputDir=str(out), CommonAverageReference=False, UseHashes=True)
+    assert bids_preproc(str(src), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **common) is not None
+    eeg = bids_preproc(str(src), **common)
+    assert eeg["trials"] == 1
+    sidecar = json.loads((out / src.relative_to(root).with_suffix(".json")).read_text())
+    assert sidecar["RecordingType"] != "epoched"
+    assert "pop_epoch" not in sidecar["SoftwareFilters"]
+
+
 def test_rerun_sidecar_keeps_cached_filters_without_report(sidecar_recording):
     root, src, common = sidecar_recording
     out = root / "derivatives" / "cached"
@@ -1873,16 +2002,19 @@ def test_single_recording_reuses_read_only_output(bids_recording, caplog):
     expected = pop_loadset(str(final))["data"]
     desc = out / "dataset_description.json"
     desc.unlink()
-    mode = out.stat().st_mode
+    modes = {path: path.stat().st_mode for path in (out, *out.rglob("*"))}
     try:
-        out.chmod(0o555)
+        for path, mode in modes.items():
+            path.chmod(mode & ~0o222)
         if os.access(out, os.W_OK):
             pytest.skip("Cannot enforce a read-only output directory")
         result = bids_preproc(str(recording), ReturnData=True, **options)
     finally:
-        out.chmod(mode)
+        for path, mode in modes.items():
+            path.chmod(mode)
 
     np.testing.assert_array_equal(result["data"], expected)
+    assert "sidecars" in caplog.text
     assert not desc.exists()
     assert str(desc) in caplog.text
 
