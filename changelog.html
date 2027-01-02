@@ -511,6 +511,10 @@ estimated, for example a flat marker channel typed EEG. That channel keeps its
 values, and <code class="docutils literal notranslate"><span class="pre">etc[&quot;nemar&quot;][&quot;units&quot;]</span></code> gives it the factor <code class="docutils literal notranslate"><span class="pre">None</span></code> and the source
 <code class="docutils literal notranslate"><span class="pre">estimate_refused</span></code>. A recording in which no EEG or untyped channel states a
 voltage is still refused. (#1972)</p></li>
+<li><p>When importing a time range with <code class="docutils literal notranslate"><span class="pre">blockrange</span></code> from a segmented <code class="docutils literal notranslate"><span class="pre">.mff</span></code>
+recording, EEGPrep now keeps the boundary after the first epoch even if
+no event precedes it. Each join has a duration of <code class="docutils literal notranslate"><span class="pre">NaN</span></code> because the gap
+between epochs is unknown. (#1924)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">pop_exportbids</span></code> now writes numeric session and run values without padding
 (<code class="docutils literal notranslate"><span class="pre">ses-1</span></code>, <code class="docutils literal notranslate"><span class="pre">run-2</span></code>) to match EEGLAB, while keeping text labels such as
 <code class="docutils literal notranslate"><span class="pre">&quot;01&quot;</span></code> unchanged. Scripts that read exported paths should look for <code class="docutils literal notranslate"><span class="pre">ses-1</span></code>
