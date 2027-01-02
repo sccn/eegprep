@@ -24,6 +24,8 @@ try:
 except ImportError:
     MNE_AVAILABLE = False
 
+from eegprep import eeg_checkchanlocs, eeg_checkset
+from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS, double_precision_inside
 from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.miscfunc._eeg_mne import _apply_eeg_events_to_mne, _subject_text
@@ -316,7 +318,8 @@ class TestMNERoundTrip(unittest.TestCase):
         eeg = eeg_mne2eeg(raw)
         self.assertEqual([loc['labels'] for loc in eeg['chanlocs']], names)
         for loc in eeg['chanlocs']:
-            self.assertEqual([loc[key] for key in 'XYZ'], [None] * 3)
+            for key in 'XYZ':
+                self.assertEqual(loc[key].size, 0)
         np.testing.assert_array_equal(eeg['data'][1:3], data[1:3])
         restored = eeg_eeg2mne(eeg)
         self.assertEqual(restored.get_channel_types(), types)
@@ -648,10 +651,10 @@ def _assert_mne_export(
     np.testing.assert_array_equal(empty_types, [True] * len(channels))
     for axis in 'XYZ':
         missing, values = positions[axis]
-        absent = [ch[axis] is None for ch in channels]
-        assert [ch['labels'] for ch in channels if ch[axis] is None] == eog_labels
+        absent = [is_matlab_empty(ch[axis]) for ch in channels]
+        assert [ch['labels'] for ch in channels if is_matlab_empty(ch[axis])] == eog_labels
         np.testing.assert_array_equal(absent, missing)
-        np.testing.assert_array_equal([ch[axis] for ch in channels if ch[axis] is not None], values)
+        np.testing.assert_array_equal([ch[axis] for ch in channels if not is_matlab_empty(ch[axis])], values)
 
     events = memory['event']
     assert [event['type'] for event in events] == event_types
@@ -823,6 +826,34 @@ class TestMNEEventsToEEGLABEvents(unittest.TestCase):
         event_types = [event['type'] for event in result]
         expected_types = ['stimulus', 'response', 'stimulus']
         self.assertEqual(event_types, expected_types)
+
+
+@pytest.mark.skipif(not MNE_AVAILABLE, reason="MNE not available")
+def test_mne_without_montage_keeps_empty_coordinates():
+    def check_values(value):
+        assert value is not None
+        if isinstance(value, dict):
+            for item in value.values():
+                check_values(item)
+        elif isinstance(value, (list, tuple)) or (isinstance(value, np.ndarray) and value.dtype == object):
+            for item in value:
+                check_values(item)
+
+    def check_channels(eeg):
+        check_values(eeg["chanlocs"])
+        check_values(eeg["chaninfo"])
+        for loc in eeg["chanlocs"]:
+            for key in "XYZ":
+                assert loc[key].size == 0
+
+    raw = mne.io.RawArray(np.zeros((2, 1000)), mne.create_info(["A", "B"], 100.0, "eeg"))
+    eeg = eeg_mne2eeg(raw)
+    check_channels(eeg)
+    eeg = eeg_checkset(eeg)
+    check_channels(eeg)
+    eeg = eeg_checkchanlocs(eeg)
+    check_channels(eeg)
+    assert eeg["chaninfo"]["plotrad"].size == eeg["chaninfo"]["shrink"].size == 0
 
 
 if __name__ == '__main__':

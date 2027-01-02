@@ -581,7 +581,7 @@ def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
     assert [loc["labels"] for loc in chaninfo["nodatchans"]] == ["FidNz", "FidT9", "FidT10"]
     assert urchans == []
     assert "'load'" in command
-    assert pop_chanedit([], "load", sfp) == (locs, chaninfo, urchans)
+    np.testing.assert_equal(pop_chanedit([], "load", sfp), (locs, chaninfo, urchans))
 
 
 def test_pop_chanedit_list_nosedir_keeps_coordinates():
