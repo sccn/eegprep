@@ -8,6 +8,7 @@ from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.miscfunc.event_utils import boundary_event_indices
 from eegprep.functions.miscfunc.event_utils import is_boundary_event as _is_boundary_event
+from eegprep.functions.popfunc._event_utils import event_field_names
 from eegprep.functions.popfunc.eeg_boundarytype import eeg_boundarytype
 from ..miscfunc.linspace import linspace
 from ..miscfunc.misc import round_mat
@@ -297,13 +298,12 @@ def eeg_eegrej(EEG, regions, *, return_regions: bool = False):
     EEG["event"] = _events_as_dicts(event2)
     EEG["event"].sort(key=lambda e: e.get("latency", float("inf")))
 
-    extra_fields = set().union(*(ev.keys() for ev in EEG['event'])) - {"type", "latency", "duration"}
-    for ev in EEG['event']:
-        if _is_boundary_event(ev):
-            if extra_fields - set(ev.keys()):
-                for f in extra_fields:
-                    if f not in ev:
-                        ev[f] = np.array([])
+    # A MATLAB struct array keeps its fields in order after the last original event is removed.
+    fields = event_field_names(events + EEG["event"], include_urevent=True)
+    EEG["event"] = [
+        {field: ev.get(field, np.array([])) for field in fields} if _is_boundary_event(ev) else ev
+        for ev in EEG["event"]
+    ]
 
     # eeg_checkset.m:440-449 removes events with latency > pnts*trials+1
     # before lines 821-826 replace a stale trials value. A stored 0 would

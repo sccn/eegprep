@@ -1,0 +1,1 @@
+``eeg_eegrej`` and ``pop_select`` now keep ``EEG.urevent`` when a cut removes every original event.
