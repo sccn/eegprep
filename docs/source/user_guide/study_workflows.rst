@@ -662,6 +662,8 @@ STUDY unchanged.
 Use ``std_substudy`` or
 ``std_rmdat`` when a workflow needs to remove datasets; EEGPrep remaps STUDY
 references and invalidates cached measure arrays after membership changes.
+``std_substudy`` ignores dataset numbers that do not exist and raises an error
+when no dataset is left.
 When datasets are deleted from memory through the menu, ``pop_delset``, or
 direct ``ALLEEG`` edits, each ``STUDY['datasetinfo']`` row stays with its own
 dataset on the next STUDY check or edit. Removing datasets directly from

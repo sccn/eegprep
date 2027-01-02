@@ -177,6 +177,29 @@ def test_same_ica_groups_are_subject_scoped():
 
 
 @pytest.mark.parametrize(
+    ("rmdat", "subjects", "indices", "sets"),
+    [
+        ("on", ["S02"], [1], [[1]]),
+        ("off", ["S01", "S02", "S03"], [1, 2, 3], [[2]]),
+    ],
+)
+def test_substudy_ignores_nonexistent_dataset_numbers(rmdat, subjects, indices, sets):
+    study, alleeg = _long_tail_study()
+    study["cluster"][0].update(sets=[[1, 2, 3]], comps=[1, 1, 1])
+
+    subset, datasets = std_substudy(study, alleeg, dataset=[2, 99], rmdat=rmdat)
+
+    assert [eeg["subject"] for eeg in datasets] == subjects
+    assert [info["subject"] for info in subset["datasetinfo"]] == subjects
+    assert [info["index"] for info in subset["datasetinfo"]] == indices
+    assert subset["cluster"][0]["sets"] == sets
+    assert subset["cluster"][0]["comps"] == [1]
+    for dataset in ([99], [2.5]):
+        with pytest.raises(ValueError, match="^std_substudy selection removed every dataset$"):
+            std_substudy(study, alleeg, dataset=dataset, rmdat=rmdat)
+
+
+@pytest.mark.parametrize(
     ("options", "notice_count", "expected_cases"),
     [
         ({"dataset": [2, 3]}, 1, ["S02", "S03"]),

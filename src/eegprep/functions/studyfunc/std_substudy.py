@@ -78,24 +78,13 @@ def _kept_dataset_indices(
     total = max(len(infos), dataset_count)
     keep = set(range(1, total + 1))
     if not _empty_value(dataset):
-        keep &= set(_index_values(dataset, total))
+        requested = np.asarray(dataset, dtype=float).ravel()
+        keep = {index for index in keep if index in requested}
     for label, selector in (("subject", subject), ("condition", condition), ("group", group)):
         values = {str(value) for value in _value_list(selector)}
         if values:
             keep &= {index for index, info in enumerate(infos, start=1) if str(info.get(label) or "") in values}
     return sorted(keep)
-
-
-def _index_values(value: Any, total: int) -> list[int]:
-    if isinstance(value, np.ndarray):
-        value = value.tolist()
-    if not isinstance(value, (list, tuple)):
-        value = [value]
-    indices = [int(item) for item in value]
-    invalid = [index for index in indices if index < 1 or index > total]
-    if invalid:
-        raise ValueError(f"dataset indices out of range: {invalid}")
-    return indices
 
 
 def _value_list(value: Any) -> list[Any]:
