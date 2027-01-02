@@ -243,6 +243,18 @@ def test_migrate_convert_script_reports_best_effort_conversion(tmp_path):
     assert "schema_version: eegprep.pipeline.v1" in output.read_text(encoding="utf-8")
 
 
+def test_migrate_convert_script_rejects_a_folder(tmp_path, capsys):
+    folder = tmp_path / "folder"
+    folder.mkdir()
+
+    exit_code = cli_main(["migrate", "convert-script", str(folder), "--json"])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert exit_code == 2
+    assert payload["code"] == "UNSUPPORTED_FORMAT"
+    assert payload["path"] == str(folder)
+
+
 def _eeg() -> dict:
     eeg = eeg_emptyset()
     eeg.update(

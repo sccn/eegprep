@@ -166,6 +166,8 @@ def convert_script(
     source = Path(script).expanduser()
     if target != "eegprep-yaml":
         raise EEGPrepCLIError("CONFIG_SCHEMA_ERROR", "Only --to eegprep-yaml is supported.", exit_code=2)
+    if source.is_dir():
+        raise EEGPrepCLIError("UNSUPPORTED_FORMAT", f"Script path is not a file: {source}", path=source, exit_code=2)
     if not source.exists():
         raise EEGPrepCLIError("INPUT_FILE_NOT_FOUND", f"Script not found: {source}", path=source, exit_code=2)
     try:
