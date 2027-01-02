@@ -790,6 +790,16 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+For channel PAC on a single dataset, pass ``rmcomps=[1]`` to remove ICA
+component 1 and ``interp=locations`` to restore missing channels by spherical
+interpolation. Save ``locations = EEG["chanlocs"]`` before dropping channels.
+Removal runs first. These operations leave the input dataset unchanged.
+Channel numbers start at 1 in the input dataset. Select a restored channel
+by label. If the template lists FZ and the dataset has Fz, either spelling
+selects the recorded channel. Component signals ignore both options, even
+when selected by default. STUDY calls reject both options, so preprocess
+the datasets first.
+
 On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
 by label. Numeric channel selections start at 1 in the merged montage from
 ``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a
