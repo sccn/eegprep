@@ -202,15 +202,8 @@ def std_readpac(
             "STUDY PAC reading requires EEGPrep-owned pacdata caches; external LIMO/PAC toolbox output is not "
             "silently emulated"
         )
-    recorded = [(group, pac_dataset_identities(group)) for group in groups]
-    if any(ids is not None for _group, ids in recorded):
-        current = dataset_identities(study)
-        for group, ids in recorded:
-            if ids is not None and list(ids) != current:
-                raise ValueError(
-                    f"The PAC of {group.get('name', 'this channel')} was computed from other datasets; "
-                    "run std_pac again"
-                )
+    current = dataset_identities(study)
+    rows = [_pac_rows(group, current) for group in groups]
     if len({pac_request(group) for group in groups}) > 1:
         raise ValueError(
             "The PAC of these channels was computed with different parameters; "
@@ -224,7 +217,10 @@ def std_readpac(
     freq_mask = _range_mask(freqs, freqrange)
     return (
         study,
-        [_slice_pac_cache(group, freq_mask, time_mask, secondary) for group in groups],
+        [
+            _slice_pac_cache(group, freq_mask, time_mask, secondary, indices)
+            for group, indices in zip(groups, rows, strict=True)
+        ],
         times[time_mask],
         freqs[freq_mask],
     )
@@ -373,14 +369,40 @@ def _slice_measure_data(
     return values[..., freq_mask, :][..., time_mask], x_axis[time_mask], y_axis[freq_mask]
 
 
+def _pac_rows(group: dict[str, Any], current: list[str]) -> list[int] | None:
+    """Return the stored PAC row of each current dataset, or ``None`` when no datasets were recorded."""
+    recorded = pac_dataset_identities(group)
+    if recorded is None:
+        return None
+    stored = list(recorded)
+    if stored == current:
+        return list(range(len(stored)))
+    if (
+        not current
+        or len(stored) != len(group["pacdata"])
+        or len(set(current)) != len(current)
+        or any(stored.count(identity) != 1 for identity in current)
+    ):
+        raise ValueError(
+            f"The PAC of {group.get('name', 'this channel')} was computed from other datasets; run std_pac again"
+        )
+    return [stored.index(identity) for identity in current]
+
+
 def _slice_pac_cache(
-    group: dict[str, Any], freq_mask: np.ndarray, time_mask: np.ndarray, secondary: Any = None
+    group: dict[str, Any],
+    freq_mask: np.ndarray,
+    time_mask: np.ndarray,
+    secondary: Any = None,
+    rows: list[int] | None = None,
 ) -> np.ndarray:
     values = np.asarray(group["pacdata"], dtype=float)
     if values.ndim < 2:
         raise ValueError("PAC cache must have frequency and time axes")
     if values.shape[-2] != freq_mask.size or values.shape[-1] != time_mask.size:
         raise ValueError("PAC cache shape must end with pacfreqs and pactimes axes")
+    if rows is not None:
+        values = values[rows]
     sliced = values[..., freq_mask, :][..., time_mask]
     positions = _pac_secondary_positions(group, secondary)
     if positions is None:
