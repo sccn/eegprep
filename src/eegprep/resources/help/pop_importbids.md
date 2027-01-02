@@ -19,7 +19,8 @@ the study root, and for the folders that `participants.tsv` names. Put each
 EEG recording directly in the `eeg` folder of its subject or session, such as
 `sub-01/eeg` or `sub-01/ses-1/eeg`. EEGPrep ignores copies in folders such as
 `old/sub-01` and `sub-01/old` along with their events. Shared EEG JSON files
-(`*_eeg.json`) at the study, subject and session levels still apply. Keep the
+(`*_eeg.json`) at the study, subject and session levels still apply. For a
+folder without the `sub-` prefix, only those inside that folder apply. Keep the
 events, channels and electrodes files next to the recording: EEGPrep does not
 read them from the levels above and gives no warning.
 
