@@ -1,0 +1,2 @@
+``migrate convert-script`` now writes the dataset path to YAML when
+``pop_loadset`` uses the ``filename`` and ``filepath`` options in either order.

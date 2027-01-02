@@ -30,6 +30,9 @@ _COMMAND_MAP = {
 }
 
 
+_LOADSET_KEYS = {"filename", "filepath", "loadmode", "memmap", "check", "verbose", "eeg"}
+
+
 def register(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
     """Register migration compatibility commands."""
     parser = subparsers.add_parser("migrate", help="Inspect old EEGLAB histories and migration compatibility.")
@@ -187,7 +190,7 @@ def convert_script(
         if name is None:
             continue
         if name == "pop_loadset":
-            input_path = _first_quoted(line) or input_path
+            input_path = _loadset_path(line) or input_path
             converted_steps.append({"name": "load", "path": input_path})
         elif name == "pop_resample":
             freq = _first_number_after_command(line)
@@ -245,9 +248,49 @@ def _command_name(line: str) -> str | None:
     return match.group(1)
 
 
-def _first_quoted(line: str) -> str | None:
-    match = re.search(r"['\"]([^'\"]+)['\"]", line)
-    return None if match is None else match.group(1)
+def _loadset_path(line: str) -> str | None:
+    """Return the dataset path of a ``pop_loadset`` call, or None when its name is not literal text."""
+    values = [_literal_text(argument) for argument in _call_arguments(line)]
+    first = (values[0] or "").lower() if values else ""
+    if first in _LOADSET_KEYS:
+        options = {key.lower(): value for key, value in zip(values[::2], values[1::2]) if key}
+        filename, filepath = options.get("filename"), options.get("filepath")
+    else:
+        # pop_loadset.m old calling format: pop_loadset(filename, filepath, loadmode).
+        filename = values[0] if values else None
+        filepath = values[1] if len(values) > 1 else None
+        if filepath and filepath.lower() in _LOADSET_KEYS:
+            options = {key.lower(): value for key, value in zip(values[1::2], values[2::2]) if key}
+            filepath = options.get("filepath")
+    if not filename or not filepath:
+        return filename or None
+    if filepath.endswith(("/", "\\")):
+        return filepath + filename
+    separator = "\\" if "\\" in filepath and "/" not in filepath else "/"
+    return filepath + separator + filename
+
+
+def _call_arguments(line: str) -> list[str]:
+    """Split the arguments of the first call on the line, up to its closing parenthesis."""
+    arguments = [""]
+    depth = 0
+    for token in re.findall(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|.""", line.split("(", 1)[-1]):
+        if token == ")" and depth == 0:
+            break
+        if token == "," and depth == 0:
+            arguments.append("")
+            continue
+        depth += (token in "([{") - (token in ")]}")
+        arguments[-1] += token
+    return [argument.strip() for argument in arguments]
+
+
+def _literal_text(argument: str) -> str | None:
+    match = re.fullmatch(r"""'((?:[^']|'')*)'|"((?:[^"]|"")*)\"""", argument)
+    if match is None:
+        return None
+    single, double = match.groups()
+    return single.replace("''", "'") if single is not None else double.replace('""', '"')
 
 
 def _first_number_after_command(line: str) -> float | None:

@@ -203,6 +203,10 @@ BIDS And Migration
    eegprep migrate compare matlab_output.set eegprep_output.set --json
    eegprep migrate convert-script old_pipeline.m --output preprocess.yaml --json
 
+``migrate convert-script`` reads the input path from literal text in
+``pop_loadset`` calls, so if the filename is a variable, replace
+``input.set`` in the YAML file with the actual path.
+
 Migration helpers can inspect EEGLAB command histories and compare datasets
 without making normal EEGPrep CLI usage depend on MATLAB or an EEGLAB checkout.
 Script conversion is intentionally best-effort and reports unsupported commands
