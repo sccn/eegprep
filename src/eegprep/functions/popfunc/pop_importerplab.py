@@ -83,7 +83,6 @@ def pop_importerplab(
     out['event'] = events
     out['saved'] = 'no'
     command = f'EEG = pop_importerplab(EEG, {format_history_value(str(file1))}, {format_history_value(str(file2))}, {int(ncbins)});'
-    out['history'] = command if not EEG.get('history') else f"{EEG['history'].rstrip()}\n{command}"
     return (out, command) if return_com else out
 
 

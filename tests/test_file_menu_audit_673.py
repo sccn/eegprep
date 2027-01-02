@@ -21,6 +21,7 @@ from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.pophelp import pophelp_text
 from eegprep.functions.guifunc.session import EEGPrepSession
 from eegprep.functions.guifunc.spec import controls_by_tag
+from eegprep.plugins.EEG_BIDS.pop_importbids import _event_columns, pop_importbids_dialog_spec
 from eegprep.functions.popfunc._file_io import mne_raw_to_eeg
 from eegprep.functions.popfunc._pop_utils import format_history_value
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
@@ -196,6 +197,32 @@ def test_pop_saveset_refuses_to_resave_inside_a_raw_bids_folder(tmp_path):
     derivative = root / "derivatives" / "eeglab" / "sub-01" / "eeg" / "copy.set"
     pop_saveset(eeg, str(derivative))
     assert derivative.is_file()
+    if sys.platform != "win32":
+        linked = derivative.with_name("linked.set")
+        linked.symlink_to(target)
+        before = target.read_bytes()
+        eeg.update(filename=linked.name, filepath=str(linked.parent), setname="Changed")
+        with pytest.raises(ValueError, match="refusing to overwrite raw BIDS file"):
+            pop_saveset(eeg, savemode="resave")
+        assert linked.readlink() == target
+        assert target.read_bytes() == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Creating symbolic links may require privileges on Windows")
+def test_pop_saveset_refuses_to_resave_linked_raw_bids_samples(tmp_path):
+    (tmp_path / "dataset_description.json").write_text('{"DatasetType": "raw"}', encoding="utf-8")
+    raw = tmp_path / "raw.fdt"
+    raw.write_bytes(np.arange(10, dtype="<f4").tobytes())
+    derivative = tmp_path / "derivatives" / "copy.set"
+    eeg = pop_saveset(_continuous(), str(derivative))
+    sidecar = derivative.with_suffix(".fdt")
+    sidecar.symlink_to(raw)
+    eeg["datfile"] = sidecar.name
+    before = derivative.read_bytes(), raw.read_bytes()
+    with pytest.raises(ValueError, match="refusing to overwrite raw BIDS file"):
+        pop_saveset(eeg, savemode="resave")
+    assert sidecar.readlink() == raw
+    assert (derivative.read_bytes(), raw.read_bytes()) == before
 
 
 def test_export_bids_omits_run_for_one_dataset_and_counts_eog(tmp_path):
@@ -1012,9 +1039,34 @@ def test_segmented_mff_splits_categories_without_mocking_mne(tmp_path):
     assert not isinstance(caught.value, AttributeError)
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        ("type",),
+        ("trial_type",),
+        ("type\ttrial_type",),
+        ("",),
+        ("Type",),
+        ("TRIAL_TYPE",),
+        ("type", "trial_type"),
+    ],
+)
+def test_importbids_dialog_label_choices(tmp_path, headers):
+    folder = tmp_path / "sub-01" / "eeg"
+    folder.mkdir(parents=True)
+    for run, header in enumerate(headers, 1):
+        stem = f"sub-01_task-x_run-{run}"
+        (folder / f"{stem}_eeg.set").touch()
+        columns = "onset\tduration\tfeedback\tvalue"
+        if header:
+            columns += "\t" + header
+        (folder / f"{stem}_events.tsv").write_text(columns + "\n")
+    choices = controls_by_tag(pop_importbids_dialog_spec(tmp_path))["typefield"].string.split("|")
+    assert choices == (["value", "feedback", "trial_type"] if any(headers) else ["value", "feedback"])
+
+
 def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qapp, tmp_path):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.plugins.EEG_BIDS.pop_importbids import _event_columns, pop_importbids_dialog_spec
 
     eeg_dir = tmp_path / "sub-01" / "eeg"
     eeg_dir.mkdir(parents=True)
@@ -1037,7 +1089,6 @@ def test_importbids_dialog_lists_event_columns_and_aligns_filters_like_eeglab(qa
 
 def test_importbids_without_visible_event_fields_disables_type_menu(qapp, tmp_path):
     from eegprep.functions.guifunc.qt import QtDialogRenderer
-    from eegprep.plugins.EEG_BIDS.pop_importbids import pop_importbids_dialog_spec
 
     cache = tmp_path / ".cache"
     cache.mkdir()
@@ -1621,6 +1672,34 @@ def test_recording_import_honours_an_explicit_format(tmp_path):
     assert imported["data"].shape[0] == 2
 
 
+@pytest.mark.parametrize("pnts", [10, 11])
+@pytest.mark.parametrize("latencies", [[], [13], [3, 13, 23]])
+def test_join_epochs(pnts, latencies):
+    from eegprep.functions.popfunc.pop_fileio import _join_epochs
+
+    eeg = eeg_emptyset()
+    samples = np.arange(1, 6 * pnts + 1, dtype=float)
+    eeg.update(
+        data=samples.reshape((2, pnts, 3), order="F"),
+        nbchan=2,
+        pnts=pnts,
+        trials=3,
+        srate=100.0,
+        xmin=0.0,
+        xmax=(pnts - 1) / 100,
+        event=[{"type": "stim", "latency": t, "epoch": (t - 1) // pnts + 1} for t in latencies],
+    )
+
+    joined = _join_epochs(eeg)
+
+    boundaries = [ev for ev in joined["event"] if ev["type"] == "boundary"]
+    assert [ev["latency"] for ev in boundaries] == [pnts + 0.5, 2 * pnts + 0.5]
+    assert all(np.isnan(ev["duration"]) for ev in boundaries)
+    assert [ev["latency"] for ev in joined["event"] if ev["type"] == "stim"] == latencies
+    assert joined["trials"] == 1
+    np.testing.assert_array_equal(joined["data"], samples.reshape((2, 3 * pnts), order="F"))
+
+
 def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
     pytest.importorskip("mne")
     pytest.importorskip("defusedxml")
@@ -1652,8 +1731,11 @@ def test_recording_import_routes_mff_through_pop_mffimport(tmp_path):
             np.testing.assert_array_equal(cropped["data"], joined[:, 50:350])
             first_stm = next(ev for ev in cropped["event"] if ev["type"] == "stm+")
             assert float(first_stm["latency"]) == pytest.approx(0.99)
-            boundaries = [float(ev["latency"]) for ev in cropped["event"] if ev["type"] == "boundary"]
-            assert (250.5 in boundaries) is is_segmented
+            boundaries = [ev for ev in cropped["event"] if ev["type"] == "boundary"]
+            assert [ev["latency"] for ev in boundaries] == ([0.5, 250.5, 300.5] if is_segmented else [0.5, 300.5])
+            np.testing.assert_array_equal(
+                [ev["duration"] for ev in boundaries], [50, np.nan, 250] if is_segmented else [50, 250]
+            )
 
     tail = _read_recording(path, blockrange=[1.2, 99])
     assert tail["pnts"] == 300

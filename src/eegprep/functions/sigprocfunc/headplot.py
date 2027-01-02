@@ -187,6 +187,8 @@ def headplot_setup(
 ) -> Path | Figure:
     """Create an EEGLAB-compatible ``.spl`` spline setup file.
 
+    The first channel is 0 in ``chaninfo["icachansind"]`` and 1 in ``plotchans``.
+
     The generated file is a MATLAB ``.mat`` file with the conventional
     ``.spl`` extension. It contains the spline matrices and transformed
     electrode positions needed for later :func:`headplot` calls.
@@ -417,10 +419,8 @@ def _setup_channel_indices(plotchans: Any, chaninfo: dict[str, Any], count: int,
     if np.any(values != values.astype(int)):
         raise ValueError("icachansind must contain integer channel indices")
     indices = values.astype(int)
-    if np.all(indices >= 1) and np.max(indices) <= count and 0 not in indices:
-        indices = indices - 1
     if np.any(indices < 0) or np.any(indices >= count):
-        raise ValueError(f"icachansind values must be within 0..{count - 1}")
+        raise ValueError(f"icachansind values must be within 0..{count - 1} (the first channel is 0)")
     return indices
 
 
