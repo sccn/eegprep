@@ -1,4 +1,4 @@
-"""Compute EEGPrep-owned STUDY PAC caches."""
+"""Compute dataset phase-amplitude coupling and STUDY magnitude caches."""
 
 from __future__ import annotations
 
@@ -63,9 +63,15 @@ def std_pac(
 ) -> Any:
     """Compute phase-amplitude coupling for an EEG dataset or STUDY.
 
-    Single-dataset calls return ``(pacdata, times, freqs, parameters)``. STUDY
-    calls return ``(STUDY, ALLEEG)`` and store the computed cache under
-    ``STUDY.changrp[*].pacdata`` using EEGPrep's in-memory measure contract.
+    Single-dataset calls return ``(pacdata, times, freqs, parameters)``. One pair
+    gives (frequencies, times). Multiple pairs give (amplitude sources, phase
+    sources, frequencies, times). Use ``np.angle(pacdata)`` for the preferred
+    phase in radians with the default complex method. Correlations retain their
+    sign. The parameters include the full time and frequency axes before slicing.
+    MAT output preserves the result. JSON stores magnitudes with both pair axes.
+
+    STUDY calls return ``(STUDY, ALLEEG)`` and store magnitudes under
+    ``STUDY.changrp[*].pacdata``.
     On a STUDY, amplitude and phase channels are matched across datasets by
     label, and numeric selections start at 1 in the merged montage from
     ``eeg_mergelocs``. Missing selected channels or duplicate channel labels in
@@ -95,10 +101,10 @@ def std_pac(
     interp = options.pop("interp", interp)
     rmcomps = options.pop("rmcomps", rmcomps)
     freqscale = str(options.pop("freqscale", freqscale) or "log")
-    if is_on(plot):
-        options.setdefault("newfig", "on")
 
     if _looks_like_study(EEG_or_STUDY):
+        if is_on(plot):
+            options.setdefault("newfig", "on")
         return _std_pac_study(
             EEG_or_STUDY,
             ALLEEG,
@@ -122,7 +128,7 @@ def std_pac(
             pac_options=options,
         )
 
-    pacdata, times, pacfreqs, parameters = _std_pac_dataset(
+    pairs, times, pacfreqs, params, axes = _std_pac_dataset(
         EEG_or_STUDY,
         components1=components1,
         components2=components2,
@@ -140,10 +146,32 @@ def std_pac(
         freqscale=freqscale,
         pac_options=options,
     )
+    parameters = {
+        "wavelet": params["cycles"],
+        "padratio": params["padratio"],
+        "freqs2": params["freqphase"],
+        "wavelet2": params["cyclephase"],
+        "freqscale": params["freqscale"],
+        **params["pac_options"],
+        **axes,
+    }
+    # EEGLAB saves each pair as single and reads it back as double.
+    pacdata = pairs[0, 0] if pairs.shape[:2] == (1, 1) else pairs
+    if np.iscomplexobj(pacdata):
+        pacdata = pacdata.astype(np.complex64).astype(np.complex128)
+    else:
+        pacdata = pacdata.astype(np.float32).astype(np.float64)
     if outputfile:
+        path = Path(outputfile)
+        as_json = path.suffix.lower() == ".json"
         std_savedat(
-            Path(outputfile),
-            {"pacdata": pacdata, "pactimes": times, "pacfreqs": pacfreqs, "parameters": parameters},
+            path,
+            {
+                "pacdata": np.abs(pairs) if as_json else pacdata,
+                "pactimes": times,
+                "pacfreqs": pacfreqs,
+                "parameters": params if as_json else parameters,
+            },
         )
     command = _dataset_history_command(
         components1=components1,
@@ -245,7 +273,7 @@ def _std_pac_study(
         for eeg, lookup in zip(datasets, lookups, strict=True):
             dataset_pairs = []
             for phase_key in phase_keys:
-                pacdata, times, pacfreqs, _parameters_dict = _std_pac_dataset(
+                pacdata, times, pacfreqs, _, _ = _std_pac_dataset(
                     eeg,
                     components1=None,
                     components2=None,
@@ -263,7 +291,7 @@ def _std_pac_study(
                     freqscale=freqscale,
                     pac_options=pac_options,
                 )
-                dataset_pairs.append(np.squeeze(pacdata, axis=(0, 1)))
+                dataset_pairs.append(np.abs(pacdata[0, 0]))
             cache_rows.append(np.asarray(dataset_pairs, dtype=float))
         cache = np.asarray(cache_rows, dtype=float)
         if cache.shape[1] == 1:
@@ -340,7 +368,7 @@ def _std_pac_dataset(
     rmcomps: Any,
     freqscale: str,
     pac_options: dict[str, Any],
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any], dict[str, np.ndarray]]:
     if interp not in (None, "", [], ()):
         raise NotImplementedError("std_pac does not silently interpolate channels; run pop_interp/std_interp first")
     if rmcomps not in (None, "", [], ()):
@@ -352,6 +380,7 @@ def _std_pac_dataset(
     if phase_freqs.size != 1:
         raise ValueError("std_pac requires one freqphase value; use pac() directly for phase-frequency grids")
     pair_values = []
+    axes = {}
     times = None
     pacfreqs = None
     for amp_signal in amp_sources:
@@ -370,19 +399,21 @@ def _std_pac_dataset(
                 tlimits=_eeg_tlimits(EEG),
                 **pac_options,
             )
-            values = np.abs(np.squeeze(result.pac, axis=1))
+            axes = {"freqs": result.freqs1, "times": result.times}
+            values = np.squeeze(result.pac, axis=1)
             values, result_times, result_freqs = _apply_ranges(
                 values, result.times, result.freqs1, timerange, freqrange
             )
             times = _check_axis(times, result_times, "PAC times")
             pacfreqs = _check_axis(pacfreqs, result_freqs, "PAC frequencies")
             phase_values.append(values)
-        pair_values.append(np.asarray(phase_values, dtype=float))
+        pair_values.append(phase_values)
     return (
-        np.asarray(pair_values, dtype=float),
+        np.asarray(pair_values),
         np.asarray(times, dtype=float),
         np.asarray(pacfreqs, dtype=float),
         params,
+        axes,
     )
 
 
