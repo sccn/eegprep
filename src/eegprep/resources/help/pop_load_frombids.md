@@ -33,6 +33,27 @@ events, while `"merge"` and `"append"` add nothing.
 `infer_locations` can infer channel
 locations from known channel labels or a packaged montage resource.
 
+With `bidschanloc=True`, a `recording-head` file uses its own
+`electrodes.tsv` if available, then a shared table. The selected table
+determines which `coordsystem.json` applies. A head table prefers a head
+JSON file, then a shared one. A shared table prefers a shared JSON file.
+In each search, a matching recording label takes priority, followed by
+a matching acquisition label, then the most matching task and run labels.
+
+An `acq-A` recording prefers an `acq-A` table, then a shared table.
+It never uses positions or units from `acq-B`. An `acq-A` table can use
+shared units. If a shared table has no shared JSON file, the importer
+can use the `acq-A` JSON file with a warning.
+
+If no match or shared file exists, the importer can use a file for a
+different task or run. It can also use a labeled file when the source
+has no recording label. A warning names the file it uses. A head recording
+never takes positions or units from a file labeled `recording-arm`.
+
+If no compatible table exists or `bidschanloc=False`, the recording keeps
+its embedded positions. Without a compatible JSON file, the importer warns
+and tries to infer units. It keeps the embedded positions if inference fails.
+
 `eventtype` selects the column in `events.tsv` that supplies event labels.
 If you request a column other than `type` and the table lacks `trial_type`,
 the importer first renames `type` to `trial_type`. This lets

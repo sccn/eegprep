@@ -1,0 +1,3 @@
+BIDS recordings with an acquisition label now use shared electrode positions
+and units when matching acquisition files are absent. Files labeled for a
+different acquisition are excluded.

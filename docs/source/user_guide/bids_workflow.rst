@@ -254,8 +254,39 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
-A channel with no electrode coordinates, including a channel missing from
-``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
+With ``bidschanloc=True``, a file named
+``sub-01_task-rest_recording-head_eeg.set`` uses
+``sub-01_recording-head_electrodes.tsv`` in preference to
+``sub-01_electrodes.tsv``. The selected table determines which
+``coordsystem.json`` supplies the frame and units. A head table prefers
+a head JSON file, then a shared one. A shared table prefers a shared
+JSON file. Neither lookup needs a ``channels.tsv`` file.
+
+For an EEG file labeled ``acq-A``, the importer prefers an ``acq-A`` table,
+then a shared table. It never takes positions or units from ``acq-B``.
+An ``acq-A`` table can use a shared JSON file. If a shared table lacks
+a shared JSON file, the importer can use the ``acq-A`` JSON with a warning.
+
+The importer first looks for files whose recording, task and run labels
+match the source or are absent. The source is the EEG file for the table
+and the table for the JSON file. A matching recording takes priority,
+then a matching acquisition, then the most matching task and run labels.
+
+If that search fails, the importer relaxes the task and run filters.
+It can also use a labeled file when the source lacks a recording label.
+A warning names the file it uses. For example, a shared electrode table
+can use the only ``task-rest_coordsystem.json`` file in the folder.
+A ``recording-head`` EEG never takes positions or units from
+``recording-arm``, even if those are the only files available.
+
+Without a compatible table or with ``bidschanloc=False``, embedded positions
+are preserved. If no compatible JSON file exists, the importer warns and
+tries to infer units. If this fails, it leaves the positions unchanged.
+Check ``ElectrodesFrom`` and ``CoordsystemFrom`` in the import report for
+the files selected.
+
+A channel with no embedded or imported coordinates keeps empty numeric
+location fields unless locations are inferred. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
 Saving the dataset and loading it again keeps those empty values.
 
