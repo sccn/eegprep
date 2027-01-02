@@ -118,6 +118,17 @@ The import field "Import only the following participant indices" takes 1-based p
 ``participants.tsv`` (or in the sorted ``sub-*`` folders when that file is
 missing), such as ``2`` or ``1 2``. ``pop_importbids(..., subjects=[1, 2])``
 uses that same list, including when the dialog's history command is run again.
+
+Both ``ALLEEG`` and ``STUDY.datasetinfo`` follow the participant list in order,
+even when you filter by run or task. If you supply ``subjects``, the order of
+your indices or labels takes precedence. For example, ``subjects=[2, 1]``
+imports the second participant before the first. Files for each participant
+keep their original order. Files for participants missing from the table
+come last. Missing trailing values and extra trailing tabs in ``participants.tsv``
+do not change the order. Only CR, LF and CRLF start a new row. Other line
+separators in notes do not affect participant indices. Enclose notes that
+contain tabs in double quotes.
+
 For subjects, sessions, runs, tasks and recordings, a NumPy array selects
 the same files as a list with the same values.
 The event type menu lists columns from visible event tables, with ``value``
