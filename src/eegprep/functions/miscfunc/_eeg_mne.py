@@ -9,7 +9,7 @@ from scipy.linalg import svd
 
 from eegprep.extras import import_optional_dependency
 
-from ..adminfunc.eeg_checkset import eeg_checkset
+from ..adminfunc.eeg_checkset import _is_float_nan, eeg_checkset
 from ..adminfunc.eeg_options import EEG_OPTIONS
 from ..popfunc._chanutils import chanlocs_as_list
 from ..popfunc._file_io import _mne_chanloc
@@ -386,7 +386,11 @@ def _annotation_duration_seconds(event, srate):
 def _epoch_index_for_event(event, pnts, trials):
     """Return the 0-based epoch index for one event."""
     epoch = event.get('epoch')
-    if isinstance(epoch, (int, float, np.integer, np.floating)) and not isinstance(epoch, (bool, np.bool_)):
+    if (
+        isinstance(epoch, (int, float, np.integer, np.floating))
+        and not isinstance(epoch, (bool, np.bool_))
+        and not _is_float_nan(epoch)
+    ):
         index = int(epoch) - 1
         if 0 <= index < trials:
             return index

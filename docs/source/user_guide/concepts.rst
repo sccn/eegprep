@@ -113,6 +113,25 @@ Practical rules:
 * If events remain after checking and none has a ``urevent`` field,
   ``eeg_checkset`` warns and clears any records in ``EEG["urevent"]``.
   An empty event list leaves the original records unchanged.
+* In data with multiple trials, ``eeg_checkset(EEG, "eventconsistency")``
+  keeps events whose ``epoch`` is NaN. It sorts them by latency after events
+  with numbered epochs and leaves them out of every trial's event list.
+  In **Edit event values**, pressing **OK** without edits preserves the
+  dataset and adds no history. Editing another event leaves the NaN epoch
+  and its sample position unchanged. A direct call to ``pop_editeventvals``
+  preserves ``saved``. Storing the edit in the session marks the dataset as
+  unsaved.
+  When you crop the time range, ``pop_select`` uses the event latency to
+  assign a trial. ``eeg_eeg2mne`` also uses latency to assign the trial on
+  export. The original event keeps its NaN, but the event imported back
+  from MNE has the inferred trial number.
+  ``pop_mergeset`` shifts the latency and keeps the NaN.
+  With ``clearevents="off"``, ``pop_importepoch`` keeps the event when you
+  import only latencies. Copying trial metadata to the event requires a
+  valid epoch number.
+  ``pop_resample`` drops events with a NaN epoch and updates each trial's
+  event list to refer to the remaining events.
+  ``eeg_checkset`` removes events with an epoch below 1 or above ``EEG["trials"]``.
 * When ``eeg_checkset(EEG, "eventconsistency")`` removes the last event, it
   clears ``eventdescription`` and removes epoch fields whose names start with
   ``event``. It keeps other fields, such as condition labels, when there is

@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import _is_float_nan, eeg_checkset
 from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -38,11 +38,11 @@ def pop_editeventvals(
         gui = not options
     if gui:
         result = _run_gui(EEG, renderer=renderer)
-        if result is None:
+        if not result:
             return (EEG, "") if return_com else EEG
         options = result
     output = _apply_options(EEG, options)
-    command = _history_command(options)
+    command = _history_command(options, gui=gui)
     return (output, command) if return_com else output
 
 
@@ -218,7 +218,8 @@ def _run_gui(EEG: dict[str, Any], *, renderer: Any | None = None) -> list[tuple[
             continue
         for field in fields:
             value = _parse_gui_value(source.get(f"field_{field}"))
-            if value != _display_event_value(EEG, event, field):
+            displayed = _display_event_value(EEG, event, field)
+            if value != displayed and not (_is_float_nan(value) and _is_float_nan(displayed)):
                 options.append(("changefield", [index, field, value]))
     return options
 
@@ -297,7 +298,6 @@ def _apply_options(EEG: dict[str, Any], options: list[tuple[str, Any]]) -> dict[
         else:
             raise ValueError(f"Unsupported pop_editeventvals action: {key}")
     output["event"] = events
-    output["saved"] = "no"
     return eeg_checkset(output, "eventconsistency")
 
 
@@ -456,14 +456,15 @@ def _parse_gui_value(value: Any) -> Any:
     return int(numeric) if numeric.is_integer() else numeric
 
 
-def _history_command(options: list[tuple[str, Any]]) -> str:
+def _history_command(options: list[tuple[str, Any]], *, gui: bool) -> str:
     if not options:
         return ""
     pieces = []
     for key, value in options:
         pieces.append(format_history_value(str(key)))
-        pieces.append(format_history_value(value, cell_for_sequence="any_strings"))
-    return f"EEG = pop_editeventvals(EEG, {', '.join(pieces)});"
+        pieces.append(format_history_value(value, cell_for_sequence="any_strings", string_separator=","))
+    space = "" if gui else " "
+    return f"EEG = pop_editeventvals(EEG,{space}{','.join(pieces)});"
 
 
 __all__ = ["pop_editeventvals", "pop_editeventvals_dialog_spec"]

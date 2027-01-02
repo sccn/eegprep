@@ -1,0 +1,3 @@
+``eeg_checkset(EEG, "eventconsistency")`` now keeps events with a NaN epoch
+in recordings with multiple trials. It sorts them after events with numbered
+epochs without assigning them to a trial.

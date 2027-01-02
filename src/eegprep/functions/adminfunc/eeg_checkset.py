@@ -132,7 +132,19 @@ def _eventconsistency(EEG):
     if len(events) == 0:
         return EEG
 
-    events = [event for event in events if not _is_float_nan(event.get('latency'))]
+    # EEGLAB reports only the last deleted index, counted from one.
+    last_deleted = None
+    kept = []
+    for index, event in enumerate(events, 1):
+        if _is_float_nan(event.get('latency')):
+            last_deleted = index
+        else:
+            kept.append(event)
+    events = kept
+    if last_deleted is not None:
+        logger.info(
+            "eeg_checkset: Event(s) with NaN latency were deleted \nDeleted event index(es):[ %d]", last_deleted
+        )
     if not events:
         EEG['event'] = np.asarray(events, dtype=object)
         return EEG
@@ -180,7 +192,7 @@ def _eventconsistency(EEG):
         keep = []
         for event in events:
             epoch = event.get('epoch')
-            if epoch is None:
+            if epoch is None or _is_float_nan(epoch):
                 keep.append(event)
             elif _real_number(epoch) is None:
                 if trials == 1:
@@ -224,7 +236,11 @@ def _eventconsistency(EEG):
     _fill_missing_durations(events)
 
     # 7. Sort events by epoch, then latency
+    before_sort = events.copy() if logger.isEnabledFor(logging.INFO) else []
     events.sort(key=_event_sort_key)
+    # MATLAB's isequal reports a change even for an unmoved NaN epoch.
+    if any(old is not new or _is_float_nan(new.get("epoch")) for old, new in zip(before_sort, events)):
+        logger.info("eeg_checkset note: events' order (re)sorted by time")
 
     # 8. Clamp first event latency to >= 0.5  (MATLAB lines 600-604)
     if events and 'latency' in events[0]:

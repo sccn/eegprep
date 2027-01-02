@@ -636,6 +636,9 @@ metadata may be stored as row dictionaries or as EEGLAB-loaded columnar
 before matching factor levels and numerical ranges. ``std_maketrialinfo`` uses
 each epoch's time-locking event, including custom fields such as reaction time,
 and later STUDY synchronization preserves those derived rows.
+When events have only type, latency and epoch, an event with a NaN epoch
+contributes no trial label. Fields such as duration or reaction time require
+a numbered epoch so their values can be grouped by trial.
 
 When groups vary, ``std_makedesign(STUDY, ALLEEG, 1, variable1="condition")``
 creates a separate cell for each combination of condition and group.

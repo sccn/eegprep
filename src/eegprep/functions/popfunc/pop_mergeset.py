@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import _is_float_nan, eeg_checkset
 from eegprep.functions.adminfunc.eeg_retrieve import eeg_retrieve
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.session import normalize_dataset_indices
@@ -187,7 +187,7 @@ def _merge_events(
         updated = deepcopy(event)
         if "latency" in updated:
             updated["latency"] = float(updated["latency"]) + offset
-        if "epoch" in updated:
+        if "epoch" in updated and not _is_float_nan(updated["epoch"]):
             updated["epoch"] = int(updated["epoch"]) + first_trials
         if "urevent" in updated and not _is_empty(updated["urevent"]):
             updated["urevent"] = (

@@ -13,10 +13,12 @@ import numpy as np
 import tempfile
 import shutil
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.miscfunc.eeg_eeg2mne import eeg_eeg2mne
 from eegprep.functions.miscfunc.eeg_mne2eeg import eeg_mne2eeg
 from eegprep.functions.miscfunc.misc import finite_matmul
+from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -130,6 +132,21 @@ class TestInMemoryConversion(unittest.TestCase):
             self.assertEqual(list(raw.annotations.description), list(expected.annotations.description))
             np.testing.assert_array_equal(raw.annotations.onset, expected.annotations.onset)
             np.testing.assert_array_equal(raw.annotations.duration, expected.annotations.duration)
+
+    def test_checked_nan_epoch_uses_latency_on_export(self):
+        eeg = eeg_emptyset()
+        eeg.update(nbchan=1, srate=100, pnts=100, trials=3, xmin=0, xmax=0.99, data=np.zeros((1, 100, 3)))
+        eeg['event'] = [
+            {'type': 'X', 'latency': latency, 'epoch': epoch, 'duration': 0}
+            for latency, epoch in [(1, 1), (51, np.nan), (101, 2), (201, 3)]
+        ]
+        checked = eeg_checkset(eeg, 'eventconsistency')
+
+        restored = eeg_mne2eeg(eeg_eeg2mne(checked))
+
+        pairs = [(e['latency'], e['epoch']) for e in restored['event']]
+        self.assertEqual(pairs, [(1, 1), (51, 1), (101, 2), (201, 3)])
+        self.assertTrue(np.isnan(checked['event'][-1]['epoch']))
 
     def test_epochs_match_saved_set(self):
         eeg = pop_loadset(SAMPLES / 'eeglab_data_epochs_ica.set')
