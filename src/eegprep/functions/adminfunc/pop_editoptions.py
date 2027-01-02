@@ -122,6 +122,9 @@ def pop_editoptions(
     if gui is None:
         gui = not args and not updates
     path = Path(options_path) if options_path is not None else eegprep_options_path()
+    # As fopen(filename, 'r+') in pop_editoptions.m: no message for a missing or read-only file.
+    if (gui or persist) and os.access(path, os.R_OK | os.W_OK):
+        print(f"Using option file in directory {path.parent}")
     if gui:
         result = inputgui(pop_editoptions_dialog_spec(target, path), renderer=renderer)
         if result is None:
@@ -143,13 +146,13 @@ def pop_editoptions(
                 temporary.replace(path)
             finally:
                 temporary.unlink(missing_ok=True)
-    changed = {
-        key: int(value)
-        for key, value in validated.items()
-        if key != "option_native_dialogs" and int(target.get(key, value)) != int(value)
-    }
+    changed = {key: int(value) for key, value in validated.items() if int(target.get(key, value)) != int(value)}
     target.update(validated)
-    arguments = ", ".join(f"{format_history_value(key)}, {value}" for key, value in changed.items())
+    if not changed:
+        print("pop_editoptions: Options were not modified")
+    arguments = ", ".join(
+        f"{format_history_value(key)}, {value}" for key, value in changed.items() if key != "option_native_dialogs"
+    )
     return f"pop_editoptions({arguments});" if arguments else ""
 
 

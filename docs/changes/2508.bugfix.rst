@@ -1,0 +1,3 @@
+``pop_editoptions`` now prints the directory of an existing writable options
+file and prints ``pop_editoptions: Options were not modified`` when a
+completed call changes no option value.

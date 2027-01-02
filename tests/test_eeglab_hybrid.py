@@ -12,6 +12,7 @@ import pytest
 from scipy.io import savemat
 from scipy.sparse import coo_matrix, issparse
 
+from eegprep.functions.adminfunc.pop_editoptions import pop_editoptions
 from eegprep.functions.statistics import StatcondResult, statcond
 from tests.eeglab_tests import assert_matlab_equal
 from tests.eeglab_tests.backend import (
@@ -789,3 +790,24 @@ def test_matlab_options_file_is_scratch_only(eeglab_matlab_engine, eeglab_backen
     assert eeglab_matlab_engine.workspace["option_storedisk"] == 1
     assert eeglab_matlab_engine.workspace["EEGOPTION_PATH"] == str(eeglab_options_directory)
     assert (home_options.read_bytes() if home_options.exists() else None) == original_home
+
+
+def test_matlab_pop_editoptions_messages_match_python(eeglab_matlab_engine, eeglab_options_directory, tmp_path, capsys):
+    (eeglab_options_directory / "eeg_options.m").unlink(missing_ok=True)
+    python_dir = tmp_path / "python_options"
+    python_dir.mkdir()
+    python_path = python_dir / "options.json"
+    python_options = {"option_single": 1}
+
+    for value in (1, 1, 0):
+        matlab_text, matlab_com = eeglab_matlab_engine.evalc(f"pop_editoptions('option_single', {value})", nargout=2)
+        capsys.readouterr()
+        python_com = pop_editoptions(
+            python_options, "option_single", value, persist=True, options_path=python_path, gui=False
+        )
+        python_text, python_err = capsys.readouterr()
+        assert python_err == ""
+        assert python_text.replace(str(python_dir), "<dir>") == matlab_text.replace(
+            str(eeglab_options_directory), "<dir>"
+        )
+        assert python_com.replace(" ", "") == matlab_com.replace(" ", "")

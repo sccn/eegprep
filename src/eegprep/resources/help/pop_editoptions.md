@@ -52,7 +52,11 @@ com = pop_editoptions(option_native_dialogs=0)
 com = pop_editoptions(option_allmenus=1, persist=True)
 ```
 
-Scripted changes are process-local unless `persist=True`. Native file-dialog
-overrides passed to the launcher still take precedence over the global setting.
+Scripted changes are process-local unless `persist=True`. When opening or saving
+an existing writable options file, `pop_editoptions` prints
+`Using option file in directory <folder>`. When a completed call changes no
+option value, it prints `pop_editoptions: Options were not modified`. Native
+file-dialog overrides passed to the launcher still take precedence over the
+global setting.
 
 See also: EEG_OPTIONS
