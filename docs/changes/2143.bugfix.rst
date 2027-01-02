@@ -1,0 +1,5 @@
+Within a dataset, ERSP bins now stay missing if a selected trial has a
+missing sample in that time window. When a cell pools channel data from
+several datasets for one subject, other datasets can still supply finite
+power at those bins. Rerun ``std_precomp`` with ``recompute='on'`` to update
+stored measures.

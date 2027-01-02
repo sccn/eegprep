@@ -293,6 +293,12 @@ trial then uses its own baseline before averaging.
 These plots raise an error for ``trialbase="full"``, ``scale="abs"`` or
 ``basenorm="on"`` when pooling ERSP or selecting trials.
 
+Within a dataset, a missing sample in any selected trial leaves the ERSP
+bins missing across frequencies for that time window. When a cell pools
+channel data from several datasets for one subject, the other datasets can
+still supply finite power at those bins. Rerun ``std_precomp`` with
+``recompute='on'`` to update stored measures from earlier versions.
+
 To apply the new frequency, padding and time defaults to ERSP and ITC
 measures stored by earlier versions, rerun ``std_precomp`` with
 ``ersp='on', itc='on', recompute='on'``.

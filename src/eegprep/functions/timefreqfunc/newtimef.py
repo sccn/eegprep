@@ -338,7 +338,7 @@ def newtimef(
         trialbase=opt.trialbase,
         singletrials="on",
     )
-    ersp_power = np.nanmean(corrected_power, axis=2)
+    ersp_power = np.mean(corrected_power, axis=2)
     ersp = _power_to_output(ersp_power, scale_mode)
     itc = newtimefitc(tfdata, opt.type)
 

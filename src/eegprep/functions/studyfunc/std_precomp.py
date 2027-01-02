@@ -1211,7 +1211,7 @@ def _ersp_power(
     trials = newtimeftrialbaseln(
         np.abs(result.tfdata) ** 2, result.times, baseline=baseline, basenorm=basenorm, trialbase=trialbase
     )
-    mean = np.nanmean(trials, axis=-1) if keep_mean else None
+    mean = np.mean(trials, axis=-1) if keep_mean else None
     average = result.ersp if mean is None else ersp_average(mean, result.times, settings)
     if savetrials and trialbase != "on":
         # Even for full, the second baseline is shared by all trials in this recording.

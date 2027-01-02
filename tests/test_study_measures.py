@@ -551,6 +551,10 @@ def test_std_preclust_after_remove_cached_and_scalp(
             expected["etc"]["preclust"]["preclustdata"],
         )
 
+    _, actual_ersp, *_ = std_readdata(clustered, alleeg, datatype="ersp", clusters=1)
+    _, expected_ersp, *_ = std_readdata(expected, fresh_alleeg, datatype="ersp", clusters=1)
+    np.testing.assert_array_equal(actual_ersp[0], expected_ersp[0])
+
     scalp_only, scalp_alleeg = pop_study(None, deepcopy(distinct_ica_subjects[:2]), name="ScalpOnly")
     scalp_only, scalp_alleeg = std_preclust(scalp_only, scalp_alleeg, 1, {"measure": "scalp", "npca": 3})
     scalp_alleeg, _ = pop_delset(scalp_alleeg, 1)
@@ -1146,6 +1150,56 @@ _ERSP_OPTIONS = (
     {"trialbase": "full"},
     {"basenorm": "on", "baseline": np.nan},
 )
+
+
+@pytest.mark.parametrize("options", [{}, {"scale": "abs"}, {"basenorm": "on", "scale": "abs"}, {"trialbase": "on"}])
+def test_component_ersp_missing_sample(double_precision, options):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 14)))
+    eeg.update(subject="S01", session=1, condition="c1")
+    study, alleeg = pop_study(None, [eeg])
+    study = std_makedesign(study, alleeg, 1, variable1="")
+    study["datasetinfo"][0]["comps"] = [1, 2]
+    alleeg[0]["data"] = alleeg[0]["data"].astype(float)
+    params = {"cycles": 0, "freqs": [4, 64], "nfreqs": 8, "ntimesout": 20, **options}
+
+    def compute():
+        alleeg[0]["icaact"] = []
+        result = std_precomp(
+            study, alleeg, "components", ersp="on", itc="on", recompute="on", savetrials="on", erspparams=params
+        )
+        (ersp,) = std_erspplot(*result, clusters=1, noplot="on")[1]
+        (itc,) = std_itcplot(*result, clusters=1, noplot="on")[1]
+        return ersp, itc
+
+    clean, _ = compute()
+    alleeg[0]["data"][:, 245, 0] = np.nan
+    ersp, itc = compute()
+    missing = np.isnan(ersp)
+    assert ersp.shape == (8, 20, 2)
+    assert missing.sum() == 64
+    np.testing.assert_array_equal(missing, np.isnan(itc))
+    np.testing.assert_array_equal(ersp[~missing], clean[~missing])
+
+
+@pytest.mark.parametrize("subjects", [1, 2])
+def test_component_ersp_missing_epoch(double_precision, subjects):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 14)))
+    eeg.update(subject="S01", session=1, condition="c1", icaact=[])
+    datasets = [eeg]
+    if subjects == 2:
+        datasets.append(dict(deepcopy(eeg), subject="S02"))
+    study, alleeg = pop_study(None, datasets)
+    study = std_makedesign(study, alleeg, 1, variable1="")
+    for info, comps in zip(study["datasetinfo"], ([1, 2], [2, 3])):
+        info["comps"] = comps
+    alleeg[0]["data"][:, :, 0] = np.nan
+    params = {"cycles": 0, "freqs": [4, 64], "nfreqs": 8, "ntimesout": 20}
+    result = std_precomp(study, alleeg, "components", ersp="on", itc="on", erspparams=params)
+    for plot in (std_erspplot, std_itcplot):
+        (cell,) = plot(*result, clusters=1, noplot="on")[1]
+        assert cell.shape == (8, 20, 2 * subjects)
+        assert np.isnan(cell[..., :2]).all()
+        assert np.isfinite(cell[..., 2:]).all()
 
 
 def _ersp_study(recordings):

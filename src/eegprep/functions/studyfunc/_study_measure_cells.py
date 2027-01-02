@@ -108,13 +108,14 @@ def group_component_measures(
             comp,
         )
 
+    present = set(zip(aligned.pair_sets, aligned.pair_comps, strict=True))
     if cluster_index == 1:
         selection = _component_positions(components, component_axis)
         pairs = [
             (int(dataset), int(component_axis[col]))
             for dataset in dataset_axis
             for col in selection
-            if not np.isnan(values[dataset - 1, col]).all()
+            if (dataset, component_axis[col]) in present
         ]
     else:
         cluster = clusters[cluster_index - 1]
@@ -122,7 +123,6 @@ def group_component_measures(
         comps = cluster["comps"]
         selection = _cluster_member_positions(components, len(comps))
         if pool:
-            present = set(zip(aligned.pair_sets, aligned.pair_comps, strict=True))
             columns = [
                 [(int(dataset), comp) for dataset in column if np.isfinite(dataset)]
                 for column, comp in zip(sets.T, comps, strict=True)
@@ -300,7 +300,7 @@ def _component_tf_mean(
                 raise ValueError("Pooling trial cells requires std_precomp with savetrials='on'")
             selected = block if mask is None else block[..., mask]
             weights.append(selected.shape[-1])
-            value = np.mean(np.exp(1j * selected), axis=-1) if datatype == "itc" else np.nanmean(selected, axis=-1)
+            value = np.mean(np.exp(1j * selected), axis=-1) if datatype == "itc" else np.mean(selected, axis=-1)
         else:
             weights.append(counts[row])
             if datatype == "itc":
@@ -372,14 +372,14 @@ def _aggregate_trials(values: np.ndarray, datatype: str, caches: list[dict[str, 
             raise ValueError("selected channel caches must have matching logtrials settings")
         return _trial_average_db(values, {"logtrials": next(iter(logtrials))})
     if datatype == "itc":
-        return np.abs(np.nanmean(np.exp(1j * values), axis=-1))
-    mean = np.nanmean(values, axis=-1)
+        return np.abs(np.mean(np.exp(1j * values), axis=-1))
     if datatype == "ersp":
+        mean = np.mean(values, axis=-1)
         scales = [_ersp_scale(cache["measureinfo"].get("erspparams", {})) for cache in caches]
         if len(scales) == 1:
             return _power_to_output(mean, scales[0])
         return np.stack([_power_to_output(row, scale) for row, scale in zip(mean, scales, strict=True)])
-    return mean
+    return np.nanmean(values, axis=-1)
 
 
 def _subject_mean(

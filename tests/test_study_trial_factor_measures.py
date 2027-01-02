@@ -230,6 +230,30 @@ def test_component_recompute_without_savetrials_drops_trials_of_the_old_grid(ers
                 np.testing.assert_array_equal(actual, expected_values)
 
 
+def test_component_ersp_missing_sample_by_trial(double_precision):
+    eeg = pop_loadset(str(Path(__file__).parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
+    eeg = pop_select(eeg, trial=list(range(1, 14)))
+    eeg.update(subject="S01", session=1, condition="c1")
+    for trial, epoch in enumerate(eeg["epoch"], start=1):
+        epoch["parity"] = "odd" if trial % 2 else "even"
+    study, alleeg = pop_study(None, [eeg])
+    study = std_makedesign(study, alleeg, 1, variable1="parity", values1=["odd", "even"])
+    study["datasetinfo"][0]["comps"] = [1, 2]
+    alleeg[0]["data"] = alleeg[0]["data"].astype(float)
+    alleeg[0]["data"][:, 245, 0] = np.nan
+    alleeg[0]["icaact"] = []
+    params = {"cycles": 0, "freqs": [4, 64], "nfreqs": 8, "ntimesout": 20}
+    result = std_precomp(
+        study, alleeg, "components", ersp="on", itc="on", recompute="on", savetrials="on", erspparams=params
+    )
+    odd, even = std_erspplot(*result, clusters=1, noplot="on")[1]
+    odd_itc, even_itc = std_itcplot(*result, clusters=1, noplot="on")[1]
+    assert np.isnan(odd).sum() == 64
+    np.testing.assert_array_equal(np.isnan(odd), np.isnan(odd_itc))
+    assert np.isfinite(even).all()
+    assert np.isfinite(even_itc).all()
+
+
 def _pooled_study(split, factor, savetrials, **params):
     eeg = pop_loadset(str(Path(__file__).parents[1] / "sample_data" / "eeglab_data_epochs_ica.set"))
     datasets = []

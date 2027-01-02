@@ -554,13 +554,16 @@ def align_component_cache(
     old_comp_axis = component_measure_axis(parent, values.shape[1])
     pair_sets: list[int] = []
     pair_comps: list[int] = []
-    for dataset_idx in range(selected.shape[0]):
-        active = sorted(
-            int(old_comp_axis[col])
-            for col in range(old_comp_axis.size)
-            if not np.isnan(selected[dataset_idx, col]).all()
-        )
-        for comp in active:
+    # A selected component can have an entirely missing ERSP or ITC.
+    sets = _as_int_vector(parent.get("sets"))
+    comps = _as_int_vector(parent.get("comps"))
+    for dataset_idx, stored_idx in enumerate(dataset_positions):
+        if sets.size and stored_idx == dataset_idx:
+            active = comps[sets == dataset_idx + 1]
+        else:
+            # Dataset removal or reordering can reset or renumber the parent pairs.
+            active = _as_int_vector(study["datasetinfo"][dataset_idx].get("comps"))
+        for comp in np.intersect1d(old_comp_axis, active).tolist():
             pair_sets.append(dataset_idx + 1)
             pair_comps.append(comp)
     new_comp_axis = np.asarray(unique_preserving_order(pair_comps), dtype=int)
