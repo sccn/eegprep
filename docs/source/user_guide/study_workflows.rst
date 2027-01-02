@@ -798,6 +798,9 @@ channel and datasets. Run ``std_interp`` first or choose channels shared by
 all datasets. EEGLAB ``std_pac`` warns when a channel label is missing, while
 EEGPrep stops before writing to the STUDY.
 
+Use ``channels2=[2]`` in ``std_pacplot`` to show phase channel 2 instead of
+averaging all stored phase channels.
+
 For ``pac`` and ``std_pac``, the amplitude and phase time grids must share
 at least 10 points if they differ after applying ``subwin``. Identical grids
 can be shorter. To request a common grid, pass times in milliseconds that

@@ -19,7 +19,9 @@ def std_pacplot(
     *args: Any,
     channels: Any = None,
     channels1: Any = None,
+    channels2: Any = None,
     clusters: Any = None,
+    clusters2: Any = None,
     components: Any = None,
     design: int | None = None,
     noplot: str | bool = "off",
@@ -49,12 +51,14 @@ def std_pacplot(
         components = option_components
     elif option_comps is not None:
         components = option_comps
+    channels2 = options.pop("channels2", channels2)
+    clusters2 = options.pop("clusters2", clusters2)
     design = options.pop("design", design)
     noplot = options.pop("noplot", noplot)
     plotmode = str(options.pop("plotmode", plotmode) or "normal").lower()
     timerange = options.pop("timerange", None)
     freqrange = options.pop("freqrange", None)
-    ignored = {"condition", "channels2", "clusters2", "onepersubj", "plotsubjects", "topoplotopt", "mode"}
+    ignored = {"condition", "onepersubj", "plotsubjects", "topoplotopt", "mode"}
     unsupported = sorted(key for key in options if key not in ignored)
     if unsupported:
         raise ValueError(f"Unknown std_pacplot option(s): {', '.join(unsupported)}")
@@ -63,7 +67,9 @@ def std_pacplot(
         STUDY,
         ALLEEG,
         channels=channels,
+        channels2=channels2,
         clusters=clusters,
+        clusters2=clusters2,
         components=components,
         design=design,
         timerange=timerange,
@@ -76,7 +82,9 @@ def std_pacplot(
         "STUDY",
         "ALLEEG",
         channels=channels,
+        channels2=channels2,
         clusters=clusters,
+        clusters2=clusters2,
         components=components,
         design=design,
         noplot=noplot,
