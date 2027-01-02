@@ -1,0 +1,3 @@
+With ICLabel enabled and the default ``MinimizeDiskUsage=True``, ``bids_preproc``
+now removes a damaged or outdated ICA file (``desc-picard``) when it recomputes
+ICA. Previously, a damaged file caused later runs to repeat ICA and ICLabel.

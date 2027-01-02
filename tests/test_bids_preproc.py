@@ -1393,6 +1393,26 @@ def test_truncated_iclabel_file_recomputes_ica_that_was_not_stored(tmp_path):
 
 
 @pytest.mark.slow
+def test_truncated_ica_file_is_removed_when_ica_is_not_stored(tmp_path):
+    root, options, stored = _dataset_with_stored_ica(tmp_path)
+    stored.write_bytes(stored.read_bytes()[: stored.stat().st_size // 2])
+    options.update(WithICLabel=True, MinimizeDiskUsage=True, ReturnData=True)
+    derivatives = root / "derivatives"
+
+    (first,) = bids_preproc(str(root), **options)
+    (iclabel_file,) = derivatives.rglob("*desc-iclabel*.set")
+    written = iclabel_file.stat().st_mtime_ns
+    for final in derivatives.rglob("*desc-final*.set"):
+        final.unlink()
+    (second,) = bids_preproc(str(root), **options)
+
+    assert first is not None
+    assert second is not None
+    assert iclabel_file.stat().st_mtime_ns == written
+    assert not list(derivatives.rglob("*desc-picard*"))
+
+
+@pytest.mark.slow
 @pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
 @pytest.mark.parametrize(("suffix", "halve_set"), [(".set", False), (".fdt", False), (".fdt", True)])
 def test_ica_stage_file_without_read_access_is_kept(tmp_path, suffix, halve_set):

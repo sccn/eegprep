@@ -641,7 +641,8 @@ def bids_preproc(
         relative to the output directory.
     MinimizeDiskUsage : bool
         When WithICLabel=True, the default (True) skips saving the separate
-        ICA file (desc-picard). Set MinimizeDiskUsage=False to keep that file
+        ICA file (desc-picard). With this default, recomputing ICA removes
+        any existing desc-picard file. Set MinimizeDiskUsage=False to keep that file
         and rebuild it on reruns if it is missing.
     SaveIntermediateStages : bool
         Also save the data after each stage computed in this call as
@@ -1265,9 +1266,11 @@ def bids_preproc(
                             "Applied": True,
                         }
                         _record_steps(EEG, report, ('ICA',))
-                        drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
                         if save_ica:
+                            drop_stale(fpath_iclabel, fpath_epoch, fpath_final)
                             pop_saveset(EEG, fpath_picard)
+                        else:
+                            drop_stale(fpath_picard, fpath_iclabel, fpath_epoch, fpath_final)
                         save_stage(EEG, 9, 'ica')
                     StagesToGo.remove('ICA')
                 else:
