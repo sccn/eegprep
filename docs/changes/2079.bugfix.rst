@@ -1,0 +1,1 @@
+In mixed text and numeric columns of BIDS events files, :func:`pop_load_frombids` now formats numeric labels like EEGLAB in both ``event`` and ``urevent``.

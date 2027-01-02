@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from io import StringIO
 import json
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -53,6 +56,29 @@ def read_bids_table(
         dtype=dtype,
         converters=dict.fromkeys(text_columns, str),
     )
+
+
+def _format_mixed_cell(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    stripped = value.strip()
+    if not stripped.isascii() or "_" in stripped or stripped.lower().lstrip("+-") == "infinity":
+        return value
+    try:
+        number = float(stripped)
+    except ValueError:
+        return value
+    return value if math.isnan(number) else _matlab_num2str(number)
+
+
+def read_bids_events(path: str | Path, *, dtype: dict[str, type] | None = None) -> pd.DataFrame:
+    """Read an events TSV, formatting numeric entries in mixed columns as text."""
+    table = read_bids_table(path, dtype=dtype)
+    for name in table.columns:
+        # bids_loadfile.m importtsv applies num2str after loadtxt parses numeric cells.
+        if name not in (dtype or ()) and any(isinstance(value, str) for value in table[name]):
+            table[name] = table[name].astype(object).map(_format_mixed_cell)
+    return table
 
 
 def read_bids_json(path: str | Path) -> dict[str, Any]:

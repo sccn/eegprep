@@ -23,7 +23,7 @@ from eegprep.plugins.EEG_BIDS.coords import (
 )
 from eegprep.plugins.EEG_BIDS.montage import apply_montage_inference
 from eegprep.plugins.EEG_BIDS.raw import load_raw_eeg_file
-from eegprep.plugins.EEG_BIDS.sidecar import read_bids_json, read_bids_table
+from eegprep.plugins.EEG_BIDS.sidecar import _format_mixed_cell, read_bids_events, read_bids_json, read_bids_table
 from eegprep.extras import import_optional_dependency
 from eegprep.functions.miscfunc.misc import ExceptionUnlessDebug
 
@@ -461,7 +461,7 @@ def pop_load_frombids(
                     logger.info(f"  applying BIDS events from {fo.filename}...")
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
                 # Parsing onset text directly avoids rounding below a sample boundary before epoching.
-                events = read_bids_table(fo.path, dtype={'onset': str})
+                events = read_bids_events(fo.path, dtype={'onset': str})
                 if eventtype == 'trial_type':
                     events = _label_column_as_trial_type(events)
 
@@ -583,7 +583,7 @@ def pop_load_frombids(
                             starts = np.searchsorted(orig_lats, match_lats - _MERGE_TOLERANCE_SAMPLES)
                             stops = np.searchsorted(orig_lats, match_lats + _MERGE_TOLERANCE_SAMPLES, side='right')
                             keep = [
-                                not any(event['type'] == kind for event in orig_events[start:stop])
+                                not any(_format_mixed_cell(event['type']) == kind for event in orig_events[start:stop])
                                 for start, stop, kind in zip(starts, stops, ev_types)
                             ]
                         else:

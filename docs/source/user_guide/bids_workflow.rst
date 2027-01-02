@@ -254,6 +254,9 @@ Common loading options:
      - Infer locations only when no channel locations are present. Pass
        ``True``, ``False``, or a montage filename for explicit behavior.
 
+In ``events.tsv`` columns that mix numbers and text, EEGPrep uses MATLAB
+``num2str`` formatting for numbers, so ``01`` becomes ``1`` and ``1.50`` becomes ``1.5``.
+
 A channel with no electrode coordinates, including a channel missing from
 ``electrodes.tsv``, keeps empty numeric location fields. ``chaninfo``
 ``plotrad`` and ``shrink`` are empty arrays when the file does not set them.
@@ -296,7 +299,8 @@ With ``bidsevent="merge"``, the loader keeps the recording's events. It adds
 a table event unless an existing event has the same type and a latency
 within 0.5 sample. This absorbs rounded ``onset`` values in seconds without
 rounding the stored latencies, though millisecond onsets above 1000 Hz can
-exceed 0.5 sample and still be doubled.
+exceed 0.5 sample and still be doubled. For mixed event types, a stored
+label such as ``01`` matches the table label ``1`` and keeps its original spelling.
 
 When you import BIDS events, ``EEG["urevent"]`` keeps the imported rows in
 ``events.tsv`` order, after the recording's events in ``"merge"`` and
