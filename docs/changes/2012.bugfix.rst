@@ -1,0 +1,3 @@
+``std_specplot`` now subtracts each subject's mean channel spectrum when
+``subtractsubjectmean="on"``. Changing spectrum settings in ``pop_specparams``
+keeps precomputed spectra available.

@@ -126,6 +126,9 @@ def std_measureplot(
         raise ValueError("plotconditions and plotgroups must be 'apart' or 'together'")
 
     channels, clusters = _default_target(STUDY, datatype, channels, clusters, components)
+    subtract_subject_mean = (
+        datatype == "spec" and channels is not None and is_on(parameters.get("subtractsubjectmean", "off"))
+    )
     # std_plottf.m averages components with a plain mean before calling tftopo.
     averagemode = "ave"
     if channels is not None and datatype not in LINE_MEASURES:
@@ -145,6 +148,8 @@ def std_measureplot(
     )
     channel_names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype]) if channels is not None else None
     grouped = [_apply_group_ranges(item, datatype, x_axis, y_axis, timerange, freqrange) for item in grouped]
+    if subtract_subject_mean:
+        grouped = [_subtract_subject_mean(item) for item in grouped]
     x_axis = _axis_subset(x_axis, timerange if datatype != "spec" else freqrange)
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
@@ -186,6 +191,7 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
+            subtract_subject_mean=subtract_subject_mean,
             maskdata=maskdata,
             effect=effect,
             channel_names=channel_names,
@@ -383,6 +389,25 @@ def _apply_group_ranges(
     return GroupedMeasure(cells, grouped.conditions, grouped.groups, grouped.cases)
 
 
+def _subtract_subject_mean(grouped: GroupedMeasure) -> GroupedMeasure:
+    # Match the column-major traversal of erpdata(:) in std_erpplot.m.
+    non_empty = [
+        np.asarray(row[index], dtype=float)
+        for index in range(len(grouped.groups))
+        for row in grouped.cells
+        if row[index].shape[-1]
+    ]
+    if not non_empty:
+        return grouped
+    if any(cell.shape != non_empty[0].shape for cell in non_empty):
+        raise ValueError("subtractsubjectmean requires matching subject counts across design cells")
+    mean_spec = sum(non_empty) / len(non_empty)
+    cells = [
+        [np.asarray(cell, dtype=float) - mean_spec if cell.shape[-1] else cell for cell in row] for row in grouped.cells
+    ]
+    return GroupedMeasure(cells, grouped.conditions, grouped.groups, grouped.cases)
+
+
 def _plot_grouped_measures(
     targets: list[GroupedMeasure],
     datatype: str,
@@ -415,8 +440,10 @@ def _plot_grouped_lines(
     plotsubjects: bool,
     plotstderr: bool,
     caxis: Any,
+    subtract_subject_mean: bool = False,
     **_options: Any,
 ) -> Any:
+    spectrum_label = "Deviation from subject mean (dB)" if subtract_subject_mean else "Power 10*log10(uV^2/Hz)"
     rows = 1 if plotconditions == "together" else len(grouped.conditions)
     columns = 1 if plotgroups == "together" else len(grouped.groups)
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.5 * rows))
@@ -436,7 +463,7 @@ def _plot_grouped_lines(
     for row in axes:
         for axis in row:
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
-            axis.set_ylabel("uV" if datatype == "erp" else "Power 10*log10(uV^2/Hz)")
+            axis.set_ylabel("uV" if datatype == "erp" else spectrum_label)
             axis.grid(True, alpha=0.25)
             if caxis is not None and np.asarray(caxis).size == 2:
                 axis.set_ylim(np.asarray(caxis, dtype=float).ravel())

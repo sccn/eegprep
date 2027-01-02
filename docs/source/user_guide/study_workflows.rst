@@ -611,9 +611,19 @@ for ``topotime=[33.33333, 66.66667]``.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
-EEGLAB field names. Changing an ERP time range, spectrum frequency range, or
-ERSP/ITC time-frequency range invalidates the affected cached measure fields;
+EEGLAB field names. Changing an ERP time range or an ERSP/ITC time-frequency
+range invalidates the affected cached measure fields;
 run ``pop_precomp(..., recompute="on")`` before plotting them again.
+
+Changing ``freqrange`` or ``subtractsubjectmean`` in ``pop_specparams`` keeps
+stored spectra. With ``subtractsubjectmean="on"``, ``std_specplot`` subtracts
+each subject's mean spectrum across nonempty design cells for each channel
+before computing statistics or plotting. Include the same subjects in every
+nonempty cell. Unequal subject counts raise an error. If counts match but
+the subjects differ, subtraction mixes their spectra without warning.
+
+Component spectra stay unchanged. Set the option back to
+``"off"`` to see the original spectra without running ``std_precomp`` again.
 
 Use ``std_checkfiles``, ``std_checkdatasession``, ``std_uniformfiles``, and
 ``std_uniformsetinds`` to audit loaded dataset consistency and cached measure
