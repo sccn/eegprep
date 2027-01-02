@@ -1,0 +1,1 @@
+``std_precomp`` with ``scalp="on"`` now removes the stored mean maps, member maps and signs from every component cluster, matching EEGLAB.
