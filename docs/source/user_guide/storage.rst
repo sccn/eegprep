@@ -208,6 +208,10 @@ electrode positions from ``coordinates.xml`` in the units of the file. Sensor
 the dataset and each EEG channel have ``ref`` set to ``E257``. Fiducials are
 stored separately in ``chaninfo["nodatchans"]``.
 
+Select channels by type ``PNS`` to find peripheral sensors listed in
+``pnsSet.xml``, including ECG and EMG. A recorded ``Resp`` channel stays
+separate from the ``resp`` event. An event alone adds no channel.
+
 The F119 audit's File-IO comparison reports 1,193 trials and 5,960 events.
 The same recording contains 1,200 sweeps, including seven marked rejected.
 FieldTrip's ``read_ns_hdr`` uses the accepted-count field at byte 364 as

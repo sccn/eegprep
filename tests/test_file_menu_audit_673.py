@@ -30,6 +30,7 @@ from eegprep.functions.popfunc.pop_expevents import pop_expevents
 from eegprep.functions.popfunc.pop_export import pop_export
 from eegprep.functions.popfunc.pop_fileio import _read_recording, pop_fileio
 from eegprep.functions.popfunc.pop_loadcnt import _eeg_event
+from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_runscript import pop_runscript
@@ -2231,17 +2232,7 @@ def test_mff_multiselect_combines_event_fields_and_replays(tmp_path):
         bridge.close()
 
 
-@pytest.mark.parametrize("segmented", [True, False], ids=["segmented", "continuous"])
-def test_mff_imports_electrode_positions_and_reference(tmp_path, segmented):
-    pytest.importorskip("mne")
-    pytest.importorskip("defusedxml")
-    from eegprep.functions.popfunc.pop_mffimport import pop_mffimport
-
-    folder = tmp_path / ("seg.mff" if segmented else "cont.mff")
-    shutil.copytree(Path(__file__).parent / "fixtures" / "testmff.mff", folder)
-    if not segmented:
-        (folder / "categories.xml").unlink()
-
+def _write_mff_coordinates(folder):
     angle = np.arange(1, 258) * np.pi * (3 - np.sqrt(5))
     z = np.linspace(8.96, -4.5, 257)
     r = np.sqrt(9**2 - z**2)
@@ -2260,6 +2251,77 @@ def test_mff_imports_electrode_positions_and_reference(tmp_path, segmented):
         f"<sensors>{sensors}</sensors></sensorLayout></coordinates>",
         encoding="utf-8",
     )
+    return positions
+
+
+def _add_mff_pns(folder, names):
+    (folder / "info2.xml").write_text(
+        '<dataInfo xmlns="http://www.egi.com/info_n_mff"><generalInformation><fileDataType>'
+        "<PNSData><PNSDataFile/><pnsSetName>Test</pnsSetName></PNSData>"
+        "</fileDataType></generalInformation></dataInfo>",
+        encoding="utf-8",
+    )
+    sensors = "".join(
+        f"<sensor><name>{name}</name><number>{number}</number><unit>uV</unit><samplingRate>250</samplingRate></sensor>"
+        for number, name in enumerate(names)
+    )
+    (folder / "pnsSet.xml").write_text(
+        f'<PNSSet xmlns="http://www.egi.com/pnsSet_mff"><name>Test</name><sensors>{sensors}</sensors></PNSSet>',
+        encoding="utf-8",
+    )
+    # Duplicate the first n traces of each block so the EEG rows give the exact expected samples.
+    n = len(names)
+    stride = 300 * 4
+    offsets = [i * stride for i in range(n)]
+    header = np.array([1, 20 + 8 * n, stride * n, n, *offsets, *([0xFA20] * n), 0], dtype="<u4")
+    with (folder / "signal1.bin").open("rb") as source, (folder / "signal2.bin").open("wb") as target:
+        for _ in range(2):
+            _, header_size, size, _ = np.fromfile(source, dtype="<u4", count=4).tolist()
+            source.seek(header_size - 16, 1)
+            target.write(header.tobytes())
+            target.write(source.read(size)[: stride * n])
+
+
+@pytest.mark.parametrize("segmented", [True, False], ids=["segmented", "continuous"])
+@pytest.mark.parametrize("names", [("ECG",), ("ECG", "EMG-Leg", "Belt", "Resp")])
+def test_mff_keeps_pns_channels(tmp_path, segmented, names):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+
+    folder = tmp_path / ("seg.mff" if segmented else "cont.mff")
+    shutil.copytree(Path(__file__).parent / "fixtures" / "testmff.mff", folder)
+    if not segmented:
+        (folder / "categories.xml").unlink()
+    if len(names) > 1:
+        _write_mff_coordinates(folder)
+    original = pop_mffimport(folder, "code")
+    assert original["nbchan"] == 257
+    _add_mff_pns(folder, names)
+    eeg = pop_mffimport(folder, "code")
+
+    count = 257 + len(names)
+    assert eeg["nbchan"] == count
+    assert eeg["data"].shape == ((count, 300, 2) if segmented else (count, 600))
+    locs = eeg["chanlocs"]
+    assert all(loc["type"] == "EEG" for loc in locs[:257])
+    assert [(loc["labels"], loc["type"]) for loc in locs[257:]] == [(name, "PNS") for name in names]
+    np.testing.assert_equal(locs[:257], original["chanlocs"])
+    np.testing.assert_array_equal(eeg["data"][:257], original["data"])
+    np.testing.assert_array_equal(eeg["data"][257:], original["data"][: len(names)])
+    assert sum(event["type"] == "resp" for event in eeg["event"]) == 1
+    np.testing.assert_equal(eeg["event"], original["event"])
+
+
+@pytest.mark.parametrize("segmented", [True, False], ids=["segmented", "continuous"])
+def test_mff_imports_electrode_positions_and_reference(tmp_path, segmented):
+    pytest.importorskip("mne")
+    pytest.importorskip("defusedxml")
+
+    folder = tmp_path / ("seg.mff" if segmented else "cont.mff")
+    shutil.copytree(Path(__file__).parent / "fixtures" / "testmff.mff", folder)
+    if not segmented:
+        (folder / "categories.xml").unlink()
+    positions = _write_mff_coordinates(folder)
 
     eeg = pop_mffimport(folder, "code")
     assert eeg["nbchan"] == 257
