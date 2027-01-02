@@ -31,6 +31,7 @@ class GroupedMeasure:
     conditions: list[str]
     groups: list[str]
     cases: list[list[list[str]]]
+    datasets: tuple[int, ...] = ()
 
     def output(self) -> list[np.ndarray] | list[list[np.ndarray]]:
         """Use a flat condition list for one-factor designs."""
@@ -203,6 +204,7 @@ def _group_cases(
 
     cells: list[list[np.ndarray]] = []
     labels: list[list[list[str]]] = []
+    datasets: set[int] = set()
     for condition_label, condition_value in conditions:
         row = []
         row_labels = []
@@ -226,6 +228,7 @@ def _group_cases(
                 matches, trial_mask = _case_selection(info, variables, levels, trial_rows, trial_value)
                 if not matches:
                     continue
+                datasets.add(int(dataset_id))
                 if case_keys is not None:
                     key = case_keys[position]
                     if key not in pooled:
@@ -255,6 +258,7 @@ def _group_cases(
         [label for label, _value in conditions],
         [label for label, _value in groups],
         labels,
+        tuple(sorted(datasets)),
     )
 
 

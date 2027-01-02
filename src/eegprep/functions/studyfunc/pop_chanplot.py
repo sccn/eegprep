@@ -12,6 +12,8 @@ import numpy as np
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
 from eegprep.functions.miscfunc.matlab_inputs import is_matlab_empty
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.popfunc.eeg_chanunit import eeg_chanunit
 from eegprep.functions.popfunc.plot_utils import (
     as_eeg_list,
     channel_labels,
@@ -21,7 +23,12 @@ from eegprep.functions.popfunc.plot_utils import (
     python_literal,
     show_figures,
 )
-from eegprep.functions.studyfunc._std_measureplot import plot_measure_data
+from eegprep.functions.studyfunc._std_measureplot import (
+    LINE_MEASURES,
+    _line_ylabel,
+    _study_signal_unit,
+    plot_measure_data,
+)
 from eegprep.functions.studyfunc._study_utils import (
     MEASURE_DATA_FIELDS,
     align_component_cache,
@@ -95,7 +102,7 @@ def _plot_measure(
         fig, selected = _plot_channel_measure(study, datasets, channels, measure)
         last_selection = {"measure": measure, "mode": mode, "channels": selected}
     else:
-        fig, selected = _plot_component_measure(study, components, measure)
+        fig, selected = _plot_component_measure(study, datasets, components, measure)
         last_selection = {"measure": measure, "mode": mode, "components": selected}
     command = _history_command(channels=channels, components=components, measure=measure, mode=mode)
     show_figures(fig, plot=plot)
@@ -237,6 +244,11 @@ def _plot_channel_measure(
             groups = _cached_channel_groups(study, channels)
         _study, data, x_axis, y_axis = std_readdata(study, datasets, datatype=measure, channels=channels)
         labels = [str(group.get("name") or "channel") for group in groups]
+        unit = (
+            _study_signal_unit(_study, datasets, tuple(range(1, len(_study["datasetinfo"]) + 1)), labels)
+            if measure in LINE_MEASURES
+            else "uV"
+        )
         fig = plot_measure_data(
             data,
             measure,
@@ -244,6 +256,7 @@ def _plot_channel_measure(
             y_axis,
             title=str(study.get("name") or "STUDY channel measures"),
             line_labels=labels,
+            unit=unit,
         )
         dataset_labels = channel_labels(datasets[0]) if datasets else []
         return fig, [_group_channel_index(group, index, dataset_labels) for index, group in enumerate(groups, start=1)]
@@ -253,17 +266,26 @@ def _plot_channel_measure(
     return fig, selected
 
 
-def _plot_component_measure(study: dict[str, Any], components: Any, measure: str) -> tuple[Any, list[int]]:
+def _plot_component_measure(
+    study: dict[str, Any], datasets: list[dict[str, Any]], components: Any, measure: str
+) -> tuple[Any, list[int]]:
     parent = (study.get("cluster") or [{}])[0]
     field = MEASURE_DATA_FIELDS[measure]
+    aligned = None
     if field in parent:
         raw_data = np.asarray(parent[field], dtype=float)
-        component_axis = align_component_cache(study, parent, raw_data, measure.upper()).component_axis
+        aligned = align_component_cache(study, parent, raw_data, measure.upper())
+        component_axis = aligned.component_axis
     else:
         component_axis = component_measure_axis(parent, 0)
     positions = component_measure_selection(components, component_axis)
     selected = component_axis[positions].astype(int).tolist()
     _study, data, x_axis, y_axis = std_readdata(study, datatype=measure, clusters=1, components=components)
+    unit = "uV"
+    if measure in LINE_MEASURES and aligned is not None:
+        selected_data = aligned.data[:, positions, ...]
+        active_sets = tuple(idx + 1 for idx in range(selected_data.shape[0]) if not np.isnan(selected_data[idx]).all())
+        unit = _study_signal_unit(_study, datasets, active_sets)
     fig = plot_measure_data(
         data,
         measure,
@@ -271,6 +293,7 @@ def _plot_component_measure(study: dict[str, Any], components: Any, measure: str
         y_axis,
         title=str(study.get("name") or f"STUDY component {measure.upper()}"),
         line_labels=[f"IC {index}" for index in selected],
+        unit=unit,
     )
     return fig, selected
 
@@ -316,9 +339,15 @@ def _plot_loaded_erp(study: dict[str, Any], datasets: list[dict[str, Any]], chan
                 raise ValueError("pop_chanplot ERP measure plotting requires epoched datasets")
             erps.append(np.nanmean(eeg_epoch_data(eeg)[channel, :, :], axis=1))
         ax.plot(times, np.nanmean(np.stack(erps, axis=0), axis=0), label=labels[channel])
+    sensors = [
+        locs[int(channel)] if int(channel) < len(locs) else {}
+        for eeg in datasets
+        for locs in (chanlocs_as_list(eeg.get("chanlocs")),)
+        for channel in selected
+    ]
     ax.axhline(0, color="0.7", linewidth=0.6)
     ax.set_xlabel("Time (ms)")
-    ax.set_ylabel("uV")
+    ax.set_ylabel(_line_ylabel("erp", eeg_chanunit(sensors)))
     ax.set_title(str(study.get("name") or "STUDY channel ERP"))
     ax.legend(fontsize=8)
     ax.grid(True, alpha=0.25)

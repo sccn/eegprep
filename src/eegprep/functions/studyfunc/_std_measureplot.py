@@ -13,10 +13,14 @@ from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
+from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list
+from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
+from eegprep.functions.popfunc.eeg_chanunit import _as_text, eeg_chanunit
+from eegprep.functions.popfunc.plot_utils import component_channel_indices
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.studyfunc._cluster_utils import cluster_list
+from eegprep.functions.studyfunc._cluster_utils import cluster_list, dataset_for_study_set
 from eegprep.functions.studyfunc._study_measure_cells import (
     GroupedMeasure,
     _subject_values,
@@ -177,6 +181,11 @@ def std_measureplot(
         raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
     if not is_on(noplot) and plotmode != "none":
+        units = (
+            [_study_signal_unit(study, ALLEEG, item.datasets, channel_names) for item in grouped]
+            if datatype in LINE_MEASURES and not topography
+            else None
+        )
         figure = _plot_grouped_measures(
             grouped,
             datatype,
@@ -185,6 +194,7 @@ def std_measureplot(
             statistics,
             target_titles,
             ALLEEG,
+            units=units,
             topography=topography,
             maskdata=maskdata,
             effect=effect,
@@ -380,7 +390,41 @@ def _apply_group_ranges(
                     array = array[:, x_mask, ...]
                 selected_row.append(array)
         cells.append(selected_row)
-    return GroupedMeasure(cells, grouped.conditions, grouped.groups, grouped.cases)
+    return replace(grouped, cells=cells)
+
+
+def _study_signal_unit(
+    study: dict[str, Any],
+    alleeg: Any,
+    dataset_numbers: tuple[int, ...] | list[int],
+    channel_names: list[str] | None = None,
+) -> str:
+    datasets = [alleeg] if isinstance(alleeg, dict) else as_dataset_list(alleeg)
+    if not datasets or not any(isinstance(item, dict) and item for item in datasets):
+        return "uV"
+    wanted = {name.lower() for name in channel_names} if channel_names is not None else None
+    sensors: list[dict[str, Any]] = []
+    for study_set in dataset_numbers:
+        eeg = dataset_for_study_set(study, datasets, int(study_set))
+        locs = chanlocs_as_list(eeg.get("chanlocs"))
+        if wanted is not None:
+            labels = [(_as_text(loc.get("labels")) or "").lower() for loc in locs]
+            # std_precomp interpolates missing channels on a copy, leaving ALLEEG unchanged.
+            interpolated = not wanted.issubset(labels)
+            sensors.extend(
+                loc
+                for label, loc in zip(labels, locs, strict=True)
+                if label in wanted or (interpolated and not is_empty_value(loc.get("theta")))
+            )
+        elif locs:
+            sensors.extend(locs[int(index)] for index in component_channel_indices(eeg, len(locs)))
+    return eeg_chanunit(sensors)
+
+
+def _line_ylabel(datatype: str, unit: str = "uV") -> str:
+    if datatype == "erp":
+        return unit[1:-1] if len(unit) >= 2 and unit[0] == "(" and unit[-1] == ")" else unit
+    return f"Power 10*log10({unit}^2/Hz)"
 
 
 def _plot_grouped_measures(
@@ -393,13 +437,18 @@ def _plot_grouped_measures(
     alleeg: list[dict[str, Any]] | None,
     **options: Any,
 ) -> Any:
+    units = options.pop("units", None) or ["uV"] * len(targets)
     if options.pop("topography"):
         return _plot_channel_topographies(targets[0], datatype, x_axis, y_axis, statistics[0], alleeg, **options)
     if len(targets) > 1:
-        return _plot_multiple_targets(targets, datatype, x_axis, y_axis, statistics, target_titles, **options)
+        return _plot_multiple_targets(
+            targets, datatype, x_axis, y_axis, statistics, target_titles, units=units, **options
+        )
     grouped = targets[0]
     if datatype in LINE_MEASURES:
-        return _plot_grouped_lines(grouped, datatype, x_axis, statistics[0], title=target_titles[0], **options)
+        return _plot_grouped_lines(
+            grouped, datatype, x_axis, statistics[0], title=target_titles[0], unit=units[0], **options
+        )
     return _plot_grouped_images(grouped, datatype, x_axis, y_axis, statistics[0], title=target_titles[0], **options)
 
 
@@ -415,6 +464,7 @@ def _plot_grouped_lines(
     plotsubjects: bool,
     plotstderr: bool,
     caxis: Any,
+    unit: str = "uV",
     **_options: Any,
 ) -> Any:
     rows = 1 if plotconditions == "together" else len(grouped.conditions)
@@ -436,7 +486,7 @@ def _plot_grouped_lines(
     for row in axes:
         for axis in row:
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
-            axis.set_ylabel("uV" if datatype == "erp" else "Power 10*log10(uV^2/Hz)")
+            axis.set_ylabel(_line_ylabel(datatype, unit))
             axis.grid(True, alpha=0.25)
             if caxis is not None and np.asarray(caxis).size == 2:
                 axis.set_ylim(np.asarray(caxis, dtype=float).ravel())
@@ -682,12 +732,14 @@ def _plot_multiple_targets(
     titles: list[str],
     *,
     averagemode: str,
+    units: list[str] | tuple[str, ...] | None = None,
     **options: Any,
 ) -> Any:
+    target_units = list(units) if units is not None else ["uV"] * len(targets)
     columns = int(np.ceil(np.sqrt(len(targets))))
     rows = int(np.ceil(len(targets) / columns))
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.8 * rows))
-    for index, (grouped, title) in enumerate(zip(targets, titles)):
+    for index, (grouped, title, unit) in enumerate(zip(targets, titles, target_units)):
         axis = axes.flat[index]
         cell_means = []
         for row in grouped.cells:
@@ -703,6 +755,7 @@ def _plot_multiple_targets(
         if datatype in LINE_MEASURES:
             axis.plot(x_axis, mean)
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
+            axis.set_ylabel(_line_ylabel(datatype, unit))
         else:
             _draw_time_frequency_image(axis, mean, x_axis, y_axis)
         axis.set_title(title)
@@ -953,10 +1006,11 @@ def plot_measure_data(
     *,
     title: str | None = None,
     line_labels: list[str] | None = None,
+    unit: str = "uV",
 ) -> Any:
     """Plot raw cached arrays (the compact contract used by ``pop_chanplot``)."""
     if datatype in LINE_MEASURES:
-        return _plot_lines(data, datatype, x_axis, title=title, line_labels=line_labels)
+        return _plot_lines(data, datatype, x_axis, title=title, line_labels=line_labels, unit=unit)
     return _plot_image(data, datatype, x_axis, y_axis, title=title)
 
 
@@ -967,12 +1021,13 @@ def _plot_lines(
     *,
     title: str | None,
     line_labels: list[str] | None,
+    unit: str = "uV",
 ) -> Any:
     fig, ax = plt.subplots(figsize=(8, 4.5))
     for label, values in _line_series(data, line_labels):
         ax.plot(x_axis, values, label=label)
     ax.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
-    ax.set_ylabel("uV" if datatype == "erp" else "Power 10*log10(uV^2/Hz)")
+    ax.set_ylabel(_line_ylabel(datatype, unit))
     ax.set_title(title or f"STUDY {datatype.upper()}")
     ax.grid(True, alpha=0.25)
     ax.legend(fontsize=8)

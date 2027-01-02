@@ -179,6 +179,19 @@ cells are ``times x cases`` and ERSP cells are ``frequencies x times x cases``.
 This matches the cell organization used by EEGLAB while keeping the arrays
 directly usable from NumPy.
 
+ERP and spectrum curves label the y axis from the channel metadata of the
+datasets that feed each plot. For an interpolated channel, the unit also
+depends on all sensors with a nonempty ``theta`` in that dataset.
+EEG and untyped channels use ``uV`` and
+``Power 10*log10(uV^2/Hz)``. When every contributing sensor is an MEG channel
+(``type`` starting with ``MEG``, or ``refmag`` or ``refgrad``) and shares one
+recorded ``unit`` such as ``T`` or ``T/m``, the axis shows that unit, with
+parentheses around fractional units in squared power labels such as
+``Power 10*log10((T/m)^2/Hz)``. Component plots check only the ICA channels
+listed in ``icachansind``. Mixed EEG and MEG sensors, differing units across
+datasets or channels, and missing or unknown MEG units fall back to ``unit``
+and ``Power 10*log10(unit^2/Hz)``.
+
 Channel measures are stored in ``STUDY.changrp``. Component measures are stored
 on the parent ``STUDY.cluster[0]`` entry so preclustering can read the same
 cached arrays. Cached measure fields follow EEGLAB names such as ``erpdata``,

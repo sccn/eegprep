@@ -3572,6 +3572,221 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
         plt.close(figure)
 
 
+def _meg_subject(seed: int, subject: str, condition: str = "") -> dict:
+    rng = np.random.default_rng(seed)
+    eeg = create_test_eeg(n_channels=4, n_samples=64, srate=128.0, n_trials=4)
+    eeg["data"] = rng.normal(size=(4, 64, 4))
+    eeg["icachansind"] = np.array([1, 3], dtype=int)
+    eeg["icasphere"] = np.eye(2, dtype=float)
+    eeg["icaweights"] = np.array([[1.0, 0.25], [-0.25, 1.0]], dtype=float)
+    eeg["icawinv"] = np.linalg.inv(eeg["icaweights"])
+    eeg["icaact"] = None
+    eeg.update({"setname": f"{subject}_{condition}", "subject": subject, "condition": condition})
+    return eeg
+
+
+@pytest.fixture(scope="module")
+def meg_unit_study():
+    datasets = [_meg_subject(1, "S01"), _meg_subject(2, "S02")]
+    study, alleeg = pop_study(None, datasets, name="MEG units")
+    study = std_makedesign(study, alleeg, 1, variable1="", variable2="", delfiles="off")
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on", spec="on")
+    study, alleeg = std_precomp(study, alleeg, "components", erp="on", spec="on", allcomps="on")
+    return study, alleeg
+
+
+def _set_meg_locs(alleeg: list[dict], kind: str) -> list[dict]:
+    copied = deepcopy(alleeg)
+    for idx, eeg in enumerate(copied):
+        for ch_idx, loc in enumerate(eeg["chanlocs"]):
+            if kind == "eeg":
+                loc["type"] = "EEG"
+            elif kind == "untyped":
+                loc.pop("type", None)
+                loc.pop("unit", None)
+            elif kind == "tesla":
+                loc["type"] = "MEGMAG" if idx == 0 else "refmag"
+                loc["unit"] = "T"
+            elif kind == "grad":
+                loc["type"] = "MEGPLANAR" if idx == 0 else "refgrad"
+                loc["unit"] = "T/m"
+            elif kind == "mixed_subjects":
+                loc["type"] = "MEGMAG"
+                loc["unit"] = "T" if idx == 0 else "fT"
+            elif kind == "missing_unit_s02":
+                loc["type"] = "MEGMAG"
+                if idx == 0:
+                    loc["unit"] = "T"
+                else:
+                    loc.pop("unit", None)
+            elif kind == "na_unit":
+                loc["type"] = "MEG"
+                loc["unit"] = "n/a" if idx == 0 else "unknown"
+            elif kind == "mixed_channels":
+                loc["type"] = "MEGMAG" if ch_idx == 0 else "EEG"
+                loc["unit"] = "T" if ch_idx == 0 else "uV"
+    return copied
+
+
+@pytest.mark.parametrize(
+    ("kind", "channels", "erp_label", "spec_label"),
+    [
+        ("eeg", ["Ch1"], "uV", "Power 10*log10(uV^2/Hz)"),
+        ("untyped", ["Ch1"], "uV", "Power 10*log10(uV^2/Hz)"),
+        ("tesla", ["Ch1"], "T", "Power 10*log10(T^2/Hz)"),
+        ("grad", ["Ch1"], "T/m", "Power 10*log10((T/m)^2/Hz)"),
+        ("mixed_subjects", ["Ch1"], "unit", "Power 10*log10(unit^2/Hz)"),
+        ("missing_unit_s02", ["Ch1"], "unit", "Power 10*log10(unit^2/Hz)"),
+        ("na_unit", ["Ch1"], "unit", "Power 10*log10(unit^2/Hz)"),
+        ("mixed_channels", ["Ch1", "Ch2"], "unit", "Power 10*log10(unit^2/Hz)"),
+    ],
+)
+def test_study_curve_meg_unit_labels(meg_unit_study, kind, channels, erp_label, spec_label):
+    study, base_alleeg = meg_unit_study
+    alleeg = _set_meg_locs(base_alleeg, kind)
+    for plotter, expected in ((std_erpplot, erp_label), (std_specplot, spec_label)):
+        _, data, grid, fig = plotter(study, alleeg, channels=channels)
+        try:
+            assert fig.axes[0].get_ylabel() == expected
+            if kind == "grad":
+                _, eeg_data, eeg_grid, eeg_fig = plotter(study, base_alleeg, channels=channels)
+                try:
+                    np.testing.assert_array_equal(grid, eeg_grid)
+                    for actual_cell, expected_cell in zip(data, eeg_data, strict=True):
+                        np.testing.assert_array_equal(actual_cell, expected_cell)
+                    assert fig.axes[0].get_xlim() == eeg_fig.axes[0].get_xlim()
+                    assert fig.axes[0].get_ylim() == eeg_fig.axes[0].get_ylim()
+                    for line, eeg_line in zip(fig.axes[0].lines, eeg_fig.axes[0].lines, strict=True):
+                        np.testing.assert_array_equal(line.get_xdata(), eeg_line.get_xdata())
+                        np.testing.assert_array_equal(line.get_ydata(), eeg_line.get_ydata())
+                finally:
+                    plt.close(eeg_fig)
+        finally:
+            plt.close(fig)
+
+
+def test_study_curve_meg_unit_subject_and_design_selection(meg_unit_study):
+    study, base_alleeg = meg_unit_study
+    alleeg = _set_meg_locs(base_alleeg, "mixed_subjects")
+    _, _, _, fig_s02 = std_erpplot(study, alleeg, channels=["Ch1"], subject="S02")
+    s01_study = std_makedesign(deepcopy(study), alleeg, 1, subjselect=["S01"], delfiles="off")
+    _, _, _, fig_s01 = std_erpplot(s01_study, alleeg, channels=["Ch1"])
+    try:
+        assert fig_s02.axes[0].get_ylabel() == "fT"
+        assert fig_s01.axes[0].get_ylabel() == "T"
+    finally:
+        plt.close(fig_s02)
+        plt.close(fig_s01)
+
+    interpolated, datasets = _removal_study(interpolate=True)
+    interpolated, datasets = std_precomp(interpolated, datasets, ["FPz", "F3"], interp="on", erp="on", spec="on")
+    mixed = _set_meg_locs(datasets, "mixed_subjects")
+    mixed[1]["chanlocs"][0].update(theta=[], type="EEG")
+    for subject, unit in ((None, "unit"), ("S02", "fT")):
+        for plotter, label in ((std_erpplot, unit), (std_specplot, f"Power 10*log10({unit}^2/Hz)")):
+            _, _, _, fig = plotter(interpolated, mixed, channels=["FPz"], subject=subject)
+            try:
+                assert fig.axes[0].get_ylabel() == label
+            finally:
+                plt.close(fig)
+
+    three = [_meg_subject(1, "S01", "a"), _meg_subject(2, "S02", "a"), _meg_subject(3, "S01", "b")]
+    pooled_study, pooled_base = pop_study(None, three, name="Pooled conditions")
+    pooled_study, pooled_base = std_precomp(pooled_study, pooled_base, ["Ch1"], erp="on")
+    pooled_study = std_makedesign(pooled_study, pooled_base, 1, variable1="", variable2="", delfiles="off")
+    pooled_meg = _set_meg_locs(pooled_base, "tesla")
+    for loc in pooled_meg[2]["chanlocs"]:
+        loc["unit"] = "fT"
+    _, _, _, fig_all = std_erpplot(pooled_study, pooled_meg, channels=["Ch1"])
+    cond_a = std_makedesign(deepcopy(pooled_study), pooled_meg, 1, variable1="condition", values1=["a"], delfiles="off")
+    _, _, _, fig_a = std_erpplot(cond_a, pooled_meg, channels=["Ch1"])
+    try:
+        assert fig_all.axes[0].get_ylabel() == "unit"
+        assert fig_a.axes[0].get_ylabel() == "T"
+    finally:
+        plt.close(fig_all)
+        plt.close(fig_a)
+
+
+def test_study_cluster_and_pop_chanplot_meg_unit_labels(meg_unit_study):
+    study, base_alleeg = meg_unit_study
+    alleeg = deepcopy(base_alleeg)
+    for eeg in alleeg:
+        for ch_idx, loc in enumerate(eeg["chanlocs"]):
+            if ch_idx in (1, 3):
+                loc["type"] = "MEGMAG"
+                loc["unit"] = "T"
+            else:
+                loc["type"] = "EEG"
+                loc["unit"] = "uV"
+    _, _, _, comp_fig = std_erpplot(study, alleeg, clusters=1)
+    try:
+        assert comp_fig.axes[0].get_ylabel() == "T"
+    finally:
+        plt.close(comp_fig)
+
+    clustered = deepcopy(study)
+    clustered["cluster"] = [
+        deepcopy(study["cluster"][0]),
+        {"name": "Cls 2", "parent": ["ParentCluster"], "child": [], "sets": [[1, 1]], "comps": [1, 2]},
+        {"name": "Cls 3", "parent": ["ParentCluster"], "child": [], "sets": [[2, 2]], "comps": [1, 2]},
+    ]
+    clustered["cluster"][0]["child"] = ["Cls 2", "Cls 3"]
+    two_units = deepcopy(alleeg)
+    for loc in two_units[1]["chanlocs"]:
+        if loc["type"] == "MEGMAG":
+            loc["unit"] = "T/m"
+    _, _, _, multi_erp = std_erpplot(clustered, two_units, clusters=[2, 3])
+    _, _, _, multi_spec = std_specplot(clustered, two_units, clusters=[2, 3])
+    _, _, _, parent_erp = std_erpplot(clustered, two_units, clusters=1)
+    try:
+        assert [multi_erp.axes[0].get_ylabel(), multi_erp.axes[1].get_ylabel()] == ["T", "T/m"]
+        assert [multi_spec.axes[0].get_ylabel(), multi_spec.axes[1].get_ylabel()] == [
+            "Power 10*log10(T^2/Hz)",
+            "Power 10*log10((T/m)^2/Hz)",
+        ]
+        assert parent_erp.axes[0].get_ylabel() == "unit"
+    finally:
+        plt.close(multi_erp)
+        plt.close(multi_spec)
+        plt.close(parent_erp)
+
+    _, _, ch_fig = pop_chanplot(
+        study, alleeg, channels=[2], measure="erp", mode="channels", plot="off", return_com=True
+    )
+    _, _, ic_fig = pop_chanplot(
+        study, alleeg, components=[1], measure="erp", mode="components", plot="off", return_com=True
+    )
+    uncached, uncached_alleeg = pop_study(None, deepcopy(alleeg), name="Uncached MEG")
+    _, _, raw_fig = pop_chanplot(
+        uncached, uncached_alleeg, channels=[2], measure="erp", mode="channels", plot="off", return_com=True
+    )
+    reordered_study = deepcopy(study)
+    reordered_study["datasetinfo"][0]["index"] = 2
+    reordered_study["datasetinfo"][1]["index"] = 1
+    reordered_alleeg = [two_units[1], two_units[0]]
+    _, _, _, reordered_fig = std_erpplot(reordered_study, reordered_alleeg, channels=["ch2"], subject="S02")
+    partial_ic = deepcopy(study)
+    partial_erp = np.asarray(partial_ic["cluster"][0]["erpdata"], dtype=float).copy()
+    partial_erp[1, 0, :] = np.nan
+    partial_ic["cluster"][0]["erpdata"] = partial_erp.tolist()
+    _, _, partial_fig = pop_chanplot(
+        partial_ic, two_units, components=[1], measure="erp", mode="components", plot="off", return_com=True
+    )
+    try:
+        assert ch_fig.axes[0].get_ylabel() == "T"
+        assert ic_fig.axes[0].get_ylabel() == "T"
+        assert raw_fig.axes[0].get_ylabel() == "T"
+        assert reordered_fig.axes[0].get_ylabel() == "T/m"
+        assert partial_fig.axes[0].get_ylabel() == "T"
+    finally:
+        plt.close(ch_fig)
+        plt.close(ic_fig)
+        plt.close(raw_fig)
+        plt.close(reordered_fig)
+        plt.close(partial_fig)
+
+
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}
 
 
