@@ -171,7 +171,10 @@ Channel Locations and Reference
 
 Open ``Edit > Channel locations`` to read a location file, look up labels in a
 montage, plot the channels, or edit coordinates and reference metadata. If only
-labels are present, the editor offers a packaged montage for lookup. Type a
+labels are present, the editor offers 61 templates for lookup. The default
+is the MNI file for the DIPFIT BEM model. Use Browse for other montages,
+including BioSemi files. Read locations also accepts Neuroscan ASC and DAT
+files. Type a
 channel number and press Enter to navigate; Ok applies edits from every visited
 channel and records the actions in order. You can inspect the resulting
 ``EEG["chanlocs"]``, ``EEG["chaninfo"]``, and ``LASTCOM`` in the console.

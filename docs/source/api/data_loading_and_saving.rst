@@ -67,6 +67,7 @@ Functions
    eegprep.readelp
    eegprep.readlocs
    eegprep.readneurodat
+   eegprep.readneurolocs
    eegprep.readtxtfile
    eegprep.saveset
    eegprep.snapread

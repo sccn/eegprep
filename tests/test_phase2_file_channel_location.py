@@ -22,10 +22,12 @@ from eegprep import (
     pop_readlocs,
     pop_writelocs,
     readlocs,
+    readneurolocs,
     readegilocs,
     writelocs,
 )
 from eegprep.functions.sigprocfunc.readlocs import readeetraklocs
+from tests.eeglab_tests.backend import call_matlab
 from tests.eeglab_tests import assert_matlab_equal, assert_matlab_near, eeglab_test
 from tests.eeglab_tests.matlab_output_transport import present_compared_output
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
@@ -949,3 +951,224 @@ def test_readlocs_detects_besa_elp_with_count_header(tmp_path):
     assert [loc["labels"] for loc in locs] == ["Fp1", "Fp2"]
     assert locs[0]["theta"] == pytest.approx(-17.926)
     assert locs[0]["X"] == pytest.approx(85 * np.cos(np.deg2rad(2.698)) * np.cos(np.deg2rad(17.926)))
+
+
+_LOOKUP_ROOT = Path(str(files("eegprep").joinpath("resources/channel_location_files")))
+_LOOKUP_FIELDS = ("X", "Y", "Z", "theta", "radius", "sph_theta", "sph_phi", "sph_radius")
+
+
+def test_lookup_locations_match_eeglab(eeglab_matlab_engine):
+    paths = sorted(_LOOKUP_ROOT.glob("*/*"))
+    # The pinned EEGLAB predates the page 0 reader. Its develop values are checked below.
+    paths = [path for path in paths if path.name != "cap128.asc"]
+    assert len(paths) == 57
+    for path in paths:
+        expected = call_matlab(eeglab_matlab_engine, "readlocs", str(path), "defaultelp", "besa")
+        actual = readlocs(path, defaultelp="besa")
+        assert [row["labels"] for row in actual] == list(expected["labels"].flat), path
+        types = (
+            [value if np.size(value) else "" for value in expected["type"].flat]
+            if "type" in expected.dtype.names
+            else [""] * len(actual)
+        )
+        assert [row.get("type", "") for row in actual] == types, path
+        for field in _LOOKUP_FIELDS:
+            np.testing.assert_allclose(
+                [row[field] for row in actual],
+                matlab_field_concat(expected, field).ravel(),
+                atol=1e-10,
+                rtol=0,
+                err_msg=f"{path.name}: {field}",
+            )
+
+
+@pytest.mark.parametrize(
+    "mode, values",
+    [
+        ("topo2all", {"theta": 230, "radius": 0.3}),
+        ("sph2all", {"sph_theta": -230, "sph_phi": 36}),
+        ("sphbesa2all", {"sph_theta_besa": 54, "sph_phi_besa": -140}),
+    ],
+)
+def test_convertlocs_retains_unwrapped_angles(mode, values):
+    loc = convertlocs([values], mode)[0]
+    assert loc["theta"] == 230
+    assert loc["sph_theta"] == -230
+
+
+def test_neuroscan_missing_display_position(tmp_path):
+    path = tmp_path / "missing.asc"
+    path.write_text("#1 Cz\n1 1 0.5 0.5 0.6 0.6\n")
+    with pytest.raises(ValueError, match="Channel without position on display page 0"):
+        readlocs(path)
+
+
+def test_neuroscan_cartesian_types(tmp_path):
+    path = tmp_path / "channels.dat"
+    path.write_text("Cz 69 0 0 85\nM1 88 -80 0 0\nPoint 76 0 85 0\n")
+    rows = readlocs(path)
+    assert [row["type"] for row in rows] == ["EEG", "REF", "FID"]
+    assert rows[1]["Y"] == 80
+
+
+# MATLAB R2025b, EEGLAB e387145d, readlocs(file, 'defaultelp', 'besa').
+@pytest.mark.parametrize(
+    "filename, index, label, kind, coordinates",
+    [
+        (
+            'eeglab/chan31_layout.loc',
+            27,
+            'CB1"',
+            '',
+            (-78.66075674767637, 25.55842918790555, 19.602347954510588, -162, 0.42592593, 162, 13.333332599999999, 85),
+        ),
+        (
+            'eeglab/dummy_quikcap32_layout.locs',
+            0,
+            'O2',
+            '',
+            (
+                -75.03897584281243,
+                -23.723429711854482,
+                32.11465377625162,
+                162.455749,
+                0.376674,
+                -162.455749,
+                22.19868,
+                85,
+            ),
+        ),
+        (
+            'eeglab/easycap_montage11_layout.loc',
+            0,
+            'FP1',
+            '',
+            (77.9746325440352, 25.33549392008041, 22.429209247056697, -18, 0.415, 18, 15.300000000000004, 85),
+        ),
+        (
+            'besa_egi/EGI129.elp',
+            0,
+            'E1',
+            'EEG',
+            (
+                64.32281938505055,
+                -53.212463963106835,
+                -16.00026828941384,
+                39.6,
+                0.5602777777777778,
+                -39.6,
+                -10.849999999999998,
+                85,
+            ),
+        ),
+        (
+            'besa_egi/GSN129.sfp',
+            57,
+            'E55',
+            '',
+            (
+                -3.20127,
+                -3.9204250587064473e-16,
+                8.28249,
+                180,
+                0.11740024663940457,
+                -180,
+                68.86795560490718,
+                8.879626693335705,
+            ),
+        ),
+        (
+            'besa_egi/bti148.elp',
+            0,
+            'A001',
+            '',
+            (20.563361125971753, 0, 82.4751367334597, 0, 0.07777777777777778, 0, 76, 85),
+        ),
+        ('besa_egi/msep.elp', 1, "PO7'", '', (-73.6121593216773, 42.49999999999999, 0, -150, 0.5, 150, 0, 85)),
+        (
+            'neuroscan/NuAmps40.DAT',
+            0,
+            'Nasion',
+            'FID',
+            (8.515992, 0.12485000000000032, 0, -0.8399333436614143, 0.5, 0.8399333436614143, 0, 8.516907142065364),
+        ),
+        (
+            'neuroscan/cap128.asc',
+            0,
+            'fp1',
+            '',
+            (
+                83.19111572231749,
+                17.0916757668493,
+                3.4803569295227774,
+                -11.609907636324124,
+                0.48696303761168563,
+                11.609907636324124,
+                2.346653229896586,
+                85,
+            ),
+        ),
+        (
+            'neuroscan/cap128.dat',
+            0,
+            'FP1',
+            '',
+            (
+                77.36442937613519,
+                27.78673225603048,
+                21.62504515224565,
+                -19.75660191952015,
+                0.4181179793149071,
+                19.75660191952015,
+                14.738763723316726,
+                85,
+            ),
+        ),
+        (
+            'neuroscan/quik128.DAT',
+            0,
+            '6',
+            '',
+            (
+                -61.60791009933876,
+                57.35564413298228,
+                11.823514675530646,
+                222.9528754572724,
+                0.455578997370603,
+                -222.9528754572724,
+                7.995780473291464,
+                85,
+            ),
+        ),
+        (
+            'neuroscan/xyz129.dat',
+            0,
+            '1',
+            '',
+            (
+                57.406989999999986,
+                -57.577549999999995,
+                3.1481900000000045,
+                45.0849884774639,
+                0.48768117648064524,
+                -45.0849884774639,
+                2.217388233483857,
+                81.36736363640338,
+            ),
+        ),
+    ],
+)
+def test_lookup_recorded_locations(filename, index, label, kind, coordinates):
+    loc = readlocs(_LOOKUP_ROOT / filename)[index]
+    assert loc["labels"] == label
+    assert loc.get("type", "") == kind
+    np.testing.assert_allclose([loc[field] for field in _LOOKUP_FIELDS], coordinates, atol=1e-10, rtol=0)
+
+
+def test_neuroscan_fiducial_cleanup_in_readlocs():
+    path = _LOOKUP_ROOT / "neuroscan/NuAmps40.DAT"
+    raw = readneurolocs(path)
+    cleaned = readlocs(path)
+    assert "REF." in [row["labels"] for row in raw]
+    assert "REF" in [row["labels"] for row in cleaned]
+    assert [row["labels"] for row in cleaned if row.get("type") == "FID"] == ["Nasion", "Left", "Right"]

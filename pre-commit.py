@@ -69,6 +69,7 @@ ROOT_DIR = pathlib.Path(__file__).resolve().parent
 MAX_FILE_SIZE = 5 * 1024 * 1024
 
 EXCLUDE_PATTERNS = [
+    "src/eegprep/resources/channel_location_files/**",
     ".git/**",
     "**/__pycache__/**",
     "**/*.pyc",

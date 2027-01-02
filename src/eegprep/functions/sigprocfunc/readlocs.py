@@ -15,6 +15,7 @@ from eegprep.functions.miscfunc.matlab_inputs import cell_items, is_cell
 from eegprep.functions.miscfunc.value_parsing import is_empty_value, parse_key_value_args, parse_numeric_sequence
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.convertlocs import convertlocs
+from eegprep.functions.sigprocfunc.readneurolocs import readneurolocs
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,6 @@ CHANNEL_FORMATS: dict[str, dict[str, Any]] = {
     "txt": {"format": ("labels", "sph_theta_besa", "sph_phi_besa"), "skipline": 0},
 }
 
-# readlocs.m chanformat order, omitting asc and dat until the reader supports them.
 READ_FORMAT_TYPESTRINGS: dict[str, str] = {
     "polhemus": "Polhemus native .elp file",
     "besa": "BESA spherical .elp file",
@@ -52,6 +52,8 @@ READ_FORMAT_TYPESTRINGS: dict[str, str] = {
     "sfp": "BESA or EGI 3-D cartesian .sfp file",
     "loc": "EEGLAB polar .loc file",
     "sph": "Matlab .sph spherical file",
+    "asc": "Neuroscan polar .asc file",
+    "dat": "Neuroscan 3-D .dat file",
     "elc": "ASA .elc 3-D file",
     "chanedit": "EEGLAB complete 3-D file",
     "tsv": "BIDS .tsv file",
@@ -203,6 +205,13 @@ def _read_locs(source: Any, options: dict[str, Any]) -> list[dict[str, Any]]:
             for loc in locs:
                 loc["X"], loc["Y"] = loc.get("Y", ""), loc.get("X", "")
             locs = convertlocs(locs, "cart2all")
+    elif filetype in {"asc", "dat"}:
+        locs = readneurolocs(path)
+        for loc in locs:
+            code = loc.get("type")
+            if isinstance(code, (int, float)):
+                loc["type"] = "FID" if 76 <= code <= 82 else {69: "EEG", 88: "REF"}.get(code, str(code))
+        _clean_labels(locs)
     elif filetype == "elc":
         locs = readeetraklocs(path)
     else:
@@ -237,12 +246,17 @@ def _read_text_locations(path: Path, filetype: str, options: dict[str, Any]) -> 
         fields = tuple(info["format"])
         skipline = int(options.get("skiplines") if options.get("skiplines") is not None else info["skipline"])
 
-    rows = _read_text_rows(path, skipline)
+    rows = _read_text_rows(path, skipline, filetype)
     if not rows:
         return []
     rows = [row for row in rows if not _is_dash_row(row)]
     if filetype == "besa" and rows and len(rows[0]) == 1:
         rows.pop(0)
+    if filetype == "besa" and rows:
+        if len(rows[0]) == 3:
+            fields = fields[1:4]
+        elif len(rows[0]) == 4:
+            fields = fields[:4]
     if rows and _is_header_row(rows[0]):
         fields = tuple(_canonical_field(item) for item in rows.pop(0))
         rows = [row for row in rows if not _is_dash_row(row)]
@@ -261,7 +275,7 @@ def _read_text_locations(path: Path, filetype: str, options: dict[str, Any]) -> 
             if canonical == "ignore":
                 continue
             parsed = _parse_channel_value(canonical, value)
-            loc[canonical] = parsed * multiplier if isinstance(parsed, (int, float)) else parsed
+            loc[canonical] = -float(parsed) if multiplier == -1 and isinstance(parsed, (int, float)) else parsed
         locs.append(loc)
 
     locs = _postprocess_locations(locs)
@@ -280,14 +294,7 @@ def _postprocess_locations(locs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     elif any("theta" in loc for loc in locs):
         locs = convertlocs(locs, "topo2all")
 
-    if all("labels" not in loc or loc.get("labels") in ("", None) for loc in locs):
-        for index, loc in enumerate(locs, start=1):
-            loc["labels"] = f"E{index}"
-    for loc in locs:
-        loc["labels"] = str(loc.get("labels", "")).replace(".", "")
-        if loc["labels"].lower() in FIDUCIAL_LABELS:
-            loc["type"] = "FID"
-
+    _clean_labels(locs)
     if all("channum" in loc for loc in locs):
         if not all(isinstance(loc["channum"], (int, float)) for loc in locs):
             raise ValueError("Channel numbers must be numeric")
@@ -297,6 +304,16 @@ def _postprocess_locations(locs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for loc in locs:
         loc.pop("ignore", None)
     return locs
+
+
+def _clean_labels(locs: list[dict[str, Any]]) -> None:
+    if all("labels" not in loc or loc.get("labels") in ("", None) for loc in locs):
+        for index, loc in enumerate(locs, start=1):
+            loc["labels"] = f"E{index}"
+    for loc in locs:
+        loc["labels"] = str(loc.get("labels", "")).replace(".", "")
+        if loc["labels"].lower() in FIDUCIAL_LABELS:
+            loc["type"] = "FID"
 
 
 def _read_mat_locations(path: Path) -> list[dict[str, Any]]:
@@ -393,7 +410,7 @@ def _mat_value(value: Any) -> Any:
     return value
 
 
-def _read_text_rows(path: Path, skipline: int) -> list[list[str]]:
+def _read_text_rows(path: Path, skipline: int, filetype: str = "") -> list[list[str]]:
     lines = path.read_text(encoding="utf-8").splitlines()[int(skipline) :]
     rows = []
     for line in lines:
@@ -403,7 +420,7 @@ def _read_text_rows(path: Path, skipline: int) -> list[list[str]]:
         text = raw_text.strip(" \r\n")
         if "," in text:
             row = [item.strip() for item in next(csv.reader([text], skipinitialspace=True))]
-        elif "\t" in text:
+        elif "\t" in text and filetype not in {"loc", "sph", "sfp", "xyz", "besa"}:
             row = [item.strip() for item in next(csv.reader([text], delimiter="\t"))]
         else:
             row = text.split()
@@ -459,7 +476,9 @@ def _canonical_field(field: str) -> str:
 
 def _parse_channel_value(field: str, value: str) -> Any:
     if field == "labels" or field == "type":
-        return str(value).strip("'\"")
+        if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+            return value[1:-1]
+        return value
     return _coerce_value(value)
 
 

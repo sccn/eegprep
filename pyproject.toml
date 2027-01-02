@@ -332,8 +332,13 @@ exclude = ["eegprep.eeglab*"]
 
 [tool.setuptools.package-data]
 "eegprep" = [
+  "resources/**/*.asc",
+  "resources/**/*.ced",
+  "resources/**/*.dat",
+  "resources/**/*.DAT",
   "resources/**/*.elc",
   "resources/**/*.elp",
+  "resources/**/*.loc",
   "resources/**/*.locs",
   "resources/**/*.m",
   "resources/**/*.mat",

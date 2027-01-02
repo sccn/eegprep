@@ -23,15 +23,18 @@ def readneurodat(filename: str | Path) -> tuple[list[dict[str, Any]], list[str],
     topographic coordinate fields.
     """
     table = loadtxt(filename, verbose="off")
-    if table.ndim != 2 or table.shape[1] < 4:
-        raise ValueError("Neuroscan .dat rows must contain index, label, x, and y")
+    if table.ndim != 2 or table.shape[1] < 3:
+        raise ValueError("Neuroscan .dat rows must contain index, optional label, x, and y")
     try:
         order = np.argsort(np.asarray(table[:, 0], dtype=float), kind="stable")
         x = np.asarray(table[order, -2], dtype=float)
         y = np.asarray(table[order, -1], dtype=float)
     except (TypeError, ValueError) as exc:
         raise ValueError("Neuroscan .dat index and coordinates must be numeric") from exc
-    labels = [str(value) for value in table[order, -3].tolist()]
+    names = table[order, -3].tolist()
+    if isinstance(names[0], float) and not names[0].is_integer():
+        raise ValueError("Wrong file format")
+    labels = [str(int(value)) if isinstance(value, float) and value.is_integer() else str(value) for value in names]
     theta = np.hypot(x, y) / NEUROSCAN_RADIUS * NEUROSCAN_EDGE_DEGREES
     phi = np.degrees(np.arctan2(y, x))
     locs = [
