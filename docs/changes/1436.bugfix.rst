@@ -1,0 +1,9 @@
+``bids_preproc`` now appends the stage label to an existing ``desc-`` entity
+instead of adding a second one. For example, ``desc-preproc`` becomes
+``desc-preprocfinal``. Even with ``SkipIfPresent=True``, the pipeline recomputes
+outputs previously saved with two ``desc-`` entities. If two recordings
+would share an output path, ``bids_preproc`` stops and identifies both inputs
+and the shared path before it can reuse or overwrite the wrong file. Paths that
+differ only by case count as shared.
+The events, channels, electrodes, coordinate system and EEG sidecars of an input
+with a ``desc-`` entity now carry the label of the outputs they describe.
