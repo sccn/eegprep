@@ -17,6 +17,7 @@ import pytest
 # Add src to path for imports
 sys.path.insert(0, 'src')
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.popfunc.pop_importdata import pop_importdata
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.plugins.clean_rawdata.asr_calibrate import ASRCalibrationError
@@ -24,9 +25,10 @@ from eegprep.plugins.clean_rawdata.clean_artifacts import clean_artifacts
 from eegprep.plugins.clean_rawdata.clean_asr import clean_asr
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
 from eegprep.plugins.clean_rawdata.pop_clean_rawdata import pop_clean_rawdata
+from eegprep.plugins.clean_rawdata.vis_artifacts import vis_artifacts_diagnostics
 from eegprep.utils.testing import DebuggableTestCase
 
-from tests.fixtures import create_test_eeg as _create_test_eeg
+from tests.fixtures import SAMPLE_DATASET_PATH, create_test_eeg as _create_test_eeg
 from tests.fuzz.catalog import freeze_params
 from tests.fuzz.harness import EEGSpec, FuzzCase, data_sha256, materialize_eeg
 
@@ -39,27 +41,181 @@ def create_test_eeg():
 class TestCleanArtifactsChannelSelection(DebuggableTestCase):
     """Test cases for channel selection."""
 
-    def setUp(self):
-        """Set up test fixtures."""
-        self.test_eeg = create_test_eeg()
-
     def test_clean_artifacts_channels_include(self):
         """Test channel inclusion."""
-        channels_to_include = ['Ch1', 'Ch2', 'Ch3']
+        eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+        labels = [loc["labels"] for loc in eeg["chanlocs"]]
+        selected = [labels[i] for i in (5, 2, 8)]
+        cleaned, hp, burst, _ = clean_artifacts(
+            eeg,
+            **_artifact_options(Channels=selected, Highpass=(0.25, 0.75), BurstCriterion="off", WindowCriterion="off"),
+        )
+        assert cleaned["nbchan"] == 32
+        assert [loc["labels"] for loc in cleaned["chanlocs"]] == labels
+        excluded = [label not in selected for label in labels]
+        np.testing.assert_array_equal(cleaned["data"][excluded], eeg["data"][excluded])
+        for stage in (hp, burst):
+            assert stage["nbchan"] == 3
+            assert len(stage["event"]) == 0
+            for row, loc in zip(stage["data"], stage["chanlocs"]):
+                np.testing.assert_array_equal(cleaned["data"][labels.index(loc["labels"])], row)
 
-        EEG, HP, BUR, removed_channels = clean_artifacts(
-            self.test_eeg,
-            Channels=channels_to_include,
-            ChannelCriterion='off',
-            LineNoiseCriterion='off',
-            BurstCriterion='off',
-            WindowCriterion='off',
-            Highpass='off',
-            FlatlineCriterion='off',
+
+@pytest.mark.parametrize(
+    "selection",
+    [{"Channels": ["1", "2", "3"]}, {"Channels": [1, 2, 3]}, {"Channels_ignore": ["1"]}, {"Channels_ignore": [1]}],
+)
+def test_channel_selection_requires_labels(selection):
+    raw = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg = pop_importdata(data=raw["data"], srate=raw["srate"])
+
+    with pytest.raises(ValueError, match="channel labels"):
+        clean_artifacts(
+            eeg,
+            **selection,
+            ChannelCriterion="off",
+            LineNoiseCriterion="off",
+            BurstCriterion="off",
+            WindowCriterion="off",
         )
 
-        # Should have only the specified channels
-        self.assertEqual(EEG['nbchan'], len(channels_to_include))
+
+def test_channels_ignore_restores_only_first_match_for_repeated_label(caplog):
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    options = dict(ChannelCriterion="off", LineNoiseCriterion="off", BurstCriterion="off", WindowCriterion="off")
+    reference, *_ = clean_artifacts(eeg, **options)
+    eeg["chanlocs"][10]["labels"] = eeg["chanlocs"][9]["labels"]
+
+    with caplog.at_level(logging.WARNING):
+        cleaned, *_ = clean_artifacts(eeg, Channels_ignore=["EOG1"], **options)
+
+    np.testing.assert_array_equal(cleaned["data"][9], reference["data"][9])
+    np.testing.assert_array_equal(cleaned["data"][10], eeg["data"][10])
+    assert any("FC6" in record.message and "first" in record.message for record in caplog.records)
+
+
+@pytest.mark.parametrize("noisy_row", [9, 10])
+def test_channels_ignore_removes_all_matches_for_rejected_label(noisy_row):
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg["chanlocs"][10]["labels"] = eeg["chanlocs"][9]["labels"]
+    eeg["data"][noisy_row] = np.random.default_rng(1).normal(0, 50, eeg["pnts"])
+
+    cleaned, hp, burst, removed = clean_artifacts(
+        eeg, Channels_ignore=["EOG1"], BurstCriterion="off", WindowCriterion="off"
+    )
+
+    assert sum(loc["labels"] == "FC6" for loc in burst["chanlocs"]) == 1
+    rejected = {loc["labels"] for loc, reject in zip(hp["chanlocs"], removed) if reject}
+    assert "FC6" in rejected
+    keep = [loc["labels"] not in rejected for loc in eeg["chanlocs"]]
+    assert [loc["labels"] for loc in cleaned["chanlocs"]] == [
+        loc["labels"] for loc in eeg["chanlocs"] if loc["labels"] not in rejected
+    ]
+    np.testing.assert_array_equal(cleaned["etc"]["clean_channel_mask"], keep)
+
+
+def test_channels_ignore_cuts_the_same_samples_and_shifts_original_events():
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg["data"][:, 10000:10600] += np.random.default_rng(2).normal(0, 2000, (32, 600))
+    eeg["event"] = [
+        {"type": "boundary", "latency": 2000.5, "duration": 100},
+        {"type": "mark", "latency": 10300},
+        {"type": "mark", "latency": 20000},
+    ]
+    options = _artifact_options(BurstCriterion="off", WindowCriterionTolerances=(-np.inf, 20))
+    reference, *_ = clean_artifacts(eeg, **options)
+    cleaned, *_ = clean_artifacts(eeg, Channels_ignore=["EOG1"], **options)
+    mask = cleaned["etc"]["clean_sample_mask"]
+    assert mask[0] and not mask[10300] and mask[-1]
+    assert cleaned["pnts"] == mask.sum() == reference["pnts"]
+    np.testing.assert_array_equal(cleaned["data"][1], eeg["data"][1, mask])
+    assert cleaned["event"] == reference["event"]
+
+
+@pytest.mark.parametrize("flat_row", [4, 31])
+def test_channels_ignore_removes_digit_label_at_its_original_position(flat_row):
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    for i, loc in enumerate(eeg["chanlocs"]):
+        if loc["labels"] != "EOG1":
+            loc["labels"] = str(i + 1)
+    eeg["data"][flat_row] = 3
+    keep = np.arange(eeg["nbchan"]) != flat_row
+
+    cleaned, *_ = clean_artifacts(
+        eeg,
+        Channels_ignore=["EOG1"],
+        **_artifact_options(FlatlineCriterion=5, BurstCriterion="off", WindowCriterion="off"),
+    )
+
+    expected = [loc["labels"] for i, loc in enumerate(eeg["chanlocs"]) if keep[i]]
+    assert [loc["labels"] for loc in cleaned["chanlocs"]] == expected
+    np.testing.assert_array_equal(cleaned["etc"]["clean_channel_mask"], keep)
+    np.testing.assert_array_equal(cleaned["data"], eeg["data"][keep])
+
+
+def test_channels_ignore_removes_flat_and_noisy_channels_by_label():
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg["data"][4] = 3
+    eeg["data"][9] = np.random.default_rng(1).normal(0, 50, eeg["pnts"])
+    cleaned, hp, burst, removed = clean_artifacts(
+        eeg, Channels_ignore=["P3", "EOG1", "T8"], BurstCriterion="off", WindowCriterion="off"
+    )
+    expected = [loc["labels"] for loc in eeg["chanlocs"] if loc["labels"] not in ("F4", "FC6")]
+    assert [loc["labels"] for loc in cleaned["chanlocs"]] == expected
+    assert vis_artifacts_diagnostics(cleaned, eeg)["removed_channel_labels"] == ["F4", "FC6"]
+    assert hp["nbchan"] == 28
+    assert removed.dtype == bool
+    assert np.count_nonzero(~removed) == burst["nbchan"] == 27
+
+
+@pytest.mark.parametrize("option", ["Channels_ignore", "Channels"])
+def test_channel_selection_preserves_removals_from_previous_cleaning(option):
+    raw = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    raw["data"][4] = 3
+    options = {"BurstCriterion": "off", "WindowCriterion": "off"}
+    first, *_ = clean_artifacts(raw, **options)
+    labels = [loc["labels"] for loc in first["chanlocs"]]
+    first["data"][labels.index("FC6")] = np.random.default_rng(1).normal(0, 50, first["pnts"])
+    selection = ["P3"] if option == "Channels_ignore" else [label for label in labels if label != "P3"]
+
+    cleaned, *_ = clean_artifacts(first, **options, **{option: selection})
+
+    assert vis_artifacts_diagnostics(cleaned, raw)["removed_channel_labels"] == ["EOG1", "F4", "FC6", "T8"]
+
+
+def test_channels_ignore_when_burst_rejection_removes_every_sample():
+    spec = EEGSpec(tuple(range(32)), 1994, 1024, 1, -1, 0, 0)
+    eeg = materialize_eeg(FuzzCase("clean_asr", spec, freeze_params({})))
+    cleaned, _, burst, _ = clean_artifacts(
+        eeg, Channels_ignore=["Fz"], Highpass="off", BurstCriterion=20, BurstRejection="on"
+    )
+    assert cleaned["data"].shape == (burst["nbchan"] + 1, 0)
+    assert "Fz" in [loc["labels"] for loc in cleaned["chanlocs"]]
+    assert not cleaned["etc"]["clean_sample_mask"].any()
+    (boundary,) = cleaned["event"]
+    assert boundary["type"] == "boundary"
+    assert boundary["duration"] == eeg["pnts"]
+
+    def test_digit_label_selection_before_restoration(self):
+        eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+        for row, loc in enumerate(eeg["chanlocs"], start=1):
+            loc["labels"] = str(row)
+
+        for option in ("Channels", "Channels_ignore"):
+            with self.subTest(option=option):
+                _, hp, _, _ = clean_artifacts(
+                    eeg,
+                    **{option: ["5"]},
+                    ChannelCriterion="off",
+                    LineNoiseCriterion="off",
+                    BurstCriterion="off",
+                    WindowCriterion="off",
+                    Highpass="off",
+                    FlatlineCriterion="off",
+                )
+                rows = [4] if option == "Channels" else [i for i in range(32) if i != 4]
+                self.assertEqual([loc["labels"] for loc in hp["chanlocs"]], [str(i + 1) for i in rows])
+                np.testing.assert_array_equal(hp["data"], eeg["data"][rows])
 
 
 class TestCleanArtifactsHpSnapshot(DebuggableTestCase):
@@ -86,6 +242,34 @@ class TestCleanArtifactsHpSnapshot(DebuggableTestCase):
         # the same etc object or carry the later mask.
         self.assertIsNot(HP['etc'], EEG['etc'])
         self.assertNotIn('clean_sample_mask', HP['etc'])
+
+
+def test_removed_channels_indexes_only_this_channel_cleaning_step():
+    """EEGLAB 7620314bc, clean_rawdata 3a1e36a. Positions count from one."""
+    eeg = pop_loadset(Path(__file__).resolve().parents[1] / "sample_data" / "eeglab_data.set")
+    eeg["data"][4] = 3  # F4 is removed before the HP snapshot.
+
+    def check(recording, hp_count, removed_positions, cumulative_positions):
+        cleaned, hp, _, removed = clean_artifacts(recording, BurstCriterion="off", WindowCriterion="off")
+        assert hp["nbchan"] == hp_count
+        assert removed.shape == (hp_count,)
+        assert removed.dtype == bool
+        np.testing.assert_array_equal(np.flatnonzero(removed) + 1, removed_positions)
+        hp_labels = np.array([channel["labels"] for channel in hp["chanlocs"]])
+        assert hp_labels[~removed].tolist() == [channel["labels"] for channel in cleaned["chanlocs"]]
+
+        keep = cleaned["etc"]["clean_channel_mask"]
+        assert keep.shape == (32,)
+        assert keep.dtype == bool
+        np.testing.assert_array_equal(np.flatnonzero(~keep) + 1, cumulative_positions)
+        assert cleaned["nbchan"] == keep.sum()
+        return cleaned
+
+    first = check(eeg, 31, [2, 14], [2, 5, 15])
+    check(first, 29, [], [2, 5, 15])
+    labels = [channel["labels"] for channel in first["chanlocs"]]
+    first["data"][labels.index("FC6")] = np.random.default_rng(1).normal(0, 50, first["pnts"])
+    check(first, 29, [8], [2, 5, 10, 15])
 
 
 def _low_rate_eeg():

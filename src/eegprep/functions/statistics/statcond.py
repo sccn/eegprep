@@ -17,6 +17,7 @@ from eegprep.functions.statistics._shared import (
     TwoWayEffects,
     condition_grid,
     effect_map,
+    flatten_grid,
     normalize_method,
     paired_flag,
     rng_from_seed,
@@ -103,9 +104,11 @@ def statcond(
     ``mode``, ``verbose``, ``returnresamplingarray``, and ``structoutput``.
 
     Args:
-        data: One- or two-dimensional sequence of condition arrays. The case
-            dimension is the last axis by default.
-        paired: ``"auto"``, ``"on"``/``True``, or ``"off"``/``False``.
+        data: One- or two-dimensional sequence of condition arrays with matching
+            feature shapes. The case dimension is the last axis by default.
+        paired: ``"auto"`` pairs conditions only when case counts match.
+            If counts differ, ``"on"`` or ``True`` logs a warning and runs the
+            unpaired test. ``"off"`` or ``False`` always uses the unpaired test.
         method: ``"param"``, ``"perm"``, or ``"bootstrap"``. ``mode`` is the
             legacy alias and wins when it is non-empty.
         naccu: Number of surrogate samples for nonparametric methods.
@@ -117,8 +120,10 @@ def statcond(
         tail: Empirical-tail mode for supplied or computed surrogates.
         axis: Axis in each condition array that stores cases.
         rng: Optional NumPy generator or seed for the Python resampling stream.
-        alpha: Optional threshold for confidence intervals and masks. ``threshold``
-            is the legacy alias. ``NaN`` means unset.
+        alpha: Significance threshold. The ``mask`` is true where p-values are
+            below ``alpha``. Parametric tests omit the confidence interval
+            (``ci``). Resampling or supplied surrogates provide both ``mask``
+            and ``ci``. ``threshold`` is the legacy alias. ``NaN`` means unset.
         surrog: Precomputed surrogate statistic array.
         stats: Observed statistic to pair with ``surrog``.
         return_resampling_array: Return surrogate condition grids instead of
@@ -126,16 +131,19 @@ def statcond(
         arraycomp: ``True``/``"on"`` batches all resamples. ``False``/``"off"``
             computes one resample at a time and, with
             ``return_resampling_array=True``, returns one grid as in EEGLAB.
-        verbose: ``"on"`` logs the selected design. The default is ``"off"``.
+        verbose: ``"on"`` (default) prints the design and test name to standard
+            output. Set ``"off"`` to silence these messages.
         structoutput: Accepted for EEGLAB calls. The Python return is still a
             :class:`StatcondResult`; a single MATLAB output is the struct.
-        cluster: ``"on"`` replaces pointwise permutation p-values with cluster
-            extent results for one-way designs. The cluster-forming threshold
-            uses the test degrees of freedom. EEGLAB's ``statcond.m:470`` calls
-            ``tcdf(-abs(surrogval), size(surrogval,1))`` and ``statcond.m:490``
-            calls ``tcdf(-abs(ori_vals), length(ori_vals))``, so both thresholds
-            use the feature count. That degrees-of-freedom choice is not
-            reproduced.
+        cluster: For one-way resampling tests, ``"on"`` groups consecutive
+            absolute statistics above a fixed t or F cutoff. For k conditions,
+            F has k - 1 numerator degrees of freedom. The denominator uses
+            ``(k - 1) * (cases per condition - 1)`` for paired data and total
+            cases minus k for unpaired data. The t cutoff is the square root
+            of the two-condition F cutoff, even for Welch's test. If b surrogates
+            have a run at least as long as the observed cluster, its p-value
+            is ``(1 + b) / (1 + naccu)``. Significance requires a p-value below
+            ``alpha``, so use at least ``1 / alpha`` surrogates (20 at 0.05).
 
     Returns:
         A :class:`StatcondResult`, or a :class:`SurrogateDistribution` when
@@ -143,8 +151,8 @@ def statcond(
         named ``rows``, ``columns``, and ``interaction`` effects in that order
         for both paired and unpaired designs. MATLAB-shaped copies live on
         ``matlab_stat``, ``matlab_df``, ``matlab_pvalue``, and
-        ``matlab_surrogate``. Unpaired two-way MATLAB cells are stored in
-        column, row, interaction order.
+        ``matlab_surrogate``. Their cells follow the same rows, columns,
+        interaction order for paired and unpaired designs.
     """
 
     options = _statcond_options(args, kwargs)
@@ -167,14 +175,6 @@ def statcond(
 
     grid = condition_grid(data, axis=axis, min_cases=2)
     paired_flag_value = paired_flag(grid, paired)
-    if verbose:
-        logger.info(
-            "statcond %s x %s, paired=%s, method=%s",
-            len(grid),
-            len(grid[0]),
-            "on" if paired_flag_value else "off",
-            method_name,
-        )
     if return_resampling_array:
         if method_name == "param":
             raise ValueError("return_resampling_array requires 'perm' or 'bootstrap'")
@@ -194,16 +194,34 @@ def statcond(
         )
         return SurrogateDistribution(distribution.samples, matlab_primary=cells)
 
+    feature_shape = grid[0][0].shape[:-1]
     statistic_kind = None
     pvalue_tail = tail
     if surrog is not None:
         if stats is None:
             raise ValueError("stats must be supplied when surrog is supplied")
+        for condition in flatten_grid(grid):
+            if condition.shape[:-1] != feature_shape:
+                raise ValueError(
+                    f"statcond received feature shapes {feature_shape} and {condition.shape[:-1]}. "
+                    "Match all condition dimensions except the case axis."
+                )
         observed_stat = _align_supplied_statistic(stats, surrog)
         observed_df = None
         surrogate_stat = surrog
         pvalue = _surrogate_pvalues(surrogate_stat, observed_stat, tail)
     else:
+        if verbose:
+            print(
+                _design_text(
+                    len(grid),
+                    len(grid[0]),
+                    paired=paired_flag_value,
+                    forceanova=forceanova,
+                    method=method_name,
+                    naccu=naccu,
+                )
+            )
         observed_stat, observed_df, statistic_kind = _compute_statistic(
             grid,
             paired=paired_flag_value,
@@ -227,30 +245,22 @@ def statcond(
             pvalue_tail = "one" if statistic_kind.startswith("f") else tail
             pvalue = _surrogate_pvalues(surrogate_stat, observed_stat, pvalue_tail)
 
-    if cluster and method_name != "param" and not isinstance(observed_stat, TwoWayEffects):
-        cluster_df = observed_df
-        cluster_kind = statistic_kind
-        if cluster_df is None:
-            _design_stat, cluster_df, cluster_kind = _compute_statistic(
-                grid,
-                paired=paired_flag_value,
-                variance=variance,
-                forceanova=forceanova,
-            )
+    if cluster and method_name != "param" and len(grid) == 1:
         if alpha is None:
             alpha = 0.05
             logger.warning("Alpha value set to 0.05 automatically")
-        pvalue = _cluster_pvalues(observed_stat, surrogate_stat, cluster_df, alpha, cluster_kind)
+        cutoff = _cluster_cutoff(grid[0], paired=paired_flag_value, forceanova=forceanova, alpha=alpha)
+        pvalue = _cluster_pvalues(observed_stat, surrogate_stat, cutoff)
+        if paired_flag_value and (len(grid[0]) > 2 or forceanova):
+            pvalue = np.where(np.isnan(observed_stat), np.nan, pvalue)
 
     ci = None
     mask = None
     if alpha is not None:
-        if surrogate_stat is None:
-            raise ValueError("alpha confidence intervals require a nonparametric method or supplied surrogates")
-        ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
+        if surrogate_stat is not None:
+            ci = _surrogate_ci(surrogate_stat, alpha, _ci_tail(pvalue_tail))
         mask = effect_map(pvalue, lambda value: value < alpha)
 
-    feature_shape = grid[0][0].shape[:-1]
     n_conditions = sum(len(row) for row in grid)
     return _package_result(
         observed_stat,
@@ -268,6 +278,29 @@ def statcond(
         forceanova=forceanova,
         arraycomp=arraycomp_flag_value,
     )
+
+
+def _design_text(rows: int, columns: int, *, paired: bool, forceanova: bool, method: str, naccu: int) -> str:
+    # statcond.m:300-328, but report the ANOVA actually run when forceanova is on.
+    pairing = "paired" if paired else "unpaired"
+    statistic = "F"
+    if rows > 1:
+        test = (
+            "2-way repeated measure ANOVA"
+            if paired
+            else "2-way ANOVA for independent groups (Type III, equivalent to Matlab anovan)"
+        )
+    elif columns > 2 or forceanova:
+        test = "1-way repeated measure ANOVA" if paired else "1-way ANOVA (equivalent to Matlab anova1)"
+    else:
+        statistic = "T"
+        test = f"{pairing} t-test"
+
+    text = f"{rows} x {columns}, {pairing} data, computing {statistic} values\nUsing {test}"
+    if method != "param":
+        label = "Bootstraps" if method == "bootstrap" else "Permutations"
+        text += f"\n{label} (of {naccu}):"
+    return text
 
 
 def _compute_statistic(
@@ -529,7 +562,7 @@ def _statcond_options(args: tuple[Any, ...], kwargs: Mapping[str, Any]) -> dict[
         "stats": options.get("stats"),
         "return_resampling_array": return_resampling,
         "arraycomp": _arraycomp_flag(options.get("arraycomp", True)),
-        "verbose": _on_off(options.get("verbose", False), "verbose"),
+        "verbose": _on_off(options.get("verbose", True), "verbose"),
         "structoutput": _on_off(options.get("structoutput", False), "structoutput"),
         "cluster": _on_off(options.get("cluster", False), "cluster"),
     }
@@ -551,33 +584,30 @@ def _matlab_array(value: Any, feature_shape: tuple[int, ...], dtype: Any) -> np.
     return np.reshape(array, _matlab_feature_shape(feature_shape), order="F")
 
 
-def _effect_cells(effects: TwoWayEffects, convert: Any, paired: bool) -> np.ndarray:
-    ordered = (
-        (effects.rows, effects.columns, effects.interaction)
-        if paired
-        else (effects.columns, effects.rows, effects.interaction)
-    )
+def _effect_cells(effects: TwoWayEffects, convert: Any) -> np.ndarray:
+    # statcond.m's anova2_cell_select returns rows first for both designs since sccn/eeglab#1098.
+    ordered = (effects.rows, effects.columns, effects.interaction)
     cells = np.empty((1, 3), dtype=object)
     for index, value in enumerate(ordered):
         cells[0, index] = convert(value)
     return cells
 
 
-def _matlab_df_value(df: Any, paired: bool) -> np.ndarray:
+def _matlab_df_value(df: Any) -> np.ndarray:
     if df is None:
         return np.empty((0, 0), dtype=np.float64)
     if isinstance(df, TwoWayEffects):
-        return _effect_cells(df, lambda item: _matlab_df_value(item, True), paired)
+        return _effect_cells(df, _matlab_df_value)
     if isinstance(df, tuple):
         return np.asarray(df, dtype=np.float64).reshape(1, -1)
     return np.asarray([[df]], dtype=np.float64)
 
 
-def _matlab_surrogate_value(value: Any, feature_shape: tuple[int, ...], paired: bool, dtype: np.dtype) -> np.ndarray:
+def _matlab_surrogate_value(value: Any, feature_shape: tuple[int, ...], dtype: np.dtype) -> np.ndarray:
     if value is None:
         return np.empty((0, 0), dtype=np.float64)
     if isinstance(value, TwoWayEffects):
-        return _effect_cells(value, lambda item: _matlab_surrogate_value(item, feature_shape, True, dtype), paired)
+        return _effect_cells(value, lambda item: _matlab_surrogate_value(item, feature_shape, dtype))
     array = np.asarray(value, dtype=dtype)
     if len(feature_shape) <= 1:
         n_features = 1 if len(feature_shape) == 0 else int(feature_shape[0])
@@ -585,9 +615,9 @@ def _matlab_surrogate_value(value: Any, feature_shape: tuple[int, ...], paired: 
     return array
 
 
-def _matlab_statistic_value(value: Any, feature_shape: tuple[int, ...], dtype: Any, paired: bool) -> np.ndarray:
+def _matlab_statistic_value(value: Any, feature_shape: tuple[int, ...], dtype: Any) -> np.ndarray:
     if isinstance(value, TwoWayEffects):
-        return _effect_cells(value, lambda item: _matlab_array(item, feature_shape, dtype), paired)
+        return _effect_cells(value, lambda item: _matlab_array(item, feature_shape, dtype))
     return _matlab_array(value, feature_shape, dtype)
 
 
@@ -633,10 +663,10 @@ def _package_result(
         if not isinstance(surrogate_stat, TwoWayEffects):
             surrogate_dtype = np.dtype(np.asarray(surrogate_stat).dtype)
     ci_dtype = surrogate_dtype
-    matlab_stat = _matlab_statistic_value(observed_stat, feature_shape, stat_dtype, paired_flag_value)
-    matlab_df = _matlab_df_value(observed_df, paired_flag_value)
-    matlab_pvalue = _matlab_statistic_value(pvalue, feature_shape, pvalue_dtype, paired_flag_value)
-    matlab_surrogate = _matlab_surrogate_value(surrogate_stat, feature_shape, paired_flag_value, surrogate_dtype)
+    matlab_stat = _matlab_statistic_value(observed_stat, feature_shape, stat_dtype)
+    matlab_df = _matlab_df_value(observed_df)
+    matlab_pvalue = _matlab_statistic_value(pvalue, feature_shape, pvalue_dtype)
+    matlab_surrogate = _matlab_surrogate_value(surrogate_stat, feature_shape, surrogate_dtype)
     matlab_primary = None
     if structoutput:
         payload: dict[str, Any] = {
@@ -648,8 +678,9 @@ def _package_result(
         }
         payload["t" if kind == "t" else "f"] = matlab_stat
         if ci is not None:
-            payload["ci"] = _matlab_ci(ci, feature_shape, paired_flag_value, ci_dtype)
-            payload["mask"] = _matlab_statistic_value(mask, feature_shape, bool, paired_flag_value)
+            payload["ci"] = _matlab_ci(ci, feature_shape, ci_dtype)
+        if mask is not None:
+            payload["mask"] = _matlab_statistic_value(mask, feature_shape, bool)
         matlab_stat = payload
         matlab_primary = payload
     return StatcondResult(
@@ -669,57 +700,48 @@ def _package_result(
     )
 
 
-def _matlab_ci(ci: Any, feature_shape: tuple[int, ...], paired: bool, dtype: np.dtype) -> np.ndarray:
+def _matlab_ci(ci: Any, feature_shape: tuple[int, ...], dtype: np.dtype) -> np.ndarray:
     if isinstance(ci, TwoWayEffects):
-        return _effect_cells(ci, lambda item: _matlab_ci(item, feature_shape, True, dtype), paired)
+        return _effect_cells(ci, lambda item: _matlab_ci(item, feature_shape, dtype))
     array = np.asarray(ci)
     bounds = [_matlab_array(array[index], feature_shape, dtype) for index in range(array.shape[0])]
     return np.stack(bounds, axis=0)
 
 
-def _longest_run(mask: np.ndarray) -> int:
-    longest = 0
-    current = 0
-    for flag in mask:
-        if flag:
-            current += 1
-            longest = max(longest, current)
-        else:
-            current = 0
-    return longest
+def _cluster_cutoff(conditions: Sequence[np.ndarray], *, paired: bool, forceanova: bool, alpha: float) -> float:
+    if alpha == 0:
+        return np.inf
+    df1 = len(conditions) - 1
+    # EEGLAB uses a single design cutoff even when Welch's test returns a df per point.
+    if paired:
+        df2 = df1 * (conditions[0].shape[-1] - 1)
+    else:
+        df2 = sum(condition.shape[-1] for condition in conditions) - len(conditions)
+    x = special.betaincinv(df2 / 2, df1 / 2, alpha)
+    cutoff = df2 * (1 - x) / (df1 * x)
+    return np.sqrt(cutoff) if df1 == 1 and not forceanova else cutoff
 
 
-def _tail_mask(values: np.ndarray, df: Any, alpha: float, kind: str) -> np.ndarray:
-    if kind == "t":
-        return scipy_stats.t.sf(np.abs(values), df) * 2 < alpha
-    return scipy_stats.f.sf(values, df[0], df[1]) < alpha
+def _find_runs(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    edges = np.diff(mask, prepend=0, append=0)
+    starts = np.flatnonzero(edges == 1)
+    return starts, np.flatnonzero(edges == -1) - starts
 
 
-def _cluster_pvalues(observed: Any, surrogate: Any, df: Any, alpha: float, kind: str) -> np.ndarray:
+def _cluster_pvalues(observed: Any, surrogate: Any, cutoff: float) -> np.ndarray:
     observed_array = np.asarray(observed, dtype=float)
-    observed_flat = observed_array.ravel(order="F")
     surrogate_array = np.asarray(surrogate, dtype=float)
-    naccu = int(surrogate_array.shape[-1])
-    flat_replicates = np.stack(
-        [surrogate_array[..., index].ravel(order="F") for index in range(naccu)],
-        axis=1,
-    )
-    surrogate_mask = _tail_mask(flat_replicates, df, alpha, kind)
-    observed_mask = _tail_mask(observed_flat, df, alpha, kind)
-    extents = np.array([_longest_run(surrogate_mask[:, index]) for index in range(naccu)], dtype=int)
-    index = _matlab_round(naccu * (1.0 - alpha))
-    if not 1 <= index <= naccu:
-        raise ValueError("cluster extent threshold is outside the null distribution")
-    threshold = int(np.sort(extents)[index - 1])
-    pvalues = np.ones(observed_flat.shape, dtype=float)
-    start = None
-    for position, flag in enumerate(np.concatenate([observed_mask, [False]])):
-        if flag and start is None:
-            start = position
-        elif not flag and start is not None:
-            if position - start >= threshold:
-                pvalues[start:position] = 0.0
-            start = None
+    naccu = surrogate_array.shape[-1]
+    flat_replicates = surrogate_array.reshape(-1, naccu, order="F")
+    longest = np.empty(naccu, dtype=int)
+    for index, replicate in enumerate(flat_replicates.T):
+        _, lengths = _find_runs(np.abs(replicate) > cutoff)
+        longest[index] = lengths.max(initial=0)
+
+    starts, lengths = _find_runs(np.abs(observed_array.ravel(order="F")) > cutoff)
+    pvalues = np.ones(observed_array.size)
+    for start, length in zip(starts, lengths, strict=True):
+        pvalues[start : start + length] = (1 + np.count_nonzero(longest >= length)) / (1 + naccu)
     return pvalues.reshape(observed_array.shape, order="F")
 
 

@@ -103,7 +103,7 @@ Pipeline Configs
 ================
 
 Use YAML pipelines for multi-step preprocessing because they can be validated,
-planned, reviewed, and rerun.
+planned, reviewed, and rerun. Save pipeline files as UTF-8.
 
 .. code-block:: yaml
 
@@ -134,6 +134,11 @@ planned, reviewed, and rerun.
    eegprep pipeline run preprocess.yaml --json
    eegprep batch run sub-01.set sub-02.set --pipeline preprocess.yaml --output-dir derivatives/eegprep --json
 
+``eegprep batch run`` fills in ``input.path`` for each input file, and sets
+``output.directory`` when ``--output-dir`` is given. If an ``input`` or
+``output`` section is present in the pipeline file, it must be a YAML mapping
+or the command stops with ``CONFIG_SCHEMA_ERROR``.
+
 Pipeline transform steps use the same defaults as the matching direct CLI
 commands. In particular, ``clean`` defaults to ASR burst correction with
 ``burst_criterion: 20`` and leaves flatline, channel, line-noise, window, and
@@ -148,6 +153,8 @@ For ``minphase``, ``usefftfilt``, ``keep_ref`` (or ``keepref``), ``refica``,
 ``'on'``, ``'off'`` (any case), or ``null`` to use the default. The default is
 on for ``refica``, ``deterministic``, and ``reorder`` and off for the others.
 ``refica`` also accepts ``'backwardcomp'`` and ``'remove'``.
+``eegprep batch run`` reads ``output.overwrite`` in the same way, and
+``--overwrite`` switches it on for every input.
 
 Manifest Portability And Migration
 ==================================
@@ -200,3 +207,5 @@ Migration helpers can inspect EEGLAB command histories and compare datasets
 without making normal EEGPrep CLI usage depend on MATLAB or an EEGLAB checkout.
 Script conversion is intentionally best-effort and reports unsupported commands
 instead of silently inventing behavior.
+Save the script as UTF-8 first, or the command reports
+``UNSUPPORTED_FORMAT`` with the path of the script.

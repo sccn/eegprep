@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.adminfunc.vararg2str import matlab_array2str
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -24,6 +25,8 @@ from eegprep.functions.sigprocfunc.rmbase import rmbase
 _UNSET = object()
 _RANGE_TOKEN = re.compile(r"^(-?\d+(?:\.\d+)?)(?::(-?\d+(?:\.\d+)?))?(?::(-?\d+(?:\.\d+)?))?$")
 logger = logging.getLogger(__name__)
+_REMOVING_BASELINE_MESSAGE = "pop_rmbase(): Removing baseline..."
+_DISCONTINUITY_MESSAGE = "Pop_rmbase(): finding continuous data discontinuities"
 _EMPTY_DATASET_MESSAGE = (
     "pop_rmbase: cannot remove baseline of an empty dataset. "
     "The dataset has no samples or epochs; epoching may have selected no events. "
@@ -214,7 +217,10 @@ def _apply_pop_rmbase_one(
     is_oneepoch = trials == 1 and eeg_epochtimes(output).size > 0
     baseline_indices, history_pointrange = _baseline_indices(output, timerange, pointrange, pnts)
     channel_indices, history_chanlist = _resolve_channel_indices(output, chanlist)
+    logger.info(_REMOVING_BASELINE_MESSAGE)
     if data.ndim == 2 and not is_oneepoch:
+        if _first_event_type_is_text(output) and eeg_findboundaries(EEG=_event_list(output)):
+            logger.info(_DISCONTINUITY_MESSAGE)
         data = _remove_continuous_baseline(output, data, channel_indices, baseline_indices)
     elif baseline_indices.size == 1:
         # rmbase() reads a single index as its whole-epoch flag (rmbase.m:57).
@@ -240,8 +246,9 @@ def _remove_continuous_baseline(
     channel_indices: list[int],
     baseline_indices: np.ndarray,
 ) -> np.ndarray:
-    boundaries = _continuous_boundary_starts(EEG, data.shape[1])
-    if not boundaries:
+    has_boundary, boundaries = _continuous_boundary_starts(EEG, data.shape[1])
+    # At the edges, pop_rmbase.m ignores boundaries when the first event type is numeric.
+    if not has_boundary or (not boundaries and not _first_event_type_is_text(EEG)):
         if baseline_indices.size == 1 and not _first_event_type_is_text(EEG):
             # pop_rmbase.m:176-178 calls rmbase() only when the first event
             # type is text. Lines 201-204 take the mean otherwise, so one
@@ -258,10 +265,8 @@ def _remove_continuous_baseline(
         segment_baseline = baseline_indices[(baseline_indices >= start) & (baseline_indices < stop)]
         if segment_baseline.size == 0:
             continue
-        # Intentionally diverge from pop_rmbase.m's offset-boundary bug: MATLAB
-        # builds segment-relative indices, then applies them as absolute data
-        # indices when pointrange starts after sample 1. EEGPrep writes only the
-        # true baseline samples inside each continuous segment.
+        # Like pop_rmbase.m (sccn/eeglab#1330), use absolute sample indices
+        # even when the requested range starts after the first sample.
         window = np.ix_(channel_indices, segment_baseline)
         data[window] = rmbase(data[window])
     return data
@@ -340,10 +345,10 @@ def _first_event_type_is_text(EEG: dict[str, Any]) -> bool:
     return isinstance(events[0].get("type"), (str, bytes))
 
 
-def _continuous_boundary_starts(EEG: dict[str, Any], pnts: int) -> list[int]:
+def _continuous_boundary_starts(EEG: dict[str, Any], pnts: int) -> tuple[bool, list[int]]:
     events = _event_list(EEG)
     if not events:
-        return []
+        return False, []
     boundary_indices = list(eeg_findboundaries(EEG=EEG))
     found = set(boundary_indices)
     for index, event in enumerate(events):
@@ -356,6 +361,8 @@ def _continuous_boundary_starts(EEG: dict[str, Any], pnts: int) -> list[int]:
             event_type = event_type.decode()
         if isinstance(event_type, str) and event_type.startswith("boundary"):
             boundary_indices.append(index)
+    # Keep edge events even though they do not split the recording.
+    has_boundary = bool(boundary_indices)
     starts = []
     for event_index in boundary_indices:
         event = events[event_index]
@@ -366,7 +373,7 @@ def _continuous_boundary_starts(EEG: dict[str, Any], pnts: int) -> list[int]:
         start = int(round_mat(latency - 0.5))
         if 0 < start < pnts:
             starts.append(start)
-    return sorted(set(starts))
+    return has_boundary, sorted(set(starts))
 
 
 def _resolve_channel_indices(EEG: dict[str, Any], chanlist: Any) -> tuple[list[int], list[int] | None]:
@@ -507,7 +514,7 @@ def _chanlocs(EEG: dict[str, Any]) -> list[dict[str, Any]]:
 def _default_baseline_timerange(times: np.ndarray) -> str:
     if times.size == 0 or times[0] >= 0:
         return "[ ]"
-    return f"{times[0]:g} 0"
+    return f"{_matlab_num2str(float(times[0]))} 0"
 
 
 def _dataset_is_empty(EEG: dict[str, Any]) -> bool:

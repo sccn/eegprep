@@ -53,30 +53,47 @@ bids_suffixes = (
 
 
 def root_for_fpath(fn: str) -> str:
-    """Get the root directory of a BIDS dataset from a file path within it."""
+    """Return the absolute path of the dataset folder containing dataset_description.json.
+
+    Without that file, paths under derivatives/ resolve to the folder above the last derivatives/ directory.
+    """
     normpath = os.path.abspath(fn)
     pathparts = normpath.split(os.sep)
     # strip off the filename portion, if any
     if not os.path.isdir(normpath):
         pathparts = pathparts[:-1]
     folder = os.sep.join(pathparts)
-    # a dataset folder can itself be named like a modality, session or subject
-    if not os.path.isfile(os.path.join(folder, 'dataset_description.json')):
-        # strip modality
-        if pathparts[-1] == 'eeg':
-            pathparts = pathparts[:-1]
-        # strip session, if present
-        if pathparts[-1].startswith('ses-'):
-            pathparts = pathparts[:-1]
-        # strip subject, if present
-        if pathparts[-1].startswith('sub-'):
-            pathparts = pathparts[:-1]
-    # check if we have a 'derivatives' folder still further upstream
+    # strip modality
+    if pathparts[-1] == 'eeg':
+        pathparts = pathparts[:-1]
+    # strip session, if present
+    if pathparts[-1].startswith('ses-'):
+        pathparts = pathparts[:-1]
+    # strip subject, if present
+    if pathparts[-1].startswith('sub-'):
+        pathparts = pathparts[:-1]
+    candidate = os.sep.join(pathparts)
+    # the folder comes first: a dataset can itself be named like a modality, session or subject
+    for root in (folder, candidate):
+        if os.path.isfile(os.path.join(root, 'dataset_description.json')):
+            return root
     if 'derivatives' in pathparts:
-        bids_root = normpath[: normpath.rfind('derivatives') - 1]
-    else:
-        bids_root = os.sep.join(pathparts)
-    return bids_root
+        last = len(pathparts) - 1 - pathparts[::-1].index('derivatives')
+        return os.sep.join(pathparts[:last])
+    return candidate
+
+
+def checked_root_for_fpath(path: str) -> str:
+    """Return the dataset root of path, or raise ValueError if path is in an undescribed derivative folder."""
+    path = os.path.abspath(path)
+    dataset_root = root_for_fpath(path)
+    if os.path.relpath(path, dataset_root).split(os.sep)[0] == 'derivatives':
+        raise ValueError(
+            f"{path} is in the derivatives tree of the dataset {dataset_root}, and no "
+            "dataset_description.json marks it as a dataset of its own. Add a "
+            "dataset_description.json to the root folder of the derivative dataset."
+        )
+    return dataset_root
 
 
 def query_for_adjacent_fpath(fn: str, **overrides) -> Dict[str, Any]:
@@ -158,7 +175,7 @@ def gen_derived_fpath(
 
 
 def _root_anchored_config(config_path: str, root: str) -> dict:
-    """Return pybids' 'bids' configuration with entity patterns that start below root."""
+    """Return a pybids configuration with entity patterns that start below root."""
     with open(config_path) as f:
         config = json.load(f)
     # pybids searches each pattern in the absolute path and keeps the first match,
@@ -178,10 +195,15 @@ def layout_for_fpath(filepath: str, *, feature: str = "layout_for_fpath") -> bid
     try:
         return layout_cache[bids_root]
     except KeyError:
+        _, description = bids.layout.validation.validate_root(bids_root, validate=False)
+        names = ['bids']
+        if description and description.get('DatasetType') == 'derivative':
+            names.append('derivatives')
+        config_paths = bids.config.get_option('config_paths')
         layout = bids.BIDSLayout(
             bids_root,
             validate=False,
-            config=[_root_anchored_config(bids.config.get_option('config_paths')['bids'], bids_root)],
+            config=[_root_anchored_config(config_paths[name], bids_root) for name in names],
             indexer=bids.BIDSLayoutIndexer(index_metadata=False),
         )
         layout_cache[bids_root] = layout
@@ -205,6 +227,8 @@ def metadata_for_bids_file(
     A sidecar applies when it shares the data file's suffix and is in that
     file's directory or a parent. Every entity in the sidecar's name must
     match the data file: the sidecar's entities are a subset of the file's.
+    A sidecar applies only when it has no ``desc-`` label or matches the data
+    file's full ``desc-`` label, hash included.
     Values load from the dataset root downward, so a lower directory overrides
     the same key. In one directory, the sidecar with more entities overrides
     a more general one. With ``include_entities``,
@@ -216,13 +240,16 @@ def metadata_for_bids_file(
     if suffix:
         data_dir = os.path.dirname(os.path.abspath(filename))
         root = os.path.abspath(str(layout.root))
+        recording_label = _desc_label(filename)
         applicable: list[tuple[int, int, str]] = []
         for candidate in layout.get(extension='.json', suffix=suffix, return_type='object'):
             path = os.path.abspath(candidate.path)
             directory = os.path.dirname(path)
             if os.path.commonpath([directory, data_dir]) != directory:
                 continue
-            entities = {key: value for key, value in candidate.entities.items() if key != 'extension'}
+            if _desc_label(path) not in (None, recording_label):
+                continue
+            entities = {key: value for key, value in candidate.entities.items() if key not in ('extension', 'desc')}
             if any(data_entities.get(key) != value for key, value in entities.items()):
                 continue
             relative = os.path.relpath(directory, root)
@@ -233,6 +260,11 @@ def metadata_for_bids_file(
     if include_entities:
         metadata.update(data_entities)
     return metadata
+
+
+def _desc_label(filename: str) -> str | None:
+    # PyBIDS can omit desc or truncate it at the hash in desc-final#<hash>.
+    return next((part for part in os.path.basename(filename).split('_') if part.startswith('desc-')), None)
 
 
 def layout_get_lenient(

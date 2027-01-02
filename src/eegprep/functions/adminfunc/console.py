@@ -663,7 +663,14 @@ class EEGPrepConsoleWorkspace:
             return ConsolePopResult(eeg, command, updated=False)
         input_eeg = _first_call_eeg_argument(args, kwargs or {})
         new_dataset = not self.session.CURRENTSET or input_eeg is not self.session.EEG
-        self._store_eeg(eeg, command, new=new_dataset)
+        # Importers can write their own command. Repeated operations on an input EEG still count.
+        already_recorded = False
+        if new_dataset and command and isinstance(eeg, dict) and not _is_eeg_selection(input_eeg):
+            history = eeg.get("history")
+            if isinstance(history, str):
+                last_line = next((line for line in reversed(history.splitlines()) if line.strip()), "")
+                already_recorded = last_line == command
+        self._store_eeg(eeg, command, new=new_dataset, record_dataset_history=not already_recorded)
         self._pop_updated_session = True
         self._pop_needs_source_history = not bool(command)
         self.pull_from_session()
@@ -748,10 +755,20 @@ class EEGPrepConsoleWorkspace:
             elif export_name in _SESSION_LAUNCHERS:
                 self.namespace[local_name] = partial(getattr(eegprep, export_name), session=self.session)
 
-    def _store_eeg(self, eeg: Any, command: str, *, new: bool = False, index: int | list[int] | None = None) -> None:
+    def _store_eeg(
+        self,
+        eeg: Any,
+        command: str,
+        *,
+        new: bool = False,
+        index: int | list[int] | None = None,
+        record_dataset_history: bool = True,
+    ) -> None:
         self._syncing = True
         try:
-            self.session.store_current(eeg, new=new, command=command, index=index)
+            self.session.store_current(
+                eeg, new=new, command=command, index=index, record_dataset_history=record_dataset_history
+            )
         finally:
             self._syncing = False
 

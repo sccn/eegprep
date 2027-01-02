@@ -22,8 +22,15 @@ also writes datasets marked `saved="no"` and marks them `"yes"` in the returned
 EEGLAB resaves a dataset marked `"justloaded"`, but EEGPrep skips it because
 it has not changed since loading.
 
+If EEGPrep cannot open an existing study file for writing, it raises
+`ValueError` and leaves the file unchanged. Use **File > Save current study as**
+to save a copy in a writable location.
+
 To write JSON, use `fileformat="json"` or a `.json` filename.
 `savemode="resave"` writes MATLAB at the existing study path, including when
 the previous file contained JSON.
+
+On macOS and Linux, the first save uses the system default permissions.
+Saving again keeps the permission bits of the existing file.
 
 See also: POP_LOADSTUDY, POP_STUDY

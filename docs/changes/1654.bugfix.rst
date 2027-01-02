@@ -1,0 +1,5 @@
+Pointwise permutation and bootstrap tests in ``statcond`` and ``std_stat``
+now count the observation and include near ties, as does ``pac_cont`` for
+surrogate tests. Undefined statistics give NaN for the affected tests.
+With ``n`` draws, the smallest one sided p value is ``1 / (n + 1)`` instead
+of zero, so fewer results may pass correction when draws are scarce.

@@ -143,6 +143,21 @@ string:
        return_com=True,
    )
 
+To keep an EOG trace without cleaning it, pass ``Channels_ignore=["EOG1"]``.
+To clean only a list of channels, pass their labels in ``Channels``.
+Both options keep the other channels in their original order and remove the
+same time intervals from every channel. Channels rejected during
+cleaning are removed by label. If you clean the recording again,
+``vis_artifacts`` shows channels removed in either pass when you compare
+the result with the original recording.
+
+Both options require channel labels, even when you specify channel numbers.
+If your recording has no labels, add them with ``pop_chanedit`` first.
+If several channels share a label and cleaning rejects one of them, EEGPrep
+removes all channels with that label. If all of them survive, EEGPrep warns
+you and copies cleaned data only to the first match. Later matches keep
+their original values at the retained samples.
+
 Use ``clean_artifacts`` when you need lower-level state outputs:
 
 .. code-block:: python
@@ -164,6 +179,13 @@ Use ``clean_artifacts`` when you need lower-level state outputs:
 the retained samples from before ASR when ``BurstRejection=True``.
 Scripts that only need the cleaned EEG should use the first value or call
 ``pop_clean_rawdata``.
+
+``removed_channels`` has one Boolean per channel in ``highpass_state`` (HP)
+order. A true value marks a channel removed by the channel cleaning step
+in this call. Flat channels and channels removed on earlier calls are
+already absent from HP. To see which original channels remain, use
+``clean_eeg["etc"]["clean_channel_mask"]`` when present. In that cumulative
+mask, true means kept.
 
 ``clean_drifts`` and the channel cleaners can replace the samples of the
 dataset passed in. They compute in float64 and return float32 samples when the

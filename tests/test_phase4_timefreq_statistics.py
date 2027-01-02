@@ -55,7 +55,7 @@ from eegprep.functions.timefreqfunc.newtimef import (
     _thresholds_by_frequency,
 )
 from eegprep.functions.timefreqfunc.newtimef import newtimef
-from eegprep.functions.timefreqfunc.newtimefbaseln import newtimefbaseln
+from eegprep.functions.timefreqfunc.newtimefbaseln import _newtimefbaseln_list, newtimefbaseln
 from eegprep.functions.timefreqfunc.rsadjust import rsadjust
 from eegprep.functions.timefreqfunc.rsfit import rsfit
 from eegprep.functions.timefreqfunc.rsget import rsget
@@ -247,6 +247,78 @@ def test_reference_newtimef_original_baseline_formulas(eeglab_backend):
         (wavelet_power, wavelet_abs[:, 1:2]),
     ):
         assert np.all(np.abs(expected - actual) < 1e-8)
+
+
+@pytest.fixture
+def baseline_conditions():
+    times = np.array([-300, -200, -100, 100, 200])
+    x = np.array([1, 2, 3, 6, 8]).reshape(1, 5, 1)
+    y = np.array([2, 4, 6, 10, 12]).reshape(1, 5, 1)
+    return times, np.concatenate([x, 2 * x], axis=2), np.concatenate([y, 3 * y], axis=2)
+
+
+def test_newtimefbaseln_shared_subject_baselines(baseline_conditions):
+    times, a, b = baseline_conditions
+    originals = [a.copy(), b.copy()]
+    corrected, indices, bases = newtimefbaseln([a, b], times, baseline=0, commonbase="on", singletrials="off")
+    assert isinstance(corrected, list) and len(corrected) == 2
+    assert isinstance(bases, list)
+    np.testing.assert_array_equal(indices, [0, 1, 2])
+    np.testing.assert_array_equal(bases, [5.5, 5.5])
+    for result, original in zip(corrected, originals, strict=True):
+        np.testing.assert_array_equal(result, original / [3, 8])
+    np.testing.assert_array_equal([a, b], originals)
+
+
+def test_newtimefbaseln_single_condition(baseline_conditions):
+    times, a, _ = baseline_conditions
+    for power in (a, a.tolist()):
+        result, _, base = newtimefbaseln(power, times, commonbase="on", singletrials="off")
+        assert isinstance(result, np.ndarray) and isinstance(base, np.ndarray)
+        assert result[0, 3, 0] == 3.0
+    results, _, bases = newtimefbaseln([a], times, commonbase="on", singletrials="off")
+    assert isinstance(results, list) and isinstance(bases, list)
+    np.testing.assert_array_equal(results, [result])
+    np.testing.assert_array_equal(bases, [base])
+
+
+@pytest.mark.parametrize("function", [newtimefbaseln, _newtimefbaseln_list])
+@pytest.mark.parametrize("first,second", [(1, 2), (2, 1), (2, 3), (2, 2)])
+def test_newtimefbaseln_mismatched_dimensions(baseline_conditions, function, first, second):
+    times, a, b = baseline_conditions
+    if second == 3:
+        b = np.concatenate([b, b[:, :, :1]], axis=2)
+    if first == second:
+        b = np.concatenate([b, b], axis=0)
+    with pytest.raises(ValueError, match=rf"newtimefbaseln:SubjectCount.*\[{first} {second}\]"):
+        function(
+            [a[:, :, :first], b[:, :, :second]],
+            times,
+            baseline=0,
+            powbase=None,
+            basenorm="off",
+            commonbase="on",
+            singletrials="off",
+            trialbase="off",
+        )
+
+
+@pytest.mark.parametrize(
+    "control",
+    [dict(commonbase="off"), dict(singletrials="on"), dict(baseline=np.nan), dict(powbase=2), dict(trialbase="on")],
+)
+def test_newtimefbaseln_unequal_counts_allowed(baseline_conditions, control):
+    times, a, b = baseline_conditions
+    options = dict(commonbase="on", singletrials="off", baseline=0)
+    options.update(control)
+    result, _, _ = newtimefbaseln([a[:, :, :1], b], times, **options)
+    assert [item.shape for item in result] == [(1, 5, 1), (1, 5, 2)]
+
+
+def test_newtimefbaseln_trialbase_full_checks_subjects(baseline_conditions):
+    times, a, b = baseline_conditions
+    with pytest.raises(ValueError, match=r"newtimefbaseln:SubjectCount.*\[1 2\]"):
+        newtimefbaseln([a[:, :, :1], b], times, commonbase="on", singletrials="off", trialbase="full")
 
 
 def test_newtimef_upstream_fft_wavelet_and_baseline_formulas_match_exactly():
@@ -1236,14 +1308,14 @@ def test_bootstat_basevect_uses_eeglab_one_based_indices():
         bootstat(data, statistic=statistic, basevect=[0], naccu=1, rng=0)
 
 
-def test_empirical_pvalue_conventions_are_intentionally_distinct():
+def test_pac_and_surrogate_pvalues_count_observation_but_bootstat_uses_exact_proportion():
     distribution = np.asarray([1.0, 2.0, 3.0, 4.0])
     observed = 5.0
 
     assert pac_empirical_pvalue(distribution, observed) == pytest.approx(1 / 5)
-    np.testing.assert_allclose(
-        stat_surrogate_pvals(distribution[np.newaxis, :], np.asarray([observed]), "right"), [0.0]
-    )
+    assert np.isnan(pac_empirical_pvalue(distribution, np.nan))
+    assert pac_empirical_pvalue(np.array([np.nan, 1, 2, 3]), -2) == pytest.approx(0.6)
+    np.testing.assert_allclose(stat_surrogate_pvals(distribution, observed, "right"), 0.2)
     np.testing.assert_allclose(exact_p_values(observed, distribution, center=0.0), 0.0)
 
 

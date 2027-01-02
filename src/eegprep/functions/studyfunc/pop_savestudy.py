@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from eegprep.functions.popfunc._file_io import write_json
 from eegprep.functions.popfunc._mat73 import _mat73_header
 from eegprep.functions.popfunc._pop_utils import parse_key_value_args
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
-from eegprep.functions.popfunc.pop_saveset import pop_saveset
+from eegprep.functions.popfunc.pop_saveset import _existing_mode, _private_temporary, pop_saveset
 from eegprep.functions.studyfunc._study_utils import build_matlab_call, ensure_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
 from eegprep.functions.studyfunc.std_rmalldatafields import std_rmalldatafields
@@ -91,6 +92,24 @@ def pop_savestudy(
     return study, datasets, command
 
 
+def _write_error(path: Path, exc: BaseException) -> ValueError:
+    return ValueError(
+        f"pop_savestudy: could not write {path}: {exc}. "
+        "Choose a writable .study path with File > Save current study as."
+    )
+
+
+def _require_writable(path: Path) -> None:
+    """Refuse an existing file that MATLAB ``save`` could not open for writing."""
+    try:
+        with path.open("r+b"):
+            pass
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise _write_error(path, exc) from exc
+
+
 def _write_study(path: Path, study: dict[str, Any], fileformat: str | None, *, savemode: str | None) -> None:
     chosen = str(fileformat or "").lower()
     if chosen not in {"", "mat", "matlab", "json"}:
@@ -103,27 +122,30 @@ def _write_study(path: Path, study: dict[str, Any], fileformat: str | None, *, s
     elif chosen == "" and path.suffix.lower() == ".json":
         chosen = "json"
     if chosen == "json":
-        write_json(path, study)
+        try:
+            write_json(path, study)
+        except OSError as exc:
+            raise _write_error(path, exc) from exc
         return
     disk = _study_for_mat(study)
+    _require_writable(path)
     temporary = path.with_name(f".{path.name}.{id(study)}.tmp")
     try:
+        mode = _existing_mode(path)
+        if mode is not None:
+            temporary = Path(_private_temporary(path))
         scipy.io.savemat(str(temporary), {"STUDY": disk}, appendmat=False, format="5", long_field_names=True)
+        if mode is not None:
+            os.chmod(temporary, mode)
         temporary.replace(path)
     except (OverflowError, ValueError) as exc:
         temporary.unlink(missing_ok=True)
         if not _mat5_too_large(exc):
-            raise ValueError(
-                f"pop_savestudy: could not write {path}: {exc}. "
-                "Choose a writable .study path with File > Save current study as."
-            ) from exc
+            raise _write_error(path, exc) from exc
         _write_study_v73(path, disk)
     except Exception as exc:
         temporary.unlink(missing_ok=True)
-        raise ValueError(
-            f"pop_savestudy: could not write {path}: {exc}. "
-            "Choose a writable .study path with File > Save current study as."
-        ) from exc
+        raise _write_error(path, exc) from exc
 
 
 def _mat5_too_large(exc: BaseException) -> bool:
@@ -139,14 +161,23 @@ class _Mat73Writer:
 
 
 def _write_study_v73(path: Path, study: Any) -> None:
-    temporary = path.with_name(f".{path.name}.v73.tmp")
-    temporary.unlink(missing_ok=True)
+    mode = _existing_mode(path)
+    if mode is None:
+        temporary = path.with_name(f".{path.name}.v73.tmp")
+        temporary.unlink(missing_ok=True)
+    else:
+        temporary = Path(_private_temporary(path))
     writer = _Mat73Writer()
-    with h5py.File(temporary, "w", userblock_size=512) as handle:
-        _write_mat73_value(handle, "STUDY", study, handle, writer)
-    with temporary.open("r+b") as stream:
-        stream.write(_mat73_header())
-    temporary.replace(path)
+    try:
+        with h5py.File(temporary, "w", userblock_size=512) as handle:
+            _write_mat73_value(handle, "STUDY", study, handle, writer)
+        with temporary.open("r+b") as stream:
+            stream.write(_mat73_header())
+        if mode is not None:
+            os.chmod(temporary, mode)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _write_mat73_value(parent: h5py.Group, name: str, value: Any, root: h5py.File, writer: _Mat73Writer) -> None:

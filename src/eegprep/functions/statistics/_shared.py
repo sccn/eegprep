@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+import logging
 from typing import Any
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -41,13 +44,15 @@ class TwoWayAnovaResult:
         return TwoWayEffects(self.df_rows, self.df_columns, self.df_interaction)
 
 
-def as_numeric_array(value: Any, name: str, *, axis: int = -1, require_axis: bool = True) -> np.ndarray:
+def as_numeric_array(
+    value: Any, name: str, *, axis: int = -1, require_axis: bool = True, require_finite: bool = True
+) -> np.ndarray:
     array = np.asarray(value)
     if not np.issubdtype(array.dtype, np.number):
         raise TypeError(f"{name} must be numeric")
     if require_axis and array.ndim == 0:
         raise ValueError(f"{name} must have at least one dimension")
-    if np.any(~np.isfinite(array)):
+    if require_finite and np.any(~np.isfinite(array)):
         raise ValueError(f"{name} must contain only finite values")
     if not require_axis:
         return array.astype(np.complex128 if np.iscomplexobj(array) else np.float64, copy=False)
@@ -179,6 +184,21 @@ def anova_values(array: np.ndarray) -> np.ndarray:
     return array
 
 
+def paired_effect_f(scores: np.ndarray, df_effect: int) -> tuple[np.ndarray, tuple[int, int]]:
+    """Compute F and degrees of freedom for centered level scores by participant."""
+    n = scores.shape[-1]
+    df_error = df_effect * (n - 1)
+    means = scores.mean(axis=-1)
+    ss_effect = n * np.sum(means**2, axis=-1)
+    # Subtract a reference first so constant scores have exactly zero error.
+    residuals = scores - scores[..., :1]
+    residuals -= residuals.mean(axis=-1, keepdims=True)
+    ss_error = np.sum(residuals**2, axis=(-2, -1))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        f_values = (ss_effect / df_effect) / (ss_error / df_error)
+    return f_values, (df_effect, df_error)
+
+
 def sum_square_residuals(array: np.ndarray, mean: np.ndarray, *, axis: int) -> np.ndarray:
     values = anova_values(array)
     return np.sum((values - np.expand_dims(mean, axis=axis)) ** 2, axis=axis)
@@ -208,7 +228,8 @@ def paired_flag(grid: tuple[tuple[np.ndarray, ...], ...], paired: str | bool) ->
     else:
         requested = bool(paired)
     if requested and not can_pair:
-        raise ValueError("paired statistics require the same number of cases in every condition")
+        logger.warning("Paired statistics requested but case counts differ, using unpaired statistics.")
+        return False
     return requested
 
 

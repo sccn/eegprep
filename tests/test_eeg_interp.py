@@ -21,6 +21,19 @@ from tests.eeglab_tests.matlab_output_transport import present_compared_output
 # test_parity_custom_time_range	        2.49e-04	2.02e-03 (0.20%)	Custom time range, 3 channels
 
 
+def test_ica_channel_copy_after_reorder(subset_ica):
+    locations = subset_ica["chanlocs"]
+    labels = [locations[i]["labels"] for i in subset_ica["icachansind"]]
+    order = [*range(30), 31, 30]
+    result = eeg_interp(subset_ica, [copy.deepcopy(locations[i]) for i in order], "spherical")
+    indices = result["icachansind"]
+    assert [result["chanlocs"][i]["labels"] for i in indices] == labels
+    copied = result["chaninfo"]["icachansind"]
+    np.testing.assert_array_equal(copied, indices)
+    assert isinstance(indices, np.ndarray) and isinstance(copied, np.ndarray)
+    assert not np.shares_memory(indices, copied)
+
+
 def test_spherical_interpolation_computes_in_double_and_keeps_the_input_dtype():
     coords = np.array(
         [
@@ -80,6 +93,8 @@ def test_current_suite_checkinterp_preserves_existing_channels_when_restoring_mo
     [
         # EEGLAB 4ef2319ec, MATLAB R2025b: pop_interp(EEG, [3 11 28], method), EEG.data(3, 1:3, 1) and (28, end-2:end, 80)
         ("spherical", [3.7650812, 20.935234, 12.156916], [-4.3911514, 3.4472926, -2.9878838]),
+        # EEGLAB 'spherical' values: 'sphericalfast' uses the same spline and parameters.
+        ("sphericalfast", [3.7650812, 20.935234, 12.156916], [-4.3911514, 3.4472926, -2.9878838]),
         ("sphericalKang", [3.6159534, 20.69146, 12.006569], [-4.4803, 3.3543127, -3.0622766]),
     ],
 )
@@ -109,6 +124,70 @@ def test_request_for_a_channel_without_location_returns_the_dataset_unchanged(me
     np.testing.assert_array_equal(out["data"], original)
 
 
+@pytest.mark.parametrize(
+    "order, selection, expected",
+    [
+        ("reverse", np.array([31, 8, 19, 4]), [2, 25, 14, 29]),
+        ("rotate_left", np.array([[31], [8], [19], [4]]), [[30], [7], [18], [3]]),
+    ],
+)
+def test_reordering_preserves_dipfit_electrodes(order, selection, expected):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    eeg["dipfit"] = {"chansel": selection.copy()}
+    locations = list(eeg["chanlocs"])
+    requested = locations[::-1] if order == "reverse" else locations[1:] + locations[:1]
+    original = eeg["data"].copy()
+    labels = [loc["labels"] for loc in locations]
+
+    out = eeg_interp(eeg, requested, "spherical")
+
+    selected = out["dipfit"]["chansel"]
+    assert isinstance(selected, np.ndarray)
+    np.testing.assert_array_equal(selected, expected)
+    old_rows = selection.ravel() - 1
+    new_rows = selected.ravel() - 1
+    assert [out["chanlocs"][i]["labels"] for i in new_rows] == [labels[i] for i in old_rows]
+    np.testing.assert_array_equal(out["data"][new_rows], original[old_rows])
+    np.testing.assert_array_equal(eeg["dipfit"]["chansel"], selection)
+    np.testing.assert_array_equal(eeg["data"], original)
+    assert [loc["labels"] for loc in eeg["chanlocs"]] == labels
+
+
+def test_reordering_remaps_dipfit_list_without_ica():
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    for field in ("icasphere", "icaweights", "icawinv", "icaact", "icachansind"):
+        eeg[field] = np.array([])
+    eeg["dipfit"] = {"chansel": [31, 8, 19, 4]}
+
+    out = eeg_interp(eeg, list(eeg["chanlocs"])[::-1], "spherical")
+
+    assert out["dipfit"]["chansel"] == [2, 25, 14, 29]
+    assert eeg["dipfit"]["chansel"] == [31, 8, 19, 4]
+
+
+@pytest.mark.parametrize("restore", [False, True], ids=["same_order", "restore_channel_10"])
+def test_dipfit_indices_stay_unchanged_without_a_pure_reorder(restore):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    locations = list(eeg["chanlocs"])
+    if restore:
+        eeg = pop_select(eeg, nochannel=[9])
+    eeg["dipfit"] = {"chansel": [31, 8, 19, 4]}
+
+    out = eeg_interp(eeg, locations, "spherical")
+
+    assert out["dipfit"]["chansel"] == [31, 8, 19, 4]
+
+
+@pytest.mark.parametrize("dipfit", [{}, {"chansel": []}, {"chansel": ["Oz", "FC1"]}])
+def test_reordering_leaves_dipfit_without_numeric_indices_unchanged(dipfit):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    eeg["dipfit"] = copy.deepcopy(dipfit)
+
+    out = eeg_interp(eeg, list(eeg["chanlocs"])[::-1], "spherical")
+
+    assert out["dipfit"] == dipfit
+
+
 def test_own_channel_locations_with_unlocated_channels_return_the_dataset_unchanged():
     # eeg_interp.m line 146: the same number of channels is a return before any interpolation
     eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
@@ -118,6 +197,49 @@ def test_own_channel_locations_with_unlocated_channels_return_the_dataset_unchan
 
     assert out["nbchan"] == 32
     np.testing.assert_array_equal(out["data"], original)
+
+
+@pytest.mark.parametrize(
+    "order",
+    [np.arange(32), np.arange(31, -1, -1), np.roll(np.arange(32), -2)],
+    ids=["original", "reversed", "rotated"],
+)
+def test_complete_location_list_keeps_recorded_positions_and_samples(order):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    locations = eeg["chanlocs"]
+    requested = copy.deepcopy(list(locations[order]))
+    requested[0]["X"] += 10
+    expected_data = eeg["data"][order]
+    labels = [loc["labels"] for loc in locations]
+    ica_labels = [labels[i] for i in eeg["icachansind"]]
+
+    out = eeg_interp(eeg, requested, "spherical")
+
+    assert out["nbchan"] == len(order)
+    assert out["data"].dtype == eeg["data"].dtype
+    np.testing.assert_array_equal(out["data"], expected_data)
+    for actual, original in zip(out["chanlocs"], locations[order], strict=True):
+        for field in ("labels", "X", "Y", "Z"):
+            np.testing.assert_array_equal(actual[field], original[field])
+    assert requested[0]["X"] == locations[order[0]]["X"] + 10
+    if order[0] != 0:
+        assert [out["chanlocs"][i]["labels"] for i in out["icachansind"]] == ica_labels
+        np.testing.assert_array_equal(out["icachansind"], out["chaninfo"]["icachansind"])
+
+
+def test_missing_channel_uses_supplied_positions_and_keeps_recorded_samples():
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    requested = copy.deepcopy(list(eeg["chanlocs"]))
+    requested[0]["X"] += 10
+    reduced = pop_select(eeg, nochannel=["FC6"])
+
+    out = eeg_interp(reduced, requested, "spherical")
+
+    assert out["nbchan"] == 32
+    assert out["chanlocs"][0]["labels"] == "FPz"
+    assert out["chanlocs"][0]["X"] == requested[0]["X"]
+    kept = [i for i, loc in enumerate(requested) if loc["labels"] != "FC6"]
+    np.testing.assert_array_equal(out["data"][kept], reduced["data"])
 
 
 def test_dataset_without_any_channel_location_is_refused():

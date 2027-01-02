@@ -19,9 +19,7 @@ from eegprep.functions.sigprocfunc.electrode_geometry import (
 
 
 def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dtype='float64'):
-    """Interpolate missing or bad EEG channels using spherical spline.
-
-    interpolation.
+    """Interpolate missing or bad EEG channels.
 
     Parameters
     ----------
@@ -30,10 +28,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     bad_chans : list, array-like, or list of dicts
         Channel names, 1-based channel indices, or channel-location dictionaries.
         Channel 1 is the first channel, as in ``pop_interp`` and EEGLAB.
-        When channel-location dictionaries are provided, the function can
-        return unchanged data for identical locations, append new channels when
-        no existing locations overlap, or remap data when existing channels are
-        a subset of the requested channel structure.
+        If the list contains every dataset label exactly once and no others,
+        its order determines the output order. Each channel keeps its recorded
+        position and samples. If the list also includes missing channels, the
+        supplied positions are used to restore them. A list with no matching
+        labels appends new channels.
     method : str, optional
         Interpolation method ('spherical', 'sphericalKang', 'sphericalCRD',
         'sphericalfast', 'invdist'/'v4', or 'spacetime'). 'invdist' (or 'v4',
@@ -42,7 +41,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     t_range : tuple, optional
         Time range for interpolation
     params : tuple, optional
-        Method-specific parameters
+        Spherical spline parameters ``(lambda, m, n)``. Defaults are
+        ``(0, 4, 7)`` for 'spherical' and 'sphericalfast', ``(1e-8, 3, 50)``
+        for 'sphericalKang', and ``(1e-5, 4, 500)`` for 'sphericalCRD'.
+        Supplying ``params`` selects spherical interpolation with these
+        values and ignores ``method``.
     dtype : str or dtype, optional
         Precision for the spherical-spline computation. The default is
         ``float64`` whatever the dtype of ``EEG['data']``; the interpolated
@@ -64,6 +67,11 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     -------
     EEG : dict
         Updated EEG structure with interpolated channels
+
+    Raises
+    ------
+    ValueError
+        If channels need interpolation and no other channel with a location remains.
     """
     bad_chans = _zero_based_channels(bad_chans, int(EEG["nbchan"]))
     EEG = deepcopy(EEG)
@@ -82,7 +90,7 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
             )
         t_range = (float(t_values[0]), float(t_values[1]))
     if params is None:
-        if method == 'spherical':
+        if method in ('spherical', 'sphericalfast'):
             params = (0, 4, 7)
         elif method == 'sphericalKang':
             params = (1e-8, 3, 50)
@@ -143,6 +151,13 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     if not bad_idx:
         # eeg_interp.m also stops here (isempty(badchans)), but after it has removed the requested channels
         return EEG
+
+    if not good_idx:
+        raise ValueError(
+            "eeg_interp: no channel with a location is left to interpolate from. "
+            "Leave at least one located channel out of the request. To reorder the "
+            "channels, pass the complete list of channel locations instead."
+        )
 
     # drop bad channels
     # data = EEG['data'].copy()
@@ -364,12 +379,6 @@ def _is_empty_coordinate(value):
         return False
 
 
-def _same_coordinate(first, second):
-    if _is_empty_coordinate(first) or _is_empty_coordinate(second):
-        return _is_empty_coordinate(first) and _is_empty_coordinate(second)
-    return np.array_equal(np.ravel(first), np.ravel(second))
-
-
 def _handle_chanloc_interpolation(EEG, new_chanlocs):
     """Handle interpolation when bad_chans is provided as a list of chanloc.
 
@@ -389,28 +398,19 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         data_dtype = np.dtype('float64')
     new_labels = [ch['labels'] for ch in new_chanlocs]
 
-    # Case 1: Identical chanlocs - return as-is
-    if len(current_labels) == len(new_labels) and current_labels == new_labels:
-        coords_match = all(
-            _same_coordinate(curr_ch[axis], new_ch[axis])
-            for curr_ch, new_ch in zip(current_locs, new_chanlocs)
-            for axis in ('X', 'Y', 'Z')
-        )
-
-        if coords_match:
-            return EEG, []
-        else:
-            # Same labels but different coordinates - this is ambiguous, throw error
-            raise ValueError(
-                "Channel labels are identical but coordinates differ. "
-                "This is ambiguous - use different channel labels or identical coordinates."
-            )
+    if current_labels == new_labels:
+        return EEG, []
 
     current_set = set(current_labels)
     new_set = set(new_labels)
+    # eeg_interp.m keeps the recorded locations when only the channel order changes.
+    if current_set == new_set and len(current_labels) == len(new_labels) == len(current_set):
+        by_label = {loc['labels']: loc for loc in current_locs}
+        new_chanlocs = [by_label[label] for label in new_labels]
+
     overlap = current_set.intersection(new_set)
 
-    # Case 2: No overlap - append new channels
+    # No overlap - append new channels
     if len(overlap) == 0:
         # Add new channels to data array (initialize with zeros)
         original_shape = EEG['data'].shape
@@ -432,7 +432,7 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
 
         return EEG, bad_idx
 
-    # Case 3: Current channels are proper subset of new chanlocs
+    # Reorder recorded channels and fill any missing channels.
     elif current_set.issubset(new_set):
         old_to_new_idx = {}
         for i, label in enumerate(current_labels):
@@ -473,15 +473,21 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
                         new_pos = old_to_new_idx[old_ica_idx]
                         updated_icachansind.append(new_pos)
 
-                EEG['icachansind'] = updated_icachansind
-
-                if 'chaninfo' not in EEG:
-                    EEG['chaninfo'] = {}
-                EEG['chaninfo']['icachansind'] = updated_icachansind
+                EEG['icachansind'] = np.asarray(updated_icachansind, dtype=int)
+                EEG.setdefault('chaninfo', {})['icachansind'] = EEG['icachansind'].copy()
 
         # Bad indices are all positions that don't have existing data
         existing_new_indices = set(old_to_new_idx.values())
         bad_idx = [i for i in range(len(new_chanlocs)) if i not in existing_new_indices]
+
+        # EEGLAB remaps one-based DIPFIT indices only for a complete reorder.
+        dipfit = EEG.get('dipfit')
+        if not bad_idx and len(current_labels) == len(new_labels) and isinstance(dipfit, dict):
+            selection = dipfit.get('chansel')
+            chansel = np.asarray(selection)
+            if chansel.size and np.issubdtype(chansel.dtype, np.number):
+                remapped = np.array([old_to_new_idx[c - 1] + 1 for c in chansel.flat]).reshape(chansel.shape)
+                dipfit['chansel'] = remapped if isinstance(selection, np.ndarray) else remapped.tolist()
 
         return EEG, bad_idx
 

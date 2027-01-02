@@ -12,6 +12,19 @@ surrogate replications.
 Condition Tests
 ===============
 
+In a one-way unpaired ANOVA with unequal group sizes, the F statistic is
+undefined at any point where all observations across all groups are identical.
+Both ``anova1_cell`` and ``statcond`` return ``NaN`` for F at that point.
+The parametric p-value from ``statcond`` is also ``NaN``. Other points in the
+same arrays are unaffected.
+
+In ``statcond`` and ``statcondfieldtrip``, ``paired="auto"`` pairs conditions
+only when all have the same number of cases. If counts differ and you
+request ``paired="on"`` or ``paired=True``, the function logs one warning
+and runs the unpaired test with all cases. The result reports
+``paired=False``. If your design requires matched observations, align the
+cases across conditions before calling either function.
+
 ``statcond(..., return_resampling_array=True)`` returns a
 ``SurrogateDistribution``. With ``arraycomp="on"`` (the default), it contains
 ``naccu`` condition grids; every condition keeps its original feature and case
@@ -32,6 +45,18 @@ at a time.
    eegprep.anova2_cell
    eegprep.anova2rm_cell
 
+Paired ANOVA
+------------
+
+With ``paired="on"`` and ``method="param"``, ``statcond`` evaluates each effect
+separately at each point. When both the effect and error sums of squares
+are zero, as for identical conditions, F and p are NaN. A zero effect with
+positive error gives F = 0 and p = 1. A positive effect with zero error
+gives F = +Inf and p = 0.
+
+For paired one-way ANOVA, cluster correction also keeps p as NaN wherever
+F is undefined. These points are excluded from the significance mask.
+
 Two-way factor order
 --------------------
 
@@ -40,30 +65,54 @@ Two-way factor order
 use that order for paired and unpaired designs, including statistics, degrees
 of freedom, p-values, and nonparametric outputs.
 
-This deliberately resolves an inconsistency in EEGLAB's MATLAB implementation.
-Although ``statcond`` documents rows, columns, and interaction, its unpaired
-branch forwards ``anova2_cell`` outputs in columns, rows, and interaction order.
-When translating positional unpaired MATLAB results, EEGPrep's ``rows`` value
-therefore corresponds to the second MATLAB cell and ``columns`` to the first.
-The MATLAB-shaped copies on ``matlab_stat``, ``matlab_df``, ``matlab_pvalue``,
-and ``matlab_surrogate`` keep that unpaired cell order. Paired two-way cells
-stay in row, column, interaction order.
+The MATLAB cells in ``matlab_stat``, ``matlab_df``, ``matlab_pvalue``, and
+``matlab_surrogate`` also list rows, columns, and interaction for both designs,
+matching EEGLAB since `sccn/eeglab#1098 <https://github.com/sccn/eeglab/pull/1098>`_.
+For example, ``matlab_stat[0, 0]`` holds the row effect.
+When comparing unpaired results with older EEGLAB versions, swap cells 1
+and 2 of the older output because it lists columns first.
 
 ``statcond`` accepts the same options as keywords or as positional name/value
-pairs. ``mode`` selects the method when it is non-empty. ``verbose`` defaults
-to off. Unpaired ``variance`` defaults to Welch's inhomogenous formula,
+pairs. ``mode`` selects the method when it is non-empty.
+
+By default (``verbose="on"``), ``statcond`` prints the design, pairing and
+statistic (T or F) on the first line of standard output. The second line
+names the test. Permutation and bootstrap tests add the resampling count
+on a third line. Set ``verbose="off"`` to silence these messages. Supplying
+``surrog`` or requesting ``return_resampling_array=True`` also skips them.
+
+Unpaired ``variance`` defaults to Welch's inhomogenous formula,
 matching EEGLAB ``statcond`` ``finputcheck``. ``ttest2_cell`` itself still
-defaults to equal variance. ``cluster="on"`` replaces one-way permutation
-p-values with cluster-extent results. The cluster-forming threshold uses the
-t or F degrees of freedom of the test. EEGLAB's ``statcond.m`` lines 470 and
-490 pass the feature count to ``tcdf``:
-``tcdf(-abs(surrogval), size(surrogval,1))`` and
-``tcdf(-abs(ori_vals), length(ori_vals))``.
+defaults to equal variance.
+
+Conditions must match along every axis except the case axis, even when
+you supply ``stats`` and ``surrog``. Unpaired groups may have different
+numbers of cases.
+
+For one-way resampling tests, ``cluster="on"`` groups consecutive points
+whose absolute statistic exceeds a fixed cutoff. Observed and surrogate
+data use the same cutoff. For k conditions, the critical F value uses
+``k - 1`` numerator degrees of freedom. The denominator degrees of freedom
+are ``(k - 1) * (cases per condition - 1)`` for paired data and the total
+number of cases minus k for unpaired data. The t cutoff is the square root
+of the critical F for two conditions. Welch's test keeps its pointwise
+degrees of freedom in the result.
+
+If b surrogates have a longest run at least as long as an observed cluster,
+each point in that cluster gets ``p = (1 + b) / (1 + naccu)``. Other points
+get 1. With supplied surrogates, ``naccu`` is the length of their last axis.
+The mask selects ``p < alpha``, so use at least ``1 / alpha`` surrogates
+(20 at the default ``alpha=0.05``) for a cluster to reach significance.
+
 ``returnresamplingarray`` is the name/value form of
 ``return_resampling_array``. Those cells are drawn from a MATLAB
 ``rng('default')`` Twister. The Python ``samples`` stream is the ``rng``
 argument. ``structoutput="on"`` puts the EEGLAB struct in the single MATLAB
 output; the Python return value remains a ``StatcondResult``.
+With ``alpha`` set, parametric tests return a significance ``mask`` where
+``pval < alpha``, and resampling or supplied surrogates also give a confidence
+interval (``ci``). For two factors, the ``mask`` cells follow the order of
+the ``pval`` cells.
 
 FieldTrip-style inference
 -------------------------
@@ -81,14 +130,28 @@ permutation inference are available. Multiple-comparison options are ``none``,
 correction; ``bonferoni`` and ``holms`` remain accepted migration spellings.
 
 As in FieldTrip, Bonferroni, Holm, and FDR leave the reported pointwise
-``pvalue`` unchanged and apply their correction to ``mask``. Monte Carlo
-probabilities use a plus-one estimate, so finite randomization runs cannot
-report zero probability. Max-statistic correction returns family-wise
-corrected probabilities and masks; two-condition tests use absolute t values
-for conventional two-sided inference. This fulfills the EEGLAB wrapper's
-documented two-tailed output contract directly; FieldTrip's internal
-``correcttail='alpha'`` representation instead pairs a one-tail probability
-with a halved alpha threshold.
+``pvalue`` unchanged and apply their correction to ``mask``.
+
+For two-condition Monte Carlo tests, count ties in both tails and double the
+smaller tail probability, capped at 1. With ``N`` random draws, each tail uses
+``(count + 1) / (N + 1)``, so the smallest possible p-value is ``2 / (N + 1)``.
+With all permutations, each tail uses ``count / N`` and the minimum is ``2 / N``.
+For example, groups of three and four cases give 35 permutations, so no exact
+two-sided p-value can reach 0.05.
+
+The ``max`` correction compares each observed t value with the largest t value
+in each draw for the right tail and the smallest for the left. Undefined
+tests are ignored when finding these extremes and retain a NaN p-value.
+The corrected p-values are compared directly with ``alpha`` to form ``mask``.
+
+With ``mcorrect="fdr"``, ``statcondfieldtrip`` uses FieldTrip's Benjamini-Yekutieli
+correction. It is stricter than the default Benjamini-Hochberg correction in
+``eegprep.fdr``. Undefined tests count toward the number of comparisons but
+are never marked significant.
+
+For one-way ANOVA with ``mcorrect="max"``, each permutation's maximum
+ignores undefined F values. A feature with an undefined observed F value
+keeps a ``NaN`` p-value and a ``False`` mask.
 
 Paired one-way and two-way ANOVA are rejected because the maintained EEGLAB
 test disables those FieldTrip paths. Use ``statcond`` for the supported paired
@@ -107,12 +170,12 @@ connectivity explicitly when those dimensions are present.
 The supported cluster policy is a parametric cluster-forming threshold and
 FieldTrip's default ``clusterstatistic="maxsum"``. Set ``clusteralpha`` to
 derive the critical t or F value, or provide a positive ``clustercritval``
-directly. Positive and negative t-value clusters are formed separately. The
-largest absolute cluster mass across both signs is retained for every
-permutation, giving one direct two-sided family-wise null distribution; F tests
-use their right tail. This is intentionally more explicit than FieldTrip's
-internal representation using separate one-tail probabilities and a corrected
-alpha threshold.
+directly. Positive and negative t-value clusters are formed separately. Each
+cluster's mass is compared with the largest mass of its own sign in each
+draw, using zero when no cluster of that sign forms. The resulting tail
+probability is doubled and capped at 1. The reported ``cluster_null`` keeps
+the largest mass across both signs per draw, so it cannot reproduce these
+p-values on its own. F tests use only the right tail.
 
 Paired two-condition permutations swap labels independently within each case;
 unpaired permutations pool case labels and split them back into the original
@@ -128,6 +191,12 @@ explicitly unsupported.
 
 Multiple Comparisons and Surrogates
 ===================================
+
+``stat_surrogate_pvals`` counts the observation and near ties in each tail,
+giving ``(count + 1) / (n + 1)`` for ``n`` surrogates and doubling the smaller
+tail probability up to a maximum of 1 for a two sided test.
+A NaN observation gives NaN for that test alone, while a NaN surrogate
+stays in the denominator and counts in neither tail.
 
 .. autosummary::
    :toctree: generated/

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import csv
+from collections import Counter, defaultdict
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.macos import activate_application
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -20,7 +22,7 @@ from eegprep.functions.popfunc.pop_saveset import pop_saveset
 EVENT_SIDECAR_DEFAULTS = {
     "onset": {"Description": "Event onset", "Units": "s"},
     "duration": {"Description": "Event duration", "Units": "s"},
-    "sample": {"Description": "1-based sample index of the event onset"},
+    "sample": {"Description": "0-based sample index of the event onset"},
     "value": {"Description": "Event value"},
 }
 _SI_PREFIX_SYMBOLS = {
@@ -112,8 +114,10 @@ def pop_exportbids(
     Each dataset is filed under ``EEG['subject']``, or the matching
     ``STUDY.datasetinfo`` subject when that field is empty. A single dataset
     with neither set uses ``subject``. ``createids`` replaces the unique
-    subjects with ``sub-001``, ``sub-002``, and so on. Session and run come
-    from the dataset when they are set.
+    subjects with ``sub-001``, ``sub-002``, and so on. A blank session becomes
+    the position of the dataset among those of its subject, and a blank run
+    becomes 1. Session labels appear only if at least one subject has multiple
+    sessions. The same rule applies independently to runs.
     """
     datasets = [item for item in (EEG if isinstance(EEG, list) else [EEG]) if isinstance(item, dict)]
     if require_study and not study:
@@ -381,6 +385,7 @@ def _bids_label(value: Any) -> str:
 
 
 def _entity_label(value: Any) -> str:
+    # bids_export.m:567-568 formats session and run with num2str (no zero padding).
     if isinstance(value, (float, np.floating)):
         if not np.isfinite(float(value)):
             return ""
@@ -392,8 +397,6 @@ def _entity_label(value: Any) -> str:
         if lowered.startswith(prefix):
             text = text[len(prefix) :]
             break
-    if text.isdigit():
-        return f"{int(text):02d}"
     return text
 
 
@@ -486,29 +489,39 @@ def _write_recordings(
 ) -> list[str]:
     exported = _exported_subject_ids(labels, createids=createids)
     infos = _dataset_info(study, len(datasets))
-    subject_counts: dict[str, int] = {}
-    for subject_label in exported:
-        subject_counts[subject_label] = subject_counts.get(subject_label, 0) + 1
-    run_counts: dict[str, int] = {}
+    position: Counter[str] = Counter()
+    entities = []
+    sessions_by_subject: dict[str, set[str]] = defaultdict(set)
+    runs_by_subject: dict[str, set[str]] = defaultdict(set)
     for eeg, info, subject_label in zip(datasets, infos, exported):
-        session = _entity_label(eeg.get("session")) or _entity_label(info.get("session"))
-        run = _entity_label(eeg.get("run")) or _entity_label(info.get("run"))
-        several = subject_counts[subject_label] > 1
-        if several and not run:
-            run_counts[subject_label] = run_counts.get(subject_label, 0) + 1
-            run = f"{run_counts[subject_label]:02d}"
+        # pop_exportbids.m:213-222: a blank session is the file's position within its subject, a blank run is 1.
+        position[subject_label] += 1
+        session = (
+            _entity_label(eeg.get("session"))
+            or _entity_label(info.get("session"))
+            or _entity_label(position[subject_label])
+        )
+        run = _entity_label(eeg.get("run")) or _entity_label(info.get("run")) or _entity_label(1)
+        entities.append((session, run))
+        sessions_by_subject[subject_label].add(session)
+        runs_by_subject[subject_label].add(run)
+
+    # bids_export.m:759-773 decides each label for the whole export from per-subject counts.
+    mult_session = any(len(values) > 1 for values in sessions_by_subject.values())
+    mult_run = any(len(values) > 1 for values in runs_by_subject.values())
+    for eeg, info, subject_label, (session, run) in zip(datasets, infos, exported, entities):
         eeg_dir = root / f"sub-{subject_label}"
-        if session:
+        if mult_session:
             eeg_dir = eeg_dir / f"ses-{session}"
         eeg_dir = eeg_dir / "eeg"
         eeg_dir.mkdir(parents=True, exist_ok=True)
         file_task = str(eeg.get("task") or info.get("task") or task).strip() or task
         _check_task_name(file_task)
         prefix = f"sub-{subject_label}"
-        if session:
+        if mult_session:
             prefix += f"_ses-{session}"
         prefix += f"_task-{file_task}"
-        if run and (several or _entity_label(eeg.get("run")) or _entity_label(info.get("run"))):
+        if mult_run:
             prefix += f"_run-{run}"
         target = eeg_dir / f"{prefix}_eeg.set"
         if target.exists():
@@ -883,7 +896,7 @@ def _duration_cell(event: dict[str, Any], srate: float) -> str:
 
 
 def _sample_cell(event: dict[str, Any]) -> str:
-    # bids_writeeventfile.m:197 stores latency-1.
+    # bids_writeeventfile.m:196 stores num2str(latency-1).
     latency = event.get("latency")
     try:
         number = float(latency)
@@ -891,7 +904,7 @@ def _sample_cell(event: dict[str, Any]) -> str:
         return "n/a"
     if not np.isfinite(number):
         return "n/a"
-    return str(int(round(number)) - 1)
+    return _matlab_num2str(number - 1)
 
 
 def _value_cell(event: dict[str, Any]) -> str:
