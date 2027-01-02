@@ -772,13 +772,13 @@ def _plot_channel_topographies(
                     upper = max(upper, finite.max())
                 topoplot(values, chanlocs, axes=axis, colorbar=False, **topo_kwargs)
                 images.extend(axis.images)
+                if datatype == "erp":
+                    levels = (condition, group)[:factor_count]
+                    axis.set_title(_erp_topography_title(levels, topotime, subject_name))
+                else:
+                    axis.set_title(f"{condition} / {group}")
             else:
                 axis.axis("off")
-            if datatype == "erp":
-                levels = (condition, group)[:factor_count]
-                axis.set_title(_erp_topography_title(levels, topotime, subject_name))
-            else:
-                axis.set_title(f"{condition} / {group}")
     if images:
         # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
         images[0].set_clim(limits if limits.size else (lower, upper))
