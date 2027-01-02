@@ -2909,7 +2909,10 @@ def test_continuous_rerun_removes_epoch_length(tmp_path, rerun):
     )
     epoched = bids_preproc(str(src), **options)
     assert epoched["data"].ndim == 3
-    assert _strict_json(sidecar)["EpochLength"] == epoched["xmax"] - epoched["xmin"]
+    content = _strict_json(sidecar)
+    assert (epoched["pnts"], epoched["trials"], epoched["srate"]) == (90, 80, 128)
+    assert content["EpochLength"] == 0.703125
+    assert content["RecordingDuration"] == 56.25
 
     if rerun == "epoching off":
         options["EpochEvents"] = None
@@ -2922,7 +2925,8 @@ def test_continuous_rerun_removes_epoch_length(tmp_path, rerun):
     assert continuous["data"].ndim == 2
     content = _strict_json(sidecar)
     assert content["RecordingType"] == "continuous"
-    assert content["RecordingDuration"] == continuous["xmax"] - continuous["xmin"]
+    assert (continuous["pnts"], continuous["srate"]) == (30504, 128)
+    assert content["RecordingDuration"] == 238.3125
     assert "EpochLength" not in content
 
 
