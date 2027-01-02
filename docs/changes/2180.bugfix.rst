@@ -1,0 +1,2 @@
+``eeg_getdatact`` now reports how many ICA components it removes and names
+the sample file used to compute their activations, without reading it twice.

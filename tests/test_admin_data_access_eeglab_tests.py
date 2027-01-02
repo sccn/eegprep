@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
+import shutil
 
 import numpy as np
 import pytest
+from scipy.io import loadmat, savemat
 
 from eegprep import eeg_checkchanlocs, eeg_getdatact
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
 from tests.eeglab_tests import eeglab_test
+from tests.fixtures import SAMPLE_DATASET_PATH
 
 
 @eeglab_test(
@@ -448,3 +452,120 @@ def test_eeg_getdatact_reads_external_component_activity(tmp_path):
     eeg["filename"] = "external.set"
 
     np.testing.assert_array_equal(eeg_getdatact(eeg, component=[2]), activity[[1]])
+
+
+def test_eeg_getdatact_names_the_float_file_unless_verbose_is_off(caplog):
+    expected_message = f"Reading float file '{SAMPLE_DATASET_PATH.with_suffix('.fdt')}'..."
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        info = pop_loadset(SAMPLE_DATASET_PATH, loadmode="info")
+    assert expected_message not in caplog.messages
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        data = eeg_getdatact(info)
+    assert caplog.messages == [expected_message]
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        silent = eeg_getdatact(info, verbose="off")
+    assert caplog.messages == []
+    np.testing.assert_array_equal(silent, data)
+
+    load_message = f"pop_loadset(): loading file {SAMPLE_DATASET_PATH} ..."
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        from_path = eeg_getdatact(SAMPLE_DATASET_PATH)
+    assert caplog.messages == [load_message, expected_message]
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        silent_from_path = eeg_getdatact(str(SAMPLE_DATASET_PATH), verbose="off")
+    assert caplog.messages == [load_message]
+    np.testing.assert_array_equal(silent_from_path, from_path, strict=True)
+    np.testing.assert_array_equal(from_path, data)
+
+
+@pytest.mark.parametrize("verbose", ["on", "off"])
+@pytest.mark.parametrize("stored_in", ["set", "icaact"])
+def test_eeg_getdatact_stored_activity_gives_no_float_file_message(stored_in, verbose, tmp_path, caplog):
+    original = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    path = tmp_path / original.name
+    shutil.copyfile(original.with_suffix(".fdt"), path.with_suffix(".fdt"))
+    activity = pop_loadset(original)["icaact"]
+    eeg = loadmat(original, mat_dtype=True)["EEG"]
+    if stored_in == "set":
+        eeg["icaact"][0, 0] = activity
+    else:
+        activity.astype("<f4").transpose(0, 2, 1).tofile(path.with_suffix(".icaact"))
+    savemat(path, {"EEG": eeg}, long_field_names=True)
+    caplog.clear()
+
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        result = eeg_getdatact(path, component=[1, 2, 3], verbose=verbose)
+    assert not [message for message in caplog.messages if message.startswith("Reading float file")]
+    np.testing.assert_allclose(result, activity[:3], rtol=1e-6)
+
+
+def test_eeg_getdatact_component_read_keeps_the_float_file_message(caplog):
+    path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    expected = eeg_getdatact(path, component=[1, 2, 3])
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="eegprep"):
+        actual = eeg_getdatact(path, component=[1, 2, 3], verbose="off")
+    assert caplog.messages.count(f"Reading float file '{path.with_suffix('.fdt')}'...") == 1
+    np.testing.assert_array_equal(actual, expected, strict=True)
+
+
+def _removal_messages(caplog):
+    return [message for message in caplog.messages if message.startswith(("Reading float file", "Removing "))]
+
+
+@pytest.mark.parametrize("source", ["path", "info", "all"])
+def test_eeg_getdatact_removal_messages(source, caplog):
+    path = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    dataset = path if source == "path" else pop_loadset(path, loadmode=source)
+    reading = f"Reading float file '{path.with_suffix('.fdt')}'..."
+    removing = "Removing 3 artifactual components"
+    caplog.set_level(logging.INFO, logger="eegprep")
+    caplog.clear()
+    result = eeg_getdatact(dataset, rmcomps=[1, 2, 3])
+    assert _removal_messages(caplog) == ([removing] if source == "all" else [reading, removing, reading])
+
+    caplog.clear()
+    quiet = eeg_getdatact(dataset, rmcomps=[1, 2, 3], verbose="off")
+    assert _removal_messages(caplog) == ([] if source == "all" else [reading])
+    np.testing.assert_array_equal(quiet, result, strict=True)
+
+
+@pytest.mark.parametrize("source", ["external", "stored", "embedded"])
+def test_eeg_getdatact_removal_without_second_float_message(source, tmp_path, caplog):
+    original = SAMPLE_DATASET_PATH.with_name("eeglab_data_epochs_ica.set")
+    path = tmp_path / original.name
+    loaded = pop_loadset(original)
+    eeg = loadmat(original, mat_dtype=True)["EEG"]
+    if source == "embedded":
+        eeg["data"][0, 0] = loaded["data"]
+        eeg["datfile"][0, 0] = ""
+    else:
+        shutil.copyfile(original.with_suffix(".fdt"), path.with_suffix(".fdt"))
+        if source == "stored":
+            eeg["icaact"][0, 0] = loaded["icaact"]
+        else:
+            loaded["icaact"].astype("<f4").transpose(0, 2, 1).tofile(path.with_suffix(".icaact"))
+    savemat(path, {"EEG": eeg}, long_field_names=True)
+
+    expected = [] if source == "embedded" else [f"Reading float file '{path.with_suffix('.fdt')}'..."]
+    caplog.set_level(logging.INFO, logger="eegprep")
+    caplog.clear()
+    result = eeg_getdatact(path, rmcomps=[1, 2, 3])
+    assert _removal_messages(caplog) == [*expected, "Removing 3 artifactual components"]
+
+    caplog.clear()
+    quiet = eeg_getdatact(path, rmcomps=[1, 2, 3], verbose="off")
+    assert _removal_messages(caplog) == []
+    np.testing.assert_array_equal(quiet, result, strict=True)
+
+    for verbose in ("on", "off"):
+        caplog.clear()
+        eeg_getdatact(path, component=[1, 2, 3], verbose=verbose)
+        assert _removal_messages(caplog) == []
