@@ -170,10 +170,13 @@ Channel Locations and Reference
 ===============================
 
 Open ``Edit > Channel locations`` to read a location file, look up labels in a
-montage, plot the channels, or edit coordinates and reference metadata. If only
-labels are present, the editor offers a packaged montage for lookup. Type a
-channel number and press Enter to navigate; Ok applies edits from every visited
-channel and records the actions in order. You can inspect the resulting
+montage, plot the channels, or edit coordinates and reference metadata. The
+editor first offers a packaged montage for lookup if the channels have labels
+but no usable position. A polar angle (theta), all three coordinates (X, Y and
+Z) or both spherical angles are usable. The whole list is checked at once, so
+one channel with X but without Y and Z also opens the prompt. Cancel keeps the
+stored positions. Type a channel number and press Enter to navigate. Ok applies
+edits from every visited channel and records the actions in order. You can inspect the resulting
 ``EEG["chanlocs"]``, ``EEG["chaninfo"]``, and ``LASTCOM`` in the console.
 
 Reference labels describe the recording. To change the signal reference, use

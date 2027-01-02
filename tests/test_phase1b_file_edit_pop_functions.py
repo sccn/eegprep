@@ -1830,6 +1830,70 @@ def test_chanedit_offers_lookup_for_labels_without_coordinates(label):
 
 
 @pytest.mark.parametrize(
+    ("coordinates", "expect_lookup"),
+    [
+        ({"X": 85, "theta": []}, True),
+        ({"X": 85, "Y": 0}, True),
+        ({"X": 85, "Y": 0, "Z": -20}, False),
+        ({"sph_theta": 0, "sph_phi": -10}, True),
+        ({"X": 85, "theta": "n/a"}, True),
+        ({"X": "[]"}, True),
+    ],
+)
+def test_chanedit_lookup_with_nz(tmp_path, coordinates, expect_lookup):
+    eeg = _eeg()
+    eeg["chanlocs"] = [{"labels": "C3"}, {"labels": "C4"}]
+    eeg["chaninfo"] = {"nodatchans": [{"labels": "Nz", "datachan": 0, **coordinates}]}
+    path = tmp_path / "three.locs"
+    path.write_text("1 -45 0.3 C3\n2 45 0.3 C4\n3 0 0.5 Nz\n")
+    seen = []
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.append(spec.function_name)
+            if spec.function_name == "chanedit_lookup":
+                return {"filename": str(path)}
+            return {control.tag: control.value for control in spec.controls if control.tag}
+
+    out, command = pop_chanedit(eeg, renderer=Renderer(), return_com=True)
+    if not expect_lookup:
+        assert seen == ["pop_chanedit"]
+        assert command == ""
+        return
+
+    assert seen == ["chanedit_lookup", "pop_chanedit"]
+    assert out["nbchan"] == 2
+    assert [(loc["labels"], loc["theta"]) for loc in out["chanlocs"]] == [("C3", -45), ("C4", 45)]
+    assert [loc["labels"] for loc in out["chaninfo"]["nodatchans"]] == ["Nz"]
+    assert "'lookup'" in command
+    replay = pop_chanedit(eeg, "lookup", str(path))
+    np.testing.assert_equal(out["chanlocs"], replay["chanlocs"])
+    np.testing.assert_equal(out["chaninfo"]["nodatchans"], replay["chaninfo"]["nodatchans"])
+
+
+@pytest.mark.parametrize("missing", [{}, {"X": np.nan}, {"theta": np.nan}, {"X": np.nan, "theta": np.nan}])
+def test_chanedit_keeps_measured_spherical_positions(missing):
+    eeg = _eeg()
+    eeg["chanlocs"] = [
+        {"labels": "C3", "sph_theta": 60, "sph_phi": 20},
+        {"labels": "C4", "sph_theta": -60, "sph_phi": 20},
+    ]
+    eeg["chaninfo"] = {"nodatchans": [{"labels": "Nz", "datachan": 0, **missing}]}
+    seen = []
+
+    class Renderer:
+        def run(self, spec, initial_values=None):
+            seen.append(spec.function_name)
+            return {control.tag: control.value for control in spec.controls if control.tag}
+
+    out, command = pop_chanedit(eeg, renderer=Renderer(), return_com=True)
+
+    assert seen == ["pop_chanedit"]
+    assert command == ""
+    assert [(loc["sph_theta"], loc["sph_phi"]) for loc in out["chanlocs"]] == [(60, 20), (-60, 20)]
+
+
+@pytest.mark.parametrize(
     "theta, first_line",
     [([], "Only channel labels are present"), (0.0, "Some channel labels may have known locations.")],
 )

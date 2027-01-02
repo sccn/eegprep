@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
-from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
+from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, _normalize_location, eeg_checkchanlocs
 from eegprep.functions.adminfunc.vararg2str import vararg2str
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -283,9 +283,7 @@ def _run_gui(
     spec = pop_chanedit_dialog_spec(EEG, renderer=renderer)
     state = next(control.callback.params["state"] for control in spec.controls if control.callback is not None)
     locs = state["chanlocs"]
-    if all(_is_blank(loc.get("theta")) for loc in locs) and (
-        empty or (any(loc.get("labels") for loc in locs) and all(_is_blank(loc.get("X")) for loc in locs))
-    ):
+    if any(loc.get("labels") for loc in locs) and not _check_gives_polar_angle(locs):
         commands = _prompt_chanedit_action("lookup", renderer, locs, import_file=empty)
         if commands:
             _apply_editor_commands(state, commands)
@@ -304,6 +302,23 @@ def _run_gui(
     if (initial or state["commands"]) and result.get("rplurchan"):
         state["commands"].append(("rplurchanloc", 1))
     return initial, state["commands"]
+
+
+def _check_gives_polar_angle(locs: list[dict[str, Any]]) -> bool:
+    """Return whether any channel has a polar angle after EEGLAB's check of the whole channel list."""
+    checked = [_normalize_location(loc, index) for index, loc in enumerate(locs)]
+    if any(loc["theta"] is not None for loc in checked):
+        return True
+    # eeg_checkchanlocs.m lines 286-295 converts all channels together or, after an error, none of them
+    cartesian = [loc for loc in checked if loc["X"] is not None]
+    spherical = [loc for loc in checked if loc["X"] is None and loc["sph_theta"] is not None]
+    if any(loc["sph_phi"] is None for loc in spherical):
+        return False
+    if not cartesian:
+        # convertlocs.m line 89 looks at the spherical angle of the first channel only
+        return bool(checked) and checked[0]["sph_theta"] is not None
+    # cart2sph takes one Y and one Z per X, or a single value for all
+    return all(sum(loc[axis] is not None for loc in cartesian) in (1, len(cartesian)) for axis in ("Y", "Z"))
 
 
 def _store_form_edits(state: dict, values: Mapping[str, Any]) -> int:
@@ -485,7 +500,7 @@ def _prompt_chanedit_action(tag, renderer, chanlocs, *, import_file=False):
                 "and select a file, then click OK. To open the editor without a file,\n"
                 "leave the field blank and click OK, or click Cancel."
             )
-        elif all(_is_blank(loc.get("theta")) for loc in chanlocs):
+        elif not _check_gives_polar_angle(chanlocs):
             message = (
                 "Only channel labels are present currently, but some of these labels have known\n"
                 "positions. Do you want to look up coordinates for these channels using the electrode\n"

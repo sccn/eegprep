@@ -1,0 +1,1 @@
+The channel editor now offers location lookup when C3 and C4 have only labels and the Nz fiducial has X alone or X and Y without Z. It no longer offers lookup when the channels have measured spherical angles.
