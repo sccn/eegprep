@@ -29,6 +29,7 @@ from eegprep.functions.popfunc.pop_readlocs import pop_readlocs
 from eegprep.functions.popfunc.pop_reref import pop_reref
 from eegprep.functions.popfunc.pop_rmdat import pop_rmdat, pop_rmdat_dialog_spec
 from eegprep.functions.popfunc.pop_selectevent import pop_selectevent, pop_selectevent_dialog_spec
+from eegprep.functions.sigprocfunc.readlocs import readlocs
 from tests.eeglab_tests import assert_matlab_equal, eeglab_test
 from tests.eeglab_tests.assertions import assert_matlab_struct_near, matlab_field_concat
 from tests.eeglab_tests.backend import call_matlab, skip_without_matlab_plugin
@@ -1667,9 +1668,75 @@ def test_chanedit_offers_lookup_for_labels_without_coordinates():
             self.seen.append(spec.function_name)
             if spec.function_name == "chanedit_lookup":
                 controls = controls_by_tag(spec)
-                assert "use BESA file for 4-shell dipfit spherical model" in controls["template"].string
-                assert "use MNI coordinate file for BEM dipfit model" in controls["template"].string
-                assert "use BESA file and look up EOG channels" in controls["template"].string
+                menu = controls["template"]
+                assert menu.string.split("|") == [
+                    "use BESA file for 4-shell dipfit spherical model",
+                    "use MNI coordinate file for BEM dipfit model",
+                    "use BESA file and look up EOG channels",
+                    "EEGLAB  EGI-sensorplacement2.xyz",
+                    "EEGLAB  Standard-10-10-Cap33.ced",
+                    "EEGLAB  Standard-10-10-Cap47.ced",
+                    "EEGLAB  Standard-10-20-Cap19.ced",
+                    "EEGLAB  Standard-10-20-Cap25.ced",
+                    "EEGLAB  Standard-10-20-Cap81.ced",
+                    "EEGLAB  chan14_layout.locs",
+                    "EEGLAB  chan31_layout.loc",
+                    "EEGLAB  chan32_layout.locs",
+                    "EEGLAB  chan61fms11_layout.loc",
+                    "EEGLAB  dummy_electrocap71_layout.locs",
+                    "EEGLAB  dummy_quikcap32_layout.locs",
+                    "EEGLAB  easycap_montage11_layout.loc",
+                    "Magstim/EGI 0_2AverageNet128_v1.sfp",
+                    "Magstim/EGI 0_2AverageNet32_v1.sfp",
+                    "Magstim/EGI 0_2AverageNet64_v1.sfp",
+                    "Magstim/EGI 2_9AverageNet128_v1.sfp",
+                    "Magstim/EGI 2_9AverageNet32_v1.sfp",
+                    "Magstim/EGI 2_9AverageNet64_v1.sfp",
+                    "Magstim/EGI 9_18AverageNet128_v1.sfp",
+                    "Magstim/EGI 9_18AverageNet256_v1.sfp",
+                    "Magstim/EGI 9_18AverageNet32_v1.sfp",
+                    "Magstim/EGI 9_18AverageNet64_v1.sfp",
+                    "Magstim/EGI AdultAverageNet128_v1.sfp",
+                    "Magstim/EGI AdultAverageNet256_v1.sfp",
+                    "Magstim/EGI AdultAverageNet32_v1.sfp",
+                    "Magstim/EGI AdultAverageNet64_v1.sfp",
+                    "Magstim/EGI GSN-HydroCel-128.sfp",
+                    "Magstim/EGI GSN-HydroCel-129.sfp",
+                    "Magstim/EGI GSN-HydroCel-256.sfp",
+                    "Magstim/EGI GSN-HydroCel-257.sfp",
+                    "Magstim/EGI GSN-HydroCel-32.sfp",
+                    "Magstim/EGI GSN-HydroCel-64_1.0.sfp",
+                    "Magstim/EGI GSN-HydroCel-65_1.0.sfp",
+                    "Magstim/EGI GSN128.sfp",
+                    "Magstim/EGI GSN129.sfp",
+                    "Magstim/EGI GSN256.sfp",
+                    "Magstim/EGI GSN257.sfp",
+                    "Magstim/EGI GSN64v2_0.sfp",
+                    "Magstim/EGI GSN65v2_0.sfp",
+                    "Magstim/EGI egi128_GSN.sfp",
+                    "Magstim/EGI egi128_GSN_HydroCel.sfp",
+                    "Magstim/EGI egi256_GSN.sfp",
+                    "Magstim/EGI egi256_GSN_HydroCel.sfp",
+                    "Magstim/EGI egi64_GSN_HydroCel_v1_0.sfp",
+                    "Magstim/EGI egi64_GSN_v1_0.sfp",
+                    "Magstim/EGI egi64_GSN_v2_0.sfp",
+                    "BESA or EGI legacy 32ch_quikcap.sfp",
+                    "BESA or EGI legacy EGI129.elp",
+                    "BESA or EGI legacy EGI65.elp",
+                    "BESA or EGI legacy GSN129.sfp",
+                    "BESA or EGI legacy bti148.elp",
+                    "BESA or EGI legacy msep.elp",
+                    "Neuroscan NuAmps40.DAT",
+                    "Neuroscan cap128.asc",
+                    "Neuroscan cap128.dat",
+                    "Neuroscan quik128.DAT",
+                    "Neuroscan xyz129.dat",
+                ]
+                assert menu.callback is not None
+                assert len(menu.callback.params["texts"]) == 61
+                for path in menu.callback.params["texts"]:
+                    assert Path(path).is_file()
+                    assert readlocs(path), path
                 assert controls["template"].value == 2
                 assert str(controls["filename"].value).endswith("standard_1005.elc")
                 return {"filename": controls["filename"].value}

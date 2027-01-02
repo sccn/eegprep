@@ -6110,28 +6110,28 @@
     {
       "eeglab_path": "functions/sigprocfunc/readneurodat.m",
       "eeglab_name": "readneurodat",
-      "eegprep_equivalent": null,
+      "eegprep_equivalent": "src/eegprep/functions/sigprocfunc/readneurodat.py",
       "gap_category": "7_file_format_channel_location",
-      "status": "external_dependency_skip",
-      "rationale": "Legacy Neuroscan DAT location import has no packaged fixture or active EEGPrep workflow; explicit custom text location parsing is available through readlocs.",
+      "status": "implemented",
+      "rationale": "Imports numbered and labelled polar DAT rows from the packaged Neuroscan templates.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "file_channel"
       ],
-      "test_notes": "No runtime parity test added; retain matrix classification until a documented user workflow and deterministic fixture justify a standalone parser."
+      "test_notes": "tests/test_phase2_file_channel_location.py::test_lookup_recorded_locations and test_lookup_locations_match_eeglab check labels, types and eight coordinate fields."
     },
     {
       "eeglab_path": "functions/sigprocfunc/readneurolocs.m",
       "eeglab_name": "readneurolocs",
-      "eegprep_equivalent": null,
+      "eegprep_equivalent": "src/eegprep/functions/sigprocfunc/readneurolocs.py",
       "gap_category": "7_file_format_channel_location",
-      "status": "external_dependency_skip",
-      "rationale": "Legacy Neuroscan ASC calibration import has no packaged fixture or active EEGPrep workflow; common explicit text location formats are handled by readlocs.",
+      "status": "implemented",
+      "rationale": "Imports Neuroscan page 0 ASC layouts and polar or Cartesian DAT templates. Legacy calibration and adjustment are not implemented.",
       "responsible_phase": "none",
       "user_facing_surface": [
         "file_channel"
       ],
-      "test_notes": "No runtime parity test added; retain matrix classification until a documented user workflow and deterministic fixture justify a standalone parser."
+      "test_notes": "tests/test_phase2_file_channel_location.py::test_lookup_recorded_locations and test_lookup_locations_match_eeglab check labels, types and eight coordinate fields."
     },
     {
       "eeglab_path": "functions/sigprocfunc/readtxtfile.m",

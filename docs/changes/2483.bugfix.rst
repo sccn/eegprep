@@ -1,0 +1,5 @@
+Channel lookup now offers the same 61 templates, in the same order, as
+EEGLAB with DIPFIT and without FieldTrip. Use Browse to open the nine
+EEGPrep montages removed from the list, including biosemi-128.locs.
+Neuroscan ASC and DAT files are supported. Polar and spherical conversions
+preserve angles beyond 180 degrees instead of shifting them by a full turn.

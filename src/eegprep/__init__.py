@@ -443,6 +443,7 @@ _LAZY_EXPORTS = {
     "readelp": ("eegprep.functions.sigprocfunc.readlocs", "readelp"),
     "readlocs": ("eegprep.functions.sigprocfunc.readlocs", "readlocs"),
     "readneurodat": ("eegprep.functions.sigprocfunc.readneurodat", "readneurodat"),
+    "readneurolocs": ("eegprep.functions.sigprocfunc.readneurolocs", "readneurolocs"),
     "readtxtfile": ("eegprep.functions.sigprocfunc.readtxtfile", "readtxtfile"),
     "realproba": ("eegprep.functions.sigprocfunc.realproba", "realproba"),
     "rejkurt": ("eegprep.functions.sigprocfunc.rejkurt", "rejkurt"),

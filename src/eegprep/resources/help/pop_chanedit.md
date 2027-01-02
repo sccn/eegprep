@@ -28,8 +28,12 @@ channel you leave, and Ok records every edit in order.
 **File format** to keep `autodetect` (use the file extension) or select a format.
 For example, choose the BESA or EGI `.sfp` entry for an EGI Cartesian file
 named `cap.xyz`. History records the choice as `'filetype' 'sfp'` or, for
-automatic detection, `'filetype' 'autodetect'`. The list omits EEGLAB's `asc`
-and `dat` formats.
+automatic detection, `'filetype' 'autodetect'`.
+
+**Lookup** offers 61 templates. The two DIPFIT files and the BESA file with
+EOG channels come first, followed by EEGLAB, Magstim/EGI, BESA or EGI legacy,
+and Neuroscan files. The MNI file is selected by default. Use Browse for
+other files, including Neuroscan `.asc` and `.dat` files.
 
 In Python, pass an empty list to load locations without a dataset. Use
 `locs, chaninfo, urchans = pop_chanedit([], "load", "cap.sfp")`.

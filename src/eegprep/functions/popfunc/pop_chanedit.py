@@ -380,8 +380,6 @@ def _run_chanedit_action(tag, state, values, update, *, renderer=None):
 
 
 def _lookup_templates() -> list[tuple[str, str]]:
-    from importlib.resources import files
-
     root = files("eegprep")
     templates = [
         (
@@ -397,13 +395,18 @@ def _lookup_templates() -> list[tuple[str, str]]:
             str(root.joinpath("resources/montages/Standard-10-5-Cap385_witheog.elp")),
         ),
     ]
-    montage_dir = root.joinpath("resources/montages")
-    for path in sorted(montage_dir.iterdir(), key=lambda item: item.name.lower()):
-        if (
-            path.name.lower().endswith((".locs", ".elp", ".sfp", ".elc"))
-            and path.name != "Standard-10-5-Cap385_witheog.elp"
-        ):
-            templates.append((f"EEGLAB {path.name}", str(path)))
+    base = root.joinpath("resources/channel_location_files")
+    for folder, prefix in (
+        ("eeglab", "EEGLAB "),
+        ("philips_neuro", "Magstim/EGI"),
+        ("besa_egi", "BESA or EGI legacy"),
+        ("neuroscan", "Neuroscan"),
+    ):
+        for path in sorted(base.joinpath(folder).iterdir(), key=lambda item: item.name):
+            name = path.name.lower()
+            if name.startswith(".") or "readme" in name or name.endswith((".ast", ".3dd", ".map")):
+                continue
+            templates.append((f"{prefix} {path.name}", str(path)))
     return templates
 
 
@@ -425,7 +428,6 @@ def _read_format_dialog_spec() -> DialogSpec:
         ),
         help_text="pophelp('pop_readlocs')",
         known_differences=(
-            "The list omits unsupported asc and dat formats.",
             "EEGPrep keeps the load dialog title. EEGLAB leaves it blank.",
             "Help opens pop_readlocs instead of readlocs.",
         ),
@@ -482,7 +484,7 @@ def _prompt_chanedit_action(tag, renderer):
                         "button": "browse",
                         "target": "filename",
                         "mode": "open",
-                        "filter": "Channel locations (*.loc *.locs *.ced *.elp *.elc *.sfp *.xyz *.sph);;All files (*)",
+                        "filter": "Channel locations (*.loc *.locs *.ced *.elp *.elc *.sfp *.xyz *.sph *.asc *.dat *.DAT);;All files (*)",
                     },
                 ),
             ),

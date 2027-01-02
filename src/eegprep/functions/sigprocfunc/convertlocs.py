@@ -80,13 +80,12 @@ def _apply_conversion(locs: list[dict[str, Any]], mode: str) -> None:
         _apply_conversion(locs, "sph2sphbesa")
         _apply_conversion(locs, "sph2cart")
         return
-    if mode == "topo2all":
-        _apply_conversion(locs, "topo2sph")
-        _apply_conversion(locs, "sph2all")
-        return
-    if mode == "sphbesa2all":
-        _apply_conversion(locs, "sphbesa2sph")
-        _apply_conversion(locs, "sph2all")
+    if mode in {"topo2all", "sphbesa2all"}:
+        _apply_conversion(locs, "topo2sph" if mode == "topo2all" else "sphbesa2sph")
+        _apply_conversion(locs, "sph2topo")
+        _apply_conversion(locs, "sph2sphbesa")
+        for loc in locs:
+            _sph_to_cart(loc, reduce_angle=True)
         return
     if mode == "cart2topo":
         _apply_conversion(locs, "cart2sph")
@@ -142,10 +141,12 @@ def _cart_to_sph(loc: dict[str, Any]) -> None:
     loc["sph_radius"] = float(np.sqrt(x * x + y * y + z * z))
 
 
-def _sph_to_cart(loc: dict[str, Any]) -> None:
+def _sph_to_cart(loc: dict[str, Any], *, reduce_angle: bool = False) -> None:
     if not _has_coordinate(loc, "sph_theta", "sph_phi"):
         return
-    theta = np.radians(float(loc["sph_theta"]))
+    # Keep the original trig inputs for polar and BESA files without wrapping stored angles.
+    azimuth = float(loc["sph_theta"])
+    theta = np.radians((azimuth + 180.0) % 360.0 - 180.0 if reduce_angle else azimuth)
     phi = np.radians(float(loc["sph_phi"]))
     radius = _DEFAULT_HEAD_RADIUS if _is_empty(loc.get("sph_radius")) else float(loc["sph_radius"])
     loc["sph_radius"] = radius
@@ -157,7 +158,7 @@ def _sph_to_cart(loc: dict[str, Any]) -> None:
 def _sph_to_topo(loc: dict[str, Any]) -> None:
     if not _has_coordinate(loc, "sph_theta", "sph_phi"):
         return
-    loc["theta"] = _wrap_degrees(-float(loc["sph_theta"]))
+    loc["theta"] = -float(loc["sph_theta"])
     loc["radius"] = float(0.5 - float(loc["sph_phi"]) / 180.0)
     if _is_empty(loc.get("sph_radius")):
         loc["sph_radius"] = _DEFAULT_HEAD_RADIUS
@@ -166,7 +167,7 @@ def _sph_to_topo(loc: dict[str, Any]) -> None:
 def _topo_to_sph(loc: dict[str, Any]) -> None:
     if not _has_coordinate(loc, "theta", "radius"):
         return
-    loc["sph_theta"] = _wrap_degrees(-float(loc["theta"]))
+    loc["sph_theta"] = -float(loc["theta"])
     loc["sph_phi"] = float((0.5 - float(loc["radius"])) * 180.0)
     if _is_empty(loc.get("sph_radius")):
         loc["sph_radius"] = _DEFAULT_HEAD_RADIUS
@@ -178,7 +179,7 @@ def _sph_besa_to_sph(loc: dict[str, Any]) -> None:
     theta_besa = float(loc["sph_theta_besa"])
     phi_besa = float(loc["sph_phi_besa"])
     angle = 90.0 - phi_besa if theta_besa >= 0 else -90.0 - phi_besa
-    loc["sph_theta"] = _wrap_degrees(-angle)
+    loc["sph_theta"] = -angle
     loc["sph_phi"] = 90.0 - abs(theta_besa)
     if _is_empty(loc.get("sph_radius")):
         loc["sph_radius"] = _DEFAULT_HEAD_RADIUS
