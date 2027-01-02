@@ -42,6 +42,10 @@ subject, numbered from 1, and a blank run becomes 1. Numeric
 values are written without padding (`ses-1`, `run-2`). Text labels such as
 `"01"` are kept as they are.
 
+EEGPrep checks all recording names before writing the first recording.
+The export stops if two recordings have the same name, ignoring case,
+or if a target recording already exists in the output folder.
+
 The export wizard opens with `Continue`. It then shows 10 numbered files per page, with a `browse` header and no header over the `Clear` column. Each row has a browse button and a `Clear` button that empties that row.
 
 The dialog records a command that includes the dataset list, task, license,
