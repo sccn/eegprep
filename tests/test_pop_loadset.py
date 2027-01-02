@@ -865,6 +865,7 @@ def test_pop_loadset_index_fields_and_integral_labels_are_ints(tmp_path):
                 "run": [[1.0]],
                 "session": [[2.0]],
                 "blank": np.array("", dtype="U"),
+                "chaninfo": {"removedchans": {"labels": "Fz", "urchan": [[2.0]]}},
                 "chanlocs": {"labels": "Cz", "urchan": [[2.0]], "X": [[0.0]], "Y": [[0.0]], "Z": [[0.0]]},
                 "urchanlocs": np.array([("Fz",), ("Cz",)], dtype=[("labels", object)]),
                 "event": {"type": "square", "latency": [[4.0]], "urevent": [[3.0]], "epoch": [[1.0]]},
@@ -883,6 +884,9 @@ def test_pop_loadset_index_fields_and_integral_labels_are_ints(tmp_path):
     assert loaded["event"][0]["urevent"] == 2
     assert isinstance(loaded["event"][0]["urevent"], int)
     assert isinstance(loaded["event"][0]["latency"], float)
+    removed = loaded["chaninfo"]["removedchans"]
+    assert removed["urchan"] == 1
+    assert isinstance(removed["urchan"], int)
     assert loaded["chanlocs"][0]["urchan"] == 1
     assert isinstance(loaded["chanlocs"][0]["urchan"], int)
     assert isinstance(loaded["chanlocs"][0]["X"], float)

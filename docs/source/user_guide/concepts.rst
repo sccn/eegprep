@@ -102,7 +102,9 @@ Practical rules:
   MATLAB ``.set`` file, then converted back to one-based values when saving.
 * ``chanlocs[i]["urchan"]``, ``event[i]["urevent"]``, ``epoch[k]["event"]``, and
   ``epoch[k]["eventurevent"]`` follow the same rule: zero-based in memory,
-  one-based on disk. An event whose ``urevent`` is missing, ``None``, or
+  one-based on disk. The same indexing applies to ``urchan`` in
+  ``chaninfo.removedchans`` and ``chaninfo.nodatchans``.
+  An event whose ``urevent`` is missing, ``None``, or
   empty is saved without one. The same rule applies to a channel whose
   ``urchan`` is missing, ``None``, or empty. If ``urchanlocs`` contains the
   original channels, an existing ``urchan`` field stays in the file even

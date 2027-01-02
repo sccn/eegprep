@@ -10,9 +10,10 @@ import numpy as np
 import pytest
 import scipy.io
 
-from eegprep import pop_loadset, pop_saveset  # Explicitly import pop_resample
+from eegprep import pop_loadset, pop_reref, pop_saveset, pop_select
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc.eeg_compare import eeg_compare
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 from eegprep.functions.popfunc.pop_editeventvals import pop_editeventvals
@@ -73,6 +74,102 @@ def test_saveset_refreshes_stale_ica_channel_copy(subset_ica, tmp_path, version)
 
 # where the test resources
 local_url = os.path.join(os.path.dirname(__file__), '../sample_data/')
+
+
+def _load_eeg_with_original_channels():
+    eeg = pop_loadset(os.path.join(local_url, "eeglab_data.set"))
+    eeg["urchanlocs"] = copy.deepcopy(eeg["chanlocs"])
+    for index, channel in enumerate(eeg["chanlocs"]):
+        channel["urchan"] = index
+    return eeg
+
+
+def _raw_removed_channels(path, version):
+    if version == "6":
+        info = scipy.io.loadmat(path, struct_as_record=False)["chaninfo"].item()
+        return [(c.labels.item(), c.urchan) for c in info.removedchans.flat]
+
+    with h5py.File(path) as file:
+        removed = file["chaninfo/removedchans"]
+
+        def values(field):
+            data = removed[field]
+            if data.dtype == h5py.ref_dtype:
+                return [file[ref][()] for ref in data[()].flat]
+            return [data[()]]
+
+        return [
+            (label.tobytes().decode("utf-16-le"), index)
+            for label, index in zip(values("labels"), values("urchan"), strict=True)
+        ]
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("indices", [[1], [1, 3]])
+def test_removed_channel_indices_round_trip(tmp_path, version, indices):
+    eeg = _load_eeg_with_original_channels()
+    labels = [eeg["chanlocs"][i]["labels"] for i in indices]
+    eeg = pop_select(eeg, "nochannel", indices)
+    for name in ("first.set", "second.set"):
+        path = tmp_path / name
+        pop_saveset(eeg, str(path), savemode="onefile", version=version)
+        channels = chanlocs_as_list(eeg["chaninfo"]["removedchans"])
+        assert [c["urchan"] for c in channels] == indices
+        raw = _raw_removed_channels(path, version)
+        assert [label for label, _ in raw] == labels
+        assert [index.item() for _, index in raw] == [i + 1 for i in indices]
+        assert all(index.dtype == np.float64 for _, index in raw)
+        eeg = pop_loadset(str(path))
+
+
+@pytest.mark.parametrize("empty_shape", [(0, 0), (1, 0)])
+def test_reference_channel_index_round_trip(tmp_path, empty_shape):
+    eeg = _load_eeg_with_original_channels()
+    eeg["chaninfo"]["nodatchans"] = np.empty(empty_shape, dtype=object)
+    label = eeg["chanlocs"][0]["labels"]
+    eeg = pop_reref(eeg, [1])
+    path = tmp_path / "reference.set"
+    pop_saveset(eeg, str(path), savemode="onefile", version="6")
+    info = scipy.io.loadmat(path, struct_as_record=False)["chaninfo"].item()
+    assert info.nodatchans.item().urchan.item() == 1
+
+    eeg = pop_loadset(str(path))
+    restored = pop_reref(eeg, [], refloc=eeg["chaninfo"]["nodatchans"])
+    path = tmp_path / "restored.set"
+    pop_saveset(restored, str(path), savemode="onefile", version="6")
+    channels = scipy.io.loadmat(path, struct_as_record=False)["chanlocs"]
+    assert [c.urchan.item() for c in channels.flat if c.labels.item() == label] == [1]
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("nested", [False, True])
+def test_structured_removed_channels_keep_other_fields(tmp_path, version, nested):
+    eeg = pop_select(_load_eeg_with_original_channels(), "nochannel", [1])
+    fields = ("labels", "urchan", "impedance")
+    if nested:  # scipy.io.loadmat with its default options
+        record = (np.array(["Cz"]), np.array([[1.0]]), np.array([[5.4]]))
+        channels = np.array([[record]], dtype=[(field, object) for field in fields])
+    else:
+        channels = np.array([("Cz", 1, 5.4)], dtype=list(zip(fields, ("U2", "f8", "f8"))))
+    eeg["chaninfo"]["removedchans"] = channels
+    path = tmp_path / "structured.set"
+    pop_saveset(eeg, str(path), savemode="onefile", version=version)
+    ((label, index),) = _raw_removed_channels(path, version)
+    assert (label, index.item()) == ("Cz", 2)
+    (loaded,) = chanlocs_as_list(pop_loadset(str(path))["chaninfo"]["removedchans"])
+    assert (loaded["urchan"], loaded["impedance"]) == (1, 5.4)
+    assert np.ravel(channels["urchan"])[0] == 1
+
+
+def test_removed_channel_indices_with_empty_value(tmp_path):
+    eeg = pop_select(_load_eeg_with_original_channels(), "nochannel", [1, 3])
+    eeg["chaninfo"]["removedchans"][0]["urchan"] = []
+    path = tmp_path / "mixed.set"
+    pop_saveset(eeg, str(path), savemode="onefile", version="6")
+    (_, empty), (_, index) = _raw_removed_channels(path, "6")
+    assert empty.size == 0
+    assert index.dtype == np.float64
+    assert index.item() == 4
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows does not use POSIX permission bits")

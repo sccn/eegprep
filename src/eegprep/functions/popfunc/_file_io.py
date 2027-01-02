@@ -21,6 +21,7 @@ from eegprep.functions.adminfunc.eeg_checkchanlocs import eeg_checkchanlocs
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset, strict_mode
 from eegprep.functions.miscfunc.linspace import linspace
 from eegprep.functions.miscfunc.matlab_inputs import struct_records
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.popfunc._matlab_fields import matlab_index
 from eegprep.functions.popfunc.eeg_emptyset import eeg_emptyset
 
@@ -32,7 +33,9 @@ FLOAT32_FORMATS = {"float32", "float32le", "float32be"}
 
 
 def ur_indices_to_zero_based(EEG: dict[str, Any]) -> None:
-    """Convert MATLAB 1-based ``chanlocs.urchan`` and ``event.urevent`` pointers to 0-based in place.
+    """Convert original channel and event indices to zero-based values in place.
+
+    Channel indices include removed and non-data channels in ``chaninfo``.
 
     Called before ``eeg_checkset`` (which derives ``epoch.eventurevent`` from
     ``event.urevent``), so the fields may still be missing or empty.
@@ -41,6 +44,12 @@ def ur_indices_to_zero_based(EEG: dict[str, Any]) -> None:
     if chanlocs is not None and len(chanlocs) > 0 and 'urchan' in chanlocs[0]:
         for chanloc in chanlocs:
             chanloc['urchan'] = _zero_based_index(chanloc['urchan'])
+    chaninfo = EEG.get('chaninfo')
+    if isinstance(chaninfo, dict):
+        for field in ('removedchans', 'nodatchans'):
+            for chan in chanlocs_as_list(chaninfo.get(field)):
+                if isinstance(chan, dict) and chan.get('urchan') is not None:
+                    chan['urchan'] = _zero_based_index(chan['urchan'])
     events = EEG.get('event')
     if events is not None and len(events) > 0 and 'urevent' in events[0]:
         for event in events:
