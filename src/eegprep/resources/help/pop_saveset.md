@@ -10,6 +10,15 @@ pop_saveset(EEG, "cleaned.set", savemode="twofiles")
 pop_saveset(EEG, "cleaned.set", version="7.3")
 ```
 
+Every save checks a copy of the dataset. With the default `check="off"`,
+a field containing `"a", 3, "b"` keeps those values unless the first 100
+event types mix numbers and text. That mix triggers event cleanup.
+
+Use `check="on"` to always run cleanup and update the dataset in memory
+after a successful save. Cleanup sorts events, removes events outside the
+recording and converts mixed fields to text, giving `"a", "3", "b"`.
+Text digits stay text. Original values in `urevent` keep their types.
+
 By default, `pop_saveset` follows `EEG_OPTIONS["option_saveversion6"]`:
 `version="6"` (uncompressed MAT5) when `1`, or `version="7.3"` (HDF5) when
 `0`. Pass `version="6"`, `version="7"` (compressed MAT5), or `version="7.3"`

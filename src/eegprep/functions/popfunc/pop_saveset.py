@@ -3,6 +3,7 @@
 import copy
 import errno
 import json
+import logging
 import os
 import stat
 import sys
@@ -15,6 +16,7 @@ from typing import Any
 import numpy as np
 import scipy.io
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.storage import (
     MemmapData,
@@ -136,19 +138,6 @@ def flatten_dict_sub(d, parent_key='', sep='_'):
         else:
             items.append((new_key, v))
     return dict(items)
-
-
-def _is_numeric(val):
-    """Check if a value is numeric (Python or numpy scalar)."""
-    if isinstance(val, (int, float, np.integer, np.floating)):
-        return True
-    if isinstance(val, str):
-        try:
-            float(val)
-            return True
-        except (ValueError, TypeError):
-            return False
-    return False
 
 
 def _comments_for_disk(value):
@@ -317,43 +306,9 @@ def flatten_dict(data):
     """
     flat_data = [flatten_dict_sub(item) for item in data]
     fields = list(dict.fromkeys(field for item in flat_data for field in item))
-    dtypes = []
-    has_object = False
-
-    # Determine data types — EEGLAB expects numeric scalar fields as double
-    # Check ALL values per field (not just the first) to handle mixed types
-    # e.g., event type can be numeric (2) for regular events and 'boundary' for boundary events
-    for field in fields:
-        all_values = [item.get(field, default_empty) for item in flat_data]
-        has_seq = any(isinstance(v, (list, np.ndarray)) for v in all_values)
-        if has_seq:
-            dtypes.append((field, 'O'))
-            has_object = True
-        elif all(_is_numeric(v) for v in all_values):
-            dtypes.append((field, np.float64))
-        else:
-            dtypes.append((field, 'U{}'.format(max(len(str(v)) for v in all_values))))
-
-    # If any field requires object dtype, use object for all fields
-    # (scipy.io.savemat handles mixed typed/object recarrays poorly)
-    if has_object:
-        dtype = np.dtype([(f, 'O') for f in fields])
-        data_tuples = [tuple(_matlab_double(item.get(field, default_empty)) for field in fields) for item in flat_data]
-    else:
-        dtype = np.dtype(dtypes)
-        data_tuples = []
-        for item in flat_data:
-            row = []
-            for field, (_, dt) in zip(fields, dtypes):
-                val = item.get(field, default_empty)
-                if dt == np.float64:
-                    row.append(float(val))
-                else:
-                    row.append(val)
-            data_tuples.append(tuple(row))
-
-    rec_array = np.array(data_tuples, dtype=dtype).view(np.recarray)
-    return rec_array
+    dtype = [(field, object) for field in fields]
+    rows = [tuple(_matlab_double(item.get(field, default_empty)) for field in fields) for item in flat_data]
+    return np.array(rows, dtype=dtype).view(np.recarray)
 
 
 def saveset(EEG, file_name):
@@ -506,6 +461,17 @@ def _serialize_chaninfo(chaninfo):
     return out
 
 
+def _checked_copy(EEG, extended):
+    checked = EEG.copy()
+    for field in ("event", "epoch", "chanlocs", "etc", "dipfit"):
+        if field in EEG:
+            checked[field] = copy.deepcopy(EEG[field])
+    if extended:
+        logging.getLogger(__name__).info("Pop_saveset: Performing extended dataset syntax check...")
+        checked = eeg_checkset(checked, "eventconsistency")
+    return eeg_checkset(checked)
+
+
 def pop_saveset(EEG, file_name=None, *args, **kwargs):
     """Save EEG data to file.
 
@@ -528,16 +494,23 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         MAT5), ``"7"`` (compressed MAT5), or ``"7.3"`` (HDF5); when omitted, it
         follows ``EEG_OPTIONS["option_saveversion6"]`` (``"6"`` when set, ``"7.3"``
         when ``0``).
+    check : {"off", "on"}, optional
+        The default, "off", checks a copy for the file. Mixed numeric and text
+        event types trigger event cleanup. "on" always runs cleanup and updates
+        the input dataset after saving. Cleanup converts mixed event fields to
+        text and leaves original event values in ``urevent`` unchanged.
     """
-    file_path, savemode, version = _save_target(EEG, file_name, args, kwargs)
+    file_path, savemode, version, extended = _save_target(EEG, file_name, args, kwargs)
     file_name = os.fspath(file_path)
     save_dir = os.path.dirname(file_name) or '.'
     save_name = os.path.basename(file_name)
     datfile_name = f"{Path(save_name).stem}.fdt"
     save_two_files = _save_two_files(EEG, savemode)
-    data_value = EEG.get('data', default_empty)
-    if isinstance(data_value, OffloadedData):
+    if isinstance(EEG.get('data'), OffloadedData):
         raise RuntimeError("Cannot save offloaded EEG data; retrieve the dataset before saving it.")
+    caller = EEG
+    EEG = _checked_copy(EEG, extended)
+    data_value = EEG.get('data', default_empty)
     mat_data = datfile_name if save_two_files else np.asarray(data_value)
     # pop_saveset.m calls eeg_checkset before saving (eeg_checkset.m:965-977).
     indices = np.asarray(_matlab_empty_if_missing(EEG, 'icachansind'))
@@ -737,6 +710,9 @@ def pop_saveset(EEG, file_name=None, *args, **kwargs):
         raise ValueError(
             f"pop_saveset did not create {file_name}. Choose a writable .set path with File > Save current dataset as."
         )
+    if extended:
+        caller.update(EEG)
+    EEG = caller
     EEG['filename'] = save_name
     EEG['filepath'] = save_dir
     EEG['datfile'] = datfile_name if save_two_files else ''
@@ -762,6 +738,9 @@ def _save_target(EEG, file_name, args, kwargs):
     savemode = str(options.get('savemode') or '').lower()
     if savemode and savemode not in {'resave', 'onefile', 'twofiles'}:
         raise ValueError("savemode must be 'resave', 'onefile', or 'twofiles'")
+    check = str(options.get('check', 'off')).lower()
+    if check not in {'on', 'off'}:
+        raise ValueError("check must be 'on' or 'off'")
     raw_version = options.get('version')
     if raw_version in {None, ''}:
         version = '6' if EEG_OPTIONS['option_saveversion6'] else '7.3'
@@ -781,7 +760,7 @@ def _save_target(EEG, file_name, args, kwargs):
                 "and choose a .set file."
             )
         _refuse_raw_bids_resave(target)
-        return target, savemode, version
+        return target, savemode, version, check == "on"
     if filename in {None, ''}:
         raise ValueError("file_name argument is required")
     path = Path(os.fspath(filename))
@@ -790,7 +769,7 @@ def _save_target(EEG, file_name, args, kwargs):
     target = _as_set_path(path)
     if savemode == 'resave':
         _refuse_raw_bids_resave(target)
-    return target, savemode, version
+    return target, savemode, version, check == "on"
 
 
 def raw_bids_root(path: Path) -> Path | None:

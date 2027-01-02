@@ -831,6 +831,10 @@ These choices differ from the EEGLAB pin ``8ac485f6`` on purpose.
 * ``pop_saveset`` creates a missing folder. EEGLAB errors when the folder does
   not exist. A failed save does not leave a partial ``.set`` or ``.fdt``, and
   it does not replace a file that was already there.
+  With the default ``check="off"``, both programs write the checked dataset.
+  EEGLAB returns it. EEGPrep keeps the original dataset in memory apart
+  from file details, save status and memory mapping. Use ``check="on"``
+  to run event cleanup and apply the checks in memory after saving.
 * BIDS import writes the derivative ``.set`` datasets and the ``.study`` file
   to disk under ``derivatives/eeglab``, next to the data. A read-only location
   such as a DataLad or OpenNeuro mount fails because those files cannot be

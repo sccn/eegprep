@@ -161,6 +161,14 @@ Deliberate differences from EEGLAB:
 * ``pop_saveset`` writes the MATLAB classes EEGLAB expects: integer fields
   become ``double``, boolean masks stay ``logical``, and ``epoch`` event fields
   are cell arrays when any epoch holds more than one event.
+  With ``option_single`` enabled, double precision samples are saved as single.
+* ``pop_saveset`` preserves text digits and the types of original event
+  values in ``urevent``. With the default ``check="off"``, a field containing
+  ``"a", 3, "b"`` keeps its types unless the first 100 event types mix
+  numbers and text. That mix or ``check="on"`` triggers event cleanup.
+  Cleanup sorts events, removes events outside the recording and converts
+  mixed fields to text, giving ``"a", "3", "b"``. Empty values become empty
+  text in these fields. Empty durations are first set to zero.
 
 For epoched data, ``EEG["data"][:, :, trial_index]`` is zero-based Python
 indexing. User-facing epoch and component selectors in GUI dialogs use

@@ -478,3 +478,31 @@ class TestEventconsistencyOperations:
         result = eeg_checkset(eeg, 'eventconsistency')
         assert [ev['latency'] for ev in result['event']] == expected_latencies
         assert all('epoch' not in ev for ev in result['event'])
+
+
+@pytest.mark.parametrize("middle", [None, [], np.array([]), np.nan])
+def test_numeric_event_types_remain_numeric(two_trials, middle):
+    two_trials["event"] = [dict(type=value, latency=10 * i, epoch=1) for i, value in enumerate([1, middle, 3], 1)]
+    result = eeg_checkset(two_trials)
+    np.testing.assert_equal([ev["type"] for ev in result["event"]], [1, middle, 3])
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_uniform_fields_before_epoch_rebuild(two_trials, mixed):
+    two_trials["event"] = [
+        dict(type="s", latency=120, epoch=2, cond=np.array([3]), MFFkeys=1, mffkeysbackup=2),
+        dict(type=1 if mixed else "s", latency=10, epoch=1, cond=b"a", MFFkeys="x", mffkeysbackup="y", label="A"),
+        dict(type="s", latency=500, epoch=2, cond=4),
+    ]
+    result = eeg_checkset(two_trials, *(() if mixed else ("eventconsistency",)))
+    first, second = result["event"]
+    assert [first["cond"], second["cond"]] == ["a", "3"]
+    assert second["label"] == ""
+    assert (second["MFFkeys"], second["mffkeysbackup"]) == (1, 2)
+    assert [ep["eventcond"] for ep in result["epoch"]] == [["a"], ["3"]]
+
+
+def test_empty_duration_filled_before_text_conversion(two_trials):
+    two_trials["event"] = [dict(type="s", latency=10, duration=[]), dict(type="s", latency=20, duration="2")]
+    result = _eventconsistency(two_trials)
+    assert [ev["duration"] for ev in result["event"]] == ["0", "2"]

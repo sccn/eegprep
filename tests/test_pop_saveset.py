@@ -3,6 +3,7 @@ import os
 import stat
 import tempfile
 import unittest
+from itertools import product
 from pathlib import Path
 
 import h5py
@@ -788,8 +789,11 @@ def test_saveset_version_preference_and_override(tmp_path):
         EEG_OPTIONS['option_saveversion6'] = previous
 
 
-@pytest.mark.parametrize(('dtype', 'expected_class'), [(np.float32, b'single'), (np.float64, b'double')])
-def test_saveset_v73_matlab_contract(tmp_path, dtype, expected_class):
+@pytest.mark.parametrize(
+    "dtype,single,expected_class", [(np.float32, 1, b"single"), (np.float64, 1, b"single"), (np.float64, 0, b"double")]
+)
+def test_saveset_v73_matlab_contract(tmp_path, monkeypatch, dtype, single, expected_class):
+    monkeypatch.setitem(EEG_OPTIONS, "option_single", single)
     eeg = pop_loadset(os.path.join(local_url, 'eeglab_data_epochs_ica.set'))
     eeg['data'] = eeg['data'].astype(dtype)
     v6_path = tmp_path / 'contract_v6.set'
@@ -806,7 +810,7 @@ def test_saveset_v73_matlab_contract(tmp_path, dtype, expected_class):
 
         data = handle['data']
         assert data.shape == eeg['data'].shape[::-1]
-        assert data.dtype == np.dtype(dtype)
+        assert data.dtype == np.dtype(np.float32 if single else dtype)
         assert bytes(data.attrs['MATLAB_class']) == expected_class
 
 
@@ -848,7 +852,8 @@ def test_saveset_mixed_urchan(tmp_path, version, structured):
                 index = populated[()]
         assert index.dtype == np.float64
         np.testing.assert_array_equal(index, [[2.0]])
-        assert eeg['chanlocs'][0]['urchan'].size == 0
+        empty_index = eeg['chanlocs'][0]['urchan']
+        assert isinstance(empty_index, np.ndarray) and empty_index.size == 0
         assert eeg['chanlocs'][1]['urchan'] == 1
 
 
@@ -887,3 +892,117 @@ def test_parity_saveset_v73_loads_in_eeglab(tmp_path):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# Python input, MATLAB input, and the result after eventconsistency.
+_EVENT_CASES = [
+    (["1", "2", "3"], "{'1','2','3'}", ["1", "2", "3"]),
+    (["a", 3.0, "b"], "{'a',3,'b'}", ["a", "3", "b"]),
+    (["a", 3, []], "{'a',3,[]}", ["a", "3", ""]),
+    ([1, "x", ""], "{1,'x',''}", ["1", "x", ""]),
+    ([1, [], 3], "{1,[],3}", [1, [], 3]),
+    (["a", np.nan, "b"], "{'a',NaN,'b'}", ["a", "NaN", "b"]),
+    (["a", True, "b"], "{'a',true,'b'}", ["a", "1", "b"]),
+    (["a", 2.5, "b"], "{'a',2.5,'b'}", ["a", "2.5", "b"]),
+    (["a", np.array([1, 2]), "b"], "{'a',[1 2],'b'}", ["a", "1  2", "b"]),
+    (["a", np.array([1, np.nan, np.inf]), "b"], "{'a',[1 NaN Inf],'b'}", ["a", "1  NaN  Inf", "b"]),
+    (["a", np.array([1, 2.5, np.nan]), "b"], "{'a',[1 2.5 NaN],'b'}", ["a", "1           2.5           NaN", "b"]),
+    (["a", np.array([[1], [2]]), "b"], "{'a',[1;2],'b'}", ["a", np.array(["1", "2"]), "b"]),
+    (["a", np.array([[1, 2], [3, 4]]), "b"], "{'a',[1 2;3 4],'b'}", ["a", np.array(["1  2", "3  4"]), "b"]),
+    (["a", [0, -12, 3], "b"], "{'a',[0 -12 3],'b'}", ["a", "0 -12   3", "b"]),
+    ([1, True, 3], "{1,true,3}", [1, True, 3]),
+    (["a", None, "b"], "{'a',[],'b'}", ["a", "", "b"]),
+    (["a", np.array([1], dtype=object), "b"], "{'a',{1},'b'}", None),
+]
+
+
+def _event_dataset(values, mixed, extra):
+    eeg = eeg_emptyset()
+    types = [1, "boundaryx", 3] if mixed else ["s"] * 3
+    events = [dict(type=t, latency=10 * i, cond=v) for i, (t, v) in enumerate(zip(types, values), 1)]
+    if extra:
+        for ev in events:
+            ev["vector"] = np.arange(1, 4)
+    eeg.update(
+        data=np.zeros((2, 100), np.float32),
+        nbchan=2,
+        pnts=100,
+        trials=1,
+        srate=100,
+        xmax=0.99,
+        urevent=events,
+        event=[dict(ev, urevent=i) for i, ev in enumerate(events)],
+    )
+    return eeg
+
+
+@pytest.mark.parametrize("version", ["6", "7.3"])
+@pytest.mark.parametrize("extra", [False, True])
+@pytest.mark.parametrize("mixed", [False, True])
+@pytest.mark.parametrize("check", ["off", "on"])
+@pytest.mark.parametrize("values,matlab,uniform", _EVENT_CASES)
+def test_save_event_classes(tmp_path, version, extra, mixed, check, values, matlab, uniform):
+    eeg = _event_dataset(values, mixed, extra)
+    path = tmp_path / "case.set"
+    expected = uniform if mixed or check == "on" else values
+    if expected is None:
+        with pytest.raises(ValueError, match="cond"):
+            pop_saveset(eeg, path, version=version, check=check)
+        assert not path.exists()
+        return
+    assert pop_saveset(eeg, path, version=version, check=check) is eeg
+    np.testing.assert_equal([ev["cond"] for ev in eeg["event"]], uniform if check == "on" else values)
+    if version == "6":
+        saved = scipy.io.loadmat(path, mat_dtype=True)
+    else:
+        saved = _read_set_h5(path)
+    for key, row in (("event", expected), ("urevent", values)):
+        records = saved[key].ravel() if version == "6" else saved[key]
+        for record, value in zip(records, row, strict=True):
+            actual = np.asarray(record["cond"])
+            if isinstance(value, str):
+                assert actual.dtype.kind == "U"
+                assert "".join(actual.flat) == value
+            elif isinstance(value, np.ndarray) and value.dtype.kind == "U":
+                np.testing.assert_array_equal(actual, value)
+            elif uniform is None and isinstance(value, np.ndarray):
+                if version == "6":
+                    assert actual.dtype == object
+                else:
+                    assert isinstance(record["cond"], list)
+                assert actual.item() == 1
+            else:
+                assert actual.dtype == (bool if isinstance(value, bool) else np.float64)
+                np.testing.assert_equal(actual.ravel(), np.ravel([] if value is None else value))
+
+
+def test_invalid_check_precedes_save(tmp_path):
+    with pytest.raises(ValueError, match="check"):
+        pop_saveset(_event_dataset([1, 2, 3], False, False), tmp_path / "case.set", check="yes")
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.matlab
+@pytest.mark.skipif(os.getenv("EEGPREP_SKIP_MATLAB") == "1", reason="MATLAB not available")
+def test_parity_saveset_event_classes(tmp_path):
+    from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
+
+    engine = get_eeglab("MAT", auto_file_roundtrip=False)
+    engine.addpath(str(Path(engine.which("eeg_checkset")).parents[2]), nargout=0)
+    engine.eeglab("nogui", nargout=0)
+    combinations = product(_EVENT_CASES, (False, True), (False, True), (None, "off", "on"), ("6", "7.3"))
+    for (values, literal, uniform), mixed, extra, check, version in combinations:
+        eeg = _event_dataset(values, mixed, extra)
+        options = {} if check is None else {"check": check}
+        fails = uniform is None and (mixed or check == "on")
+        path = tmp_path / "python.set"
+        if fails:
+            with pytest.raises(ValueError, match="cond"):
+                pop_saveset(eeg, path, version=version, **options)
+        else:
+            pop_saveset(eeg, path, version=version, **options)
+        engine.eval(
+            f"saveset_event_reference('{tmp_path.as_posix()}', {literal}, "
+            f"{int(mixed)}, {int(extra)}, '{check or ''}', '{version}', {int(fails)})",
+            nargout=0,
+        )
