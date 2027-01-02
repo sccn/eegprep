@@ -15,7 +15,11 @@ from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.popfunc.plot_utils import component_activations
 from eegprep.functions.studyfunc._limo_io import save_limo_result
 from eegprep.functions.studyfunc._study_utils import (
+    _alleeg_slots,
+    _datasetinfo_list,
+    _empty_value,
     build_python_call,
+    datasetinfo_rows,
     ensure_study,
     trialinfo_rows,
     value_matches,
@@ -65,21 +69,30 @@ def pop_limo(
 
     study = ensure_study(STUDY)
     _active_design(study)
+    # std_checkset can fill missing rows from epoch fields, so the labels are checked before it runs.
+    slots = _alleeg_slots(ALLEEG)
+    existing = _datasetinfo_list(study["datasetinfo"])
+    saved_rows = datasetinfo_rows(existing, slots)
+    complete = all(
+        row is not None and _has_trial_labels(existing[row].get("trialinfo"), eeg)
+        for row, eeg in zip(saved_rows, (slot for slot in slots if slot), strict=True)
+    )
     study, datasets = std_checkset(study, ALLEEG)
-    study, generated_trialinfo = std_maketrialinfo(study, datasets)
+    if not complete and all(not _empty_value(eeg.get("epoch")) for eeg in datasets):
+        study, _ = std_maketrialinfo(study, datasets)
     design = _active_design(study)
     selected_subjects = {str(value) for value in design.get("cases", {}).get("value", [])}
     destination = Path(outputdir).expanduser().resolve() if outputdir else None
     models = []
     paths = []
     dataset_indices = []
-    for dataset_index, (eeg, fallback_rows) in enumerate(zip(datasets, generated_trialinfo), start=1):
+    for dataset_index, eeg in enumerate(datasets, start=1):
         info = study["datasetinfo"][dataset_index - 1]
         subject = str(info.get("subject") or eeg.get("subject") or f"S{dataset_index}")
         if selected_subjects and subject not in selected_subjects:
             continue
         data, times = _model_data(eeg, mode, timelim)
-        rows = trialinfo_rows(info.get("trialinfo")) or fallback_rows
+        rows = trialinfo_rows(info.get("trialinfo"))
         rows = _enrich_rows(rows, info, data.shape[-1])
         matrix, names, keep = _design_matrix(
             design,
@@ -160,6 +173,14 @@ def _active_design(study: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(design, dict):
         raise ValueError("the active STUDY design is invalid")
     return design
+
+
+def _has_trial_labels(trialinfo: Any, eeg: dict[str, Any]) -> bool:
+    """Return whether ``trialinfo`` has one row per trial with more than the fields of ``EEG.epoch``."""
+    rows = trialinfo_rows(trialinfo)
+    epoch_fields = {field for entry in trialinfo_rows(eeg.get("epoch")) for field in entry}
+    labels = {field for row in rows for field in row} - epoch_fields
+    return bool(labels) and len(rows) == int(eeg.get("trials", 1) or 1)
 
 
 def _model_data(eeg: dict[str, Any], mode: str, timelim: Any) -> tuple[np.ndarray, np.ndarray]:

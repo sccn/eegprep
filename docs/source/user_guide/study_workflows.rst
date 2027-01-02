@@ -834,6 +834,13 @@ returned model dictionaries contain betas, fitted values, residuals, R²,
 residual variance, standard errors, t statistics, p values, robust weights,
 and their exact design matrix.
 
+If every loaded dataset has one saved ``trialinfo`` row per trial in
+``STUDY.datasetinfo``, ``pop_limo`` uses those labels in trial order, even
+when event labels differ. If any dataset has missing or incomplete labels
+and all datasets have epoch information, it rebuilds labels for all datasets.
+To replace saved labels from events explicitly, run
+``STUDY, _ = std_maketrialinfo(STUDY, ALLEEG)`` before fitting.
+
 Pass ``outputdir`` to ``pop_limo`` to write versioned ``.npz`` model files.
 These files never require pickle and can be reopened with
 ``std_readfilelimo``. ``std_limoresults`` and ``pop_limoresults`` compute and

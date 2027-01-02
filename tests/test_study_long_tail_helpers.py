@@ -7,13 +7,20 @@ import numpy as np
 import pytest
 
 from eegprep import (
+    pop_limo,
+    pop_loadstudy,
+    pop_saveset,
+    pop_savestudy,
+    pop_select,
     std_checkconsist,
     std_checkdesign,
     std_combtrialinfo,
+    std_editset,
     std_findsameica,
     std_getindvar,
     std_gettrialsind,
     std_indvarmatch,
+    std_makedesign,
     std_maketrialinfo,
     std_rmalldatafields,
     std_rmdat,
@@ -259,3 +266,65 @@ def test_rmdat_can_remove_by_event_counts_and_rmalldatafields_targets():
     assert "topokey" not in both["cluster"][0]
     assert study["cluster"][0]["topo"] == 1
     assert study["cluster"][0]["topokey"] == topokey
+
+
+@pytest.mark.parametrize(
+    "factor, form",
+    [("rating", "rows"), ("rating", "columns"), ("position", "rows"), ("position", "absent"), ("position", "short")],
+)
+def test_pop_limo_preserves_saved_trial_labels(epochs, factor, form):
+    datasets = []
+    for index, start in enumerate((1, 21), 1):
+        eeg = pop_select(epochs, trial=list(range(start, start + 20)), channel=["Fz", "Cz", "Pz"])
+        eeg.update(subject=f"s{index:02d}", session=1, condition="c")
+        datasets.append(eeg)
+    study, datasets = std_editset(None, datasets, name="p")[:2]
+    levels = ["low", "high"] if factor == "rating" else [1, 2]
+    values = levels * 10
+    labels = [{factor: value} for value in values]
+    for info in study["datasetinfo"]:
+        info["trialinfo"] = deepcopy(labels)
+    study = std_makedesign(study, datasets, 1, variable1=factor)
+    if form == "columns":
+        labels = {factor: values}
+        for info in study["datasetinfo"]:
+            info["trialinfo"] = deepcopy(labels)
+    elif form == "absent":
+        for info in study["datasetinfo"]:
+            del info["trialinfo"]
+    elif form == "short":
+        study["datasetinfo"][1]["trialinfo"].pop()
+
+    fitted, _, results = pop_limo(study, datasets, "dat", measure="daterp", method="OLS")
+    if form in ("absent", "short"):
+        values = ([2] * 5 + [1] * 5) * 2
+        for info in fitted["datasetinfo"]:
+            assert [row["position"] for row in info["trialinfo"]] == values
+    else:
+        assert [info["trialinfo"] for info in fitted["datasetinfo"]] == [labels, labels]
+    assert len(results["models"]) == 2
+    for model in results["models"]:
+        for level in levels:
+            column = model["parameter_names"].index(f"{factor}={level}")
+            np.testing.assert_array_equal(model["design"][:, column], [value == level for value in values])
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_pop_limo_labels_a_dataset_added_after_the_event_design(epochs, tmp_path, reload):
+    for index in range(3):
+        trials = list(range(20 * index + 1, 20 * index + 21))
+        eeg = pop_select(epochs, trial=trials, channel=["Fz", "Cz", "Pz"])
+        eeg["subject"] = f"s{index + 1:02d}"
+        pop_saveset(eeg, str(tmp_path / f"d{index + 1}.set"))
+    load = [["index", index, "load", str(tmp_path / f"d{index}.set")] for index in (1, 2, 3)]
+    study, datasets = std_editset(None, [], name="p", commands=load[:2])[:2]
+    study, _ = std_maketrialinfo(study, datasets)
+    study, datasets = std_editset(study, datasets, commands=load[2:])[:2]
+    study = std_makedesign(study, datasets, 1, variable1="position")
+    if reload:
+        pop_savestudy(study, datasets, filename="p.study", filepath=str(tmp_path))
+        study, datasets = pop_loadstudy(filename="p.study", filepath=str(tmp_path))[:2]
+
+    _, _, results = pop_limo(study, datasets, "dat", measure="daterp", method="OLS")
+    # EEGLAB e387145d: std_maketrialinfo gives 10 trials per position in each dataset
+    assert [np.sum(model["design"][:, :2], axis=0).tolist() for model in results["models"]] == [[10, 10]] * 3
