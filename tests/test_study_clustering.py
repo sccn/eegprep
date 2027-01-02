@@ -999,6 +999,14 @@ def test_std_topoplot_draws_maps_of_a_loaded_dataset():
     study, alleeg = pop_preclust(study, alleeg, preproc=[{"measure": "scalp", "npca": 3, "norm": 1, "weight": 1}])
     study = pop_clust(study, alleeg, clus_num=2, random_state=11)
     comps = study["cluster"][1]["comps"]
+    members = [f"S1/IC{comp}" for comp in comps]
+    for options, drawn in [({}, members), ({"mode": "together"}, [])]:
+        _, figure = std_topoplot(study, alleeg, clusters=2, components="all", **options)
+        titles = [axis.get_title() for axis in figure.axes if axis.get_visible()]
+        plt.close(figure)
+        assert len(titles) == len(drawn) + 1
+        assert titles[1:] == drawn
+
     result, figure = std_topoplot(study, alleeg, clusters=2, mode="apart")
     cluster = result["cluster"][1]
     maps = np.asarray(cluster["topoall"]) * np.asarray(cluster["topopol"])[:, None]

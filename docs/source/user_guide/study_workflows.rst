@@ -575,8 +575,11 @@ or use ``std_readtopo`` to read the original maps for the parent or a child
 cluster from the returned ``STUDY`` without repeating ``std_precomp``.
 
 For component clusters, ``std_topoplot`` draws the mean scalp map or the
-individual member maps. It aligns their signs in three passes. Each pass
-compares the interpolated maps with their current mean and reverses maps
+individual member maps. ``components="all"`` draws the mean and every member
+map unless you set ``mode="together"``.
+
+``std_topoplot`` aligns the signs of the member maps in three passes. Each
+pass compares the interpolated maps with their current mean and reverses maps
 with a negative Pearson correlation. Changing the display radius does not
 affect this calculation.
 
