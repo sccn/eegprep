@@ -407,6 +407,38 @@ class _AcceptDefaults:
         return opened_dialog_values(spec, initial_values)
 
 
+@pytest.mark.parametrize(
+    ("latency", "points", "count", "command"),
+    [
+        ("", "", 1, "EEG = pop_rmbase( EEG, [0 190] ,[]);"),
+        ("[]", "[]", 1, "EEG = pop_rmbase( EEG, [0 190] ,[]);"),
+        ("[ ]", "", 0, "EEG = pop_rmbase( EEG, [],[]);"),
+        ("0 100", "", 0, "EEG = pop_rmbase( EEG, [0 100] ,[]);"),
+    ],
+)
+def test_pop_rmbase_dialog_whole_epoch(caplog, latency, points, count, command):
+    class Ranges:
+        def run(self, spec, initial_values=None):
+            values = opened_dialog_values(spec, initial_values)
+            return dict(values, timerange=latency, pointrange=points)
+
+    eeg = create_test_eeg(n_channels=2, n_samples=20, srate=100.0, n_trials=2)
+    eeg.update(times=np.arange(20) * 10.0, xmin=0, xmax=0.19)
+    message = "pop_rmbase(): using whole epoch as baseline."
+    with caplog.at_level(logging.INFO, logger="eegprep.functions.popfunc.pop_rmbase"):
+        out, history = pop_rmbase(eeg, renderer=Ranges(), return_com=True)
+        assert caplog.messages.count(message) == count
+        assert history == command
+        if latency != "0 100":
+            np.testing.assert_array_equal(out["data"], pop_rmbase(eeg, [], [])["data"])
+            assert caplog.messages.count(message) == count
+
+        if latency == "":
+            caplog.clear()
+            pop_rmbase([eeg, copy.deepcopy(eeg)], renderer=Ranges())
+            assert caplog.messages.count(message) == 1
+
+
 def test_pop_rmbase_dialog_default_range_is_accepted_at_1024_hz():
     raw = pop_loadset(str(SAMPLE_DATASET_PATH))
     raw["srate"] = 1024.0

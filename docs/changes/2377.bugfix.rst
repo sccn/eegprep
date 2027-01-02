@@ -1,0 +1,3 @@
+For epoched data, ``pop_rmbase`` now logs an INFO message when both baseline
+ranges are empty or contain ``[]``. Accepting the default ``[ ]`` records
+``[],[]`` in history without that message.
