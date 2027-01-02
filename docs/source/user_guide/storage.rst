@@ -26,7 +26,8 @@ dataset always writes one file.
 After a successful one-file save, EEGPrep deletes the matching old ``.fdt``
 beside the ``.set`` unless a copy still shares its memory map.
 If the ``.fdt`` is a link to a file, EEGPrep removes only the link.
-``savemode="resave"`` never deletes the ``.fdt``.
+For an existing ``.set``, File > Resave current dataset(s) uses
+``savemode="resave"``, which keeps the ``.fdt`` and refuses to overwrite raw BIDS files.
 If the header describes samples but none are loaded, a one-file save
 raises ``ValueError`` before changing either file.
 

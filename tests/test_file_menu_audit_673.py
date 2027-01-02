@@ -182,6 +182,27 @@ def test_pop_savestudy_writes_matlab_v6_and_still_reads_json(tmp_path):
     assert reloaded["name"] == "Audit"
 
 
+def test_menu_resave_and_history_keep_unused_fdt(tmp_path):
+    target = tmp_path / "s.set"
+    sidecar = target.with_suffix(".fdt")
+    eeg = pop_saveset(_continuous(), target, savemode="onefile")
+    sidecar.write_bytes(b"old samples")
+    session = EEGPrepSession()
+    session.store_current(eeg, new=True)
+    session.EEG["data"][0, 0] = 3
+    session.EEG["saved"] = "no"
+
+    MenuActionDispatcher(session).dispatch("pop_saveset:resave")
+
+    assert sidecar.read_bytes() == b"old samples"
+    assert pop_loadset(str(target))["data"][0, 0] == 3
+    assert session.LASTCOM == "EEG = pop_saveset(EEG, 'savemode', 'resave');"
+    session.EEG["data"][0, 0] = 4
+    exec(session.LASTCOM, {"EEG": session.EEG, "pop_saveset": pop_saveset})
+    assert sidecar.read_bytes() == b"old samples"
+    assert pop_loadset(str(target))["data"][0, 0] == 4
+
+
 def test_pop_saveset_refuses_to_resave_inside_a_raw_bids_folder(tmp_path):
     root = tmp_path / "bids"
     eeg_dir = root / "sub-01" / "eeg"

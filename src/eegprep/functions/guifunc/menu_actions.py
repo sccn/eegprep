@@ -650,14 +650,18 @@ class MenuActionDispatcher:
             return
         from eegprep.functions.popfunc.pop_saveset import pop_saveset
 
+        resave_existing = resave and not prompted
         written: list[str] = []
         for eeg, filename in zip(datasets, filenames):
-            pop_saveset(eeg, filename)
+            if resave_existing:
+                pop_saveset(eeg, savemode="resave")
+            else:
+                pop_saveset(eeg, filename)
             actual = _existing_dataset_filename(eeg)
             _apply_save_metadata(eeg, actual)
             written.append(actual)
         stored = datasets if isinstance(selection, list) else datasets[0]
-        if resave and not prompted:
+        if resave_existing:
             command = "EEG = pop_saveset(EEG, 'savemode', 'resave');"
         else:
             # EEGLAB history form: separate 'filename' and 'filepath' (F27).
