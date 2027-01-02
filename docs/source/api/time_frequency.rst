@@ -96,6 +96,16 @@ frequency field, which can be empty, a number, a list, or a range such as
 ``8:4:16``. On acceptance, the calculated frequencies and cycles appear in
 the time-frequency dialog.
 
+Pass a list of NumPy arrays to ``newtimefbaseln`` to correct several conditions.
+The function returns a list of corrected arrays, one array of zero-based
+baseline indices and a list of plotting baselines, even for one condition.
+A single array or nested list of numbers keeps the single-array output.
+
+With ``commonbase="on"`` and ``singletrials="off"``, the function averages
+each subject's baseline across conditions. Computed baselines must have
+matching dimensions. Put the same subjects in the same order along the last
+axis. The function checks counts but cannot check identities.
+
 .. autosummary::
    :toctree: generated/
 

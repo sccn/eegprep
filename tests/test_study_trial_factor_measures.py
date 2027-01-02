@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from tests.test_study_measures import _prepare_double_ica, _singleton_study, _SINGLETON_GRID, _SAMPLE_EPOCHS
 from eegprep import (
     pop_loadset,
     pop_select,
@@ -390,17 +391,19 @@ def test_ersp_component_cell_units(options, double_precision):
     study["cluster"].append({"name": "IC1", "sets": [[1, 2]], "comps": [1, 1], "child": []})
     cells = std_erspplot(study, runs, clusters=2, noplot="on")[1]
     cache = study["cluster"][0]
-    for index, values in enumerate(cache["erspdatatrials"]):
-        for level, cell in enumerate(cells):
-            mean = np.mean(np.asarray(values[0])[..., level::2], axis=-1)
-            base = mean.mean(axis=1, keepdims=True)
-            if "basenorm" in options:
-                expected = (mean - base) / mean.std(axis=1, ddof=1, keepdims=True)
-            elif options.get("scale") == "abs":
-                expected = mean / base
-            else:
-                expected = 10 * np.log10(mean / base)
-            np.testing.assert_allclose(cell[..., index], expected, rtol=0, atol=1e-9)
+    # The runs share a subject, session and ICA, so each cell pools their selected trials (#1966).
+    for level, cell in enumerate(cells):
+        assert cell.shape[-1] == 1
+        trials = [np.asarray(values[0])[..., level::2] for values in cache["erspdatatrials"]]
+        mean = np.concatenate(trials, axis=-1).mean(axis=-1)
+        base = mean.mean(axis=1, keepdims=True)
+        if "basenorm" in options:
+            expected = (mean - base) / mean.std(axis=1, ddof=1, keepdims=True)
+        elif options.get("scale") == "abs":
+            expected = mean / base
+        else:
+            expected = 10 * np.log10(mean / base)
+        np.testing.assert_allclose(cell[..., 0], expected, rtol=0, atol=1e-9)
 
 
 def test_ersp_shared_baseline(double_precision):
@@ -448,3 +451,36 @@ def test_ersp_rejects_old_trials(missing):
     study, runs = std_precomp(study, runs, ["Cz"], ersp="on", savetrials="on")
     with pytest.raises(ValueError, match='std_precomp.*recompute="on"'):
         std_erspplot(study, runs, channels=["Cz"], noplot="on")
+
+
+@pytest.mark.parametrize("trialbase", ["off", "on"])
+def test_component_singleton_trial_cells_match_selected_epochs(double_precision, trialbase):
+    study, datasets = _singleton_study()
+    _prepare_double_ica(datasets)
+    for dataset, indices in zip(datasets, ([1], range(2, 14)), strict=True):
+        dataset["trialinfo"] = [{"parity": i % 2} for i in indices]
+    for info, dataset in zip(study["datasetinfo"], datasets, strict=True):
+        info["trialinfo"] = dataset["trialinfo"]
+    study = std_makedesign(study, datasets, 1, variable1="parity", values1=[1, 0])
+    params = {**_SINGLETON_GRID, "trialbase": trialbase}
+    options = dict(ersp="on", itc="on", savetrials="on")
+    result = std_precomp(study, datasets, "components", erspparams=params, **options)
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    for index, start in enumerate([1, 2]):
+        part = pop_select(eeg, trial=list(range(start, 14, 2)))
+        part.update(subject="S01", condition="c1")
+        control_study, selected = pop_study(None, [part], name="Selected")
+        control_study = std_makedesign(control_study, selected, 1, variable1="condition", values1=["c1"])
+        _prepare_double_ica(selected)
+        control = std_precomp(control_study, selected, "components", erspparams=_SINGLETON_GRID, **options)
+        for plotter in (std_erspplot, std_itcplot):
+            actual = plotter(*result, clusters=1, noplot="on")[1][index]
+            if trialbase == "on" and plotter is std_erspplot:
+                cache = control[0]["cluster"][0]
+                power = np.asarray(cache["erspdatatrials"][0])
+                # Each trial's ratio cancels the control dataset's shared baseline.
+                baseline = power[:, :, np.asarray(cache["ersptimes"]) < 0, :].mean(axis=2, keepdims=True)
+                expected = 10 * np.log10((power / baseline).mean(axis=-1)).transpose(1, 2, 0)
+            else:
+                expected = plotter(*control, clusters=1, noplot="on")[1][0]
+            np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-10)
