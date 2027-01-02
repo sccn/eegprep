@@ -44,7 +44,9 @@ With `bidschanloc=True`, a `recording-head` file uses its own
 `electrodes.tsv` if available, then a shared table. The selected table
 determines which `coordsystem.json` applies. A head table prefers a head
 JSON file, then a shared one. A shared table prefers a shared JSON file.
-The table and JSON file must have the same `space` label or both omit it.
+The importer first looks for a JSON file with the table's `space` label
+or with no label if the table has none. If only another space is available,
+it warns, uses that file for the axes and infers units from the positions.
 The importer prefers a matching recording label, then the most matching
 task and run labels.
 

@@ -496,8 +496,8 @@ def test_bids_import_prefers_the_value_column(tmp_path):
             "_recording-head_space-A",
             60,
         ),
-        ("plain_wrong_space", {"_space-A": 60}, ["_space-B"], "_space-A", None, 60),
-        ("plain_no_space", {"": 60}, ["_space-B"], "", None, 60),
+        ("plain_wrong_space", {"_space-A": 60}, ["_space-B"], "_space-A", "_space-B", 60),
+        ("plain_no_space", {"": 60}, ["_space-B"], "", "_space-B", 60),
         (
             "fallback_head",
             {"_run-01": 60, "_run-01_recording-head": 70},
@@ -577,10 +577,31 @@ def test_import_recording_electrodes(tmp_path, case, tables, systems, expected_t
     fallbacks = [message for message in report["Warnings"] if "Falling back" in message]
     if case in ("plain_foreign", "plain_task", "different_run", "plain_run", "fallback_head", "plain_arm"):
         assert len(fallbacks) == 1 and Path(report["ElectrodesFrom"]).name in fallbacks[0]
+    elif case in ("plain_wrong_space", "plain_no_space"):
+        assert report["CoordUnitsWereGuessed"]
+        assert len(fallbacks) == 1 and Path(report["CoordsystemFrom"]).name in fallbacks[0]
+        assert "space" in fallbacks[0]
     elif case in ("plain_task_json", "run_json", "head_json", "plain_space", "run_space", "head_space"):
         assert len(fallbacks) == 1 and Path(report["CoordsystemFrom"]).name in fallbacks[0]
     else:
         assert not fallbacks
+
+
+@pytest.mark.parametrize("table_space, json_space", [("", "_space-CapTrak"), ("_space-CapTrak", "")])
+def test_import_electrode_axes_from_other_space(tmp_path, table_space, json_space):
+    root = Path(pop_exportbids(_eeg(), tmp_path / "bids", task="rest"))
+    folder = root / "sub-01" / "eeg"
+    table = (folder / "sub-01_electrodes.tsv").rename(folder / f"sub-01{table_space}_electrodes.tsv")
+    system = (folder / "sub-01_coordsystem.json").rename(folder / f"sub-01{json_space}_coordsystem.json")
+    table.write_text("name\tx\ty\tz\nFz\t0.01\t0.02\t0.03\nCz\t0.04\t0.05\t0.06\n", encoding="utf-8")
+    system.write_text('{"EEGCoordinateSystem": "CapTrak", "EEGCoordinateUnits": "m"}', encoding="utf-8")
+
+    loaded, report = pop_load_frombids(str(next(folder.glob("*.set"))), return_report=True)
+    cz = loaded["chanlocs"][1]
+    assert (cz["X"], cz["Y"], cz["Z"]) == (50, -40, 60)
+    assert report["CoordUnitsWereGuessed"]
+    assert Path(report["CoordsystemFrom"]).name == system.name
+    assert any("Falling back" in message and system.name in message for message in report["Warnings"])
 
 
 def test_imported_bids_dataset_can_be_saved(tmp_path):

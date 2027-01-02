@@ -262,9 +262,11 @@ With ``bidschanloc=True``, a file named
 a head JSON file, then a shared one. A shared table prefers a shared
 JSON file. Neither lookup needs a ``channels.tsv`` file.
 
-The JSON file must have the same ``space`` label as the electrode table.
-If the table has no space label, the JSON file must also have none.
-This prevents units or axes from another space from changing the positions.
+The importer prefers a JSON file with the same ``space`` label as the
+electrode table. Two files without a space label also match. If no space
+matches, the importer warns and reads only the axis orientation from
+another compatible JSON file. It infers units from the electrode positions
+instead of applying units declared for another space.
 
 The importer first looks for files whose recording, task and run labels
 match the source or are absent. The source is the EEG file for the table

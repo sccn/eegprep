@@ -317,11 +317,15 @@ def pop_load_frombids(
                 recording = query.get('recording', eeg_recording)
                 if recording is not None:
                     query['recording'] = [recording, missing]
+                # EEG-BIDS can use another space for orientation only after exhausting the same space.
+                relax = ('desc', 'task', 'run')
+                if suffix == 'coordsystem':
+                    relax += ('space',)
                 matches = layout_get_lenient(
                     layout,
                     **query,
                     return_type='object',
-                    tolerate_missing=('desc', 'task', 'run'),
+                    tolerate_missing=relax,
                     expect_one=True,
                 )
                 if not matches:
@@ -329,10 +333,16 @@ def pop_load_frombids(
                 if recording is not None:
                     labeled = [file for file in matches if 'recording' in file.entities]
                     matches = labeled or matches
-                warning(
-                    f"Falling back to {matches[0].filename} because no {suffix} file matches "
-                    f"the recording, task and run labels of {os.path.basename(source)}."
-                )
+                if suffix == 'coordsystem' and matches[0].entities.get('space', missing) != query['space']:
+                    warning(
+                        f"Falling back to {matches[0].filename} for orientation only because its space differs "
+                        f"from {os.path.basename(source)}. Guessing units from the electrode positions."
+                    )
+                else:
+                    warning(
+                        f"Falling back to {matches[0].filename} because no {suffix} file matches "
+                        f"the recording, task and run labels of {os.path.basename(source)}."
+                    )
 
             if len(matches) > 1:
                 warning(
@@ -367,7 +377,7 @@ def pop_load_frombids(
                 coord_system_name = content.get('EEGCoordinateSystem')
                 coord_system = bids_coordsystem_orientation(content)  # None: no orientation to read
                 coord_units = content.get('EEGCoordinateUnits', 'guess').lower()  # default to 'guess' if not specified
-                if coord_units == 'n/a':
+                if coord_units == 'n/a' or coordsystem_fo.entities.get('space') != elec_fo.entities.get('space'):
                     coord_units = 'guess'
 
             # guess the coordinate units if not specified
