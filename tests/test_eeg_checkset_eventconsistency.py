@@ -17,7 +17,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 
 class TestCheckedNanEpoch:
     @pytest.fixture(params=[np.nan, np.float32("nan")])
-    def checked_eeg(self, request):
+    def raw_eeg(self, request):
         EEG = eeg_emptyset()
         EEG.update(nbchan=1, srate=100, pnts=100, trials=3, xmin=0, xmax=0.99, data=np.zeros((1, 100, 3)))
         EEG["event"] = np.array(
@@ -28,7 +28,11 @@ class TestCheckedNanEpoch:
             dtype=object,
         )
 
-        return eeg_checkset(EEG, "eventconsistency")
+        return EEG
+
+    @pytest.fixture
+    def checked_eeg(self, raw_eeg):
+        return eeg_checkset(raw_eeg, "eventconsistency")
 
     def test_keeps_nan_epoch_after_numbered_events(self, checked_eeg):
         result = checked_eeg
@@ -41,6 +45,25 @@ class TestCheckedNanEpoch:
 
         np.testing.assert_array_equal([e["latency"] for e in result["event"]], [1, 113.5])
         np.testing.assert_array_equal([e["epoch"] for e in result["event"]], [1, 3])
+
+    @pytest.mark.parametrize("order", [[0, 1, 2], [1, 2, 0]])
+    def test_resample_rebuilds_trial_event_indices(self, raw_eeg, order):
+        raw_eeg["event"] = raw_eeg["event"][order]
+        eeg = eeg_checkset(raw_eeg)
+
+        result = pop_resample(eeg, 50)
+
+        assert [event["latency"] for event in result["event"]] == [1, 113.5]
+        assert [trial["event"] for trial in result["epoch"]] == [[0], [], [1]]
+
+    def test_resample_clears_epochs_when_only_nan_events_remain(self, raw_eeg):
+        raw_eeg["event"] = raw_eeg["event"][1:2]
+        eeg = eeg_checkset(raw_eeg, "eventconsistency")
+
+        result = pop_resample(eeg, 50)
+
+        assert len(result["event"]) == 0
+        assert len(result["epoch"]) == 0
 
     def test_mergeset_offsets_latency_and_keeps_nan_epoch(self, checked_eeg):
         result = pop_mergeset(checked_eeg, checked_eeg)

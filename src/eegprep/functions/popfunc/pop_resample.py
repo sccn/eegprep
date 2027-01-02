@@ -10,7 +10,7 @@ from scipy import signal
 from scipy.signal import resample, resample_poly, upfirdn
 from scipy.signal.windows import kaiser
 
-from eegprep.functions.adminfunc.eeg_checkset import _is_float_nan
+from eegprep.functions.adminfunc.eeg_checkset import _is_float_nan, eeg_checkset
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.guifunc.inputgui import inputgui
@@ -387,8 +387,6 @@ def _resample_event_latencies(output, old_pnts, ratio, bounds, indices, original
     events = events_to_records(output.get("event"))
     urevents = events_to_records(output.get("urevent"))
     if output["trials"] > 1:
-        # EEGLAB's epoch offset gives these events a NaN latency, which eeg_checkset removes.
-        events = [event for event in events if not _is_float_nan(event.get("epoch"))]
         _resample_epoched_events(events, old_pnts, output["pnts"], ratio)
         output["urevent"] = _restore_event_container(original.get("urevent"), [])
     else:
@@ -396,6 +394,9 @@ def _resample_event_latencies(output, old_pnts, ratio, bounds, indices, original
         _resample_continuous_events(urevents, bounds, indices, ratio)
         output["urevent"] = _restore_event_container(original.get("urevent"), urevents)
     output["event"] = _restore_event_container(original.get("event"), events)
+    if output["trials"] > 1 and any(_is_float_nan(event.get("epoch")) for event in events):
+        # Let eeg_checkset remove the NaN latencies so it also rebuilds trial event indices.
+        eeg_checkset(output, "eventconsistency")
 
 
 def _restore_event_container(original_events, events):
@@ -409,6 +410,9 @@ def _restore_event_container(original_events, events):
 def _resample_epoched_events(events, old_pnts, new_pnts, ratio):
     for event in events:
         if "latency" not in event:
+            continue
+        if _is_float_nan(event.get("epoch")):
+            event["latency"] = np.nan
             continue
         epoch = int(event.get("epoch", 1) or 1)
         event["latency"] = (float(event["latency"]) - (epoch - 1) * old_pnts - 1) * ratio + (epoch - 1) * new_pnts + 1

@@ -129,7 +129,8 @@ Practical rules:
   With ``clearevents="off"``, ``pop_importepoch`` keeps the event when you
   import only latencies. Copying trial metadata to the event requires a
   valid epoch number.
-  ``pop_resample`` drops events with a NaN epoch.
+  ``pop_resample`` drops events with a NaN epoch and updates each trial's
+  event list to refer to the remaining events.
   ``eeg_checkset`` removes events with an epoch below 1 or above ``EEG["trials"]``.
 * When ``eeg_checkset(EEG, "eventconsistency")`` removes the last event, it
   clears ``eventdescription`` and removes epoch fields whose names start with
