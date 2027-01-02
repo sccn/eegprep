@@ -1,0 +1,2 @@
+STUDY scalp maps now leave panels with no observations blank without an
+empty slice warning. The color scale still uses only populated panels.

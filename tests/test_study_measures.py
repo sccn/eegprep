@@ -3454,6 +3454,55 @@ def test_std_erpplot_topography_draws_maps_of_a_loaded_dataset(conditions, group
     assert titles == expected
 
 
+@pytest.mark.filterwarnings("error:Mean of empty slice:RuntimeWarning")
+@pytest.mark.parametrize(
+    ("datatype", "plotter", "window", "bins"),
+    [
+        ("erp", std_erpplot, {"topotime": [101.5625, 203.125]}, slice(141, 155)),
+        ("spec", std_specplot, {"topofreq": [8, 12]}, slice(8, 13)),
+    ],
+)
+def test_channel_topography_skips_missing_cell(datatype, plotter, window, bins):
+    sample = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for subject, group, condition in (("S1", "G1", "A"), ("S1", "G1", "B"), ("S2", "G2", "A")):
+        eeg = deepcopy(sample)
+        eeg.update(subject=subject, group=group, condition=condition)
+        datasets.append(eeg)
+    study, alleeg = pop_study(None, datasets, name="Sample study")
+    study = std_makedesign(
+        study, alleeg, 1, variable1="condition", values1=["A", "B"], variable2="group", values2=["G1", "G2"]
+    )
+    study, alleeg = std_precomp(study, alleeg, "channels", erp="on", spec="on")
+    labels = [channel["labels"] for channel in alleeg[0]["chanlocs"]]
+    before = set(plt.get_fignums())
+    try:
+        _, cells, x, figure = plotter(study, alleeg, channels=labels, **window)
+        *panels, bar = figure.axes
+        assert [len(axis.images) for axis in panels] == [1, 1, 1, 0]
+        assert not panels[3].axison
+        means = []
+        for cell in (cells[0][0], cells[0][1], cells[1][0]):
+            expected = cell[bins].copy().reshape(-1, 32).mean(axis=0)
+            actual = _topography_values(cell, datatype, x, np.array([]), window.get("topotime"), window.get("topofreq"))
+            np.testing.assert_array_equal(actual, expected)
+            means.append(expected)
+        limits = [np.min(means), np.max(means)]
+        for panel in panels[:3]:
+            np.testing.assert_array_equal(panel.images[0].get_clim(), limits)
+        np.testing.assert_array_equal(bar.get_ylim(), limits)
+    finally:
+        for number in set(plt.get_fignums()) - before:
+            plt.close(number)
+
+
+@pytest.mark.filterwarnings("error:Mean of empty slice:RuntimeWarning")
+@pytest.mark.parametrize("datatype", ["ersp", "itc"])
+def test_empty_time_frequency_topography(datatype):
+    values = _topography_values(np.empty((2, 3, 32, 0)), datatype, np.arange(3), np.arange(2), [], [])
+    np.testing.assert_array_equal(values, np.full(32, np.nan))
+
+
 def _sample_topography_study(*, constant=False):
     first = pop_loadset(str(_SAMPLE_EPOCHS))
     first.update(subject="S1", condition="A")
