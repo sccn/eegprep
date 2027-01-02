@@ -1,0 +1,1 @@
+``pop_rmbase`` now starts its error with the function name when no requested baseline point lies inside the data, with the same text as EEGLAB.

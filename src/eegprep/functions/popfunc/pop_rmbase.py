@@ -297,7 +297,7 @@ def _point_indices_from_values(values: list[float], pnts: int) -> np.ndarray:
     indices = np.asarray(values, dtype=int)
     indices = indices[(indices >= 1) & (indices <= pnts)]
     if indices.size == 0:
-        raise ValueError("pointrange does not overlap the data")
+        raise ValueError("pop_rmbase(): pointrange does not overlap the data")
     return np.unique(indices - 1)
 
 
