@@ -599,3 +599,8 @@ If another program holds a write lock on an optional MATLAB v7.3 stage file
 in ``IntermediateDir``, ``bids_preproc`` keeps the file, logs its path as an
 error and continues processing the recording. To save that stage, close the
 file and run again with ``SkipIfPresent=False``.
+
+If ``bids_preproc`` cannot read an optional stage's ``.set`` or ``.fdt`` file,
+it keeps the stage files, logs the unreadable path as an error and continues
+processing for either value of ``SkipIfPresent``. To save that stage, restore
+read access and run again with ``SkipIfPresent=False``.
