@@ -1,0 +1,4 @@
+With ``trialbase="full"``, ``newtimef`` now uses the baseline of the trial
+average after normalizing each trial. With log scaling and a baseline,
+``powbase`` and the STUDY cache field ``erspbase`` now report the ratio in dB.
+You can pass the returned ``powbase`` row back to ``newtimef``.

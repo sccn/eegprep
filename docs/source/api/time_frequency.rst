@@ -29,6 +29,11 @@ into that range, so a sampling rate below 100 Hz yields ``[0, Nyquist]``.
 A figure is drawn when ``plotersp`` or ``plotitc`` is on. ``plotamp`` off
 turns ``plotersp`` off.
 
+With ``trialbase="full"``, ``newtimef`` normalizes each trial over its full
+duration, then uses the baseline of the trial average. With the default
+log scale and baseline, ``powbase`` gives the normalized baseline ratio in dB.
+Pass it back as ``powbase`` to reuse that baseline with the same settings.
+
 ``make_timewarp`` accepts ``baselineLatency``, ``eventConditions``,
 ``maxSTDForAbsolute``, and ``maxSTDForRelative`` as keywords or positional
 name/value pairs. The Python names ``baseline_latency``, ``event_conditions``,
