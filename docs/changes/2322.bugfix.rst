@@ -1,0 +1,3 @@
+STUDY channel scalp maps now accept infinite color limit bounds such as
+``[-np.inf, 5]``, choosing each infinite bound per map from its smoothed map
+and labeling the color bar with the drawn limits of the last map.

@@ -3488,6 +3488,60 @@ def test_std_erpplot_topography_omits_colorbar(options):
         plt.close(figure)
 
 
+@pytest.mark.parametrize(
+    ("caxis", "expected_first", "expected_second"),
+    [
+        ([-np.inf, 5], [-4.220538205153762, 5], [-12.661614615461264, 5]),
+        ([-7, np.inf], [-7, 4.070776455799819], [-7, 12.212329367399434]),
+        ([-np.inf, np.inf], [-4.220538205153762, 4.070776455799819], [-12.661614615461264, 12.212329367399434]),
+        ([10, np.inf], [10, 11], [10, 12.212329367399434]),
+        ([-np.inf, -10], [-11, -10], [-12.661614615461264, -10]),
+    ],
+)
+def test_std_erpplot_topography_infinite_color_limits_match_eeglab(caxis, expected_first, expected_second):
+    study, alleeg, labels = _sample_topography_study()
+    *_, figure = std_erpplot(study, alleeg, channels=labels, topotime=[100, 200], caxis=caxis)
+    try:
+        figure.canvas.draw()
+        first, second, bar = figure.axes
+        for axis, expected in ((first, expected_first), (second, expected_second)):
+            clim = axis.images[0].get_clim()
+            np.testing.assert_allclose(clim, expected, rtol=0, atol=1e-5)
+            for bound, target in zip(caxis, clim):
+                if np.isfinite(bound):
+                    assert target == bound
+        assert first.images[0].colorbar is None
+        assert second.images[0].colorbar.ax is bar
+        limits = second.images[0].get_clim()
+        np.testing.assert_array_equal(bar.get_ylim(), limits)
+        np.testing.assert_allclose(bar.get_yticks(), np.linspace(*limits, 5))
+    finally:
+        plt.close(figure)
+
+
+def test_topography_infinite_color_limits_cover_all_study_measures():
+    study, alleeg, labels = _sample_topography_study()
+    study, alleeg = std_precomp(study, alleeg, "channels", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID)
+    calls = [
+        (std_specplot, {"topofreq": 10, "ylim": [-np.inf, np.inf]}),
+        (std_erspplot, {"topotime": 500, "topofreq": 8, "caxis": [-np.inf, np.inf]}),
+        (std_itcplot, {"topotime": 500, "topofreq": 8, "caxis": [-np.inf, np.inf]}),
+    ]
+    for plot, options in calls:
+        *_, figure = plot(study, alleeg, channels=labels, **options)
+        try:
+            figure.canvas.draw()
+            first, second, bar = figure.axes
+            for axis in (first, second):
+                grid = np.asarray(np.ma.compressed(axis.images[0].get_array()), dtype=float)
+                finite = grid[np.isfinite(grid)]
+                assert axis.images[0].get_clim() == (float(finite.min()), float(finite.max()))
+            assert second.images[0].colorbar.ax is bar
+            np.testing.assert_array_equal(bar.get_ylim(), second.images[0].get_clim())
+        finally:
+            plt.close(figure)
+
+
 def test_topography_rejects_color_limits_that_do_not_increase():
     study, alleeg, labels = _sample_topography_study()
     study, alleeg = std_precomp(study, alleeg, "channels", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID)
@@ -3499,14 +3553,17 @@ def test_topography_rejects_color_limits_that_do_not_increase():
         (std_erpplot, {**window, "caxis": 5}),
         (std_erpplot, {**window, "caxis": [-1, 0, 1]}),
         (std_erpplot, {**window, "caxis": [np.nan, 5]}),
-        (std_erpplot, {**window, "caxis": [-np.inf, 5]}),
+        (std_erpplot, {**window, "caxis": [np.inf, 5]}),
+        (std_erpplot, {**window, "caxis": [-7, -np.inf]}),
+        (std_erpplot, {**window, "caxis": [np.inf, np.inf]}),
+        (std_erpplot, {**window, "caxis": [-np.inf, -np.inf]}),
         (std_specplot, {"topofreq": 10, "ylim": [5, 5]}),
         (std_erspplot, {**grid, "ersplim": [3, -3]}),
         (std_itcplot, {**grid, "caxis": [0.5, -0.5]}),
     ]
     before = plt.get_fignums()
     for plot, options in cases:
-        with pytest.raises(ValueError, match="two finite increasing values"):
+        with pytest.raises(ValueError, match="scalp map color limits must be two increasing values"):
             plot(study, alleeg, channels=labels, **options)
     assert plt.get_fignums() == before
 

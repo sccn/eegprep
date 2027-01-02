@@ -390,8 +390,10 @@ For example, pass ``topotime=[100, 200]`` to ``std_erpplot`` with the channels
 you want to compare. To use the same scale across figures, set
 ``caxis=[-7, 14]`` in each call. This overrides the measure limits
 (``ylim`` for ERPs and spectra, ``ersplim`` for ERSP, or ``itclim`` for ITC).
-The limits must be two finite increasing values, or the function stops with an
-error. To hide the bar while keeping the shared scale, pass
+The limits must be two increasing values, or the function stops with an
+error. Passing ``-np.inf`` or ``np.inf`` for a bound lets each map choose that
+bound from its own smoothed map. Colors are then not comparable between maps,
+and the color bar describes the last map. To hide the bar, pass
 ``topoplotopt={"colorbar": "off"}``.
 
 For ITC scalp maps and time frequency plots, ``std_itcplot`` uses the last
