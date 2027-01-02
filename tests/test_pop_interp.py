@@ -255,3 +255,12 @@ def test_interpolation_without_a_located_source_is_refused(function, method, as_
 
     with pytest.raises(ValueError, match="no channel with a location is left to interpolate from"):
         function(eeg, request, method)
+
+
+def test_pop_interp_ica_history(caplog):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    out, com = pop_interp(eeg, [1], "spherical", return_com=True)
+    assert com == ""
+    assert out["icaweights"].size == 0
+    assert len(caplog.messages) == 1
+    assert "ICA decomposition removed" in caplog.messages[0]

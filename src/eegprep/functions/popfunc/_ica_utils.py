@@ -6,6 +6,58 @@ from eegprep.functions.miscfunc.misc import finite_matmul, finite_pinv
 from eegprep.functions.miscfunc.pinv import pinv
 
 
+_ICA_REJECTION_FIELDS = (
+    "icarejjp",
+    "icarejkurt",
+    "icarejmanual",
+    "icarejthresh",
+    "icarejconst",
+    "icarejfreq",
+    "icarejjpE",
+    "icarejkurtE",
+    "icarejmanualE",
+    "icarejthreshE",
+    "icarejconstE",
+    "icarejfreqE",
+)
+_ICA_STATS_FIELDS = (
+    "icajp",
+    "icajpE",
+    "icakurt",
+    "icakurtE",
+    "compenta",
+    "compentr",
+    "compkurta",
+    "compkurtr",
+    "compkurtdist",
+)
+
+
+def clear_ica(EEG: dict) -> None:
+    """Remove the decomposition and its component results in place."""
+    for key in ("icaweights", "icasphere", "icawinv", "icaact", "specicaact"):
+        EEG[key] = np.array([])
+    EEG["icachansind"] = np.array([], dtype=int)
+    if isinstance(EEG.get("chaninfo"), dict):
+        EEG["chaninfo"]["icachansind"] = EEG["icachansind"]
+    reject = EEG.get("reject")
+    if isinstance(reject, dict):
+        reject["gcompreject"] = np.array([])
+        for key in _ICA_REJECTION_FIELDS:
+            if key in reject:
+                reject[key] = np.array([])
+    stats = EEG.get("stats")
+    if isinstance(stats, dict):
+        for key in _ICA_STATS_FIELDS:
+            if key in stats:
+                stats[key] = np.array([])
+    if isinstance(EEG.get("etc"), dict):
+        EEG["etc"].pop("ic_classification", None)
+    dipfit = EEG.get("dipfit")
+    if isinstance(dipfit, dict) and "model" in dipfit:
+        dipfit["model"] = []
+
+
 def flatten_ica_data(data):
     """Flatten channel-major EEG data using EEGLAB/MATLAB epoch ordering."""
     array = np.asarray(data)

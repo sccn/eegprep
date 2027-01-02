@@ -448,3 +448,13 @@ def test_eeg_getdatact_reads_external_component_activity(tmp_path):
     eeg["filename"] = "external.set"
 
     np.testing.assert_array_equal(eeg_getdatact(eeg, component=[2]), activity[[1]])
+
+
+def test_getdatact_temporary_ica(caplog):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    before = deepcopy(eeg)
+    locations = [eeg["chanlocs"][0], dict(eeg["chanlocs"][2], labels="New")]
+    eeg_getdatact(eeg, interp=locations)
+    assert not caplog.messages
+    for key in ("data", "icaweights", "icasphere", "icawinv", "icachansind", "icaact"):
+        np.testing.assert_equal(eeg[key], before[key])

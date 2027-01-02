@@ -4,6 +4,8 @@ This module provides functions for interpolating bad channels in EEG data using 
 methods including spherical spline interpolation.
 """
 
+import logging
+
 import numpy as np
 from scipy.linalg import pinv
 from scipy.interpolate import griddata
@@ -11,6 +13,8 @@ from scipy.special import lpmv
 from copy import deepcopy
 
 from eegprep.functions.miscfunc.misc import finite_matmul
+from eegprep.functions.miscfunc.value_parsing import is_empty_value
+from eegprep.functions.popfunc._ica_utils import clear_ica
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.electrode_geometry import (
     validate_electrode_positions,
@@ -18,8 +22,15 @@ from eegprep.functions.sigprocfunc.electrode_geometry import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dtype='float64'):
     """Interpolate missing or bad EEG channels.
+
+    Changing samples of an ICA input removes the decomposition and its
+    component results with one warning. Subtract components before
+    interpolating, or compute ICA again afterward.
 
     Parameters
     ----------
@@ -230,6 +241,22 @@ def eeg_interp(EEG, bad_chans, method='spherical', t_range=None, params=None, dt
     else:
         # Original was 3D epoched data or needs to be 3D
         EEG['data'] = full.reshape(EEG['nbchan'], EEG['pnts'], EEG['trials'])
+    if not is_empty_value(EEG.get("icaweights")):
+        inputs = EEG.get("icachansind")
+        inputs = range(EEG["nbchan"]) if is_empty_value(inputs) else np.asarray(inputs).ravel()
+        changed = {
+            i
+            for i, original in zip(bad_idx, original_bad_data, strict=True)
+            if i in inputs and not np.array_equal(full[i], original)
+        }
+        if changed:
+            labels = " ".join(str(locs[i].get("labels") or i + 1) for i in sorted(changed))
+            clear_ica(EEG)
+            logger.warning(
+                "eeg_interp: ICA decomposition removed because interpolated channel(s) were used to compute it: %s. "
+                "Subtract components before interpolating, or compute the ICA again.",
+                labels,
+            )
     return EEG
 
 
@@ -409,6 +436,12 @@ def _handle_chanloc_interpolation(EEG, new_chanlocs):
         new_chanlocs = [by_label[label] for label in new_labels]
 
     overlap = current_set.intersection(new_set)
+
+    # Empty ICA indices mean all original channels, before any additions or reordering.
+    if not is_empty_value(EEG.get('icaweights')) and is_empty_value(EEG.get('icachansind')):
+        EEG['icachansind'] = np.arange(EEG['nbchan'])
+        if isinstance(EEG.get('chaninfo'), dict):
+            EEG['chaninfo']['icachansind'] = EEG['icachansind']
 
     # No overlap - append new channels
     if len(overlap) == 0:

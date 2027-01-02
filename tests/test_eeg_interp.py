@@ -4,7 +4,10 @@ import unittest
 import numpy as np
 import pytest
 
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.miscfunc.linspace import linspace
+from eegprep.functions.miscfunc.misc import finite_matmul
 from eegprep.functions.popfunc.eeg_interp import eeg_interp, spheric_spline, computeg
 from eegprep.functions.adminfunc.eeglabcompat import get_eeglab
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
@@ -777,3 +780,142 @@ class TestEegInterpChanlocs(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+_ICA_FIELDS = ("icaweights", "icasphere", "icawinv", "icaact", "specicaact")
+_REJECTIONS = [
+    f"icarej{name}{suffix}" for name in ("jp", "kurt", "manual", "thresh", "const", "freq") for suffix in ("", "E")
+]
+_STATS = ("icajp", "icajpE", "icakurt", "icakurtE", "compenta", "compentr", "compkurta", "compkurtr", "compkurtdist")
+
+
+def _comparable_fields(eeg):
+    # NumPy cannot compare object arrays of dictionaries containing empty arrays.
+    return {k: v.tolist() if isinstance(v, np.ndarray) and v.dtype == object else v for k, v in eeg.items()}
+
+
+@pytest.fixture
+def ica_recording():
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    eeg["reject"].update({key: np.ones(32) for key in _REJECTIONS})
+    eeg["reject"]["gcompreject"] = np.arange(32) < 2
+    eeg["reject"]["rejmanual"] = np.arange(80) == 2
+    eeg["stats"].update({key: np.ones(32) for key in _STATS})
+    eeg["stats"]["jp"] = np.arange(32)
+    eeg["etc"]["ic_classification"] = {"ICLabel": {"classifications": np.full((32, 7), 1 / 7)}}
+    eeg["etc"]["oldicaweights"] = eeg["icaweights"].copy()
+    eeg["specicaact"] = np.ones((32, 2))
+    eeg["dipfit"] = {"model": [{"rv": 0.1}] * 32, "chansel": np.arange(1, 33)}
+    return eeg
+
+
+@pytest.mark.parametrize(
+    "channels, options, labels",
+    [
+        ([1], {}, "FPz"),
+        (["FPz"], {}, "FPz"),
+        ([3, 11, 28], {}, "F3 T7 PO4"),
+        (["PO4", "T7", "F3"], {}, "F3 T7 PO4"),
+        ([1], {"method": "invdist"}, "FPz"),
+        ([1], {"method": "sphericalfast", "params": (0, 4, 7)}, "FPz"),
+        ([1], {"t_range": (0, 0.2)}, "FPz"),
+    ],
+)
+def test_replaced_ica_inputs(ica_recording, channels, options, labels, caplog, capsys):
+    eeg = ica_recording
+    before = copy.deepcopy(eeg)
+    reference = eeg_interp(dict(eeg, **{k: np.array([]) for k in (*_ICA_FIELDS, "icachansind")}), channels, **options)
+    assert not caplog.messages
+    out = eeg_interp(eeg, channels, **options)
+    assert caplog.messages == [
+        f"eeg_interp: ICA decomposition removed because interpolated channel(s) were used to compute it: {labels}. "
+        "Subtract components before interpolating, or compute the ICA again."
+    ]
+    np.testing.assert_equal(_comparable_fields(eeg), _comparable_fields(before))
+    np.testing.assert_array_equal(out["data"], reference["data"], strict=True)
+    for key in (*_ICA_FIELDS, "icachansind"):
+        assert out[key].size == 0
+    assert out["chaninfo"]["icachansind"].size == 0
+    for key in (*_REJECTIONS, "gcompreject"):
+        assert out["reject"][key].size == 0
+    for key in _STATS:
+        assert out["stats"][key].size == 0
+    assert "ic_classification" not in out["etc"]
+    assert out["dipfit"]["model"] == []
+    for field, key in (("reject", "rejmanual"), ("stats", "jp"), ("etc", "oldicaweights"), ("dipfit", "chansel")):
+        np.testing.assert_equal(out[field][key], before[field][key])
+    for key in ("chanlocs", "event", "history"):
+        np.testing.assert_equal(_comparable_fields(out)[key], _comparable_fields(before)[key])
+    caplog.clear()
+    capsys.readouterr()
+    eeg_checkset(out)
+    captured = capsys.readouterr()
+    assert "ica activ" not in (captured.out + captured.err + caplog.text).lower()
+
+
+def test_interpolated_ica_round_trip(ica_recording, tmp_path):
+    path = str(tmp_path / "interp.set")
+    pop_saveset(eeg_interp(ica_recording, [1]), path, savemode="onefile")
+    loaded = pop_loadset(path)
+    for key in (*_ICA_FIELDS, "icachansind"):
+        assert np.size(loaded[key]) == 0
+    assert np.size(loaded["reject"]["gcompreject"]) == 0
+
+
+@pytest.mark.parametrize("label", ["FPz", "PO4"])
+@pytest.mark.parametrize("implicit_inputs", [False, True])
+def test_restore_outside_ica(label, implicit_inputs, caplog):
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    reduced = pop_select(eeg, nochannel=[label])
+    if implicit_inputs:
+        reduced["icachansind"] = np.array([], dtype=int)
+        reduced["chaninfo"]["icachansind"] = reduced["icachansind"]
+    caplog.clear()
+    restored = eeg_interp(reduced, eeg["chanlocs"])
+    assert not caplog.messages
+    for key in _ICA_FIELDS:
+        np.testing.assert_equal(restored[key], reduced[key])
+    indices = restored["icachansind"]
+    np.testing.assert_array_equal(restored["chaninfo"]["icachansind"], indices)
+    assert [restored["chanlocs"][i]["labels"] for i in indices] == [c["labels"] for c in reduced["chanlocs"]]
+    weights = finite_matmul(reduced["icaweights"], reduced["icasphere"])
+    original = finite_matmul(weights, reduced["data"].reshape(31, -1))
+    assert np.isfinite(original).all()
+    np.testing.assert_array_equal(finite_matmul(weights, restored["data"][indices].reshape(31, -1)), original)
+
+
+@pytest.mark.parametrize("case", ["outside", "empty", "unlocated", "reverse", "no_samples"])
+def test_unchanged_ica_inputs(ica_recording, case, caplog):
+    eeg = ica_recording
+    if case == "outside":
+        eeg["icawinv"] = eeg["icawinv"][1:]
+        eeg["icaweights"] = np.linalg.pinv(eeg["icawinv"])
+        eeg["icasphere"] = np.eye(31)
+        eeg["icachansind"] = np.arange(1, 32)
+        eeg["icaact"] = np.array([])
+        eeg_checkset(eeg)
+    channels = {"empty": [], "unlocated": ["EOG1"], "reverse": list(reversed(eeg["chanlocs"]))}.get(case, [1])
+    caplog.clear()
+    out = eeg_interp(eeg, channels, t_range=(10, 11) if case == "no_samples" else None)
+    assert not caplog.messages
+    for key in (*_ICA_FIELDS, "reject", "stats", "etc"):
+        np.testing.assert_equal(out[key], eeg[key])
+    np.testing.assert_array_equal(out["data"][out["icachansind"]], eeg["data"][eeg["icachansind"]])
+    if case == "outside":
+        assert not np.array_equal(eeg["data"][0], out["data"][0])
+
+
+def test_implicit_ica_inputs(ica_recording, caplog):
+    ica_recording["icachansind"] = np.array([], dtype=int)
+    ica_recording["chanlocs"][0]["labels"] = ""
+    out = eeg_interp(ica_recording, [1])
+    assert out["icaweights"].size == 0
+    assert "compute it: 1." in caplog.messages[0]
+
+
+def test_partial_locations_replace_ica_input(ica_recording, caplog):
+    locations = ica_recording["chanlocs"]
+    out = eeg_interp(ica_recording, [locations[0], dict(locations[2], labels="New")])
+    changed = not np.array_equal(out["data"][0], ica_recording["data"][0])
+    assert (out["icaweights"].size == 0) == changed
+    assert len(caplog.messages) == int(changed)

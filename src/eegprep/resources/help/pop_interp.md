@@ -6,6 +6,8 @@ Usage:
 
 Calling `pop_interp(EEG)` opens the interactive channel interpolation dialog.
 
+If interpolation changes samples used to compute ICA, EEGPrep removes the decomposition and its component results. One warning lists the affected ICA channels. Restoring channels outside the ICA keeps it intact. Compute ICA and subtract unwanted components before interpolating, or compute ICA again afterward. The matching EEGLAB change is tracked in [issue 1476](https://github.com/sccn/eeglab/issues/1476).
+
 Inputs:
 
 - `EEG`: input EEG dataset.
