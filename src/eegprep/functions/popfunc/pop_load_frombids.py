@@ -37,6 +37,18 @@ logger = logging.getLogger(__name__)
 event_type_columns = ['value', 'trial_type', 'type', 'event_type', 'HED', 'code']
 
 
+def _label_column_as_trial_type(events):
+    for name in ("trial_type", "type"):
+        matches = [column for column in events.columns if column.lower() == name]
+        if matches:
+            source = name if name in matches else matches[0]
+            # A spare type field would overwrite the selected labels when extra fields are added.
+            if source != "type":
+                events = events.drop(columns="type", errors="ignore")
+            return events.rename(columns={source: "trial_type"})
+    return events
+
+
 def _event_type_text(value: Any) -> Any:
     if value is None:
         return ""
@@ -121,7 +133,9 @@ def pop_load_frombids(
           EEG file.
     eventtype : str or None
         Optionally the column name in the BIDS events file to use for event
-        types; if not set, will be inferred heuristically.
+        types. With ``eventtype="trial_type"``, each file uses ``trial_type``
+        first, then ``type`` if absent, ignoring header case. If no column
+        is specified, the importer infers it.
     infer_locations : bool or str or None
         Whether to infer channel locations if necessary from the
         channel labels (if 10-20 labeling system).
@@ -205,7 +219,9 @@ def pop_load_frombids(
         layout: bids.BIDSLayout = layout_for_fpath(filename)
         metadata = metadata_for_bids_file(layout, filename, include_entities=True)
 
-        EEG['subject'] = metadata.get('subject', '')
+        # pop_importbids.m:735 stores the participants.tsv text, which has the sub- prefix.
+        subject = metadata.get('subject')
+        EEG['subject'] = f'sub-{subject}' if subject else ''
         if EEG['ref'] == 'unknown':
             EEG['ref'] = metadata.get('EEGReference', 'unknown')
         EEG['etc']['BIDS'] = metadata
@@ -447,6 +463,8 @@ def pop_load_frombids(
                 report['EventsFrom'] = os.path.relpath(fo.path, root)
                 # Parsing onset text directly avoids rounding below a sample boundary before epoching.
                 events = read_bids_table(fo.path, dtype={'onset': str})
+                if eventtype == 'trial_type':
+                    events = _label_column_as_trial_type(events)
 
                 try:
                     # opportunistically look for the 'sample' column, which may be present in some files
@@ -512,11 +530,10 @@ def pop_load_frombids(
                             import pandas as pd
 
                             # A string converter alone still loses literal n/a in pandas 3.
-                            # Read by position: a type column renamed above has another name in the file.
-                            column = events.columns.get_loc(candidate_column)
-                            text = StringIO(read_bids_text(fo.path))
-                            raw = pd.read_csv(text, sep="\t", usecols=[column], na_filter=False).iloc[types.index, 0]
-                            ev_types = np.where(raw == 'n/a', 'n/a', ev_types)
+                            raw = pd.read_csv(StringIO(read_bids_text(fo.path)), sep="\t", na_filter=False)
+                            if eventtype == 'trial_type':
+                                raw = _label_column_as_trial_type(raw)
+                            ev_types = np.where(raw[candidate_column].loc[types.index] == 'n/a', 'n/a', ev_types)
                         report['EventSourceColumn'] = candidate_column
                         EEG['etc']['event_column'] = candidate_column
                         used_columns.append(candidate_column)

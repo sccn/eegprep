@@ -19,11 +19,13 @@ def newtimefbaseln(
     commonbase: str = "off",
     singletrials: str = "on",
     trialbase: str = "off",
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | tuple[list[np.ndarray], np.ndarray, list[np.ndarray]]:
     """Apply EEGLAB average baseline correction to absolute power.
 
     Args:
-        power: Power array, usually ``freqs x times x trials``.
+        power: Power array, usually ``freqs x times x trials``, or a list of
+            condition arrays. With ``singletrials="off"``, align subjects in
+            the same order before sharing a baseline.
         timesout: Time values in milliseconds.
         baseline: Scalar threshold, ``[min, max]`` interval, or NaN to disable.
         powbase: Optional externally supplied baseline spectrum.
@@ -34,8 +36,15 @@ def newtimefbaseln(
 
     Returns:
         ``(corrected_power, baseline_indices, baseline_values)``.
+        For a list of arrays, corrected power and plotting baselines are
+        lists in condition order. The zero-based indices are shared.
     """
-    powers = [np.asarray(power, dtype=float).copy()]
+    conditions = (
+        isinstance(power, list)
+        and len(power) > 0
+        and all(isinstance(item, np.ndarray) and item.ndim >= 2 for item in power)
+    )
+    powers = [np.array(item, dtype=float, copy=True) for item in (power if conditions else [power])]
     corrected, baseln, bases = _newtimefbaseln_list(
         powers,
         timesout,
@@ -46,6 +55,8 @@ def newtimefbaseln(
         singletrials=singletrials,
         trialbase=trialbase,
     )
+    if conditions:
+        return corrected, baseln, bases
     return corrected[0], baseln, bases[0]
 
 
@@ -68,14 +79,27 @@ def _newtimefbaseln_list(
         baselines.append(mean)
         stds.append(std)
 
+    baseline_values = np.asarray(baseline, dtype=float).reshape(-1)
+    disabled = baseline_values.size and np.isnan(baseline_values[0])
     if str(commonbase).lower() == "on" and baselines:
+        if (
+            str(singletrials).lower() == "off"
+            and not disabled
+            and _powbase_array(powbase) is None
+            and str(trialbase).lower() != "on"
+            and any(base.shape != baselines[0].shape for base in baselines)
+        ):
+            axis = max(3, max(base.ndim for base in baselines)) - 1
+            counts = " ".join(str(base.shape[axis] if axis < base.ndim else 1) for base in baselines)
+            raise ValueError(
+                "newtimefbaseln:SubjectCount: Common baseline requires matching dimensions "
+                f"and subject counts in all conditions. Counts were [{counts}]."
+            )
         common_mean = sum(baselines) / len(baselines)
         common_std = sum(stds) / len(stds)
         baselines = [common_mean for _ in baselines]
         stds = [common_std for _ in stds]
 
-    baseline_values = np.asarray(baseline, dtype=float).reshape(-1)
-    disabled = baseline_values.size and np.isnan(baseline_values[0])
     normalize = str(basenorm).lower() == "on"
     corrected: list[np.ndarray] = []
     for values, mean, std in zip(powers, baselines, stds):

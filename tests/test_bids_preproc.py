@@ -18,6 +18,8 @@ import numpy as np
 import pytest
 from scipy.io import loadmat, savemat
 
+import eegprep
+from eegprep.functions.popfunc.eeg_runica import eeg_runica
 from eegprep.functions.popfunc.pop_load_frombids import pop_load_frombids
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
@@ -280,7 +282,7 @@ def test_iclabel_stage_removes_flagged_components_without_dialog(tmp_path, monke
     def dialog_opened(*args, **kwargs):
         raise AssertionError("pop_subcomp opened a dialog")
 
-    monkeypatch.setattr(importlib.import_module("eegprep.functions.guifunc.questdlg2"), "questdlg2", dialog_opened)
+    monkeypatch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_subcomp"), "questdlg2", dialog_opened)
     monkeypatch.setattr(importlib.import_module("eegprep.functions.popfunc.pop_subcomp"), "inputgui", dialog_opened)
 
     (tmp_path / "dataset_description.json").write_text(json.dumps({"Name": "t", "BIDSVersion": "1.9.0"}))
@@ -1641,6 +1643,86 @@ def test_report_relpath_is_relative_to_dataset_root(bids_recording, given):
     report = ds / "derivatives" / "eegprep" / "sub-01" / "eeg" / "sub-01_task-rest_desc-report_eeg.json"
     input_file = json.loads(report.read_text(encoding="utf-8"))["Import"]["InputFile"]
     assert input_file["Relpath"] == "sub-01/eeg/sub-01_task-rest_eeg.set"
+
+
+@pytest.mark.parametrize("use_hashes", [False, True])
+def test_rerun_with_saved_iclabel_file_skips_ica(bids_recording, monkeypatch, use_hashes):
+    pytest.importorskip("onnxruntime")
+    ds, recording = bids_recording
+    out = ds / "derivatives" / "eegprep"
+    opts = dict(
+        OutputDir=str(out),
+        NumJobs=1,
+        UseHashes=use_hashes,
+        WithICLabel=True,
+        Highpass="off",
+        FlatlineCriterion="off",
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+        CommonAverageReference=False,
+        ReturnData=True,
+    )
+    ica_runs = []
+
+    def counted_runica(*args, **kwargs):
+        ica_runs.append(1)
+        return eeg_runica(*args, **kwargs)
+
+    monkeypatch.setattr(eegprep, "eeg_runica", counted_runica)
+
+    assert bids_preproc(str(recording), **opts) is not None
+    assert len(ica_runs) == 1
+    (stored,) = out.rglob("*_desc-iclabel*_eeg.set")
+    written = stored.stat().st_mtime_ns
+    first_reports = set(out.rglob("*_desc-report*_eeg.json")) if use_hashes else set()
+
+    epoched = bids_preproc(str(recording), EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **opts)
+
+    assert epoched["trials"] > 1
+    assert epoched["icaweights"].shape == pop_loadset(str(stored))["icaweights"].shape
+    assert stored.stat().st_mtime_ns == written
+    assert not list(out.rglob("*_desc-picard*"))
+    (report,) = set(out.rglob("*_desc-report*_eeg.json")) - first_reports
+    assert json.loads(report.read_text(encoding="utf-8"))["ICA"] == {"Type": "RUNICA", "Applied": True}
+    assert len(ica_runs) == 1
+
+
+@pytest.mark.parametrize("with_report", [True, False])
+def test_rerun_keeps_ica_type_of_file_without_step_record(bids_recording, with_report):
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("picard")
+    ds, recording = bids_recording
+    pop_saveset(pop_select(pop_loadset(str(recording)), point=[1, 4000]), str(recording))
+    out = ds / "derivatives" / "eegprep"
+    opts = dict(
+        OutputDir=str(out),
+        NumJobs=1,
+        WithReport=with_report,
+        WithICLabel=True,
+        ChannelCriterion="off",
+        LineNoiseCriterion="off",
+        BurstCriterion="off",
+        WindowCriterion="off",
+    )
+    bids_preproc(str(recording), ICAAlgorithm="picard", **opts)
+    for path in [*out.rglob("*_desc-cleaned*_eeg.set"), *out.rglob("*_desc-iclabel*_eeg.set")]:
+        eeg = pop_loadset(str(path))
+        del eeg["etc"]["bids_preproc_steps"]  # EEGPrep 0.6.0 saved no step record
+        pop_saveset(eeg, str(path))
+
+    bids_preproc(str(recording), ICAAlgorithm="runica", EpochEvents=["square"], EpochLimits=[-0.2, 0.5], **opts)
+
+    expected = {"Type": "PICARD"}
+    reports = set(out.rglob("*_desc-report*_eeg.json"))
+    (sidecar,) = set(out.rglob("*_eeg.json")) - reports
+    sidecar_data = json.loads(sidecar.read_text(encoding="utf-8"))
+    assert sidecar_data["RecordingType"] == "epoched"  # the second run finished
+    assert sidecar_data["SoftwareFilters"]["eeg_runica"] == expected
+    assert len(reports) == with_report
+    for report in reports:
+        assert json.loads(report.read_text(encoding="utf-8"))["ICA"] == {**expected, "Applied": True}
 
 
 def test_only_modalities_string_matches_list(bids_recording):
