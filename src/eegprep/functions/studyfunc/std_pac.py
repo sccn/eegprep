@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import json
-from pathlib import Path
+import logging
 from typing import Any
 
 import numpy as np
@@ -30,8 +30,10 @@ from eegprep.functions.studyfunc._study_utils import (
     range_mask,
 )
 from eegprep.functions.studyfunc.std_checkset import std_checkset
-from eegprep.functions.studyfunc.std_savedat import std_savedat
+from eegprep.functions.studyfunc._pac_file import pac_file_path, save_pac_file
 from eegprep.functions.timefreqfunc.pac import pac
+
+logger = logging.getLogger(__name__)
 
 PAC_FIELDS = ("pacdata", "pactimes", "pacfreqs", "pacphasefreqs", "pacchannels2")
 
@@ -122,7 +124,7 @@ def std_pac(
             pac_options=options,
         )
 
-    pacdata, times, pacfreqs, parameters = _std_pac_dataset(
+    pacdata, times, pacfreqs, parameters, saved = _std_pac_dataset(
         EEG_or_STUDY,
         components1=components1,
         components2=components2,
@@ -140,11 +142,13 @@ def std_pac(
         freqscale=freqscale,
         pac_options=options,
     )
-    if outputfile:
-        std_savedat(
-            Path(outputfile),
-            {"pacdata": pacdata, "pactimes": times, "pacfreqs": pacfreqs, "parameters": parameters},
-        )
+    if not is_on(getparams):
+        if saved["kind"] is None:
+            logger.warning("Cannot save PAC for mixed channel and component pairs")
+        elif (path := pac_file_path(EEG_or_STUDY, outputfile, saved["kind"])) is None:
+            logger.warning("Cannot save PAC without a dataset filename or outputfile")
+        else:
+            save_pac_file(path, EEG_or_STUDY, saved, parameters)
     command = _dataset_history_command(
         components1=components1,
         components2=components2,
@@ -245,7 +249,7 @@ def _std_pac_study(
         for eeg, lookup in zip(datasets, lookups, strict=True):
             dataset_pairs = []
             for phase_key in phase_keys:
-                pacdata, times, pacfreqs, _parameters_dict = _std_pac_dataset(
+                pacdata, times, pacfreqs, _, _ = _std_pac_dataset(
                     eeg,
                     components1=None,
                     components2=None,
@@ -340,23 +344,25 @@ def _std_pac_dataset(
     rmcomps: Any,
     freqscale: str,
     pac_options: dict[str, Any],
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any], dict[str, Any]]:
     if interp not in (None, "", [], ()):
         raise NotImplementedError("std_pac does not silently interpolate channels; run pop_interp/std_interp first")
     if rmcomps not in (None, "", [], ()):
         raise NotImplementedError("std_pac does not silently remove ICA components")
     params = _parameters(EEG, freqs, cycles, freqphase, cyclephase, padratio, freqscale, pac_options)
-    amp_sources, _amp_ids = _source_data(EEG, channels1, components1, default="amplitude")
-    phase_sources, _phase_ids = _source_data(EEG, channels2, components2, default="phase")
+    amp_sources, amp_ids, amp_kind = _source_data(EEG, channels1, components1, default="amplitude")
+    phase_sources, phase_ids, phase_kind = _source_data(EEG, channels2, components2, default="phase")
     phase_freqs = numeric_vector(params["freqphase"], dtype=float)
     if phase_freqs.size != 1:
         raise ValueError("std_pac requires one freqphase value; use pac() directly for phase-frequency grids")
     pair_values = []
     times = None
     pacfreqs = None
-    for amp_signal in amp_sources:
+    pairs = {}
+    saved = {"kind": amp_kind if amp_kind == phase_kind else None, "ids1": amp_ids, "ids2": phase_ids, "pairs": pairs}
+    for i, amp_signal in zip(amp_ids, amp_sources, strict=True):
         phase_values = []
-        for phase_signal in phase_sources:
+        for j, phase_signal in zip(phase_ids, phase_sources, strict=True):
             result = pac(
                 amp_signal,
                 phase_signal,
@@ -370,7 +376,10 @@ def _std_pac_dataset(
                 tlimits=_eeg_tlimits(EEG),
                 **pac_options,
             )
-            values = np.abs(np.squeeze(result.pac, axis=1))
+            pairs[i, j] = np.squeeze(result.pac, axis=1)
+            saved["times"] = result.times
+            saved["freqs"] = result.freqs1
+            values = np.abs(pairs[i, j])
             values, result_times, result_freqs = _apply_ranges(
                 values, result.times, result.freqs1, timerange, freqrange
             )
@@ -383,28 +392,29 @@ def _std_pac_dataset(
         np.asarray(times, dtype=float),
         np.asarray(pacfreqs, dtype=float),
         params,
+        saved,
     )
 
 
 def _source_data(
     EEG: dict[str, Any], channels: Any, components: Any, *, default: str
-) -> tuple[list[np.ndarray], list[int]]:
+) -> tuple[list[np.ndarray], list[int], str]:
     if channels is not None and components is not None:
         raise ValueError("std_pac cannot mix channel and component selectors for one input side")
     if components is not None:
         activations = component_activations(EEG)
         indices = _component_indices(components, activations.shape[0])
-        return [activations[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
+        return [activations[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist(), "comp"
     labels = channel_labels(EEG)
     if channels is None and _has_ica(EEG):
         activations = component_activations(EEG)
         indices = np.arange(activations.shape[0], dtype=int)
-        return [activations[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
+        return [activations[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist(), "comp"
     if channels is None and default == "phase":
         channels = "channels"
     indices = _channel_indices(channels, labels)
     data = eeg_epoch_data(EEG)
-    return [data[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist()
+    return [data[int(index), :, :] for index in indices], (indices + 1).astype(int).tolist(), "chan"
 
 
 def _has_ica(EEG: dict[str, Any]) -> bool:

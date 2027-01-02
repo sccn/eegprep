@@ -8,6 +8,18 @@ amplitude-frequency values, and the parameter contract. For a STUDY, it stores
 `pacdata`, `pactimes`, `pacfreqs`, and `pacchannels2` under `STUDY.changrp` so
 `std_readpac` and `std_pacplot` can read the cache.
 
+For a single dataset named `S1.set`, `std_pac` writes `S1.datpac` for
+channel pairs or `S1.icapac` for component pairs beside the dataset.
+Use `outputfile` to supply a path without the extension. If neither name
+is set, the function returns the result without writing a file.
+
+With `getparams="on"`, the call leaves existing files untouched and writes
+no new file. Otherwise, each save replaces the file with the requested pairs.
+The file keeps the full time and frequency grid, including complex values
+for methods that produce them. Only the returned values are limited by
+`timerange` and `freqrange`. EEGLAB can reuse the file when the options
+and input signals match. EEGPrep recomputes the result on each single dataset call.
+
 On a STUDY, amplitude and phase channels are matched across datasets by label.
 Numeric channel selections start at 1 in the merged montage from
 `eeg_mergelocs`. If a selected channel is missing from any dataset, or if a

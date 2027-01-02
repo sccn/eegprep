@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 import numpy as np
 import pytest
+from scipy.io import loadmat, whosmat
 
 import eegprep
 from eegprep.functions.adminfunc.pop_delset import pop_delset
@@ -22,6 +23,7 @@ from eegprep.functions.studyfunc.pop_loadstudy import pop_loadstudy
 from eegprep.functions.studyfunc.pop_savestudy import pop_savestudy
 from eegprep.functions.studyfunc.pop_study import pop_study
 from eegprep.functions.studyfunc.std_checkset import std_checkset
+from eegprep.functions.studyfunc.std_datasum import std_datasum
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_pacplot import std_pacplot
 from eegprep.functions.studyfunc.std_precomp import std_precomp
@@ -71,8 +73,9 @@ def test_pac_computes_frequency_pair_grid_for_epoched_data():
     assert eegprep.pac is pac
 
 
-def test_std_pac_rejects_two_shared_times(epochs):
+def test_std_pac_rejects_two_shared_times(epochs, tmp_path):
     eeg = pop_select(epochs, trial=list(range(1, 21)), point=[101, 165])
+    eeg["filepath"] = str(tmp_path)
     with pytest.raises(ValueError, match="^Less than 10 common data points$"):
         std_pac(eeg, channels1=[1], channels2=[2], freqs=[20, 40], freqphase=[10], nfreqs=4, ntimesout=8)
 
@@ -119,8 +122,87 @@ def test_pac_intersection_matches_explicit_shared_times(epochs, n, count):
         np.testing.assert_array_equal(getattr(result, field), getattr(shared, field), err_msg=field)
 
 
-def test_std_pac_computes_study_cache_and_std_pacplot_reads_it():
+_FILE_OPTIONS = dict(freqs=[20, 40], freqphase=10, nfreqs=4, timesout=list(range(-200, 1001, 50)))
+
+
+def test_std_datasum_matches_matlab():
+    assert std_datasum(np.arange(1, 8, dtype=np.float32).reshape(1, 7, 1)) == "28-9010175-16227743"
+    assert std_datasum(np.frombuffer(b"abc", dtype=np.uint8)) == "3-63757658-22025192"
+    assert std_datasum(np.array([])) == "0-0-0"
+
+
+def test_std_pac_files(tmp_path):
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)))
+    eeg.update(filename="S1.set", filepath=str(tmp_path))
+    options = dict(channels1=["FPz"], channels2=["EOG1"], **_FILE_OPTIONS)
+    std_pac(eeg, **options)
+    _, times, _, _ = std_pac(eeg, outputfile=str(tmp_path / "custom"), timerange=[0, 500], **options)
+    assert times.size < 25
+    assert not (tmp_path / "custom").exists()
+    for name in ("S1.datpac", "custom.datpac"):
+        path = tmp_path / name
+        fields = whosmat(path)
+        assert ("interp", (0, 0), "struct") in fields
+        assert ("rmcomps", (0, 0), "double") in fields
+        data = loadmat(path, struct_as_record=False)
+        pair = data["chan1_2_pac"]
+        assert pair.shape == (4, 25) and pair.dtype == np.complex64
+        assert np.any(pair.imag)
+        assert data["times"].size == 25
+        assert data["freqs"].size == 4
+        assert data["datatype"].item() == "PAC"
+        assert data["parameters"].shape == (1, 16)
+        assert data["parameters"][0, 0].item() == "wavelet"
+        inputs = data["pacinput"].item()
+        np.testing.assert_array_equal(inputs.dims, [[384, 20, 128, -1, 1.9921875]])
+        np.testing.assert_array_equal(inputs.rows, [[1, 2]])
+        assert [s.item() for s in inputs.sums.flat] == ["30720-10838393-64207920", "30720-41943980-37453262"]
+
+    std_pac(eeg, components1=[1], components2=[2], **_FILE_OPTIONS)
+    components = loadmat(tmp_path / "S1.icapac")
+    assert "comp1_2_pac" in components
+    assert not {"rmcomps", "interp", "chanlabels1", "chanlabels2"}.intersection(components)
+
+
+@pytest.mark.parametrize("option", ["subwin", "winsize"])
+def test_std_pac_saves_none_as_matlab_empty(epochs, tmp_path, option):
+    eeg = pop_select(epochs, trial=list(range(1, 21)))
+    eeg.update(filename="S1.set", filepath=str(tmp_path))
+    std_pac(eeg, channels1=[1], channels2=[2], **_FILE_OPTIONS, **{option: None})
+
+    data = loadmat(tmp_path / "S1.datpac")
+    params = data["parameters"][0]
+    assert params[-4].item() == option
+    assert params[-3].shape == (0, 0)
+    assert params[-3].dtype == np.float64
+    assert data["chan1_2_pac"].shape == (4, 25)
+
+
+def test_std_pac_getparams_preserves_file(epochs, tmp_path):
+    eeg = pop_select(epochs, trial=list(range(1, 21)))
+    eeg.update(filename="S1.set", filepath=str(tmp_path))
+    path = tmp_path / "S1.datpac"
+    std_pac(eeg, channels1=[1, 3], channels2=[2], **_FILE_OPTIONS)
+    before = path.read_bytes()
+
+    std_pac(eeg, channels1=[1], channels2=[2], getparams="on", **_FILE_OPTIONS)
+    assert path.read_bytes() == before
+    std_pac(eeg, channels1=[1], channels2=[2], getparams="on", outputfile=str(tmp_path / "new"), **_FILE_OPTIONS)
+    assert not (tmp_path / "new.datpac").exists()
+
+
+def test_std_pac_without_filename(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=list(range(1, 21)))
+    eeg.update(filename="", filepath="")
+    values, *_ = std_pac(eeg, channels1=[1], channels2=[2], **_FILE_OPTIONS)
+    assert values.shape == (1, 1, 4, 25)
+    assert not list(tmp_path.iterdir())
+
+
+def test_std_pac_computes_study_cache_and_std_pacplot_reads_it(tmp_path):
     study, alleeg = _study_pair()
+    alleeg[0]["filepath"] = str(tmp_path)
 
     pacdata, times, freqs, params, dataset_command = std_pac(
         alleeg[0],
@@ -387,7 +469,7 @@ def _reorder_channels(eeg: dict, labels: list[str]) -> dict:
 
 
 @pytest.mark.parametrize("reverse_datasets", [False, True])
-def test_std_pac_matches_channels_by_label_when_montage_order_differs(reverse_datasets):
+def test_std_pac_matches_channels_by_label_when_montage_order_differs(reverse_datasets, tmp_path):
     eeg = pop_loadset(str(_SAMPLE_EPOCHS))
     first = _reorder_channels(
         pop_select(eeg, trial=list(range(1, 21))),
@@ -410,6 +492,7 @@ def test_std_pac_matches_channels_by_label_when_montage_order_differs(reverse_da
     read_back = np.abs(std_readpac(study, alleeg, channels=["Cz"])[1][0])
     np.testing.assert_array_equal(read_back, stored)
     for row_index, dataset in enumerate(datasets):
+        dataset["filepath"] = str(tmp_path)
         alone, _, _, _ = std_pac(dataset, channels1=["Cz"], **options)
         np.testing.assert_allclose(stored[row_index], np.abs(np.squeeze(alone, axis=0)))
 

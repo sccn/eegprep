@@ -790,6 +790,18 @@ EEGPrep-owned ``pacdata``, ``pactimes``, and ``pacfreqs`` caches on
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.
 
+For a single dataset named ``S1.set``, ``std_pac`` writes ``S1.datpac`` for
+channel pairs or ``S1.icapac`` for component pairs beside the dataset.
+Use ``outputfile`` to supply a path without the extension. If neither name
+is set, the function returns the result without writing a file.
+
+With ``getparams="on"``, the call leaves existing files untouched and writes
+no new file. Otherwise, each save replaces the file with the requested pairs.
+The file keeps the full time and frequency grid, including complex values
+for methods that produce them. Only the returned values are limited by
+``timerange`` and ``freqrange``. EEGLAB can reuse the file when the options
+and input signals match. EEGPrep recomputes the result on each single dataset call.
+
 On a STUDY, ``std_pac`` matches amplitude and phase channels across datasets
 by label. Numeric channel selections start at 1 in the merged montage from
 ``eeg_mergelocs``. If a selected channel is missing from any dataset, or if a
@@ -804,7 +816,7 @@ can be shorter. To request a common grid, pass times in milliseconds that
 both wavelets can use, for example ``timesout=[8, 16, 24, 32, 40]``.
 A later ``timerange`` selection can contain fewer than 10 points.
 
-A second ``std_pac`` call reuses the stored PAC of a channel only when it was
+In a STUDY, a second ``std_pac`` call reuses the stored PAC of a channel only when it was
 computed from the same datasets in the same order. After you remove, replace,
 or reorder datasets, it computes the PAC again and drops the old PAC of the
 other channels. ``std_readpac`` and ``std_pacplot`` raise an error for a stored
@@ -819,8 +831,7 @@ requested channels again, and the other channels keep their own PAC.
 with different options, while each channel can still be read on its own. A PAC
 stored before this check is computed once more. Run ``std_pac`` again on a
 STUDY saved earlier with PAC from differing montages, because ``std_readpac``
-returns the old rows until ``std_pac`` updates them. EEGLAB reuses its PAC
-file whatever the options and prints a message.
+returns the old rows until ``std_pac`` updates them.
 
 For surrogate tests, ``pac_cont`` and ``stat_surrogate_pvals`` count the observed
 statistic as one draw. Each tail has probability ``(count + 1) / (n + 1)``,

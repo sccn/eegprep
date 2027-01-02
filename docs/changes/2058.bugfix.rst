@@ -1,0 +1,1 @@
+Single dataset calls to ``std_pac`` now write reusable EEGLAB PAC files beside the dataset or at the requested output path with the appropriate extension.
