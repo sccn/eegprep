@@ -30,6 +30,35 @@ import importlib
 eeg_checkset_module = importlib.import_module('eegprep.functions.adminfunc.eeg_checkset')
 
 
+@pytest.mark.parametrize("filename", ["eeglab_data.set", "eeglab_data_hdf5.set"])
+def test_refloc_history_matches_eeglab_sample_fields(filename):
+    eeg = pop_loadset(os.path.join("sample_data", filename))
+    eeg["chaninfo"]["nodatchans"] = []
+    rereferenced = pop_reref(eeg, 1)
+    refloc = rereferenced["chaninfo"]["nodatchans"][0]
+
+    restored, com = pop_reref(rereferenced, [], refloc=refloc, return_com=True)
+
+    fields = (
+        "'theta',0",
+        "'radius',0.50669",
+        "'labels',{'FPz'}",
+        "'sph_theta',0",
+        "'sph_phi',-1.2042",
+        "'X',0.99978",
+        "'Y',0",
+        "'Z',-0.021016",
+        "'sph_radius',[]",
+        "'type',{''}",
+        "'ref',{'FPz'}",
+    )
+    actual_fields = com.split("struct(", 1)[1].removesuffix("));")
+    for field in fields:
+        assert f",{field}," in f",{actual_fields},"
+    restored_ref = next(loc for loc in restored["chanlocs"] if loc["labels"] == "FPz")
+    assert restored_ref["X"] == refloc["X"]
+
+
 @eeglab_test("unittesting_popfunc/pop_reref/popfunc_pop_reref_wrapperTest.m", "test_pass_bugzilla_270")
 def test_reference_pop_reref_original_bugzilla_270_input(eeglab_backend):
     eeg = eeglab_backend("eeg_emptyset")
@@ -722,6 +751,13 @@ class TestPopReref(DebuggableTestCase):
         _out, com = pop_reref(EEG, ref=[1], exclude=[4], return_com=True)
 
         self.assertEqual(com, "EEG = pop_reref( EEG, [1], 'exclude', [4]);")
+
+    def test_history_command_formats_fractional_huber_like_eeglab(self):
+        EEG = self.create_simple_eeg(nbchan=4, pnts=20)
+
+        _out, com = pop_reref(EEG, [], huber=0.123456, return_com=True)
+
+        self.assertEqual(com, "EEG = pop_reref( EEG, [], 'huber', 0.12346);")
 
     def test_history_command_formats_refloc_struct_like_eeglab(self):
         EEG = self.create_simple_eeg(nbchan=2, pnts=20)

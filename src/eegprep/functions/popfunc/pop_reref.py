@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
 from eegprep.functions.adminfunc.storage import mapped_output_like
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.spec import CallbackSpec, ControlSpec, DialogSpec
@@ -813,8 +813,8 @@ def _format_history_struct(values: list[dict[str, Any]]) -> str:
 
     parts = []
     for field in fields:
-        contents = [loc.get(field, []) for loc in values]
-        if len(contents) == 1 and _is_number_or_empty(contents[0]):
+        contents = ["" if _is_empty_text_array(item) else item for item in (loc.get(field, []) for loc in values)]
+        if len(contents) == 1 and not isinstance(contents[0], str) and _is_number_or_empty(contents[0]):
             parts.append(f"'{field}',{_format_reref_history_value(contents[0])}")
         elif len(contents) == 1 and isinstance(contents[0], np.ndarray) and contents[0].size == 0:
             parts.append(f"'{field}',[]")
@@ -826,9 +826,11 @@ def _format_history_struct(values: list[dict[str, Any]]) -> str:
 def _format_history_number(value: Any) -> str:
     if isinstance(value, (np.integer, np.floating)):
         value = value.item()
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return str(value)
+    return _matlab_num2str(value) if isinstance(value, float) else str(value)
+
+
+def _is_empty_text_array(value: Any) -> bool:
+    return isinstance(value, np.ndarray) and value.size == 0 and value.dtype.kind in "US"
 
 
 def _is_channel_number(value: Any) -> bool:
