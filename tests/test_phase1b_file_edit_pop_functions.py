@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from eegprep.functions.adminfunc.console import _console_python_command
+from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.storage import OffloadedData, eeg_data_shape
 from eegprep.functions.guifunc.file_dialogs import native_file_dialog_override
@@ -1646,7 +1647,7 @@ def test_chanedit_read_locations_format_and_cancel(tmp_path, filename, selection
         expected.append("chanedit_load")
     assert seen == expected
     if selection is None:
-        np.testing.assert_array_equal(out["chanlocs"], _eeg()["chanlocs"])
+        np.testing.assert_array_equal(out["chanlocs"], eeg_checkset(_eeg())["chanlocs"])
         assert "'load'" not in command
         return
     assert [loc["labels"] for loc in out["chanlocs"]] == ["Fz", "Pz"]

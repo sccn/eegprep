@@ -513,15 +513,32 @@ def _normalize_optional_fields(EEG):
 
 
 def _set_ref_from_first_channel(EEG) -> None:
-    """Follow the first channel's reference (eeg_checkset.m:1103-1126)."""
+    """Normalize dataset and channel references (eeg_checkset.m:1103-1131)."""
     channels = struct_records(EEG['chanlocs'])
     if not channels:
         return
     if isinstance(EEG.get('ref'), str) and EEG['ref'] == 'averef':
         EEG['ref'] = 'average'
+    # EEGLAB chooses the fallback before the first channel can override EEG.ref.
+    fallback = 'average' if isinstance(EEG.get('ref'), str) and EEG['ref'] == 'average' else ''
+    missing = not any('ref' in channel for channel in channels)
+    if missing:
+        channels[0] = dict(channels[0], ref=fallback)
     ref = channels[0].get('ref')
     if not (_array_is_empty(ref) or (isinstance(ref, str) and ref == '')):
         EEG['ref'] = ref
+
+    nontext = []
+    for index, channel in enumerate(channels):
+        value = channel.get('ref')
+        if isinstance(value, str) or (isinstance(value, np.ndarray) and value.dtype.kind in 'SU'):
+            fallback = ''
+        else:
+            nontext.append(index)
+    for index in nontext:
+        channels[index] = dict(channels[index], ref=fallback)
+    if missing or nontext:
+        EEG['chanlocs'] = np.asarray(channels, dtype=object)
 
 
 def _refresh_icaact(EEG) -> None:

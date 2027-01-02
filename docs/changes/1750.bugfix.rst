@@ -1,0 +1,3 @@
+``eeg_checkset`` now fills missing channel references and replaces nontext
+values as EEGLAB does. It preserves the dataset reference selected from
+the first channel before replacing a numeric channel reference.
