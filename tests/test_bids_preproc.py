@@ -7,6 +7,7 @@ import importlib
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -226,6 +227,89 @@ def test_rerun_restores_missing_iclabel_samples(tmp_path):
     assert not list(derivatives.rglob("*desc-picard*"))
     assert samples.is_file()
     assert eeg["icaweights"].shape == first["icaweights"].shape
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("final_state", ["present", "missing", "annex_pointer", "nested"])
+def test_hashed_derivatives_follow_new_cleaning(tmp_path, final_state):
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+    derivatives = tmp_path / "derivatives"
+    root = str(tmp_path)
+
+    bids_preproc(root, NumJobs=1, WithICA=True, UseHashes=True)
+    (picard,) = derivatives.rglob("*desc-picard*.set")
+    (final,) = derivatives.rglob("*desc-final*.set")
+    original_pnts = pop_loadset(str(picard))["pnts"]
+
+    pop_saveset(pop_select(pop_loadset(str(raw)), time=[0, 100]), str(raw))
+    for path in derivatives.rglob("*desc-cleaned*"):
+        path.unlink()
+    bids_preproc(root, NumJobs=1, WithICA=False, UseHashes=True)
+    (cleaned,) = derivatives.rglob("*desc-cleaned*.set")
+    cleaned_pnts = pop_loadset(str(cleaned))["pnts"]
+    assert cleaned_pnts != original_pnts
+
+    if final_state == "missing":
+        for path in derivatives.rglob("*desc-final*"):
+            path.unlink()
+    elif final_state == "annex_pointer":
+        final.write_bytes(b"/annex/objects/SHA256E-s4788508--" + b"a" * 64 + b".set\n")
+    elif final_state == "nested":
+        # EEGLAB can save one EEG structure in compressed (v7) or uncompressed (v6) form.
+        for path in (cleaned, picard, final):
+            fields = {k: v for k, v in loadmat(path).items() if not k.startswith("__")}
+            savemat(path, {"EEG": fields}, do_compression=path == cleaned, long_field_names=True)
+
+    (EEG,) = bids_preproc(root, NumJobs=1, WithICA=True, UseHashes=True, ReturnData=True)
+    assert EEG["pnts"] == cleaned_pnts
+    assert pop_loadset(str(picard))["pnts"] == cleaned_pnts
+    assert pop_loadset(str(final))["pnts"] == cleaned_pnts
+
+    mtimes = picard.stat().st_mtime_ns, final.stat().st_mtime_ns
+    bids_preproc(root, NumJobs=1, WithICA=True, UseHashes=True, ReturnData=True)
+    assert (picard.stat().st_mtime_ns, final.stat().st_mtime_ns) == mtimes
+
+
+@pytest.mark.slow
+def test_iclabel_file_of_older_cleaning_does_not_replace_ica(tmp_path):
+    """With MinimizeDiskUsage, an ICLabel file stands in for ICA only if it comes from the current cleaning."""
+    pytest.importorskip("bids")
+    (tmp_path / "README").write_text("Sample EEG recording")
+    raw = tmp_path / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+    derivatives = tmp_path / "derivatives"
+    root = str(tmp_path)
+    opts = dict(NumJobs=1, UseHashes=True, MinimizeDiskUsage=True)
+
+    bids_preproc(root, WithICLabel=True, **opts)
+    (iclabel,) = derivatives.rglob("*desc-iclabel*.set")
+    assert not list(derivatives.rglob("*desc-picard*.set"))
+    original_pnts = pop_loadset(str(iclabel))["pnts"]
+
+    # Clean a shorter recording without ICA. The ICLabel file has another options hash, so it stays on disk.
+    pop_saveset(pop_select(pop_loadset(str(raw)), time=[0, 100]), str(raw))
+    for path in derivatives.rglob("*desc-cleaned*"):
+        path.unlink()
+    bids_preproc(root, WithICA=False, **opts)
+    (cleaned,) = derivatives.rglob("*desc-cleaned*.set")
+    cleaned_pnts = pop_loadset(str(cleaned))["pnts"]
+    assert cleaned_pnts != original_pnts
+    assert iclabel.exists()
+
+    (EEG,) = bids_preproc(root, WithICLabel=True, ReturnData=True, **opts)
+    saved = pop_loadset(str(iclabel))
+    assert EEG is not None
+    assert EEG["pnts"] == saved["pnts"] == cleaned_pnts
+    assert saved["icaweights"].size > 0
+    assert saved["icaweights"].shape[1] == saved["nbchan"]
+    # Each set of options has its own report. The last one written belongs to this run.
+    report = max(derivatives.rglob("*desc-report*.json"), key=lambda path: path.stat().st_mtime_ns)
+    assert json.loads(report.read_text(encoding="utf-8"))["ICLabel"] == {"Applied": True}
 
 
 @pytest.mark.slow
@@ -1108,6 +1192,74 @@ def test_failed_removal_is_a_cleaning_error_and_is_retried(tmp_path):
     assert list(deriv.glob("*desc-cleaned*.set"))
     assert report["CleanArtifacts"]["Applied"] is True
     assert report["CommonAverageReference"] == {"Applied": True}
+
+
+def _run_on_sample(tmp_path, **options):
+    pytest.importorskip("bids")
+    ds = tmp_path / 'ds'
+    eeg = ds / 'sub-01' / 'eeg'
+    eeg.mkdir(parents=True)
+    (ds / 'dataset_description.json').write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
+    fn = eeg / 'sub-01_task-rest_eeg.set'
+    shutil.copy(SAMPLE_DATASET_PATH.parent / 'eeglab_data_hdf5.set', fn)
+    bids_preproc(
+        str(fn),
+        Highpass='off',
+        FlatlineCriterion='off',
+        ChannelCriterion='off',
+        LineNoiseCriterion='off',
+        BurstCriterion='off',
+        WindowCriterion='off',
+        WithInterp=False,
+        WithICA=False,
+        WithICLabel=False,
+        NumJobs=1,
+        ReturnData=False,
+        **options,
+    )
+    return sorted(os.listdir(ds / 'derivatives' / 'eegprep' / 'sub-01' / 'eeg'))
+
+
+def _check_bids_labels(names):
+    for name in names:
+        *entities, suffix = os.path.splitext(name)[0].split('_')
+        assert re.fullmatch('[A-Za-z0-9]+', suffix), name
+        for entity in entities:
+            assert re.fullmatch('[A-Za-z0-9]+-[A-Za-z0-9]+', entity), name
+
+
+def test_hashed_stage_labels_distinguish_settings(tmp_path):
+    original = _run_on_sample(tmp_path / 'original', UseHashes=True, CommonAverageReference=True)
+    resampled = _run_on_sample(tmp_path / 'resampled', UseHashes=True, CommonAverageReference=True, SamplingRate=100)
+    _check_bids_labels(original)
+    _check_bids_labels(resampled)
+    from bids.layout import parse_file_entities
+
+    for stage, extension in [('cleaned', '.set'), ('final', '.set'), ('report', '.json')]:
+        labels = []
+        for names in (original, resampled):
+            (name,) = [n for n in names if f'desc-{stage}' in n and n.endswith(extension)]
+            desc = parse_file_entities(name, config=['bids', 'derivatives'])['desc']
+            assert re.fullmatch(stage + '[0-9a-f]{8}', desc)
+            labels.append(desc)
+        assert labels[0] != labels[1]
+
+
+def test_hashed_empty_final_desc(tmp_path):
+    names = _run_on_sample(tmp_path, UseHashes=True, FinalDesc='', CommonAverageReference=False)
+    _check_bids_labels(names)
+    (recording,) = [name for name in names if name.endswith('.set')]
+    assert re.fullmatch(r'sub-01_task-rest_desc-[0-9a-f]{8}_eeg\.set', recording)
+
+
+def test_names_without_hashes(tmp_path):
+    names = _run_on_sample(tmp_path / 'default', UseHashes=False, CommonAverageReference=True)
+    assert 'sub-01_task-rest_desc-cleaned_eeg.set' in names
+    assert 'sub-01_task-rest_desc-final_eeg.set' in names
+    assert 'sub-01_task-rest_desc-report_eeg.json' in names
+
+    names = _run_on_sample(tmp_path / 'empty', UseHashes=False, FinalDesc='')
+    assert 'sub-01_task-rest_eeg.set' in names
 
 
 @pytest.fixture
@@ -2719,6 +2871,79 @@ def test_skip_if_present_false_replaces_protected_final_fdt(tmp_path):
     assert samples.read_bytes() != marked
 
 
+def _last_error(root):
+    (report,) = (root / "derivatives").rglob("*desc-report*.json")
+    return json.loads(report.read_text(encoding="utf-8"))["Errors"][-1]["Message"]
+
+
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.parametrize(
+    ("stage", "options"),
+    [
+        ("desc-picard", {"WithICA": True}),
+        ("desc-iclabel", {"WithICLabel": True}),
+        ("desc-epoch", {"EpochEvents": ["square"], "EpochLimits": (-0.2, 0.5)}),
+        ("desc-final", {}),
+    ],
+)
+def test_stage_with_unreadable_cleaning_id_is_kept(tmp_path, stage, options):
+    options = dict(options, BurstCriterion="off", WindowCriterion="off")
+    root, final = _dataset_with_final_file(tmp_path, **options)
+    protected = final.with_name(final.name.replace("desc-final", stage))
+    files = [path for path in final.parent.iterdir() if path.suffix in (".set", ".fdt")]
+    before = {path: path.read_bytes() for path in files}
+    assert protected in before
+
+    with _read_denied(protected):
+        if os.name != "nt" and os.access(protected, os.R_OK):
+            pytest.skip("this user can read files without read permission")
+        bids_preproc(str(root), NumJobs=1, **options)
+
+    assert {path: path.read_bytes() for path in files if path.exists()} == before
+    assert protected.name in _last_error(root)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+@pytest.mark.parametrize("clean_again", [False, True])
+def test_final_file_open_in_another_process_is_kept_without_returned_data(tmp_path, clean_again):
+    root, final = _dataset_with_final_file(tmp_path)
+    pop_saveset(pop_loadset(str(final)), str(final), version="7.3")
+    samples_id = final.with_suffix(".fdt").stat().st_ino
+    if clean_again:
+        final.with_name(final.name.replace("desc-final", "desc-cleaned")).unlink()
+
+    with dataset_open_in_another_process(final):
+        bids_preproc(str(root), NumJobs=1)
+
+    with h5py.File(final) as file:
+        assert file.attrs["edited"] == 1
+    assert final.with_suffix(".fdt").stat().st_ino == samples_id
+    assert final.name in _last_error(root)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="file locks were only checked on macOS and Linux")
+@pytest.mark.skipif(is_debug(), reason="bids_preproc does not catch errors under a debugger")
+def test_locked_final_file_is_kept_when_ica_must_run_again(tmp_path):
+    pytest.importorskip("picard")
+    pytest.importorskip("onnxruntime")
+    options = dict(UseHashes=True, WithICLabel=True, ICAAlgorithm="picard", BurstCriterion="off", WindowCriterion="off")
+    root, final = _dataset_with_final_file(tmp_path, MinimizeDiskUsage=True, **options)
+    pop_saveset(pop_loadset(str(final)), str(final), version="7.3")
+    before = {path: path.stat().st_ino for path in final.parent.iterdir() if path.suffix in (".set", ".fdt")}
+
+    # Asking for the separate ICA file, which is missing, starts a new ICA.
+    with dataset_open_in_another_process(final):
+        bids_preproc(str(root), NumJobs=1, MinimizeDiskUsage=False, **options)
+
+    after = {path: path.stat().st_ino for path in final.parent.iterdir() if path.suffix in (".set", ".fdt")}
+    assert after == before
+    with h5py.File(final) as file:
+        assert file.attrs["edited"] == 1
+    assert final.name in _last_error(root)
+
+
 def test_numpy_options_write_same_json_as_plain_values(tmp_path):
     pytest.importorskip("bids")
     plain = tmp_path / "plain"
@@ -2782,6 +3007,126 @@ def test_report_strict_json_default_cleaning(tmp_path):
     filters = sidecar["SoftwareFilters"]["clean_artifacts"]
     assert cleaning["BurstCriterionRefTolerances"] == filters["BurstCriterionRefTolerances"] == ["-inf", 5.5]
     assert cleaning["WindowCriterionTolerances"] == filters["WindowCriterionTolerances"] == ["-inf", 7]
+
+
+def _copy_sample_recording(root):
+    pytest.importorskip("bids")
+    (root / "README").write_text("BIDS preprocessing test")
+    raw = root / "sub-01" / "eeg" / "sub-01_task-rest_eeg.set"
+    raw.parent.mkdir(parents=True)
+    pop_saveset(pop_loadset(str(SAMPLE_DATASET_PATH)), str(raw))
+
+
+def _epoch_sample(root, limits, reference=True, **options):
+    (eeg,) = bids_preproc(
+        str(root),
+        NumJobs=1,
+        EpochLimits=limits,
+        BurstCriterion="off",
+        WindowCriterion="off",
+        CommonAverageReference=reference,
+        ReturnData=True,
+        **{"EpochEvents": [], **options},
+    )
+    return eeg
+
+
+def _stored_bytes(set_file):
+    return [path.read_bytes() for path in (set_file, set_file.with_suffix(".fdt"))]
+
+
+@pytest.mark.slow
+def test_shorter_epochs_rebuild_final_after_reference_off(tmp_path):
+    _copy_sample_recording(tmp_path)
+
+    def run(limits, reference=True, reuse=True):
+        return _epoch_sample(tmp_path, limits, reference, SkipIfPresent=reuse)
+
+    assert run((-0.2, 0.5))["pnts"] == 90
+    derivatives = tmp_path / "derivatives"
+    cleaned = next(derivatives.rglob("*desc-cleaned*.set"))
+    epoch = next(derivatives.rglob("*desc-epoch*.set"))
+    final = next(derivatives.rglob("*desc-final*.set"))
+    cleaned_mtime = cleaned.stat().st_mtime_ns
+    epoch.unlink()
+    epoch.with_suffix(".fdt").unlink()
+
+    short = (-0.1, 0.2)
+    run(short, reference=False)
+    leftover = [path.name for path in (final, final.with_suffix(".fdt")) if path.exists()]
+
+    resumed = run(short)
+    assert cleaned.stat().st_mtime_ns == cleaned_mtime
+    fresh = run(short, reuse=False)
+    assert resumed["data"].shape == fresh["data"].shape == (30, 39, 154)
+    np.testing.assert_array_equal(resumed["data"], fresh["data"])
+    assert not leftover
+
+
+def _dataset_without_epoch_file(root):
+    _copy_sample_recording(root)
+    _epoch_sample(root, (-0.2, 0.5))
+    (epoch,) = (root / "derivatives").rglob("*desc-epoch*.set")
+    epoch.unlink()
+    epoch.with_suffix(".fdt").unlink()
+    (final,) = (root / "derivatives").rglob("*desc-final*.set")
+    return epoch, final
+
+
+def _epoching_report(root):
+    (report,) = (root / "derivatives").rglob("*desc-report*.json")
+    return json.loads(report.read_text())["Epoching"]
+
+
+@pytest.mark.slow
+def test_failed_epoching_keeps_previous_final(tmp_path):
+    epoch, final = _dataset_without_epoch_file(tmp_path)
+    before = _stored_bytes(final)
+
+    assert _epoch_sample(tmp_path, (-0.1, 0.2), reference=False, EpochBaseline=(-0.15, 0)) is None
+
+    assert "Bad time range" in _epoching_report(tmp_path)["Error"]["Message"]
+    assert not epoch.exists()
+    assert _stored_bytes(final) == before
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot deny read access on Windows")
+@pytest.mark.parametrize("suffix", [".set", ".fdt"])
+def test_epoching_keeps_final_without_read_access(tmp_path, suffix):
+    epoch, final = _dataset_without_epoch_file(tmp_path)
+    before = _stored_bytes(final)
+    protected = final.with_suffix(suffix)
+    protected.chmod(0)
+
+    assert _epoch_sample(tmp_path, (-0.1, 0.2), reference=False) is None
+
+    assert protected.stat().st_mode & 0o777 == 0
+    protected.chmod(0o600)
+    assert protected.name in _epoching_report(tmp_path)["Error"]["Message"]
+    assert not epoch.exists()
+    assert _stored_bytes(final) == before
+
+
+@pytest.mark.slow
+def test_epoching_keeps_earlier_stage_named_final(tmp_path):
+    _copy_sample_recording(tmp_path)
+    stages = ("desc-final", "desc-picard", "desc-iclabel", "desc-epoch")
+    _epoch_sample(tmp_path, (-0.1, 0.2), reference=False, EpochEvents=None, StageNames=stages)
+    cleaned = next((tmp_path / "derivatives").rglob("*desc-final*.set"))
+    before = _stored_bytes(cleaned)
+    assert _epoch_sample(tmp_path, (-0.1, 0.2), reference=False, StageNames=stages)["data"].shape == (30, 39, 154)
+    assert _stored_bytes(cleaned) == before
+
+
+@pytest.mark.slow
+def test_epoching_without_fitting_window_removes_previous_final(tmp_path):
+    _, final = _dataset_without_epoch_file(tmp_path)
+
+    _epoch_sample(tmp_path, (-1000, 1000), reference=False)
+
+    assert not final.exists()
+    assert not final.with_suffix(".fdt").exists()
 
 
 @pytest.mark.parametrize(

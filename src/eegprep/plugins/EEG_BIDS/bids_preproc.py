@@ -10,6 +10,7 @@ from copy import deepcopy
 import contextlib
 import multiprocessing
 import time
+import uuid
 from time import time as now
 import logging
 from pathlib import Path
@@ -17,6 +18,7 @@ from typing import TYPE_CHECKING, Union, Tuple, Optional, Sequence, List, Dict, 
 
 import h5py
 import numpy as np
+import scipy.io
 
 from eegprep.extras import import_optional_dependency
 
@@ -34,7 +36,9 @@ from ...functions.miscfunc.misc import (
     num_jobs_from_reservation,
 )
 from ...functions.popfunc._file_io import json_safe
-from ...functions.popfunc.pop_loadset import _is_numeric_data, pop_loadset
+from ...functions.popfunc._matlab_fields import dataset_from_mat
+from ...functions.popfunc.pop_loadset import _is_hdf5_file, _is_numeric_data, pop_loadset
+from ...functions.popfunc.pop_loadset_h5 import _read_value
 from ...functions.popfunc.pop_saveset import _save_two_files
 from .bids import layout_for_fpath, metadata_for_bids_file, resolve_outputdir, root_for_fpath
 from .sidecar import read_bids_json
@@ -47,6 +51,7 @@ logger = logging.getLogger(__name__)
 
 _MAT_HEADER_BYTES = 128
 _CACHED_STEPS_KEY = 'bids_preproc_steps'
+_CLEAN_ID_FIELD = 'eegprep_clean_id'
 
 # list of valid file extensions for raw EEG data files in BIDS format
 eeg_extensions = ('.vhdr', '.edf', '.bdf', '.set')
@@ -279,7 +284,7 @@ def _derived_description(root: str, *, epoched: bool) -> dict:
 
 
 def _check_read_access(fpath: str, EEG: Optional[dict] = None) -> None:
-    """Raise PermissionError if a stored .set file or its .fdt file cannot be opened.
+    """Raise PermissionError if a stored .set or .fdt file cannot be opened, or another program is writing the .set.
 
     With EEG, the .fdt file matters only if saving EEG would replace it, or replace the .set file that describes it.
     """
@@ -292,6 +297,7 @@ def _check_read_access(fpath: str, EEG: Optional[dict] = None) -> None:
         if os.path.exists(path):
             with open(path, 'rb'):
                 pass
+    _check_not_open_for_writing(fpath)
 
 
 def _check_not_open_for_writing(fpath: str) -> None:
@@ -380,6 +386,36 @@ def _record_steps(EEG: dict, report: dict, stages: tuple[str, ...]) -> None:
     EEG['etc'][_CACHED_STEPS_KEY] = json.dumps(_json_safe(json_safe(steps)), allow_nan=False)
 
 
+def _stored_clean_id(fpath: str) -> str | None:
+    """Read the cleaning ID from top-level fields or a nested EEG structure."""
+    if _is_hdf5_file(fpath):
+        with h5py.File(fpath, 'r') as file:
+            node = file.get('EEG', file).get('etc')
+            etc = {} if node is None else _read_value(node, 'etc')
+    else:
+        loaded = scipy.io.loadmat(
+            fpath,
+            variable_names=['etc', 'EEG'],
+            struct_as_record=False,
+            squeeze_me=False,
+            appendmat=False,
+            mat_dtype=True,
+        )
+        etc = dataset_from_mat(loaded).get('etc')
+    return etc.get(_CLEAN_ID_FIELD) if isinstance(etc, dict) else None
+
+
+def _same_cleaning(fpaths: Sequence[str]) -> bool:
+    """Reuse a set of existing files if their cleaning IDs match or all predate IDs."""
+    if not all(os.path.exists(fpath) for fpath in fpaths):
+        return False
+    try:
+        return len({_stored_clean_id(fpath) for fpath in fpaths}) == 1
+    except ExceptionUnlessDebug as e:
+        logger.warning(f"Cannot read the cleaning ID of {fpaths}: {e}. Recomputing.")
+        return False
+
+
 def _restore_recorded_steps(EEG: dict, report: dict, skipped: list) -> None:
     # A stage recorded in a loaded file is part of the data, whatever the current options ask for.
     steps = _recorded_steps(EEG)
@@ -408,6 +444,13 @@ def _json_safe(obj):
     if isinstance(obj, (list, tuple)):
         return [_json_safe(v) for v in obj]
     return obj
+
+
+def _stage_keyword(stage_name: str, options_hash: str) -> str:
+    # With FinalDesc='', a hash still needs a BIDS entity key.
+    if not stage_name and options_hash:
+        return 'desc-' + options_hash
+    return stage_name + options_hash
 
 
 def bids_preproc(
@@ -539,14 +582,16 @@ def bids_preproc(
     SkipIfPresent : bool
         Reuse existing stage files. When cleaning, ICA or ICLabel runs again for
         a recording, its matching later files are removed and the requested
-        stages are rebuilt. If one of these .set files or its .fdt file cannot be
-        read, none is removed and the recording stops with an error. An unreadable
-        .fdt file that no .set file uses is kept while the others are removed. The
-        recording then stops only if a requested stage would replace that .fdt
-        file. A stage with a damaged header or a missing sample file is rebuilt
-        too. The samples of the last output are read, and checked for damage, only
-        with ReturnData=True. Regardless of SkipIfPresent, a write lock on a later
-        MATLAB v7.3 .set file stops removal and fails the recording.
+        stages are rebuilt. Later stages must also match the cleaning ID of the
+        cleaned file on disk. Older files that all lack an ID are reused together.
+        If one of these .set files or its .fdt file cannot be read, none is removed
+        and the recording stops with an error. An unreadable .fdt file that no .set
+        file uses is kept while the others are removed. The recording then stops
+        only if a requested stage would replace that .fdt file. A stage with a
+        damaged header or a missing sample file is rebuilt too. The samples of the
+        last output are read, and checked for damage, only with ReturnData=True.
+        Regardless of SkipIfPresent, a write lock on a later MATLAB v7.3 .set file
+        stops removal and fails the recording.
     NumJobs : int, optional
         The number of jobs to run in parallel. If set to -1, this will default to the
         number of logical cores on the system. If the ReservePerJob clause is also
@@ -569,9 +614,11 @@ def bids_preproc(
         where YourMargin is however much you want to leave to other programs, e.g., 5GB
         (this will depend on what else you expect to be running on the machine).
     UseHashes : bool
-        Whether to bake hashes into intermediate file names; if you experiment
-        with alternative preprocessing settings, it is recommended to enable this or disable
-        the SkipIfPresent option since otherwise the routine may pick up a stale result.
+        Append eight hexadecimal digits from the options hash to the desc label
+        of each stage, final file and report (e.g., desc-cleaned5d37ed2d).
+        With FinalDesc='', the hash itself becomes the label (e.g., desc-190fff80).
+        Enable this or disable SkipIfPresent when changing preprocessing settings
+        to avoid reusing stale results.
         The hash of the cleaned file leaves out WithICA, WithICLabel, ICAAlgorithm,
         AmicaArgs, and the options of the later stages, so changing them reuses the
         cleaned file.
@@ -770,7 +817,7 @@ def bids_preproc(
     from eegprep.functions.popfunc.eeg_amica import eeg_amica
     from .bids import checked_root_for_fpath, gen_derived_fpath
 
-    def hash_suffix(ignore: Optional[set] = None, *, prefix='#') -> str:
+    def hash_suffix(ignore: Optional[set] = None) -> str:
         """Get a hash for all options that affect results minus the ones listed in ignore.
 
         Unless UseHashes is False (in which case an empty string is returned).
@@ -817,12 +864,10 @@ def bids_preproc(
             k: _plain_hash_value(hash_options[k]) for k in sorted(hash_options) if k not in non_proc_options
         }
         options_str = ','.join([f'{k}:{v!r}' for k, v in proc_options.items()])
-        # get an abbreviated options hash (note: this is only used to uniquely identify
-        # the final result, but we're not currently using that for preproc options)
         hasher = hashlib.sha256()
         hasher.update(options_str.encode('utf-8'))
         options_hash = hasher.hexdigest()[:8]
-        return prefix + options_hash
+        return options_hash
 
     # handle support for legacy parameters and defaults
     ApplyChanlocs = _legacy_override((ApplyChanlocs, 'ApplyChanlocs'), (bidschanloc, 'bidschanloc'), True)
@@ -887,16 +932,22 @@ def bids_preproc(
         late_opts = {'WithInterp', 'EpochLimits', 'EpochEvents', 'EpochBaseline', 'CommonAverageReference'}
         ica_opts = {'WithICA', 'WithICLabel', 'ICAAlgorithm', 'AmicaArgs'}
         fpath_cln = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[0] + hash_suffix(ignore=ica_opts | late_opts)
+            fn,
+            outputdir=OutputDir,
+            keyword=_stage_keyword(StageNames[0], hash_suffix(ignore=ica_opts | late_opts)),
         )
         fpath_picard = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[1] + hash_suffix(ignore={'WithICLabel'} | late_opts)
+            fn,
+            outputdir=OutputDir,
+            keyword=_stage_keyword(StageNames[1], hash_suffix(ignore={'WithICLabel'} | late_opts)),
         )
         fpath_iclabel = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[2] + hash_suffix(ignore=late_opts)
+            fn, outputdir=OutputDir, keyword=_stage_keyword(StageNames[2], hash_suffix(ignore=late_opts))
         )
         fpath_epoch = gen_derived_fpath(
-            fn, outputdir=OutputDir, keyword=StageNames[3] + hash_suffix(ignore={'CommonAverageReference'})
+            fn,
+            outputdir=OutputDir,
+            keyword=_stage_keyword(StageNames[3], hash_suffix(ignore={'CommonAverageReference'})),
         )
         fpath_final = gen_derived_fpath(fn, outputdir=OutputDir, keyword='desc-final' + hash_suffix())
         fpath_report = gen_derived_fpath(
@@ -1053,7 +1104,12 @@ def bids_preproc(
             others_complete = reuse_cleaned and all(
                 _stage_file_complete(fn) for fn in needed_files[:-1] if fn != fpath_cln
             )
-            if others_complete and last_file_readable and (last_file == fpath_cln or _stage_file_complete(last_file)):
+            if (
+                others_complete
+                and last_file_readable
+                and (last_file == fpath_cln or _stage_file_complete(last_file))
+                and _same_cleaning(needed_files)
+            ):
                 logger.info(f"*** Skipping {fn} as preprocessed file(s) already exists: {', '.join(needed_files)} ***")
                 # Keep the original report when skipping the recording, unless it names a superseded exclusion.
                 WithReport = restore_report
@@ -1070,7 +1126,9 @@ def bids_preproc(
                     _n_skipped.value += 1
                     return EEG
             # whether only the _final.set file has to be written again
-            repair_final = others_complete and need_final and os.path.exists(fpath_final)
+            repair_final = (
+                others_complete and need_final and os.path.exists(fpath_final) and _same_cleaning(needed_files[:-1])
+            )
 
             # if we get here we need to process at least one stage
             EEG = None
@@ -1142,6 +1200,19 @@ def bids_preproc(
                                 continue
                             logger.info(f"Removing {path} because an earlier stage was recomputed.")
                             os.remove(path)
+
+                def drop_previous_final():
+                    """Remove the desc-final file of earlier epochs, but not a stage of this run saved under that name."""
+                    stages = [fpath_cln]
+                    if WithICA:
+                        stages.append(fpath_picard)
+                    if WithICLabel:
+                        stages.append(fpath_iclabel)
+                    if not os.path.exists(fpath_final) or any(
+                        os.path.exists(stage) and os.path.samefile(stage, fpath_final) for stage in stages
+                    ):
+                        return
+                    drop_stale(fpath_final)
 
                 def select_channels(EEG, report=None):
                     """Apply channel selection, optionally update the provided report in-place."""
@@ -1338,6 +1409,7 @@ def bids_preproc(
                             _remove_replaced_file(fpath_cln, fn)
                         else:
                             _record_steps(EEG, report, ('Import', 'ChannelSelection', 'Resample', 'CleanArtifacts'))
+                            EEG['etc'][_CLEAN_ID_FIELD] = uuid.uuid4().hex
                             pop_saveset(EEG, fpath_cln)
                             StagesToGo.remove('CleanArtifacts')
                             save_stage(EEG, 8, 'window')
@@ -1348,7 +1420,11 @@ def bids_preproc(
 
                 if WithICA:
                     ica_loaded = False
-                    if SkipIfPresent and _stage_file_complete(fpath_picard):
+                    if (
+                        SkipIfPresent
+                        and _stage_file_complete(fpath_picard)
+                        and _same_cleaning([fpath_cln, fpath_picard])
+                    ):
                         logger.info(f"Found {fpath_picard}, skipping PICARD stage.")
                         try:
                             EEG = pop_loadset(fpath_picard)
@@ -1360,7 +1436,14 @@ def bids_preproc(
                         except (OSError, ValueError) as e:
                             _check_read_access(fpath_picard)
                             logger.warning(f"Failed to load existing ICA file {fpath_picard}: {e}. Recomputing.")
-                    elif WithICLabel and MinimizeDiskUsage and SkipIfPresent and _stage_file_complete(fpath_iclabel):
+                    elif (
+                        WithICLabel
+                        and MinimizeDiskUsage
+                        and SkipIfPresent
+                        and _stage_file_complete(fpath_iclabel)
+                        # An ICLabel file of an older cleaning cannot stand in for the ICA of this one.
+                        and _same_cleaning([fpath_cln, fpath_iclabel])
+                    ):
                         try:
                             EEG = pop_loadset(fpath_iclabel)
                             logger.info(f"Skipping ICA because {fpath_iclabel} already contains the ICA result.")
@@ -1378,6 +1461,10 @@ def bids_preproc(
                         if SkipIfPresent and save_ica:
                             # an .fdt left without its .set may hold the only copy of the samples
                             _check_read_access(fpath_picard, EEG)
+                        if SkipIfPresent and WithICLabel:
+                            # the new ICA would replace this file, so stop before computing it
+                            _check_not_open_for_writing(fpath_iclabel)
+                            _check_removable(fpath_iclabel)
                         if ICAAlgorithm == 'picard':
                             EEG = eeg_picard(EEG)
                         elif ICAAlgorithm == 'amica':
@@ -1402,7 +1489,11 @@ def bids_preproc(
 
                 if WithICLabel:
                     iclabel_loaded = False
-                    if SkipIfPresent and _stage_file_complete(fpath_iclabel):
+                    if (
+                        SkipIfPresent
+                        and _stage_file_complete(fpath_iclabel)
+                        and _same_cleaning([fpath_cln, fpath_iclabel])
+                    ):
                         logger.info(f"Found {fpath_iclabel}, skipping ICLabel stage.")
                         try:
                             EEG = pop_loadset(fpath_iclabel)
@@ -1540,6 +1631,7 @@ def bids_preproc(
                     ):
                         # trying to epoch around any marker but got no events at all, or only boundary events
                         logger.info(f"Dataset {fn!r} has no (non-boundary) events, nothing to epoch")
+                        drop_previous_final()
                         report["Epoching"] = {"Applied": False, "Reason": "No (non-boundary) events in data"}
                     else:
                         # A final repair keeps the saved epoch file, unless an earlier
@@ -1568,6 +1660,9 @@ def bids_preproc(
                                     if need_final:
                                         # a retry would otherwise reuse the old final file next to the new epochs
                                         _check_read_access(fpath_final, EEG)
+                                # The new epochs are ready. Remove the old final file before saving them, so that an
+                                # interrupted run cannot leave it next to the new epochs.
+                                drop_previous_final()
                                 report["Epoching"] = {
                                     "Applied": True,
                                     "TimeLimits": EpochLimits,
@@ -1584,6 +1679,7 @@ def bids_preproc(
 
                         except ValueError as e:
                             if 'is empty' in str(e) or 'of an empty dataset' in str(e):
+                                drop_previous_final()
                                 report["Epoching"] = {
                                     "Applied": False,
                                     "Reason": "No events retained (possibly all crossing boundaries)",

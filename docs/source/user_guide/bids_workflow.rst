@@ -590,9 +590,9 @@ continues with the next recording. This repair keeps the existing
 ``desc-epoch`` file is then rebuilt as described in the next section. The
 repair does not replace a file that it has no permission to read, or a MATLAB
 v7.3 file that another program is writing. With ``ReturnData=False``,
-``bids_preproc`` checks the header and that the sample file exists, and repairs
-the ``desc-final`` file in the same way. It does not read the samples, so it
-cannot detect damaged ones.
+``bids_preproc`` checks the header, the cleaning ID and that the sample file
+exists, and repairs the ``desc-final`` file in the same way. It does not read
+the samples, so it cannot detect damaged ones.
 
 Stale Derivative Results
 ------------------------
@@ -624,6 +624,25 @@ With either setting, if another program holds a write lock on a later
 MATLAB v7.3 ``.set`` file, ``bids_preproc`` keeps all later files and reports
 the recording as failed. Close the file in the other program and run again.
 Other ``.set`` formats do not carry this lock.
+
+Each new cleaning gets a unique ID in ``EEG.etc.eegprep_clean_id``. ICA,
+ICLabel, epoch and final files keep the ID of the cleaned file they came from.
+With ``SkipIfPresent=True``, ``bids_preproc`` rebuilds a file if its ID differs
+from that of the current cleaned file. With ``UseHashes=True``, files made
+with other options stay on disk until you run those options again. Older
+files are still reused together if none of them has an ID.
+
+When ``bids_preproc`` saves recomputed epochs or skips epoching, it removes the
+matching ``desc-final`` file and its ``.fdt`` companion. If you shorten epochs
+with common average referencing off, the next run with referencing on rebuilds the
+final file using the shorter epochs. The old final file stays in place if epoching
+fails. It also stays if ``SkipIfPresent=True`` and you have no permission to read
+it. The report then names the file, and no new epochs are saved.
+
+With ``UseHashes=True``, each stage, final file and report includes eight
+hexadecimal digits at the end of its ``desc`` label, as in
+``sub-01_task-rest_desc-cleaned5d37ed2d_eeg.set``.
+With ``FinalDesc=''``, the hash alone forms the label, as in ``desc-190fff80``.
 
 If another program holds a write lock on an optional MATLAB v7.3 stage file
 in ``IntermediateDir``, ``bids_preproc`` keeps the file, logs its path as an
