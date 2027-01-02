@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
 from eegprep.functions.sigprocfunc.convertlocs import convertlocs
 
@@ -166,8 +167,9 @@ def _text_value(value: Any, *, label: bool) -> str:
         return ""
     if isinstance(value, str):
         return value
-    prefix = "E" if label and isinstance(value, (int, float, np.integer, np.floating)) else ""
-    return f"{prefix}{value}"
+    if label and isinstance(value, (int, float, np.integer, np.floating)):
+        return f"E{_matlab_num2str(value)}"
+    return str(value)
 
 
 def _move_deprecated_shared_fields(locations: list[dict[str, Any]], info: dict[str, Any]) -> None:
@@ -192,7 +194,9 @@ def _move_deprecated_shared_fields(locations: list[dict[str, Any]], info: dict[s
 
 
 def _clean_labels(locations: list[dict[str, Any]]) -> None:
-    labels = [str(location["labels"]) for location in locations]
+    for location in locations:
+        location["labels"] = _text_value(location.get("labels"), label=True)
+    labels = [location["labels"] for location in locations]
     numeric_eeg_labels = sum(_is_numeric(label.replace("EEG", "")) for label in labels)
     if any("EEG" in label for label in labels) and numeric_eeg_labels < 30:
         for location in locations:
@@ -202,13 +206,17 @@ def _clean_labels(locations: list[dict[str, Any]]) -> None:
             location["labels"] = label
     for location in locations:
         label = str(location["labels"])
-        label = label.replace("BrainVision RDA_", "").replace("RDA_", "")
-        if len(label) >= 2 and label[0] == label[-1] and label[0] in {"'", '"'}:
-            label = label[1:-1]
-        location["labels"] = label
+        location["labels"] = label.replace("BrainVision RDA_", "").replace("RDA_", "")
+    for quote in ("'", '"'):
+        if locations and locations[0]["labels"].count(quote) == 2:
+            for location in locations:
+                location["labels"] = location["labels"].replace(quote, "")
     lowered = [str(location["labels"]).casefold() for location in locations]
     if len(lowered) != len(set(lowered)):
         logger.warning("Some channels have the same label")
+    for index, location in enumerate(locations):
+        if not location["labels"]:
+            location["labels"] = f"E{index + 1}"
 
 
 def _is_numeric(value: str) -> bool:

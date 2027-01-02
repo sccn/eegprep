@@ -571,6 +571,58 @@ def test_pop_chanedit_load_separates_sfp_fiducials_from_data_channels(tmp_path, 
     np.testing.assert_array_equal(loaded["data"], eeg["data"])
 
 
+@pytest.mark.parametrize(("label", "expected"), [("", "E1"), ("EEG Cz", "Cz"), ("Cz", "Cz"), ("EEG", "E1")])
+@pytest.mark.parametrize("as_dataset", [False, True])
+def test_pop_chanedit_cleans_labels_after_edits(label, expected, as_dataset):
+    coordinates = dict(X=1, Y=0, Z=0, theta=0, radius=0.5, sph_theta=0, sph_phi=0, sph_radius=1)
+    locations = [dict(labels="E1", **coordinates)]
+    original = (
+        dict(
+            data=np.ones((1, 100)),
+            nbchan=1,
+            pnts=100,
+            srate=100,
+            trials=1,
+            xmin=0,
+            xmax=0.99,
+            chanlocs=locations,
+            chaninfo={},
+        )
+        if as_dataset
+        else locations
+    )
+    before = deepcopy(original)
+
+    edited = pop_chanedit(original, "changefield", [1, "labels", label])
+
+    result = edited["chanlocs"] if as_dataset else edited[0]
+    assert result[0]["labels"] == expected
+    assert {key: result[0][key] for key in coordinates} == coordinates
+    np.testing.assert_equal(original, before)
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected"),
+    [
+        ([5.0, 7.0, 1.5], ["E5", "E7", "E1.5"]),
+        (["Fz", "'Cz'", "Pz"], ["Fz", "'Cz'", "Pz"]),
+        (["Fz", '"Cz"', "Pz"], ["Fz", '"Cz"', "Pz"]),
+        (["'Fz'", "C'z", "Pz"], ["Fz", "Cz", "Pz"]),
+        (['"Fz"', 'C"z', "'Pz'"], ["Fz", "Cz", "'Pz'"]),
+    ],
+)
+@pytest.mark.parametrize("as_dataset", [False, True])
+def test_pop_chanedit_normalizes_existing_labels_after_type_edit(labels, expected, as_dataset):
+    eeg = pop_loadset(str(SAMPLE_DATASET_PATH))
+    for loc, label in zip(eeg["chanlocs"], labels):
+        loc["labels"] = label
+
+    edited = pop_chanedit(eeg if as_dataset else eeg["chanlocs"], "changefield", [1, "type", "EEG"])
+
+    locations = edited["chanlocs"] if as_dataset else edited[0]
+    assert [loc["labels"] for loc in locations[:3]] == expected
+
+
 def test_pop_chanedit_list_load_separates_fiducials_into_chaninfo():
     sfp = files("eegprep") / "resources/montages/egi-gsn-hydrocell-32.sfp"
 

@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str, eeg_checkset
-from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, eeg_checkchanlocs
+from eegprep.functions.adminfunc.eeg_checkchanlocs import _NO_DATA_TYPES, _clean_labels, eeg_checkchanlocs
 from eegprep.functions.guifunc.file_dialogs import choose_path
 from eegprep.functions.guifunc.inputgui import inputgui
 from eegprep.functions.guifunc.pophelp import pophelp
@@ -766,6 +766,7 @@ def _apply_chanedit(
         data_locs, chaninfo, _ = eeg_checkchanlocs(chanlocs, chaninfo)
         chaninfo["nosedir"] = nosedir
         return data_locs, chaninfo, urchans
+    _clean_labels(chanlocs)
     data_locs = [loc for loc in chanlocs if _is_data_location(loc)]
     chaninfo["nodatchans"] = [loc for loc in chanlocs if not _is_data_location(loc)]
     if "data" in eeg and len(data_locs) != _data_channel_count(eeg):
