@@ -1,0 +1,4 @@
+The BIDS import window lists ``type`` and ``trial_type`` in any letter case
+as one ``trial_type`` choice. When both columns exist, this choice and
+``eventtype="trial_type"`` now load labels from ``trial_type`` instead of ``type``.
+Files with only ``type`` use its labels without a missing column warning.
