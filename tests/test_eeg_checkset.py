@@ -6,6 +6,7 @@ EEG data structures, ensuring required fields exist and have correct types.
 """
 
 import copy
+import json
 import logging
 import math
 from pathlib import Path
@@ -182,7 +183,8 @@ def test_fast_event_check_keeps_events_with_empty_latency():
 @pytest.fixture
 def mixed_set(tmp_path):
     path = tmp_path / 'mixed.set'
-    eeg = _event_recording([3, 'b'], [6, 5])
+    eeg = eeg_emptyset()
+    eeg.update(_event_recording([3, 'b'], [6, 5]), setname='base')
     eeg['event'] = np.array([(3.0, 6.0), ('b', 5.0)], dtype=[('type', object), ('latency', object)])
     savemat(str(path), {'EEG': eeg}, appendmat=False)
     return str(path)
@@ -195,9 +197,9 @@ def test_loadset_sorts_mixed_events(mixed_set):
 
 def test_loadset_mixed_events_match_matlab(mixed_set, eeglab_matlab_engine):
     events = pop_loadset(mixed_set)['event']
-    reference = call_matlab(eeglab_matlab_engine, 'pop_loadset', mixed_set)['event']
-    assert [event['type'] for event in events] == reference['type'].ravel().tolist()
-    assert [event['latency'] for event in events] == [value.item() for value in reference['latency'].flat]
+    path = mixed_set.replace("'", "''")
+    reference = eeglab_matlab_engine.eval(f"jsonencode(pop_loadset('{path}').event)", nargout=1)
+    assert list(events) == json.loads(reference)
 
 
 class TestEegChecksetTypeConversion(DebuggableTestCase):
