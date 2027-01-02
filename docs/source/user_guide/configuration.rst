@@ -138,6 +138,8 @@ panels opened from nested GUI callbacks. GUI preferences are saved to
 If the options file is a symbolic link, EEGPrep writes to the linked file
 and keeps the link. The target folder must exist. If the linked file
 already exists, it must be writable. MATLAB's ``eeg_options.m`` stays unchanged.
+A writable options file in a read-only folder is overwritten in place, so
+interrupting that save can damage the file.
 Cancel leaves both the current options and the file unchanged. Scripted
 changes stay in the current process unless you pass ``persist=True`` to
 ``pop_editoptions``.

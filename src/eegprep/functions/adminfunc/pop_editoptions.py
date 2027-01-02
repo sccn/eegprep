@@ -132,17 +132,23 @@ def pop_editoptions(
     if persist:
         path = _resolve_options_target(path)
         mode = _existing_mode(path)
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            try:
-                json.dump(dict(target, **validated), stream, indent=2)
-                stream.write("\n")
-                stream.close()
-                if mode is not None:
-                    temporary.chmod(mode)
-                temporary.replace(path)
-            finally:
-                temporary.unlink(missing_ok=True)
+        text = json.dumps(dict(target, **validated), indent=2) + "\n"
+        try:
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                try:
+                    stream.write(text)
+                    stream.close()
+                    if mode is not None:
+                        temporary.chmod(mode)
+                    temporary.replace(path)
+                finally:
+                    temporary.unlink(missing_ok=True)
+        except PermissionError:
+            if not path.is_file():
+                raise
+            # EEGLAB overwrites a writable options file even when its folder is read-only.
+            path.write_text(text, encoding="utf-8")
     changed = {
         key: int(value)
         for key, value in validated.items()
