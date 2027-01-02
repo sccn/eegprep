@@ -898,6 +898,41 @@ def test_cached_sidecar_keeps_recorded_steps(sidecar_recording, step):
     assert json.loads(sidecar.read_text())["SoftwareFilters"] == filters
 
 
+def test_cached_final_drops_previous_average_reference(sidecar_recording):
+    root, src, common = sidecar_recording
+    sidecar = root / "derivatives/eegprep" / src.relative_to(root).with_suffix(".json")
+    assert bids_preproc(str(src), CommonAverageReference=True, **common) is not None
+    assert "pop_reref" in json.loads(sidecar.read_text())["SoftwareFilters"]
+
+    common.update(CommonAverageReference=False, WithInterp=True)
+    fresh = bids_preproc(str(src), SkipIfPresent=False, **common)
+    filters = json.loads(sidecar.read_text())["SoftwareFilters"]
+    assert "pop_reref" not in filters
+
+    cached = bids_preproc(str(src), SkipIfPresent=True, **common)
+    np.testing.assert_array_equal(cached["data"], fresh["data"])
+    assert json.loads(sidecar.read_text())["SoftwareFilters"] == filters
+
+
+def test_cached_run_without_events_removes_old_events_file(sidecar_recording):
+    root, src, common = sidecar_recording
+    eeg = pop_loadset(str(src))
+    eeg["event"] = []
+    eeg["urevent"] = []
+    pop_saveset(eeg, str(src))
+    events = src.with_name("sub-01_task-rest_events.tsv")
+    events.write_text("onset\tduration\ttrial_type\n1\t0\tA\n2\t0\tB\n")
+    output = root / "derivatives/eegprep" / events.relative_to(root)
+    common["UseHashes"] = True
+
+    assert len(bids_preproc(str(src), ApplyEvents=False, **common)["event"]) == 0
+    assert not output.exists()
+    assert len(bids_preproc(str(src), ApplyEvents=True, **common)["event"]) == 2
+    assert output.exists()
+    assert len(bids_preproc(str(src), ApplyEvents=False, **common)["event"]) == 0
+    assert not output.exists()
+
+
 def test_cached_cleaned_sidecar_after_hashed_epochs(sidecar_recording):
     root, src, common = sidecar_recording
     out = root / "derivatives" / "hashed"
