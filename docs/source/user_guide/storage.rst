@@ -36,6 +36,12 @@ array's dtype. ``pop_subcomp`` subtracts components with those stored
 activations. Event and channel indices load as integers, and integral
 ``run`` and ``session`` labels stay integers.
 
+If ``subject01.set`` is a symbolic link, saving writes to its target and
+keeps the link. The dataset keeps the name ``subject01.set``. EEGPrep writes
+``subject01.fdt`` beside the link and follows that file's own link if present.
+Open the dataset through ``subject01.set`` to find its samples. Unlock any
+read-only linked files before saving.
+
 When an existing two-file dataset is saved with ``savemode="resave"``,
 EEGPrep keeps writing the same ``.fdt`` sidecar. Resave requires a ``.set``
 filename. A dataset imported from a raw file (``.vhdr``, ``.edf``, and the
@@ -54,6 +60,10 @@ explicitly. New datasets are saved in one file.
 On macOS and Linux, the first save uses the system default permissions.
 When you save again, each existing file keeps its permission bits and a new
 ``.fdt`` inherits the permissions of the existing ``.set``.
+You need read and write access to an existing ``.set`` file and write access
+to any ``.fdt`` file you replace. These checks apply to regular files and
+the targets of symbolic links. If either check fails, ``pop_saveset``
+raises ``ValueError`` and leaves both files unchanged.
 
 ``pop_saveset`` writes MATLAB v6 ``.set`` files by default
 (``EEG_OPTIONS["option_saveversion6"] == 1``) and writes MATLAB v7.3 (HDF5)
@@ -191,6 +201,12 @@ epochs. For BrainVision ``.eeg`` data, select the accompanying
 ``.vhdr`` or ``.ahdr`` header with ``pop_loadbv``. For Neuroscan ``.eeg``
 files, use ``pop_loadeeg``. Its default includes accepted and rejected
 sweeps. The ``accept`` field identifies rejected (0) and accepted (1) sweeps.
+
+For both segmented and continuous MFF recordings, ``pop_mffimport`` reads
+electrode positions from ``coordinates.xml`` in the units of the file. Sensor
+257 is labeled ``E257`` even if its name is ``VREF``. If it is the reference,
+the dataset and each EEG channel have ``ref`` set to ``E257``. Fiducials are
+stored separately in ``chaninfo["nodatchans"]``.
 
 The F119 audit's File-IO comparison reports 1,193 trials and 5,960 events.
 The same recording contains 1,200 sweeps, including seven marked rejected.

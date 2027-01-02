@@ -9,6 +9,10 @@ For epoched data, the selected baseline is removed separately from each epoch.
 An empty dataset, including a zero-epoch result from epoching that selected no
 events, is returned unchanged and a warning is logged.
 
+With INFO logging enabled, `pop_rmbase` reports when it starts removing the
+baseline. It also reports the search for discontinuities if the data are
+continuous, the first event type is text, and a boundary event is present.
+
 ## Common usage
 
 ```python
