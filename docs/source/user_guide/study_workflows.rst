@@ -216,11 +216,12 @@ The readers such as ``std_readerp``, ``std_readtopo``, the STUDY plots,
 ``pop_chanplot`` and ``std_preclust`` match each current dataset to its stored
 row by subject, condition, group, session and run. Removing, renaming or
 reordering datasets returns the stored rows of the current datasets in
-``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` logs
-a warning, removes child clusters while keeping stored parent component
-measures, and removes subjects that are no longer in the STUDY from design
-cases. Replacing a file under the same subject and metadata returns the old
-stored rows until ``std_precomp`` runs again. Adding an uncached dataset,
+``STUDY.datasetinfo`` order. After a dataset is removed, ``std_checkset`` removes
+subjects who are no longer in the STUDY from design cases. It logs one warning
+per affected design. If it removes child clusters, it logs a separate warning
+and keeps stored parent component measures. Replacing a file under the same
+subject and metadata returns the old stored rows until ``std_precomp`` runs
+again. Adding an uncached dataset,
 changing ``subject`` or other metadata to an uncached combination, or reading
 measures without dataset identities raises an error that asks you to run
 ``std_precomp`` again.
@@ -513,6 +514,12 @@ or ``mcorrect="holms"`` for Holm. Both count undefined tests in the number
 of tests (N) in each map. Without a threshold, Bonferroni can return
 adjusted p-values above 1.
 
+All four plots return three empty statistics lists when you request several
+clusters. With ``singletrials="off"``, they also skip statistics when you
+select one subject or specific components. Use ``components="all"`` to
+include all components without restricting the selection. For a single
+component, ERSP and ITC plots skip statistics even with ``singletrials="on"``.
+
 For Bonferroni and Holm, ``std_stat`` warns if the permutation or bootstrap
 count is below ``floor(2 * N / alpha)``, using the smallest threshold.
 For example, 71 channels at one time point and a threshold of 0.05 need
@@ -587,6 +594,20 @@ centroid ``topo`` is the mean of these rows at each channel.
 Each map has its own color scale, symmetric around zero. The middle color
 always means zero. The same color can represent different magnitudes on
 different maps, so compare magnitudes only within a map.
+
+In both views of ``std_topoplot``, the title of a full cluster mean shows the
+number of distinct dataset indices in the first row of ``sets`` (Ss) and the
+number of components (ICs). Two indices for the same subject in that row
+count as two Ss.
+
+For channel scalp maps, ``std_erpplot`` shows the design levels and the
+requested ``topotime`` in milliseconds. For example, condition A with
+``topotime=[100, 200]`` gives ``ERP - A, 100-200ms`` even when the sample
+times differ from the requested endpoints. With two factors, the second
+factor appears first, as in ``ERP - Controls, A, 100ms``. Selecting
+``subject="S1"`` for condition A gives ``S1 ERP, A, 100-200ms``. The title
+rounds fractional times for display, for example ``33.3333-66.6667ms``
+for ``topotime=[33.33333, 66.66667]``.
 
 The corresponding ``pop_erpimparams``, ``pop_erspparams``, ``pop_specparams``,
 and ``pop_dipparams`` functions store settings under ``STUDY["etc"]`` using
