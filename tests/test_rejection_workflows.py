@@ -306,7 +306,10 @@ def test_reference_pop_rejspec(eeglab_backend, eeglab_suite_root, request):
         engine = request.getfixturevalue("eeglab_matlab_engine")
         run_fft = bool(np.any(np.asarray(engine.str2num(version[:2])) > 9))
         run_legacy = bool(
-            engine.eval("license('test', 'signal_toolbox') && license('checkout', 'signal_toolbox') && exist('psd')")
+            engine.eval(
+                "license('test', 'signal_toolbox') && license('checkout', 'signal_toolbox') && exist('psd')",
+                nargout=1,
+            )
         )
     if run_fft:
         eeglab_backend(

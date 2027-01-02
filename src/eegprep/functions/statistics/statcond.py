@@ -251,6 +251,8 @@ def statcond(
             logger.warning("Alpha value set to 0.05 automatically")
         cutoff = _cluster_cutoff(grid[0], paired=paired_flag_value, forceanova=forceanova, alpha=alpha)
         pvalue = _cluster_pvalues(observed_stat, surrogate_stat, cutoff)
+        if paired_flag_value and (len(grid[0]) > 2 or forceanova):
+            pvalue = np.where(np.isnan(observed_stat), np.nan, pvalue)
 
     ci = None
     mask = None
