@@ -928,6 +928,36 @@ def test_std_checkset_append_keeps_trials_with_generated_subject(same_name_datas
     assert [row["trialinfo"][0]["recording"] for row in checked["datasetinfo"]] == [1, 2, 3]
 
 
+def test_std_checkset_append_after_edit_duplicates_subject(same_name_datasets):
+    _, alleeg, _ = same_name_datasets
+    for eeg, subject in zip(alleeg, ("S1", "S9", "S2")):
+        eeg.update(subject=subject, condition="a")
+    study, existing = pop_study(None, alleeg[:2])
+    study, existing = std_editset(study, existing, commands=["index", 2, "subject", "S1"], updatedat="off")
+
+    checked, _ = std_checkset(study, [*existing, alleeg[2]])
+
+    rows = checked["datasetinfo"]
+    assert [row["subject"] for row in rows] == ["S1", "S1", "S2"]
+    assert [row["trialinfo"][0]["recording"] for row in rows] == [1, 2, 3]
+
+
+def test_std_checkset_append_after_compaction_duplicates_subject(same_name_datasets):
+    _, alleeg, new = same_name_datasets
+    for eeg, subject in zip(alleeg, ("S3", "S5", "")):
+        eeg.update(subject=subject, condition="a")
+    study, alleeg = pop_study(None, alleeg)
+    alleeg, _ = pop_delset(alleeg, [2])
+    study, alleeg = std_checkset(study, alleeg)
+    new.update(subject="S6", condition="b")
+
+    checked, _ = std_checkset(study, [*alleeg, new])
+
+    rows = checked["datasetinfo"]
+    assert [row["subject"] for row in rows] == ["S3", "S3", "S6"]
+    assert [row["trialinfo"][0]["recording"] for row in rows] == [1, 3, 4]
+
+
 def test_std_checkset_append_keeps_identical_datasets_in_order(same_name_datasets):
     _, alleeg, new = same_name_datasets
     for eeg in [*alleeg, new]:

@@ -204,12 +204,11 @@ def datasetinfo_rows(existing: list[dict[str, Any]], slots: list[dict[str, Any]]
                 partial = [pos for pos in eligible if row and row.items() <= metadata[pos].items()]
                 candidates.append(partial if generated else [])
 
-            # An append or refill preserves row order. A match beyond the last possible
-            # position for a row cannot justify moving a STUDY-only edit.
+            # Appending or refilling can only shift a row forward by up to the number of new datasets.
             extra = len(ds_positions) - len(row_indices)
             moved = any(
                 row_idx not in generated_in_place
-                and any(pos <= ds_positions[i + extra] for pos in options)
+                and any(ds_positions[i] <= pos <= ds_positions[i + extra] for pos in options)
                 and all(own_rows[pos] != row_idx for pos in options)
                 for i, (row_idx, options) in enumerate(zip(row_indices, candidates))
             )
