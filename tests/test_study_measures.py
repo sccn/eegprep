@@ -25,6 +25,7 @@ from eegprep.functions.popfunc.plot_utils import parse_plot_options_text
 from eegprep.functions.popfunc.pop_loadset import pop_loadset
 from eegprep.functions.popfunc.pop_saveset import pop_saveset
 from eegprep.functions.popfunc.pop_select import pop_select
+from eegprep.functions.studyfunc import _std_measureplot
 from eegprep.functions.studyfunc._std_measureplot import (
     _nearest_or_range_mask,
     _plot_grouped_images,
@@ -3570,6 +3571,202 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
             assert axis.collections[0].get_clim() == limits
     finally:
         plt.close(figure)
+
+
+@pytest.fixture(scope="module")
+def power_epochs():
+    eeg = pop_select(pop_loadset(str(_SAMPLE_EPOCHS)), trial=[1, 2, 3])
+    return [dict(deepcopy(eeg), subject=name, setname=name) for name in ("S01", "S02")]
+
+
+@pytest.fixture(scope="module")
+def power_study(power_epochs):
+    study, datasets = pop_study(None, deepcopy(power_epochs))
+    study = std_makedesign(study, datasets, 1, variable1="")
+    for i, info in enumerate(study["datasetinfo"], 1):
+        info["comps"] = [i]
+    opts = dict(ersp="on", itc="on", erspparams={**_SMALL_GRID, "baseline": np.nan, "trialbase": "off"})
+    study, datasets = std_precomp(study, datasets, ["Cz", "Pz"], **opts)
+    study, datasets = std_precomp(study, datasets, "components", **opts)
+    study["cluster"].extend({"name": f"C{i}", "sets": [[i]], "comps": [i]} for i in (1, 2))
+    return study, datasets
+
+
+def _sensor_units(datasets, kind="MEGMAG", units=("T", "T")):
+    result = deepcopy(datasets)
+    for eeg, unit in zip(result, units):
+        for loc in eeg["chanlocs"]:
+            loc.update(type=kind, unit=unit)
+    return result
+
+
+def _check_power_plot(study, datasets, titles, plot=std_erspplot, **options):
+    _, values, times, freqs, fig = plot(study, datasets, **options)
+    try:
+        _, control, t, f, _ = plot(study, datasets, noplot="on", **options)
+        np.testing.assert_array_equal(times, t)
+        np.testing.assert_array_equal(freqs, f)
+        for actual, expected in zip(values, control, strict=True):
+            np.testing.assert_array_equal(actual, expected)
+        bars = [ax for ax in fig.axes if ax.get_label() == "<colorbar>"]
+        assert [ax.get_title() for ax in bars] == titles
+        meshes = [ax.collections[0] for ax in fig.axes if ax not in bars and ax.collections]
+        return [
+            *values,
+            times,
+            freqs,
+            *[item for mesh in meshes for item in (mesh.get_array(), mesh.get_clim())],
+        ]
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    "kind,units,label",
+    [
+        ("EEG", ("V", "V"), "µV"),
+        ("", ("", ""), "µV"),
+        ("MEGMAG", ("T", "T"), "T"),
+        ("refmag", ("T", "T"), "T"),
+        ("MEGPLANAR", ("T/m", "T/m"), "(T/m)"),
+        ("refgrad", ("T/m", "T/m"), "(T/m)"),
+        ("meg", ("T", "fT"), "unit"),
+        ("meg", (None, None), "unit"),
+        ("meg", ("unknown", "unknown"), "unit"),
+        ("meg", ("n/a", "n/a"), "unit"),
+    ],
+)
+def test_power_unit_channels(power_study, kind, units, label):
+    study, datasets = power_study
+    control = _check_power_plot(study, datasets, ["10*log10(µV²)"], channels=["Cz"])
+    actual = _check_power_plot(study, _sensor_units(datasets, kind, units), [f"10*log10({label}²)"], channels=["Cz"])
+    for a, b in zip(actual, control, strict=True):
+        np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize("mode", ["ave", "rms"])
+def test_power_unit_average(power_study, mode):
+    study, datasets = power_study
+    meg = _sensor_units(datasets, "MEGPLANAR", ("T/m", "T/m"))
+    opts = dict(channels=["Cz", "Pz"], averagechan="on", averagemode=mode)
+    _check_power_plot(study, meg, ["10*log10((T/m)²)"], **opts)
+    next(loc for loc in meg[0]["chanlocs"] if loc["labels"] == "Cz")["type"] = "EEG"
+    _check_power_plot(study, meg, ["10*log10(unit²)"], **opts)
+
+
+def test_power_unit_subject(power_study):
+    study, datasets = deepcopy(power_study)
+    meg = _sensor_units(datasets, units=("T", "fT"))
+    _check_power_plot(study, meg, ["10*log10(T²)"], channels=["cz"], subject="S01")
+    study = std_makedesign(study, meg, 1, subjselect=["S01"], variable1="")
+    study["datasetinfo"][0]["index"], study["datasetinfo"][1]["index"] = 2, 1
+    _check_power_plot(study, meg[::-1], ["10*log10(T²)"], channels=["Cz"])
+
+
+def test_power_unit_design(power_epochs):
+    datasets = _sensor_units(power_epochs, units=("T", "fT"))
+    for eeg, condition in zip(datasets, "ab"):
+        eeg.update(subject="S01", condition=condition)
+    for epoch in datasets[0]["epoch"]:
+        epoch["cue"] = "left"
+    study, datasets = pop_study(None, datasets)
+    study = std_makedesign(study, datasets, 1, variable1="")
+    study, datasets = std_precomp(
+        study, datasets, ["Cz"], ersp="on", savetrials="on", erspparams={**_SMALL_GRID, "baseline": np.nan}
+    )
+    _check_power_plot(study, datasets, ["10*log10(unit²)"], channels=["Cz"])
+    for field, value in [("condition", "a"), ("cue", "left")]:
+        selected = std_makedesign(study, datasets, 1, variable1=field, values1=[value])
+        _check_power_plot(selected, datasets, ["10*log10(T²)"], channels=["Cz"])
+
+
+def test_power_unit_interpolation(power_epochs):
+    datasets = deepcopy(power_epochs)
+    datasets[1] = pop_select(datasets[1], nochannel=["Cz"])
+    study, datasets = pop_study(None, datasets)
+    study = std_makedesign(study, datasets, 1, variable1="")
+    study, datasets = std_precomp(
+        study, datasets, ["Cz"], ersp="on", interp="on", erspparams={**_SMALL_GRID, "baseline": np.nan}
+    )
+    meg = _sensor_units(datasets, units=("T", "fT"))
+    _check_power_plot(study, meg, ["10*log10(fT²)"], channels=["Cz"], subject="S02")
+    _check_power_plot(study, meg, ["10*log10(unit²)"], channels=["Cz"])
+
+
+def test_power_unit_clusters(power_study):
+    study, datasets = deepcopy(power_study)
+    meg = _sensor_units(datasets, units=("T", "T/m"))
+    for eeg in meg:
+        eeg["icachansind"] = [1, 3]
+        eeg["chanlocs"][0]["type"] = "EEG"
+    _check_power_plot(study, meg, ["10*log10(T²)", "10*log10((T/m)²)"], clusters=[2, 3])
+    _check_power_plot(study, meg, ["ITC", "ITC"], std_itcplot, clusters=[2, 3])
+    _check_power_plot(study, meg, ["10*log10(unit²)"], clusters=1)
+    _check_power_plot(study, meg, ["10*log10((T/m)²)"], clusters=1, comps=[2])
+    study, _ = std_precomp(study, datasets, "components", erp="on")
+    _check_power_plot(study, meg, ["10*log10(unit²)"], clusters=1)
+
+
+@pytest.mark.parametrize(
+    "baseline,scale,title",
+    [(0, "log", "dB"), (0, "abs", "ratio to baseline"), (None, "log", "10*log10(µV²)"), (None, "abs", "µV²")],
+)
+def test_power_unit_baseline(power_epochs, baseline, scale, title):
+    study, datasets = pop_study(None, deepcopy(power_epochs))
+    study = std_makedesign(study, datasets, 1, variable1="")
+    study, datasets = std_precomp(
+        study, datasets, ["Cz"], ersp="on", itc="on", erspparams={**_SMALL_GRID, "baseline": baseline, "scale": scale}
+    )
+    _check_power_plot(study, datasets, [title], channels=["Cz"])
+    _check_power_plot(study, datasets, ["ITC"], std_itcplot, channels=["Cz"])
+
+
+@pytest.mark.parametrize("mode", ["channels", "components"])
+@pytest.mark.parametrize("measure,title", [("ersp", "10*log10(T²)"), ("itc", "ITC")])
+def test_power_unit_pop_chanplot(power_study, mode, measure, title):
+    study, datasets = power_study
+    units = ("T", "fT") if mode == "components" else ("T", "T")
+    options = {"components": [1]} if mode == "components" else {}
+    _, _, fig = pop_chanplot(
+        study, _sensor_units(datasets, units=units), mode=mode, measure=measure, plot="off", return_com=True, **options
+    )
+    try:
+        assert fig.axes[-1].get_title() == title
+    finally:
+        plt.close(fig)
+
+
+def test_power_unit_pop_chanplot_after_dataset_removal(study_subjects):
+    datasets = _sensor_units(study_subjects, units=("fT", "T", "T"))
+    study, datasets = pop_study(None, datasets)
+    study, datasets = std_precomp(study, datasets, ["Cz"], ersp="on", erspparams={**_SMALL_GRID, "baseline": np.nan})
+    datasets, _ = pop_delset(datasets, 1)
+    study, datasets = std_checkset(study, datasets)
+
+    _, _, fig = pop_chanplot(
+        study, datasets, channels=[1], measure="ersp", mode="channels", plot="off", return_com=True
+    )
+    try:
+        assert fig.axes[-1].get_title() == "10*log10(T²)"
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize("trialbase", ["on", "full"])
+def test_power_unit_scale(power_study, trialbase):
+    study, datasets = power_study
+    for unit, expected in [("T", "T²"), ("T/m", "(T/m)²")]:
+        meg = _sensor_units(datasets, units=(unit, unit))
+
+        def title(**params):
+            return _std_measureplot._timefreq_colorbar_title(
+                "ersp", study, meg, (1, 2), ["Cz"], {"baseline": np.nan, **params}
+            )
+
+        assert title(scale="abs") == expected
+        assert title(scale="abs", trialbase=trialbase) == "ratio to baseline"
+        assert title(basenorm="on", trialbase=trialbase) == "std."
+        assert title(trialbase=trialbase) == "dB"
 
 
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}

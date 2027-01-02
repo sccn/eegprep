@@ -13,10 +13,13 @@ from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
 from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
-from eegprep.functions.popfunc._chanutils import chanlocs_as_list
+from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list
+from eegprep.functions.popfunc._chanutils import chanlocs_as_list, channel_has_coordinates
+from eegprep.functions.popfunc.eeg_chanunit import _as_text, eeg_chanunit
+from eegprep.functions.popfunc.plot_utils import component_channel_indices
 from eegprep.functions.popfunc._pop_utils import is_on, parse_key_value_args
 from eegprep.functions.sigprocfunc.topoplot import topoplot
-from eegprep.functions.studyfunc._cluster_utils import cluster_list
+from eegprep.functions.studyfunc._cluster_utils import cluster_list, dataset_for_study_set
 from eegprep.functions.studyfunc._study_measure_cells import (
     GroupedMeasure,
     _subject_values,
@@ -34,6 +37,7 @@ from eegprep.functions.studyfunc.pop_erspparams import ERSP_DEFAULTS
 from eegprep.functions.studyfunc.pop_statparams import COMMON_DEFAULTS
 from eegprep.functions.studyfunc.std_readdata import std_readdata
 from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
+from eegprep.functions.timefreqfunc.newtimefpowerunit import _raw_power, format_power_unit_label, newtimefpowerunit
 
 
 logger = logging.getLogger(__name__)
@@ -133,7 +137,7 @@ def std_measureplot(
         if averagemode not in {"rms", "ave"}:
             raise ValueError("averagemode must be 'rms' or 'ave'")
 
-    study, grouped, x_axis, y_axis, target_titles = _read_grouped(
+    study, grouped, x_axis, y_axis, target_titles, ersp_params = _read_grouped(
         STUDY,
         ALLEEG,
         datatype,
@@ -177,6 +181,12 @@ def std_measureplot(
         raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
     if not is_on(noplot) and plotmode != "none":
+        unitcolors = None
+        if datatype not in LINE_MEASURES and not topography:
+            unitcolors = [
+                _timefreq_colorbar_title(datatype, study, ALLEEG, item.datasets, channel_names, params)
+                for item, params in zip(grouped, ersp_params, strict=True)
+            ]
         figure = _plot_grouped_measures(
             grouped,
             datatype,
@@ -186,6 +196,7 @@ def std_measureplot(
             target_titles,
             ALLEEG,
             topography=topography,
+            unitcolors=unitcolors,
             maskdata=maskdata,
             effect=effect,
             channel_names=channel_names,
@@ -304,7 +315,7 @@ def _read_grouped(
     components: Any,
     design: int,
     subject: Any,
-) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str]]:
+) -> tuple[dict[str, Any], list[GroupedMeasure], np.ndarray, np.ndarray, list[str], list[dict[str, Any] | None]]:
     if channels is not None:
         study, raw, x_axis, y_axis = std_readdata(study, alleeg, datatype=datatype, channels=channels)
         names = _channel_names(study, channels, MEASURE_DATA_FIELDS[datatype])
@@ -315,11 +326,13 @@ def _read_grouped(
         }
         caches = [cache_lookup[name.lower()] for name in names]
         grouped = group_channel_measures(study, raw, datatype, design=design, subject=subject, caches=caches)
-        return study, [grouped], x_axis, y_axis, [", ".join(names)]
+        params = (caches[0].get("measureinfo") or {}).get("erspparams")
+        return study, [grouped], x_axis, y_axis, [", ".join(names)], [params]
 
     cluster_indices = _cluster_indices(study, clusters)
     grouped_targets = []
     target_titles = []
+    ersp_params = []
     x_axis = np.asarray([])
     y_axis = np.asarray([])
     for cluster_index in cluster_indices:
@@ -344,7 +357,8 @@ def _read_grouped(
             )
         )
         target_titles.append(str(cluster_list(study)[cluster_index - 1].get("name") or f"Cluster {cluster_index}"))
-    return study, grouped_targets, x_axis, y_axis, target_titles
+        ersp_params.append((cluster_list(study)[0].get("measureinfo") or {}).get("erspparams"))
+    return study, grouped_targets, x_axis, y_axis, target_titles, ersp_params
 
 
 def _shared_axis(existing: np.ndarray, current: np.ndarray, name: str) -> np.ndarray:
@@ -380,7 +394,51 @@ def _apply_group_ranges(
                     array = array[:, x_mask, ...]
                 selected_row.append(array)
         cells.append(selected_row)
-    return GroupedMeasure(cells, grouped.conditions, grouped.groups, grouped.cases)
+    return replace(grouped, cells=cells)
+
+
+def _has_sensor_location(loc: dict[str, Any]) -> bool:
+    if channel_has_coordinates(loc):
+        return True
+    for key in ("X", "Y", "Z"):
+        value = np.asarray(loc.get(key), dtype=float).ravel()
+        if not value.size or not np.isfinite(value[0]):
+            return False
+    return True
+
+
+def _study_signal_unit(study, alleeg, dataset_numbers, channel_names=None) -> str:
+    datasets = [alleeg] if isinstance(alleeg, dict) else as_dataset_list(alleeg)
+    if not any(isinstance(eeg, dict) and eeg for eeg in datasets):
+        return "uV"
+    wanted = {name.lower() for name in channel_names} if channel_names is not None else None
+    sensors = []
+    for number in dataset_numbers:
+        eeg = dataset_for_study_set(study, datasets, int(number))
+        locs = chanlocs_as_list(eeg.get("chanlocs"))
+        if wanted is None:
+            if locs:
+                sensors.extend(locs[i] for i in component_channel_indices(eeg, len(locs)))
+            continue
+        labels = [(_as_text(loc.get("labels")) or "").lower() for loc in locs]
+        # A missing channel was interpolated from the located sensors in this dataset.
+        missing = wanted.difference(labels)
+        sensors.extend(
+            loc for loc, label in zip(locs, labels) if label in wanted or (missing and _has_sensor_location(loc))
+        )
+    return eeg_chanunit(sensors)
+
+
+def _timefreq_colorbar_title(datatype, study, alleeg, dataset_numbers, channel_names, ersp_params) -> str:
+    if datatype == "itc":
+        return "ITC"
+    params = dict(ersp_params or {})
+    unit = "uV"
+    if _raw_power(params):
+        unit = _study_signal_unit(study, alleeg, dataset_numbers, channel_names)
+    elif str(params.get("basenorm", "off")).lower() == "on":
+        params["scale"] = "abs"
+    return format_power_unit_label(newtimefpowerunit(params, r"\muV" if unit == "uV" else unit))
 
 
 def _plot_grouped_measures(
@@ -393,14 +451,26 @@ def _plot_grouped_measures(
     alleeg: list[dict[str, Any]] | None,
     **options: Any,
 ) -> Any:
+    unitcolors = options.pop("unitcolors", None)
     if options.pop("topography"):
         return _plot_channel_topographies(targets[0], datatype, x_axis, y_axis, statistics[0], alleeg, **options)
     if len(targets) > 1:
-        return _plot_multiple_targets(targets, datatype, x_axis, y_axis, statistics, target_titles, **options)
+        return _plot_multiple_targets(
+            targets, datatype, x_axis, y_axis, statistics, target_titles, unitcolors=unitcolors, **options
+        )
     grouped = targets[0]
     if datatype in LINE_MEASURES:
         return _plot_grouped_lines(grouped, datatype, x_axis, statistics[0], title=target_titles[0], **options)
-    return _plot_grouped_images(grouped, datatype, x_axis, y_axis, statistics[0], title=target_titles[0], **options)
+    return _plot_grouped_images(
+        grouped,
+        datatype,
+        x_axis,
+        y_axis,
+        statistics[0],
+        title=target_titles[0],
+        unitcolor=unitcolors[0] if unitcolors else None,
+        **options,
+    )
 
 
 def _plot_grouped_lines(
@@ -566,6 +636,7 @@ def _plot_grouped_images(
     caxis: Any,
     plotsubjects: bool,
     averagemode: str,
+    unitcolor: str | None = None,
     components: bool = False,
     maskdata: bool = False,
     effect: str = "marginal",
@@ -614,7 +685,7 @@ def _plot_grouped_images(
         axis.set_title(label)
         axis.set_xlabel("Time (ms)")
         axis.set_ylabel("Frequency (Hz)")
-        fig.colorbar(mesh, ax=axis)
+        fig.colorbar(mesh, ax=axis).ax.set_title("ITC" if datatype == "itc" else unitcolor or "dB")
     for axis in axes.flat[len(panels) :]:
         axis.set_visible(False)
     fig.suptitle(f"STUDY {datatype.upper()} — {title}")
@@ -682,6 +753,7 @@ def _plot_multiple_targets(
     titles: list[str],
     *,
     averagemode: str,
+    unitcolors: list[str] | tuple[str, ...] | None = None,
     **options: Any,
 ) -> Any:
     columns = int(np.ceil(np.sqrt(len(targets))))
@@ -704,7 +776,9 @@ def _plot_multiple_targets(
             axis.plot(x_axis, mean)
             axis.set_xlabel("Time (ms)" if datatype == "erp" else "Frequency (Hz)")
         else:
-            _draw_time_frequency_image(axis, mean, x_axis, y_axis)
+            mesh = _draw_time_frequency_image(axis, mean, x_axis, y_axis)
+            unit = unitcolors[index] if unitcolors else ("ITC" if datatype == "itc" else "dB")
+            fig.colorbar(mesh, ax=axis).ax.set_title(unit)
         axis.set_title(title)
     for axis in axes.flat[len(targets) :]:
         axis.set_visible(False)
@@ -953,11 +1027,12 @@ def plot_measure_data(
     *,
     title: str | None = None,
     line_labels: list[str] | None = None,
+    unitcolor: str | None = None,
 ) -> Any:
     """Plot raw cached arrays (the compact contract used by ``pop_chanplot``)."""
     if datatype in LINE_MEASURES:
         return _plot_lines(data, datatype, x_axis, title=title, line_labels=line_labels)
-    return _plot_image(data, datatype, x_axis, y_axis, title=title)
+    return _plot_image(data, datatype, x_axis, y_axis, title=title, unitcolor=unitcolor)
 
 
 def _plot_lines(
@@ -996,7 +1071,13 @@ def _line_series(data: list[np.ndarray], line_labels: list[str] | None) -> list[
 
 
 def _plot_image(
-    data: list[np.ndarray], datatype: str, x_axis: np.ndarray, y_axis: np.ndarray, *, title: str | None
+    data: list[np.ndarray],
+    datatype: str,
+    x_axis: np.ndarray,
+    y_axis: np.ndarray,
+    *,
+    title: str | None,
+    unitcolor: str | None = None,
 ) -> Any:
     images = []
     for values in data:
@@ -1013,7 +1094,7 @@ def _plot_image(
     ax.set_xlabel("Time (ms)")
     ax.set_ylabel("Frequency (Hz)")
     ax.set_title(title or f"STUDY {datatype.upper()}")
-    fig.colorbar(mesh, ax=ax)
+    fig.colorbar(mesh, ax=ax).ax.set_title("ITC" if datatype == "itc" else unitcolor or "dB")
     fig.tight_layout()
     return fig
 

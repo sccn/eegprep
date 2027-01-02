@@ -331,6 +331,18 @@ for them and the stored measure keeps both. On epochs too short
 for the 3 Hz window, every row but the last holds the lowest FFT frequency,
 as in EEGLAB.
 
+For power relative to a baseline, the ERSP colorbar reads ``dB`` on the
+log scale and ``ratio to baseline`` on the linear scale (``scale="abs"``).
+The label ``std.`` indicates z scores.
+
+With ``baseline=np.nan`` and ``trialbase="off"``, the colorbar shows raw
+power in squared signal units. For EEG, it reads ``10*log10(µV²)`` on the
+log scale and ``µV²`` on the linear scale. For planar gradiometers recorded
+in T/m, the squared unit is ``(T/m)²``. Each cluster uses the sensors that
+contributed to its ICA. Mixed or unknown MEG units appear as ``unit²``.
+ITC colorbars read ``ITC``. Recompute older ERSP caches to store the power
+settings. Without these settings, the label defaults to dB.
+
 By default, channel ERSP and ITC images show the root mean square across
 subjects with the sign of the arithmetic mean (zero when the mean is zero).
 For the arithmetic mean, pass ``averagemode="ave"`` to the plot function or
