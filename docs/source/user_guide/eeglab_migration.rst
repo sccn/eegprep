@@ -447,6 +447,17 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        ``test_float32_average_reference_matches_exact_rounding`` locks the
        same rounding on a large-magnitude input whose float32 channel sum is
        not the real sum.
+   * - Precision after ``'sphericalfast'`` interpolation
+     - ``eeg_interp`` keeps the input precision for every method. In
+       sccn/eeglab#1441, ``'sphericalfast'`` skips ``eeg_checkset`` and returns
+       double precision data. Both programs compute the spline in double
+       precision by default. When interpolating channel 1 with single precision
+       input, the largest differences were 7.08e-6 µV on
+       ``eeglab_data_epochs_ica.set`` and 3.80e-6 µV on ``eeglab_data.set``.
+       Rounding the EEGLAB output to single precision gave identical samples
+       on both recordings. With double precision input, differences were
+       below 4.4e-13 µV. ``test_sphericalfast_keeps_the_input_precision``
+       checks both input precisions.
    * - Repeated ``pop_select`` trials
      - With ``sorttrial='off'``, a repeated trial is kept at its first
        position. ``trial=[5, 4, 3, 2, 1, 5]`` stays ``[5, 4, 3, 2, 1]``.
