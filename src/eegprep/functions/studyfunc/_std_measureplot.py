@@ -149,12 +149,20 @@ def std_measureplot(
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
 
+    topography = _topography_requested(parameters, datatype)
+    if topography:
+        if channels is None:
+            raise ValueError("topotime/topofreq scalp maps require channel measures")
+        grouped = [
+            _topography_cells(item, datatype, x_axis, y_axis, parameters.get("topotime"), parameters.get("topofreq"))
+            for item in grouped
+        ]
+
     stats_config = _statistics_config(study, statistic_options, design=design)
     maskdata = is_on(parameters.get("maskdata", "off"))
     effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
     if effect not in {"main", "marginal"}:
         raise ValueError("effect must be 'main' or 'marginal'")
-    topography = _topography_requested(parameters, datatype)
     averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
     statistics = []
     warned = False
@@ -173,8 +181,6 @@ def std_measureplot(
         else:
             result = std_stat(item.cells, stats_config, return_result=True)
         statistics.append(result)
-    if topography and channels is None:
-        raise ValueError("topotime/topofreq scalp maps require channel measures")
     figure = None
     if not is_on(noplot) and plotmode != "none":
         figure = _plot_grouped_measures(
@@ -189,8 +195,6 @@ def std_measureplot(
             maskdata=maskdata,
             effect=effect,
             channel_names=channel_names,
-            topotime=parameters.get("topotime"),
-            topofreq=parameters.get("topofreq"),
             plotconditions=plotconditions,
             plotgroups=plotgroups,
             averagemode=averagemode,
@@ -201,6 +205,7 @@ def std_measureplot(
             topoplotopt=topoplotopt,
             factor_count=len(_design_variables(study, design)),
             subject=subject,
+            topotime=parameters.get("topotime"),
         )
     output_data = grouped[-1].output()
     output_statistics = statistics[-1]
@@ -372,7 +377,7 @@ def _plot_grouped_measures(
     **options: Any,
 ) -> Any:
     if options.pop("topography"):
-        return _plot_channel_topographies(targets[0], datatype, x_axis, y_axis, statistics[0], alleeg, **options)
+        return _plot_channel_topographies(targets[0], datatype, statistics[0], alleeg, **options)
     if len(targets) > 1:
         return _plot_multiple_targets(targets, datatype, x_axis, y_axis, statistics, target_titles, **options)
     grouped = targets[0]
@@ -695,8 +700,6 @@ def _plot_multiple_targets(
 def _plot_channel_topographies(
     grouped: GroupedMeasure,
     datatype: str,
-    x_axis: np.ndarray,
-    y_axis: np.ndarray,
     statistics: StudyStatistics,
     alleeg: list[dict[str, Any]] | None,
     *,
@@ -704,7 +707,6 @@ def _plot_channel_topographies(
     factor_count: int,
     subject: Any,
     topotime: Any,
-    topofreq: Any,
     caxis: Any,
     topoplotopt: Any,
     **_options: Any,
@@ -712,7 +714,7 @@ def _plot_channel_topographies(
     datasets = list(alleeg or [])
     if not datasets:
         raise ValueError("channel topographies require ALLEEG channel locations")
-    channel_count = _channel_count(grouped.cells[0][0], datatype)
+    channel_count = _channel_count(grouped.cells[0][0])
     if channel_names is None or len(channel_names) != channel_count:
         raise ValueError("channel topographies require names for every selected channel")
     available = {
@@ -739,9 +741,7 @@ def _plot_channel_topographies(
     subject_name = next(iter(subjects)) if len(subjects) == 1 else None
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
-            values = _topography_values(
-                grouped.cells[condition_index][group_index], datatype, x_axis, y_axis, topotime, topofreq
-            )
+            values = np.nanmean(grouped.cells[condition_index][group_index], axis=(0, -1))
             axis = axes[condition_index, group_index]
             finite = values[np.isfinite(values)]
             if finite.size:
@@ -778,31 +778,31 @@ def _erp_topography_title(levels: tuple[str, ...], topotime: Any, subject: str |
     return prefix + ", ".join([*reversed(levels), f"{window}ms"])
 
 
-def _channel_count(values: np.ndarray, datatype: str) -> int:
-    array = np.asarray(values)
-    expected = 3 if datatype in LINE_MEASURES else 4
-    if array.ndim != expected:
+def _channel_count(values: np.ndarray) -> int:
+    if values.ndim != 3:
         raise ValueError("scalp-map plotting requires two or more selected channels")
-    return int(array.shape[-2])
+    return int(values.shape[1])
 
 
-def _topography_values(
-    values: np.ndarray,
+def _topography_cells(
+    grouped: GroupedMeasure,
     datatype: str,
     x_axis: np.ndarray,
     y_axis: np.ndarray,
     topotime: Any,
     topofreq: Any,
-) -> np.ndarray:
-    array = np.asarray(values, dtype=float)
+) -> GroupedMeasure:
+    x_mask = _nearest_or_range_mask(x_axis, topofreq if datatype == "spec" else topotime)
     if datatype in LINE_MEASURES:
-        bounds = topotime if datatype == "erp" else topofreq
-        mask = _nearest_or_range_mask(x_axis, bounds)
-        return np.nanmean(array[mask, ...], axis=(0, -1))
-    time_mask = _nearest_or_range_mask(x_axis, topotime)
-    frequency_mask = _nearest_or_range_mask(y_axis, topofreq)
-    selected = array[frequency_mask, ...][:, time_mask, ...]
-    return np.nanmean(selected, axis=(0, 1, -1))
+        cells = [[cell[x_mask].mean(axis=0, keepdims=True) for cell in row] for row in grouped.cells]
+    else:
+        frequency_mask = _nearest_or_range_mask(y_axis, topofreq)
+        # std_erspplot averages frequencies first, then times, retaining each subject.
+        cells = [
+            [cell[frequency_mask][:, x_mask].mean(axis=0).mean(axis=0, keepdims=True) for cell in row]
+            for row in grouped.cells
+        ]
+    return GroupedMeasure(cells, grouped.conditions, grouped.groups, grouped.cases)
 
 
 def _nearest_or_range_mask(axis: np.ndarray, bounds: Any) -> np.ndarray:

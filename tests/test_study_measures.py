@@ -28,7 +28,6 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.functions.studyfunc._std_measureplot import (
     _nearest_or_range_mask,
     _plot_grouped_images,
-    _topography_values,
     plot_measure_data,
 )
 from eegprep.functions.studyfunc._study_measure_cells import GroupedMeasure
@@ -53,7 +52,7 @@ from eegprep.functions.studyfunc.std_maketrialinfo import std_maketrialinfo
 from eegprep.functions.studyfunc.std_pac import std_pac
 from eegprep.functions.studyfunc.std_precomp import std_precomp
 from eegprep.functions.studyfunc.std_specplot import std_specplot
-from eegprep.functions.studyfunc.std_stat import StudyStatistics
+from eegprep.functions.studyfunc.std_stat import StudyStatistics, std_stat
 from eegprep.functions.studyfunc.std_preclust import _slice_measure_axes, std_preclust
 from eegprep.functions.studyfunc.std_readdata import (
     std_readdata,
@@ -3057,11 +3056,11 @@ def scalp_ranges():
         ("ersp", std_erspplot, [0, 600], [8.1, 19.9]),
         ("itc", std_itcplot, [0, 600], [8.1, 19.9]),
     ):
-        _, cells, x, *rest = plotter(
-            study, alleeg, channels=labels, topotime=times, topofreq=freqs, subbaseline="off", noplot="on"
-        )
+        options = dict(channels=labels, subbaseline="off", noplot="on")
+        _, cells, x, *rest = plotter(study, alleeg, **options)
         y = rest[0] if datatype in ("ersp", "itc") else np.array([])
-        maps = np.stack([_topography_values(cell, datatype, x, y, times, freqs) for cell in cells])
+        mapped = plotter(study, alleeg, topotime=times, topofreq=freqs, **options)[1]
+        maps = np.stack([cell[0, :, 0] for cell in mapped])
         results[datatype] = maps, cells, x, y
     return labels, results
 
@@ -3080,10 +3079,10 @@ def test_scalp_ranges_average_nearest_bins(scalp_ranges, datatype):
     else:
         np.testing.assert_array_equal(x[1:3], [-125, 500])
         np.testing.assert_array_equal(y[:3], [8, 12, 20])
-        # Sum the six bins in time order, then frequency, to keep float64 rounding identical.
-        selected = [cell[:3, 1:3].swapaxes(0, 1) for cell in cells]
-    for actual, samples in zip(maps, selected, strict=True):
-        np.testing.assert_array_equal(actual, samples.copy().reshape(-1, 32).mean(axis=0))
+        selected = [cell[:3, 1:3].mean(axis=0) for cell in cells]
+    # A copy in C order sums the bins in the same order as the plotting code.
+    expected = [samples.copy(order="C").mean(axis=0)[:, 0] for samples in selected]
+    np.testing.assert_array_equal(maps, expected)
 
 
 @pytest.mark.parametrize(
@@ -3480,10 +3479,11 @@ def _sample_topography_study(*, constant=False):
 def test_std_erpplot_topography_shares_channel_limits(options):
     study, alleeg, labels = _sample_topography_study()
     window = [101.5625, 203.125]
-    _, cells, times, figure = std_erpplot(study, alleeg, channels=labels, topotime=window, **options)
+    _, samples, times, _ = std_erpplot(study, alleeg, channels=labels, noplot="on")
+    *_, figure = std_erpplot(study, alleeg, channels=labels, topotime=window, **options)
     try:
         mask = (times >= window[0]) & (times <= window[1])
-        means = [cell[mask].mean(axis=(0, 2)) for cell in cells]
+        means = [cell[mask].mean(axis=0) for cell in samples]
         limits = [-7, 14] if "caxis" in options or "ylim" in options else [np.min(means), np.max(means)]
         for axis in figure.axes[:2]:
             np.testing.assert_array_equal(axis.images[0].get_clim(), limits)
@@ -3570,6 +3570,86 @@ def test_std_itcplot_topography_and_time_frequency_limits(options, limits):
             assert axis.collections[0].get_clim() == limits
     finally:
         plt.close(figure)
+
+
+@pytest.fixture(scope="module")
+def scalp_values():
+    eeg = pop_loadset(str(_SAMPLE_EPOCHS))
+    datasets = []
+    for index in range(6):
+        start = 13 * index + 1
+        block = pop_select(eeg, trial=list(range(start, start + 13)))
+        block.update(subject=f"S{index // 2 + 1}", condition="AB"[index % 2])
+        datasets.append(block)
+    study, alleeg = pop_study(None, datasets, name="Scalp values")
+    study = std_makedesign(study, alleeg, 1, variable1="condition", values1=["A", "B"])
+    study, alleeg = std_precomp(
+        study, alleeg, "channels", erp="on", spec="on", ersp="on", itc="on", erspparams=_SMALL_GRID
+    )
+    labels = [channel["labels"] for channel in eeg["chanlocs"]]
+    options = dict(channels=labels, subbaseline="off", noplot="on", condstats="on", method="param", return_stats=True)
+    results = {}
+    for datatype, plotter, times, freqs in (
+        ("erp", std_erpplot, [101.5625, 203.125], []),
+        ("spec", eegprep.std_specplot, [], [8, 12]),
+        ("ersp", std_erspplot, [-125, 500], [8, 20]),
+        ("itc", std_itcplot, [-125, 500], [8, 20]),
+    ):
+        full = plotter(study, alleeg, **options)
+        mapped = plotter(study, alleeg, topotime=times, topofreq=freqs, **options)
+        results[datatype] = full, mapped
+    return labels, results
+
+
+@pytest.mark.parametrize("datatype", ["erp", "spec", "ersp", "itc"])
+def test_scalp_values_before_statistics(scalp_values, datatype):
+    _, results = scalp_values
+    full, mapped = results[datatype]
+    _, cells, *axes, pgroup, pcond, pinter, figure = mapped
+    assert not pgroup and not pinter and figure is None
+    for axis, original in zip(axes, full[2:-4], strict=True):
+        np.testing.assert_array_equal(axis, original)
+    assert len(cells) == 2
+    for actual, samples in zip(cells, full[1], strict=True):
+        assert actual.shape == (1, 32, 3)
+        if datatype == "erp":
+            expected = samples[141:155].mean(axis=0, keepdims=True)
+        elif datatype == "spec":
+            expected = samples[8:13].mean(axis=0, keepdims=True)
+        else:
+            expected = samples[:3, 1:3].mean(axis=(0, 1))[None]
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=8 * np.spacing(np.max(np.abs(expected))))
+    assert pcond[0].shape == (1, 32)
+    assert np.isfinite(pcond[0]).all()
+
+
+# MATLAB R2025b, EEGLAB 7620314b: max absolute map error 2.11e-6, max relative error 4.24e-5.
+def test_matlab_scalp_values(eeglab_matlab_engine, scalp_values):
+    labels, results = scalp_values
+    maps, probabilities, channels = call_matlab(
+        eeglab_matlab_engine, "eegprep_test_std_scalp_values", str(_SAMPLE_EPOCHS), nargout=3
+    )
+    assert channels.split(",") == labels
+    assert maps.shape == (4, 2)
+    for (datatype, (_, mapped)), row, (p_ref,) in zip(results.items(), maps, probabilities, strict=True):
+        cells, pcond = mapped[1], mapped[-3]
+        bounds = []
+        for actual, reference in zip(cells, row, strict=True):
+            assert actual.shape == reference.shape == (1, 32, 3)
+            peak = np.float32(np.max(np.abs(reference)))
+            bound = 3 * float(np.spacing(peak))
+            np.testing.assert_allclose(actual, reference, rtol=0, atol=bound, err_msg=datatype)
+            bounds.append(bound)
+        assert pcond[0].shape == p_ref.shape == (1, 32)
+        isolated, _, _ = std_stat(list(row), condstats="on", method="param", paired=["on", "off"])
+        # Allow single precision rounding in the paired t statistic and its two-sided tail.
+        rounding = 8 * np.finfo(np.float32).eps
+        np.testing.assert_allclose(isolated[0], p_ref, rtol=0, atol=rounding, err_msg=datatype)
+        # With three pairs, p = 1 - abs(sum(d)) / (sqrt(3) * norm(d)). Normalizing
+        # the difference vector d changes it by at most 2 * norm(error) / norm(d).
+        norm = np.linalg.norm(row[0].astype(float) - row[1], axis=-1)
+        propagated = 2 * np.sqrt(3) * sum(bounds) / norm
+        assert np.all(np.abs(pcond[0] - p_ref) <= rounding + propagated), datatype
 
 
 _SINGLETON_GRID = {"cycles": 0, "nfreqs": 8, "ntimesout": 20}
