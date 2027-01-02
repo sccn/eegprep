@@ -449,6 +449,8 @@ def _chanlocs_to_struct_array(chanlocs_list):
         ('urchan', np.float64),
         ('ref', 'U100'),
         ('unit', 'U20'),
+        ('description', object),
+        ('identifier', np.float64),
     ]
 
     d_list = []

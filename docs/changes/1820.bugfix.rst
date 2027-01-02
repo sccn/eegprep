@@ -1,0 +1,3 @@
+``pop_mffimport`` now keeps sensor names and identifiers from ``coordinates.xml``
+and stores all original sensor positions, including fiducials, in ``urchanlocs``.
+These fields survive saving and reopening a ``.set`` file.
