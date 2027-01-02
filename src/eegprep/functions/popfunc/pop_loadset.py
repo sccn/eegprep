@@ -12,7 +12,7 @@ from scipy.io.matlab import MatReadError
 
 from eegprep.functions.adminfunc.storage import memmap_fdt, read_fdt
 from eegprep.functions.guifunc.file_dialogs import choose_input_file
-from eegprep.functions.popfunc._file_io import ur_indices_to_zero_based
+from eegprep.functions.popfunc._file_io import _zero_based_index, ur_indices_to_zero_based
 from eegprep.functions.popfunc._matlab_fields import dataset_from_mat, normalize_icachansind
 from eegprep.functions.popfunc._pop_utils import (
     format_history_value,
@@ -55,6 +55,9 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     loadmode : {"all", "info"} or int or sequence of int, optional
         Load all data, metadata without sample data, or selected channels.
         Channel numbers are 1-based, as in EEGLAB.
+    check : {"on", "off"}, optional
+        By default, check the dataset. With "off", metadata and channel loads
+        keep stored values such as xmax. Full loads are always checked.
     verbose : {"on", "off"}, optional
         Log the file path at INFO level before loading it (default "on").
     return_com : bool, optional
@@ -84,7 +87,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
         file_path = choose_dataset_file()
         if not file_path:
             return (None, "") if return_com else None
-    file_path, loadmode, verbose, use_memmap = _load_options(file_path, args, kwargs, loadmode, memmap)
+    file_path, loadmode, verbose, use_memmap, check = _load_options(file_path, args, kwargs, loadmode, memmap)
     # pop_loadset.m lines 127-129.
     if verbose is None or is_on(verbose):
         logger.info("pop_loadset(): loading file %s ...", file_path)
@@ -170,11 +173,27 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
 
     ur_indices_to_zero_based(EEG)
 
-    # A full load runs eeg_checkset twice in pop_loadset.m:250-256. The first check
-    # supplies missing urchanlocs, so the second sees an empty table.
-    if loadmode in (None, "all"):
+    # pop_loadset.m:249-254 always checks full loads via 'loaddata'. With check on,
+    # an earlier check supplies missing urchanlocs, so the second sees an empty table.
+    full_load = loadmode in (None, "all")
+    if full_load and check:
         EEG.setdefault("urchanlocs", [])
-    EEG = eeg_checkset(EEG)
+    if full_load or check:
+        EEG = eeg_checkset(EEG)
+    else:
+        # EEGLAB adds these fields whatever check says: checkoldformat in
+        # pop_loadset.m:409-410 and eeg_hist.m:47-49, called by eeg_store.
+        EEG.setdefault("icaact", np.array([]))
+        EEG.setdefault("chanlocs", [])
+        EEG.setdefault("history", "")
+        # eeg_checkset normally rebuilds these links from the zero-based event table.
+        for epoch in EEG.get("epoch", []):
+            for key in ("event", "eventurevent"):
+                if key in epoch:
+                    links = epoch[key]
+                    if not isinstance(links, list):
+                        links = np.atleast_1d(links)
+                    epoch[key] = [_zero_based_index(link) for link in links]
     if channel_selection:
         _select_loaded_channels(EEG, channel_selection)
     EEG.pop("changes_not_saved", None)
@@ -267,7 +286,7 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
         if not loadmode or any(index < 1 for index in loadmode):
             raise ValueError("loadmode channel indices must be positive and 1-based")
     memmap = options.pop("memmap", memmap)
-    options.pop("check", None)
+    check = is_on(options.pop("check", "on"))
     verbose = options.pop("verbose", None)
     if "eeg" in options:
         eeg = options.pop("eeg")
@@ -280,7 +299,7 @@ def _load_options(file_path, args, kwargs, loadmode, memmap):
     if filepath not in {None, ""} and not path.is_absolute():
         path = Path(os.fspath(filepath)) / path
     use_memmap = memmap is not None and is_on(memmap)
-    return str(path), loadmode, verbose, use_memmap
+    return str(path), loadmode, verbose, use_memmap, check
 
 
 def _on_off_option(name, value) -> str:

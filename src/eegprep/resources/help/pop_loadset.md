@@ -12,6 +12,12 @@ metadata = pop_loadset("sample.set", loadmode="info")
 channel_10 = pop_loadset("sample.set", loadmode=10)
 ```
 
+By default, `pop_loadset` checks the dataset. Pass `check="off"` with
+`loadmode="info"` or a channel selection to keep stored values such as
+`xmax` without correction. Stored counts such as `nbchan` can then be floats,
+so run `eeg_checkset(EEG)` before processing. A full load always checks the
+dataset.
+
 By default, `pop_loadset` logs `pop_loadset(): loading file <path> ...` at INFO
 level before reading the file. Pass `verbose="off"` to hide this message.
 In a script, use `import logging` and `logging.basicConfig(level=logging.INFO)`

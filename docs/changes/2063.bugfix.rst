@@ -1,0 +1,2 @@
+``pop_loadset`` now honors ``check="off"`` when loading metadata or selected
+channels, preserving stored values such as ``xmax``. Full loads still run the check.
