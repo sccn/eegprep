@@ -10,6 +10,7 @@ import scipy.io
 
 from eegprep.functions.adminfunc.eeg_checkset import eeg_checkset
 from eegprep.functions.adminfunc.eeg_getdatact import eeg_getdatact
+from eegprep.functions.adminfunc.eegh import eegh
 from eegprep.functions.guifunc.main_window import build_main_window
 from eegprep.functions.guifunc.menu_actions import MenuActionDispatcher
 from eegprep.functions.guifunc.session import EEGPrepSession
@@ -24,7 +25,7 @@ from eegprep.functions.popfunc.pop_select import pop_select
 from eegprep.plugins.clean_rawdata.clean_drifts import clean_drifts
 from eegprep.plugins.clean_rawdata.clean_flatlines import clean_flatlines
 from eegprep.plugins.clean_rawdata.clean_windows import clean_windows
-from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process
+from tests.fixtures import SAMPLE_DATASET_PATH, dataset_open_in_another_process, zero_bytes
 
 
 @pytest.mark.parametrize(
@@ -67,6 +68,24 @@ def test_pop_loadset_reports_open_and_parse_errors_with_recovery(tmp_path, paylo
     path.write_bytes(payload)
     with pytest.raises(ValueError, match=r'pop_loadset.*broken\.set.*valid.*\.set.*Re-export'):
         pop_loadset(path)
+
+
+@pytest.mark.parametrize(
+    'kind,start,count',
+    [('compressed', 200, None), ('hdf5', 3000, None), ('hdf5', 3639570, 4096)],
+    ids=['compressed-mat', 'hdf5-zero-tail', 'hdf5-zero-block'],
+)
+def test_pop_loadset_reports_damage_inside_a_full_length_file(tmp_path, kind, start, count):
+    source = SAMPLE_DATASET_PATH.with_name('eeglab_data_hdf5.set')
+    if kind == 'compressed':
+        source = tmp_path / 'intact.set'
+        scipy.io.savemat(source, {'EEG': {'name': 'demo', 'notes': 'abc' * 500}}, do_compression=True)
+    path = tmp_path / 'broken.set'
+    zero_bytes(source, path, start, count)
+    assert path.stat().st_size == source.stat().st_size
+    with pytest.raises(ValueError, match=r'pop_loadset.*broken\.set.*valid.*\.set.*Re-export') as raised:
+        pop_loadset(path)
+    assert raised.value.__cause__ is not None
 
 
 @pytest.mark.parametrize(
@@ -115,6 +134,42 @@ def test_reloading_in_set_file_data_does_not_name_the_file(tmp_path, caplog):
 
     assert not any("loading file" in message for message in caplog.messages)
     assert data.shape == eeg["data"].shape
+
+
+@pytest.mark.parametrize("version", ["6", "7"])
+@pytest.mark.parametrize("field", ["chanlocs", "event"])
+def test_pop_loadset_reports_incomplete_file_at_field_boundary(tmp_path, version, field):
+    full = tmp_path / "full.set"
+    eeg = _singleton_eeg(np.array([[1.0, 2.0, 3.0]]))
+    pop_saveset(eeg, str(full), savemode="onefile", version=version)
+    names = [name for name, _, _ in scipy.io.whosmat(full)]
+    data = full.read_bytes()
+    # MAT v5 stores an 8-byte tag before each variable after the 128-byte header.
+    position = 128
+    borders = []
+    while position < len(data):
+        borders.append(position)
+        position += 8 + int.from_bytes(data[position + 4 : position + 8], "little")
+    assert len(borders) == len(names)
+    np.testing.assert_array_equal(pop_loadset(full)["data"], eeg["data"])
+
+    cut = tmp_path / "cut.set"
+    cut.write_bytes(data[: borders[names.index(field)]])
+    with pytest.raises(ValueError, match=rf"pop_loadset.*cut\.set.*incomplete.*{field}"):
+        pop_loadset(cut)
+
+
+def test_pop_loadset_accepts_flat_eeglabio_layout_without_annotations(tmp_path):
+    path = tmp_path / "unannotated.set"
+    eeg = _singleton_eeg(np.array([[1.0, 2.0, 3.0]]))
+    del eeg["times"], eeg["event"]
+    eeg["chanlocs"] = np.array([("Cz",)], dtype=[("labels", object)])
+    scipy.io.savemat(path, eeg)
+
+    loaded = pop_loadset(path)
+
+    assert loaded["chanlocs"][0]["labels"] == "Cz"
+    assert len(loaded["event"]) == 0
 
 
 def test_pop_loadset_marks_loaded_dataset_justloaded():
@@ -289,7 +344,9 @@ def test_pop_loadset_empty_history_appends_next_command():
 
     out, command = pop_chanevent(eeg, 32, "edge", "leading", return_com=True)
 
-    assert out["history"] == command
+    assert out["history"] == ""
+    out = eegh(command, out)
+    assert out["history"].splitlines()[-1] == command
 
 
 def test_pop_loadset_normalizes_nonempty_icachansind_to_zero_based_integers():

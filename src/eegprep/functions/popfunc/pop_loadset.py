@@ -2,6 +2,7 @@
 
 import logging
 import os
+import zlib
 from pathlib import Path, PureWindowsPath
 
 import h5py
@@ -19,13 +20,15 @@ from eegprep.functions.popfunc._pop_utils import (
     parse_key_value_args,
     parse_numeric_sequence,
 )
-from eegprep.functions.popfunc.pop_loadset_h5 import _read_set_h5
+from eegprep.functions.popfunc.pop_loadset_h5 import H5_DAMAGE_ERRORS, _read_set_h5
 
 logger = logging.getLogger(__name__)
 
 default_empty = np.array([])
 # Text fields that eeg_emptyset.m initializes to ''.
 TEXT_FIELDS = ("setname", "subject", "group", "condition", "comments", "history")
+# eeg_emptyset.m and pop_saveset place these fields after times. eeglabio omits times.
+FIELDS_AFTER_TIMES = ("chanlocs", "event")
 # pop_loadset.m line 66: the uigetfile2 title used when pop_loadset is called without arguments.
 FILE_CHOOSER_TITLE = "Load dataset(s) -- pop_loadset()"
 FILE_CHOOSER_FILTER = "EEGPrep/EEGLAB datasets (*.set *.mat);;All files (*)"
@@ -68,6 +71,8 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
     Raises
     ------
     ValueError
+        If the dataset is invalid or a flat MAT v6 or v7 file contains
+        ``times`` but lacks ``chanlocs`` or ``event``.
         If ``check`` or ``verbose`` is not ``"on"``, ``"off"``, or a boolean.
     PermissionError
         If another program has a MATLAB v7.3 ``.set`` file open for writing.
@@ -100,7 +105,7 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
             raise PermissionError(
                 f"pop_loadset: {file_path!r} is open in another program. Close it there, then load the file again."
             ) from exc
-        except OSError as exc:
+        except H5_DAMAGE_ERRORS as exc:
             raise ValueError(read_error) from exc
     else:
         try:
@@ -112,7 +117,8 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
                 mat_dtype=True,
             )
         # Short 128-byte MAT header: IndexError or TypeError. v7.3 without an HDF5 superblock: NotImplementedError.
-        except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError) as exc:
+        # Damaged compressed MAT data can raise zlib.error during decompression.
+        except (OSError, MatReadError, ValueError, IndexError, TypeError, NotImplementedError, zlib.error) as exc:
             raise ValueError(read_error) from exc
         single_struct = "EEG" in loaded
         EEG = dataset_from_mat(loaded)
@@ -123,6 +129,15 @@ def pop_loadset(file_path=None, *args, loadmode=None, memmap=None, return_com=Fa
             f"pop_loadset: {file_path!r} is not a valid EEG .set dataset (required fields are missing). "
             "Re-export the dataset from its source."
         )
+
+    if not loaded_with_h5 and "EEG" not in loaded and "times" in loaded:
+        missing = [field for field in FIELDS_AFTER_TIMES if field not in loaded]
+        if missing:
+            raise ValueError(
+                f"pop_loadset: {file_path!r} is incomplete (missing fields: {', '.join(missing)}). "
+                "The file was probably cut short while it was saved or copied. "
+                "Restore an intact copy or save the dataset again."
+            )
 
     for field in TEXT_FIELDS:
         if field in EEG and _is_empty_data(EEG[field]):
