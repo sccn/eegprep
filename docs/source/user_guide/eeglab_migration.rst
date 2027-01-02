@@ -330,12 +330,15 @@ These are intentional. EEGPrep does not reproduce the EEGLAB result.
        with random restarts. The command-line path calls ``kmeanscluster()``.
        EEGPrep's dialog uses the ``kmeanscluster`` route.
    * - STUDY ERP baseline with reversed limits
-     - ``std_precomp`` and ``pop_precomp`` raise a ``ValueError`` when the
-       first ``rmbase`` limit is later than the second, such as
-       ``[0, -200]``. EEGLAB gives no warning. When the two limits fall on
+     - When they compute an ERP, ``std_precomp`` and ``pop_precomp`` raise a
+       ``ValueError`` if the first ``rmbase`` limit is later than the second,
+       such as ``[0, -200]``. EEGLAB gives no warning. When the two limits fall on
        different samples, it subtracts the mean of the whole epoch
        (``std_erp.m`` lines 204 to 207 and ``rmbase.m``). Write the earlier
        limit first. To use the whole epoch, give its first and last times.
+       An ERP that is already computed is returned unchanged, without a check
+       of new limits. To apply them, pass ``recompute="on"`` or check
+       "Overwrite cached measures".
    * - ASR calibration on a short recording
      - ``clean_asr`` still removes high-power calibration windows when
        ``fit_eeg_distribution`` does not return a positive scale. The scale is
