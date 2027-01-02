@@ -177,6 +177,36 @@ def _continuous_events(count=5):
     }
 
 
+@pytest.mark.parametrize(
+    "conditions, direction, groups, expected",
+    [
+        ([3, [], 1, 2], 0, None, [2, 3, 4, 1]),
+        ([3, [], 1, 2], 1, None, [1, 4, 3, 2]),
+        ([3, [], -1, 2], 0, None, [3, 2, 4, 1]),
+        ([3, [], -1, 2], 1, None, [1, 4, 2, 3]),
+        ([3, "", 1, 2], 0, None, [2, 3, 4, 1]),
+        ([0, [], 1, 0], 0, None, [1, 2, 4, 3]),
+        ([True, [], False, True], 0, None, [2, 3, 1, 4]),
+        ([1, [], 1, []], 0, [2, 1, [], 3], [2, 4, 3, 1]),
+    ],
+)
+def test_sort_empty_numeric_values_as_zero(conditions, direction, groups, expected):
+    eeg = _continuous_events(4)
+    sort = ["condition", direction]
+    if groups is not None:
+        sort.extend(["grp", 0])
+    for index, event in enumerate(eeg["event"]):
+        event.update(type="stim", latency=10, condition=conditions[index], id=index + 1)
+        if groups is not None:
+            event["grp"] = groups[index]
+
+    events = pop_editeventvals(eeg, "sort", sort)["event"]
+
+    assert len(events) == 4
+    assert [event["id"] for event in events] == expected
+    assert events[expected.index(2)]["condition"] == conditions[1]
+
+
 def _qt_event_dialog(eeg):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
