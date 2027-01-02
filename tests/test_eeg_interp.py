@@ -72,6 +72,23 @@ def test_spherical_interpolation_computes_in_double_and_keeps_the_input_dtype():
     assert np.max(np.abs(single_computation["data"][0] - out32["data"][0])) > 0
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_sphericalfast_keeps_the_input_precision(dtype):
+    # eeg_interp.m in sccn/eeglab#1441 skips eeg_checkset and returns double.
+    # EEGPrep keeps the input precision for sphericalfast too (sccn/eegprep#2217).
+    eeg = pop_loadset("sample_data/eeglab_data_epochs_ica.set")
+    eeg["data"] = eeg["data"].astype(dtype)
+    eeg64 = {**eeg, "data": eeg["data"].astype(np.float64)}
+
+    data = eeg_interp(eeg, [1], "sphericalfast")["data"]
+    reference = eeg_interp(eeg64, [1], "sphericalfast")["data"]
+
+    assert data.dtype == dtype
+    np.testing.assert_array_equal(data[1:], eeg["data"][1:])
+    np.testing.assert_array_equal(data, reference.astype(dtype))
+    np.testing.assert_array_equal(data, eeg_interp(eeg, [1])["data"])
+
+
 def test_current_suite_checkinterp_preserves_existing_channels_when_restoring_montage():
     eeg = pop_loadset("sample_data/eeglab_data.set")
     eeg["data"] = eeg["data"][:, :1000]

@@ -1,0 +1,2 @@
+The migration guide now explains how ``eeg_interp`` preserves the input precision
+with ``'sphericalfast'`` and how this differs from EEGLAB PR 1441.
