@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import ScalarFormatter
 import numpy as np
 
+from eegprep.functions.adminfunc.eeg_checkset import _matlab_num2str
 from eegprep.functions.miscfunc.matlab_inputs import as_dataset_list
 from eegprep.functions.miscfunc.value_parsing import is_empty_value
 from eegprep.functions.popfunc._chanutils import chanlocs_as_list
@@ -153,6 +154,9 @@ def std_measureplot(
         y_axis = _axis_subset(y_axis, freqrange)
 
     stats_config = _statistics_config(study, statistic_options, design=design)
+    _disable_unsupported_statistics(
+        stats_config, datatype, subject=subject, components=components, n_targets=len(grouped)
+    )
     maskdata = is_on(parameters.get("maskdata", "off"))
     effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
     if effect not in {"main", "marginal"}:
@@ -167,10 +171,7 @@ def std_measureplot(
         )
         if averaged_tf and compare and max(cell.shape[-1] for row in item.cells for cell in row) == 1:
             if not warned:
-                if len(_subject_values(subject)) == 1:
-                    logger.warning("No statistics for single subject/component")
-                else:
-                    logger.warning("No statistics possible for single subject STUDY")
+                logger.warning("No statistics possible for single subject STUDY")
                 warned = True
             result = std_stat(item.cells, stats_config, condstats="off", groupstats="off", return_result=True)
         else:
@@ -208,6 +209,8 @@ def std_measureplot(
             plotstderr=is_on(plotstderr),
             caxis=caxis if caxis is not None else _measure_limits(parameters, datatype),
             topoplotopt=topoplotopt,
+            factor_count=len(_design_variables(study, design)),
+            subject=subject,
         )
     output_data = grouped[-1].output()
     output_statistics = statistics[-1]
@@ -279,6 +282,28 @@ def _statistics_config(study: dict[str, Any], overrides: dict[str, Any], *, desi
     return config
 
 
+def _disable_unsupported_statistics(
+    config: dict[str, Any], datatype: str, *, subject: Any, components: Any, n_targets: int
+) -> None:
+    """Turn statistics off where std_erspplot.m and std_erpplot.m do."""
+    all_components = components is None or (isinstance(components, str) and components.lower() == "all")
+    n_components = 0 if all_components else np.size(components)
+    requested = is_on(config.get("condstats")) or is_on(config.get("groupstats"))
+    selected = len(_subject_values(subject)) == 1 or n_components > 0
+    disable = n_targets > 1
+    if selected and requested and not is_on(config.get("singletrials")):
+        message = "No statistics for single subject/component"
+        if datatype in LINE_MEASURES:
+            message += ", to get statistics compute single-trial measures"
+        logger.warning(message)
+        disable = True
+    if n_components == 1 and datatype not in LINE_MEASURES:
+        logger.warning("Statistics cannot be computed for single component")
+        disable = True
+    if disable:
+        config["condstats"] = config["groupstats"] = "off"
+
+
 def _read_grouped(
     study: dict[str, Any],
     alleeg: list[dict[str, Any]] | None,
@@ -312,7 +337,7 @@ def _read_grouped(
             study,
             alleeg,
             datatype=datatype,
-            clusters=cluster_index,
+            clusters=1 if datatype in {"ersp", "itc"} else cluster_index,
             components=None,
         )
         x_axis = _shared_axis(x_axis, current_x, "measure")
@@ -751,6 +776,8 @@ def _plot_channel_topographies(
     alleeg: list[dict[str, Any]] | None,
     *,
     channel_names: list[str] | None,
+    factor_count: int,
+    subject: Any,
     topotime: Any,
     topofreq: Any,
     caxis: Any,
@@ -773,14 +800,18 @@ def _plot_channel_topographies(
     chanlocs = [available[name.lower()] for name in channel_names]
     if len(chanlocs) != channel_count or channel_count < 2:
         raise ValueError("channel topographies require matching channel locations")
+    limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
+    if limits.size and not (limits.size == 2 and np.isfinite(limits).all() and limits[0] < limits[1]):
+        raise ValueError(f"scalp map color limits must be two finite increasing values, got {limits.tolist()}")
     rows = len(grouped.conditions)
     columns = len(grouped.groups)
     fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(4 * columns, 3.8 * rows), layout="constrained")
-    limits = np.asarray(caxis, dtype=float).ravel() if caxis is not None else np.asarray([])
     topo_kwargs = _topoplot_options(topoplotopt)
     show_colorbar = is_on(topo_kwargs.pop("colorbar", True))
     images = []
     lower, upper = np.inf, -np.inf
+    subjects = _subject_values(subject)
+    subject_name = next(iter(subjects)) if len(subjects) == 1 else None
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             values = _topography_values(
@@ -789,17 +820,21 @@ def _plot_channel_topographies(
             axis = axes[condition_index, group_index]
             finite = values[np.isfinite(values)]
             if finite.size:
-                if limits.size != 2:
+                if not limits.size:
                     lower = min(lower, finite.min())
                     upper = max(upper, finite.max())
                 topoplot(values, chanlocs, axes=axis, colorbar=False, **topo_kwargs)
                 images.extend(axis.images)
             else:
                 axis.axis("off")
-            axis.set_title(f"{condition} / {group}")
+            if datatype == "erp":
+                levels = (condition, group)[:factor_count]
+                axis.set_title(_erp_topography_title(levels, topotime, subject_name))
+            else:
+                axis.set_title(f"{condition} / {group}")
     if images:
         # std_chantopo applies channel limits after topoplot, overriding its interpolation range and margin.
-        images[0].set_clim(limits if limits.size == 2 else (lower, upper))
+        images[0].set_clim(limits if limits.size else (lower, upper))
         for image in images[1:]:
             image.set_norm(images[0].norm)
         if show_colorbar:
@@ -808,6 +843,14 @@ def _plot_channel_topographies(
     fig.suptitle(f"STUDY {datatype.upper()} scalp map")
     _attach_metadata(fig, grouped, statistics)
     return fig
+
+
+def _erp_topography_title(levels: tuple[str, ...], topotime: Any, subject: str | None) -> str:
+    times = np.asarray(topotime, dtype=float).ravel()
+    endpoints = times[:1] if times[0] == times[-1] else times[:2]
+    window = "-".join(_matlab_num2str(value) for value in endpoints)
+    prefix = f"{subject} ERP, " if subject else "ERP - "
+    return prefix + ", ".join([*reversed(levels), f"{window}ms"])
 
 
 def _channel_count(values: np.ndarray, datatype: str) -> int:

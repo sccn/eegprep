@@ -666,17 +666,40 @@ def test_headplot_interpolated_values_match_eeglab(sample_eeg, tmp_path):
     np.testing.assert_allclose(py_values, np.asarray(ml["P"], dtype=float).ravel(), rtol=1e-10, atol=1e-10)
 
 
+def test_headplot_setup_ica_skips_first_channel(subset_ica, tmp_path):
+    path = tmp_path / "subset.spl"
+    locs = subset_ica["chanlocs"]
+    headplot_setup(locs, path, chaninfo={"icachansind": subset_ica["icachansind"]}, ica="on")
+    assert load_headplot_spline(path).electrode_names == [loc["labels"] for loc in locs[1:] if np.size(loc["X"])]
+    with pytest.raises(ValueError, match="first channel is 0"):
+        headplot_setup(locs, path, chaninfo={"icachansind": np.arange(2, 33)}, ica="on")
+
+
+def test_pop_headplot_refreshes_stale_ica_channels(subset_ica, tmp_path, close_figures):
+    path = tmp_path / "component.spl"
+    setup = {"splinefile": str(path), "transform": [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100]}
+    pop_headplot(subset_ica, typeplot=0, items=[1], setup=setup)
+    assert load_headplot_spline(path).electrode_names == [
+        loc["labels"] for loc in subset_ica["chanlocs"][1:] if np.size(loc["X"])
+    ]
+
+
 @pytest.mark.matlab
-def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path):
+@pytest.mark.parametrize("subset", [False, True])
+def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path, subset):
     if not matlab_engine_available():
         pytest.skip("MATLAB engine not available")
     eeglab_root = _eeglab_reference_root()
     if not eeglab_root.exists():
         pytest.skip("EEGLAB reference checkout not available")
 
-    sample_ica = SAMPLE_DATASET_PATH.parent / "eeglab_data_with_ica_tmp.set"
+    sample_ica = SAMPLE_DATASET_PATH.parent / (
+        "eeglab_data_epochs_ica.set" if subset else "eeglab_data_with_ica_tmp.set"
+    )
     transform = [0, -10, 0, -0.1, 0, -1.6, 1100, 1100, 1100]
     eeg = pop_loadset(sample_ica)
+    if subset:
+        eeg["chaninfo"]["icachansind"] = np.arange(1, 32)
     python_spline = tmp_path / "python_ica.spl"
     matlab_spline = tmp_path / "matlab_ica.spl"
     matlab_output = tmp_path / "headplot_ica.mat"
@@ -697,6 +720,7 @@ def test_headplot_setup_ica_metadata_matches_eeglab(tmp_path):
         engine.eval(
             f"""
             EEG = pop_loadset('{_matlab_string(sample_ica)}');
+            {"EEG.chaninfo.icachansind = 2:32;" if subset else ""}
             headplot('setup', EEG.chanlocs, '{_matlab_string(matlab_spline)}', ...
                 'chaninfo', EEG.chaninfo, 'ica', 'on', 'meshfile', 'mheadnew.mat', ...
                 'transform', [{_matlab_vector(transform)}]);

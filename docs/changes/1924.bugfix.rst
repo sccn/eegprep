@@ -1,0 +1,4 @@
+When importing a time range with ``blockrange`` from a segmented ``.mff``
+recording, EEGPrep now keeps the boundary after the first epoch even if
+no event precedes it. Each join has a duration of ``NaN`` because the gap
+between epochs is unknown.

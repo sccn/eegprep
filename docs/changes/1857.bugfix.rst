@@ -1,0 +1,7 @@
+``std_pac`` on a STUDY now matches amplitude and phase channels across
+datasets by label instead of taking row numbers from the first dataset.
+Numeric channel selections start at 1 in the merged montage from
+``eeg_mergelocs``, and missing or duplicate channel labels raise a
+``ValueError`` naming the channel and datasets. Run ``std_pac`` again on a
+STUDY saved with PAC from differing montages, because ``std_readpac`` returns
+the old rows until ``std_pac`` updates them.
