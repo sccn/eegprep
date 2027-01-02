@@ -33,9 +33,9 @@ toolbox, and does not yet. The options left out keep their key and default in
 
 from __future__ import annotations
 
-import errno
 import json
 import os
+from contextlib import suppress
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
@@ -85,17 +85,12 @@ def _resolve_options_target(path: Path) -> Path:
         return path
 
     try:
-        target = path.resolve(strict=True)
+        return path.resolve(strict=True)
     except FileNotFoundError:
         # Only the final file may be missing. Non-strict resolution can erase a missing folder before "..".
         while path.is_symlink():
             path = path.parent / path.readlink()
         return path.parent.resolve(strict=True) / path.name
-
-    # Atomic replacement checks the directory's permissions, not the linked file's.
-    if not os.access(target, os.W_OK):
-        raise PermissionError(errno.EACCES, "The linked options file is not writable", str(target))
-    return target
 
 
 def pop_editoptions(
@@ -131,6 +126,9 @@ def pop_editoptions(
     validated = _validate_options(target, options)
     if persist:
         path = _resolve_options_target(path)
+        # Replacing a file needs no right to write to it. pop_editoptions.m fails when the file itself refuses writing.
+        with suppress(FileNotFoundError):
+            os.close(os.open(path, os.O_WRONLY))
         mode = _existing_mode(path)
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
             temporary = Path(stream.name)
