@@ -1,0 +1,1 @@
+STUDY measure plots now treat an empty ``caxis`` as omitted, so ``itclim``, ``ersplim`` or ``ylim`` still sets the scale.
