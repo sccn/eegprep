@@ -376,4 +376,4 @@ def test_f99_preferences_history_keeps_changed_options():
     finally:
         EEG_OPTIONS.clear()
         EEG_OPTIONS.update(previous)
-    assert command == "pop_editoptions('option_cachesize', 128);"
+    assert command == "pop_editoptions( 'option_cachesize', 128);"

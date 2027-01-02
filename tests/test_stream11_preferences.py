@@ -268,7 +268,7 @@ def test_f89_invalid_preference_is_atomic(options):
 
 def test_f89_preferences_history_records_replayable_values(options):
     command = pop_editoptions(option_allmenus=1, option_cachesize=128, persist=True)
-    assert command == "pop_editoptions('option_allmenus', 1, 'option_cachesize', 128);"
+    assert command == "pop_editoptions( 'option_allmenus', 1, 'option_cachesize', 128);"
 
 
 @pytest.mark.parametrize("long_path", [False, True])
@@ -349,7 +349,7 @@ def test_saveversion6_preference_is_enabled_and_updates_options(options, qapp, d
         window.dispatcher.dispatch("pop_editoptions", window.window)
         assert EEG_OPTIONS["option_saveversion6"] == 0
         assert json.loads(options.read_text())["option_saveversion6"] == 0
-        assert window.session.ALLCOM[-1] == "pop_editoptions('option_saveversion6', 0);"
+        assert window.session.ALLCOM[-1] == "pop_editoptions( 'option_saveversion6', 0);"
     finally:
         window.window.close()
 

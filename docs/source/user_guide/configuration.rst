@@ -128,6 +128,11 @@ Use File > Preferences in the GUI, or call ``pop_editoptions`` from
    print(com)
    print(EEG_OPTIONS["option_allmenus"])
 
+The returned command includes only options that changed. For example, if
+``option_single`` is 1, calling ``pop_editoptions("option_single", 0)`` returns
+``pop_editoptions( 'option_single', 0);``. Repeating the call returns an empty
+string (``""``).
+
 In a shared GUI/console session, the menu refresh uses the same
 ``EEG_OPTIONS`` dictionary.
 

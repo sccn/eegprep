@@ -1,0 +1,1 @@
+History commands from pop_editoptions now include the space after the opening parenthesis that EEGLAB records.
