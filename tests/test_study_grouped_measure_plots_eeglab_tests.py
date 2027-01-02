@@ -1314,7 +1314,7 @@ def test_significance_outline_follows_effect(effect, row):
 
 
 @pytest.mark.gui
-def test_maskdata_applies_graded_masks_before_channel_average():
+def test_maskdata_applies_graded_masks_to_each_channel():
     cell = np.broadcast_to(np.array([2.0, 6.0])[None, None, :, None], (2, 2, 2, 3))
     grouped = GroupedMeasure([[cell, cell]], ["All"], ["G1", "G2"], [])
     mask = np.array([[[2, 0], [0, 1]], [[1, 1], [0, 0]]])
@@ -1329,13 +1329,15 @@ def test_maskdata_applies_graded_masks_before_channel_average():
         caxis=None,
         plotsubjects=False,
         averagemode="rms",
+        channel_names=["Cz", "Pz"],
         maskdata=True,
         effect="main",
     )
     try:
-        mesh = figure.axes[0].collections[0]
-        np.testing.assert_allclose(mesh.get_array().reshape(2, 2), np.sqrt([[2, 18], [20, 0]]))
-        assert mesh.get_clim() == (-6, 6)
+        for axis, expected in zip(figure.axes, ([[2, 0], [2, 0]], [[0, 6], [6, 0]]), strict=False):
+            mesh = axis.collections[0]
+            np.testing.assert_allclose(mesh.get_array().reshape(2, 2), expected)
+            assert mesh.get_clim() == (-6, 6)
     finally:
         plt.close(figure)
 

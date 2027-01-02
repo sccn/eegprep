@@ -1,0 +1,4 @@
+``std_erspplot`` and ``std_itcplot`` now show separate images and significance
+outlines for each selected channel by default. With ``averagechan="on"``,
+they average channels within each subject before computing statistics
+and return the averaged data even when plotting is disabled.

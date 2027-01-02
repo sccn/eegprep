@@ -149,6 +149,18 @@ def std_measureplot(
     if datatype not in LINE_MEASURES:
         y_axis = _axis_subset(y_axis, freqrange)
 
+    topography = _topography_requested(parameters, datatype)
+    average_channels = (
+        datatype not in LINE_MEASURES
+        and not topography
+        and channel_names is not None
+        and len(channel_names) > 1
+        and is_on(parameters.get("averagechan", ERSP_DEFAULTS["averagechan"]))
+    )
+    if average_channels:
+        cells = [[_average(cell, 2, averagemode) for cell in row] for row in grouped[0].cells]
+        grouped[0] = replace(grouped[0], cells=cells)
+
     stats_config = _statistics_config(study, statistic_options, design=design)
     _disable_unsupported_statistics(
         stats_config, datatype, subject=subject, components=components, n_targets=len(grouped)
@@ -157,7 +169,6 @@ def std_measureplot(
     effect = str(stats_config.get("effect") or COMMON_DEFAULTS["effect"]).lower()
     if effect not in {"main", "marginal"}:
         raise ValueError("effect must be 'main' or 'marginal'")
-    topography = _topography_requested(parameters, datatype)
     averaged_tf = datatype in {"ersp", "itc"} and not topography and not is_on(stats_config.get("singletrials"))
     statistics = []
     warned = False
@@ -202,7 +213,11 @@ def std_measureplot(
             factor_count=len(_design_variables(study, design)),
             subject=subject,
         )
-    output_data = grouped[-1].output()
+    output = grouped[-1]
+    if average_channels and figure is not None:
+        # std_erspplot.m restores the singleton channel axis only for plotted data.
+        output = replace(output, cells=[[cell[:, :, None, :] for cell in row] for row in output.cells])
+    output_data = output.output()
     output_statistics = statistics[-1]
     command = _history_command(
         datatype,
@@ -566,6 +581,7 @@ def _plot_grouped_images(
     caxis: Any,
     plotsubjects: bool,
     averagemode: str,
+    channel_names: list[str] | None = None,
     components: bool = False,
     maskdata: bool = False,
     effect: str = "marginal",
@@ -575,7 +591,7 @@ def _plot_grouped_images(
     if maskdata and statistics.pcond and statistics.pgroup:
         logger.warning("Cannot use 'maskdata' option with both condition stat. and group stat. on")
     elif maskdata and statistics.alpha is not None and (statistics.condmask or statistics.groupmask):
-        # std_plottf masks every subject before averaging channels or subjects.
+        # std_plottf masks every subject before averaging them.
         cells = []
         peak = 0.0
         for condition_index, row in enumerate(grouped.cells):
@@ -594,48 +610,81 @@ def _plot_grouped_images(
             peak = peak or 1.0
             limits = np.array([-peak, peak])
 
-    panels = _image_panels(grouped, plotsubjects=plotsubjects, averagemode=averagemode)
+    panels = _image_panels(grouped, channel_names, plotsubjects=plotsubjects, averagemode=averagemode)
     columns = int(np.ceil(np.sqrt(len(panels))))
     rows = int(np.ceil(len(panels) / columns))
-    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(5 * columns, 3.8 * rows))
+    width, height = 5 * columns, 3.8 * rows
+    if channel_names and len(channel_names) > 1:
+        width, height = min(width, 12), min(height, 8)
+        if len(title) > 30:
+            title = f"{len(channel_names)} channels"
+            if panels[0][2] is None:
+                title = f"Average of {title}"
+    compact = height / rows < 2.5
+    fig, axes = plt.subplots(rows, columns, squeeze=False, figsize=(width, height))
     for axis, panel in zip(axes.flat, panels):
-        condition_index, group_index, label, image = panel
+        condition_index, group_index, channel_index, label, image = panel
         kwargs = {"vmin": limits[0], "vmax": limits[1]} if limits.size == 2 else {}
         mesh = _draw_time_frequency_image(axis, image, x_axis, y_axis, **kwargs)
         masks = [] if maskdata else _image_masks(statistics, condition_index, group_index, effect)
+        if channel_index is not None:
+            masks = [mask[..., channel_index] for mask in masks]
         if masks:
             mask = np.logical_or.reduce(masks)
-            while mask.ndim > 2:
-                mask = np.any(mask, axis=-1)
             if mask.shape == image.shape and np.any(mask):
                 drawn = mask[np.ix_(_first_copies(y_axis), _first_copies(x_axis))]
                 outline = _mask_outline(mesh.get_coordinates(), drawn)
                 axis.add_collection(LineCollection(outline, colors="white", linewidths=1.0))
-        axis.set_title(label)
-        axis.set_xlabel("Time (ms)")
-        axis.set_ylabel("Frequency (Hz)")
-        fig.colorbar(mesh, ax=axis)
+        colorbar = fig.colorbar(mesh, ax=axis)
+        if compact:
+            if channel_names and channel_index is not None and not plotsubjects:
+                label = channel_names[channel_index]
+                if len(grouped.conditions) > 1:
+                    label += f" / {grouped.conditions[condition_index]}"
+                if len(grouped.groups) > 1:
+                    label += f" / {grouped.groups[group_index]}"
+            axis.set_title(label, fontsize=8, pad=3)
+            axis.set_xticks([])
+            axis.set_yticks([])
+            colorbar.ax.tick_params(labelsize=6)
+        else:
+            axis.set_title(label)
+            axis.set_xlabel("Time (ms)")
+            axis.set_ylabel("Frequency (Hz)")
     for axis in axes.flat[len(panels) :]:
         axis.set_visible(False)
     fig.suptitle(f"STUDY {datatype.upper()} — {title}")
     _attach_metadata(fig, grouped, statistics)
-    fig.tight_layout()
+    if compact:
+        # tight_layout reserves the outer margin for these texts, so they must sit at the edge.
+        fig.suptitle(fig.get_suptitle(), y=0.995)
+        fig.supxlabel(f"Time ({x_axis[0]:g} to {x_axis[-1]:g} ms)", fontsize=10)
+        fig.supylabel(f"Frequency ({y_axis[0]:g} to {y_axis[-1]:g} Hz)", fontsize=10, x=0.005)
+        fig.tight_layout(pad=0.5)
+    else:
+        fig.tight_layout()
     return fig
 
 
 def _image_panels(
-    grouped: GroupedMeasure, *, plotsubjects: bool, averagemode: str
-) -> list[tuple[int, int, str, np.ndarray]]:
+    grouped: GroupedMeasure, channel_names: list[str] | None, *, plotsubjects: bool, averagemode: str
+) -> list[tuple[int, int, int | None, str, np.ndarray]]:
     panels = []
     for condition_index, condition in enumerate(grouped.conditions):
         for group_index, group in enumerate(grouped.groups):
             cell = grouped.cells[condition_index][group_index]
-            if plotsubjects and cell.shape[-1]:
-                for case_index, case in enumerate(grouped.cases[condition_index][group_index]):
-                    image = _case_image(cell, case_index, averagemode)
-                    panels.append((condition_index, group_index, f"{condition} / {group} — {case}", image))
-            else:
-                panels.append((condition_index, group_index, f"{condition} / {group}", _mean_image(cell, averagemode)))
+            channels = enumerate(channel_names) if channel_names and cell.ndim == 4 else [(None, None)]
+            for channel_index, name in channels:
+                values = cell if channel_index is None else cell[:, :, channel_index, :]
+                label = f"{condition} / {group}"
+                if name:
+                    label = f"{name} / {label}"
+                indices = condition_index, group_index, channel_index
+                if plotsubjects and values.shape[-1]:
+                    for case_index, case in enumerate(grouped.cases[condition_index][group_index]):
+                        panels.append((*indices, f"{label} — {case}", values[..., case_index]))
+                else:
+                    panels.append((*indices, label, _mean_image(values, averagemode)))
     return panels
 
 
@@ -647,15 +696,8 @@ def _average(array: np.ndarray, axis: int, averagemode: str) -> np.ndarray:
     return np.sign(mean) * np.sqrt(np.nanmean(array**2, axis=axis))
 
 
-def _case_image(values: np.ndarray, case_index: int, averagemode: str) -> np.ndarray:
-    array = np.asarray(values, dtype=float)[..., case_index]
-    return _average(array, -1, averagemode) if array.ndim == 3 else array
-
-
 def _mean_image(values: np.ndarray, averagemode: str) -> np.ndarray:
     array = np.asarray(values, dtype=float)
-    if array.ndim == 4:
-        array = _average(array, 2, averagemode)
     if array.ndim != 3:
         raise ValueError("grouped time-frequency cells must be frequency x time x cases")
     if array.shape[-1] == 0:

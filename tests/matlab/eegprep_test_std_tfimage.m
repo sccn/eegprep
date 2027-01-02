@@ -1,30 +1,56 @@
-function [img, times, freqs] = eegprep_test_std_tfimage(filename, datatype, averagemode, nchan)
-% Read the plotted channel image of a three-subject STUDY.
+function [images, times, freqs, cells, pcond] = eegprep_test_std_tfimage(filename, datatype, averagemode, nchan, averagechan, paired)
+% Read plotted STUDY images or paired condition statistics for three subjects.
+if nargin < 6, paired = false; end
 folder = tempname;
 mkdir(folder);
 cleanup = onCleanup(@() rmdir(folder, 's'));
 EEG = pop_loadset(filename);
-for s = 1:3
-    sub = pop_select(EEG, 'trial', (s-1)*20 + (1:20));
-    ALLEEG(s) = pop_saveset(sub, 'filename', sprintf('S%d.set', s), 'filepath', folder);
+ncond = 1 + paired;
+ntrials = 20 / ncond;
+conditions = {'A', 'B'};
+commands = {};
+for k = 1:3*ncond
+    sub = pop_select(EEG, 'trial', (k-1)*ntrials + (1:ntrials));
+    ALLEEG(k) = pop_saveset(sub, 'filename', sprintf('set%d.set', k), 'filepath', folder);
+    commands{k} = {'index', k, 'subject', sprintf('S%d', ceil(k/ncond))};
+    if paired
+        commands{k} = [commands{k} {'condition', conditions{mod(k-1, 2)+1}}];
+    end
 end
-[STUDY, ALLEEG] = std_editset([], ALLEEG, 'name', 'tf', 'updatedat', 'off', 'commands', ...
-    { {'index', 1, 'subject', 'S1'}, {'index', 2, 'subject', 'S2'}, {'index', 3, 'subject', 'S3'} });
+[STUDY, ALLEEG] = std_editset([], ALLEEG, 'name', 'tf', 'updatedat', 'off', 'commands', commands);
 labels = { ALLEEG(1).chanlocs(1:nchan).labels };
 [STUDY, ALLEEG] = std_precomp(STUDY, ALLEEG, labels, 'ersp', 'on', 'itc', 'on', 'recompute', 'on', ...
     'erspparams', {'cycles', [3 0.8], 'nfreqs', 8, 'ntimesout', 20});
-STUDY = pop_erspparams(STUDY, 'averagemode', averagemode, 'averagechan', fastif(nchan > 1, 'on', 'off'));
-[~, ~, times, freqs] = feval(['std_' datatype 'plot'], STUDY, ALLEEG, 'channels', labels);
-fig = gcf;
-closeFigure = onCleanup(@() close(fig));
+STUDY = pop_erspparams(STUDY, 'averagemode', averagemode, 'averagechan', averagechan);
+options = {};
+if paired
+    variable = STUDY.design(STUDY.currentdesign).variable(1);
+    assert(strcmp(variable.label, 'condition') && strcmp(variable.pairing, 'on'));
+    options = {'condstats', 'on', 'method', 'param', 'mcorrect', 'none', 'alpha', NaN, 'noplot', 'on'};
+end
+[~, cells, times, freqs, ~, pcond] = feval(['std_' datatype 'plot'], STUDY, ALLEEG, 'channels', labels, options{:});
 times = double(times);
 freqs = double(freqs);
-% The color bar can also be an image.
-for handle = findall(fig, 'Type', 'image')'
-    if isequal(size(handle.CData), [numel(freqs), numel(times)])
-        img = double(handle.CData);
-        return
-    end
+images = [];
+if paired
+    pcond = double(pcond{1});
+    return
 end
-error('No %s image matched the frequency and time axes.', datatype);
+fig = gcf;
+closeFigure = onCleanup(@() close(fig));
+% Exclude color bars and match scalp panels by electrode, independent of graphics order.
+handles = findall(fig, 'Type', 'image');
+handles = handles(arrayfun(@(h) isequal(size(h.CData), [numel(freqs), numel(times)]), handles));
+if strcmp(averagechan, 'off') && nchan > 1
+    assert(numel(handles) == nchan);
+    titles = arrayfun(@(h) strtrim(h.Parent.Title.String), handles, 'UniformOutput', false);
+    for k = 1:nchan
+        match = find(strcmp(titles, labels{k}));
+        assert(isscalar(match));
+        images(:,:,k) = double(handles(match).CData);
+    end
+else
+    assert(isscalar(handles));
+    images = double(handles.CData);
+end
 end

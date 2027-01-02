@@ -331,13 +331,25 @@ for them and the stored measure keeps both. On epochs too short
 for the 3 Hz window, every row but the last holds the lowest FFT frequency,
 as in EEGLAB.
 
-By default, channel ERSP and ITC images show the root mean square across
-subjects with the sign of the arithmetic mean (zero when the mean is zero).
-For the arithmetic mean, pass ``averagemode="ave"`` to the plot function or
-save it with ``study = pop_erspparams(study, averagemode="ave")``. When an
-image combines channels, it applies the same rule to channels within each
-subject first. Component clusters always use the arithmetic mean. The
-setting leaves returned data and statistics unchanged.
+With several channels, ``std_erspplot`` and ``std_itcplot`` show one image per
+channel in selection order for each condition and group. Each image has its
+own significance outline. This default (``averagechan="off"``) returns cells
+of shape ``frequencies x times x channels x subjects``.
+Large channel grids share time and frequency labels to leave more space
+for each image. Select fewer channels to see individual axis ticks.
+
+Set ``averagechan="on"`` to combine the selected channels within each subject
+before computing statistics. Each design cell then has one image and a
+channel dimension of length one. With ``noplot="on"`` or ``plotmode="none"``,
+the averaged cells have shape ``frequencies x times x subjects``.
+Use ``plotsubjects="on"`` to see each subject separately.
+
+The default ``averagemode="rms"`` uses the root mean square with the sign
+of the arithmetic mean (zero when the mean is zero). Use ``averagemode="ave"``
+for the arithmetic mean. The same rule applies to channel averaging and
+then to averaging subjects for display. Component clusters always use
+the arithmetic mean. Save either option with ``pop_erspparams``. Options
+passed directly to a plot function override the saved settings.
 
 The default 3 Hz wavelet spans about 1.11 s, more than the 1 s that selects
 it. On epochs between these two lengths ``std_precomp`` and the **Test**
