@@ -19,6 +19,7 @@ from eegprep.functions.popfunc._pop_utils import (
     parse_text_tokens,
 )
 from eegprep.functions.popfunc.eeg_lat2point import eeg_lat2point
+from eegprep.functions.popfunc.eeg_mergelocs import eeg_mergelocs
 from eegprep.functions.popfunc.eeg_point2lat import eeg_point2lat
 from eegprep.functions.popfunc.eeg_decodechan import eeg_decodechan
 from eegprep.functions.popfunc.eeg_eegrej import eeg_eegrej
@@ -124,7 +125,7 @@ def pop_select(EEG, *args, gui=None, renderer=None, return_com=False, **kwargs):
     if gui is None:
         gui = not bool(options)
     if gui:
-        gui_options = _run_gui(EEG[0] if isinstance(EEG, list) else EEG, renderer=renderer)
+        gui_options = _run_gui(EEG if isinstance(EEG, list) else [EEG], renderer=renderer)
         if gui_options is None:
             return (EEG, "") if return_com else EEG
         options.update(gui_options)
@@ -734,10 +735,13 @@ def _pop_select_apply(EEG, **kwargs):
 
 def pop_select_dialog_spec(EEG) -> DialogSpec:
     """Return the EEGLAB-like dialog spec for ``pop_select``."""
+    datasets = EEG if isinstance(EEG, list) else [EEG]
+    EEG = datasets[0]
     # eeg_checkset stores EEG['chanlocs'] as a numpy object array, so use the
     # shared helper instead of `or []`, which raises on ndarray truth checks.
     chanlocs = chanlocs_as_list(EEG.get("chanlocs"))
-    channel_labels = tuple(str(chan.get("labels", "")) for chan in chanlocs if isinstance(chan, dict))
+    merged_chanlocs, _ = eeg_mergelocs(*(dataset.get("chanlocs") for dataset in datasets))
+    channel_labels = tuple(str(chan.get("labels", "")) for chan in merged_chanlocs if isinstance(chan, dict))
     channel_types = tuple(
         dict.fromkeys(
             value for chan in chanlocs if isinstance(chan, dict) and (value := _channel_type_text(chan.get("type")))
@@ -788,7 +792,7 @@ def pop_select_dialog_spec(EEG) -> DialogSpec:
                 "pushbutton",
                 "...",
                 tag="chans_button",
-                enabled=bool(channel_labels),
+                enabled=bool(chanlocs),
                 callback=CallbackSpec(
                     "select_channels",
                     params={
@@ -845,8 +849,9 @@ def _scroll_dataset_enabled(EEG) -> bool:
     return data is not None and np.asarray(data).size > 0
 
 
-def _run_gui(EEG, renderer=None):
-    spec = pop_select_dialog_spec(EEG)
+def _run_gui(datasets, renderer=None):
+    EEG = datasets[0]
+    spec = pop_select_dialog_spec(datasets)
     result = inputgui(spec, renderer=renderer)
     if result is None:
         return None
