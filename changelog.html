@@ -535,6 +535,13 @@ separated into <code class="docutils literal notranslate"><span class="pre">chan
 <code class="docutils literal notranslate"><span class="pre">topokey</span></code> with its scalp maps, matching EEGLAB. (#1874)</p></li>
 <li><p>Restored the separator between the plugins submenu and the BIOSIG interface in <strong>File &gt; Import data</strong>. (#1873)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eeg_checkset</span></code> now warns and clears original event records when events remain but none has a <code class="docutils literal notranslate"><span class="pre">urevent</span></code> field. (#1861)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">std_pac</span></code> on a STUDY now matches amplitude and phase channels across
+datasets by label instead of taking row numbers from the first dataset.
+Numeric channel selections start at 1 in the merged montage from
+<code class="docutils literal notranslate"><span class="pre">eeg_mergelocs</span></code>, and missing or duplicate channel labels raise a
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming the channel and datasets. Run <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> again on a
+STUDY saved with PAC from differing montages, because <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> returns
+the old rows until <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> updates them. (#1857)</p></li>
 <li><p>When <code class="docutils literal notranslate"><span class="pre">eeg_checkset(EEG,</span> <span class="pre">&quot;eventconsistency&quot;)</span></code> removes the last event, it now
 clears <code class="docutils literal notranslate"><span class="pre">EEG[&quot;eventdescription&quot;]</span></code> and removes fields whose names start with
 <code class="docutils literal notranslate"><span class="pre">event</span></code> from <code class="docutils literal notranslate"><span class="pre">EEG[&quot;epoch&quot;]</span></code>. It keeps other fields, such as condition labels,

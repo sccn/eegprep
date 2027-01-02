@@ -1186,6 +1186,13 @@ EEGPrep-owned <code class="docutils literal notranslate"><span class="pre">pacda
 <code class="docutils literal notranslate"><span class="pre">STUDY.changrp</span></code>. <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> slices those caches and <code class="docutils literal notranslate"><span class="pre">std_pacplot</span></code>
 plots their magnitude using the same cache-reading contract as the other
 STUDY measure plots.</p>
+<p>On a STUDY, <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> matches amplitude and phase channels across datasets
+by label. Numeric channel selections start at 1 in the merged montage from
+<code class="docutils literal notranslate"><span class="pre">eeg_mergelocs</span></code>. If a selected channel is missing from any dataset, or if a
+dataset repeats a channel label, <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> raises an error naming the
+channel and datasets. Run <code class="docutils literal notranslate"><span class="pre">std_interp</span></code> first or choose channels shared by
+all datasets. EEGLAB <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> warns when a channel label is missing, while
+EEGPrep stops before writing to the STUDY.</p>
 <p>For <code class="docutils literal notranslate"><span class="pre">pac</span></code> and <code class="docutils literal notranslate"><span class="pre">std_pac</span></code>, the amplitude and phase time grids must share
 at least 10 points if they differ after applying <code class="docutils literal notranslate"><span class="pre">subwin</span></code>. Identical grids
 can be shorter. To request a common grid, pass times in milliseconds that
@@ -1203,8 +1210,10 @@ time and frequency ranges. A change of any of them computes the PAC of the
 requested channels again, and the other channels keep their own PAC.
 <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> and <code class="docutils literal notranslate"><span class="pre">std_pacplot</span></code> refuse to read together channels computed
 with different options, while each channel can still be read on its own. A PAC
-stored before this check is computed once more. EEGLAB reuses its PAC file
-whatever the options and prints a message.</p>
+stored before this check is computed once more. Run <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> again on a
+STUDY saved earlier with PAC from differing montages, because <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code>
+returns the old rows until <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> updates them. EEGLAB reuses its PAC
+file whatever the options and prints a message.</p>
 <p>For surrogate tests, <code class="docutils literal notranslate"><span class="pre">pac_cont</span></code> and <code class="docutils literal notranslate"><span class="pre">stat_surrogate_pvals</span></code> count the observed
 statistic as one draw. Each tail has probability <code class="docutils literal notranslate"><span class="pre">(count</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">/</span> <span class="pre">(n</span> <span class="pre">+</span> <span class="pre">1)</span></code>,
 where <code class="docutils literal notranslate"><span class="pre">n</span></code> is the number of surrogates and <code class="docutils literal notranslate"><span class="pre">count</span></code> includes near ties.

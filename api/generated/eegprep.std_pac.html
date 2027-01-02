@@ -609,9 +609,15 @@
 <p>Single-dataset calls return <code class="docutils literal notranslate"><span class="pre">(pacdata,</span> <span class="pre">times,</span> <span class="pre">freqs,</span> <span class="pre">parameters)</span></code>. STUDY
 calls return <code class="docutils literal notranslate"><span class="pre">(STUDY,</span> <span class="pre">ALLEEG)</span></code> and store the computed cache under
 <code class="docutils literal notranslate"><span class="pre">STUDY.changrp[*].pacdata</span></code> using EEGPrep’s in-memory measure contract.
+On a STUDY, amplitude and phase channels are matched across datasets by
+label, and numeric selections start at 1 in the merged montage from
+<code class="docutils literal notranslate"><span class="pre">eeg_mergelocs</span></code>. Missing selected channels or duplicate channel labels in
+a dataset raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming the channel and datasets.
 A stored STUDY PAC is reused only for the same datasets in the same order.
 Use <code class="docutils literal notranslate"><span class="pre">recompute=&quot;on&quot;</span></code> after changing data in memory under the same names.
-It is also reused only for the same options, phase channels and ranges.</p>
+It is also reused only for the same options, phase channels and ranges.
+Run <code class="docutils literal notranslate"><span class="pre">std_pac</span></code> again on a STUDY saved earlier with PAC from differing
+montages. Until then, <code class="docutils literal notranslate"><span class="pre">std_readpac</span></code> still returns the old rows.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
