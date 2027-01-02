@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from eegprep.functions.studyfunc._study_utils import ensure_study
+from eegprep.functions.studyfunc._study_utils import _empty_value
 
 
 def std_checkconsist(
@@ -15,11 +15,11 @@ def std_checkconsist(
     **kwargs: Any,
 ) -> Any:
     """Check whether each value of a STUDY factor has the same subject count."""
-    study = ensure_study(STUDY)
+    study = STUDY if isinstance(STUDY, dict) else {}
     label = str(kwargs.get("uniform", uniform or _uniform_from_args(args)) or "").lower()
     if label not in {"condition", "group", "session"}:
         raise ValueError("uniform must be 'condition', 'group', or 'session'")
-    values = [str(value) for value in study.get(label) or [] if str(value)]
+    values = [_label_text(value) for value in study.get(label) or []]
     if not values:
         return (1, []) if return_counts else 1
     counts = []
@@ -28,11 +28,15 @@ def std_checkconsist(
         subjects = {
             str(info.get("subject") or "")
             for info in infos
-            if str(info.get(label) if label != "session" else info.get("session")) == value
+            if label in info and _label_text(info[label]) == value
         }
         counts.append(len(subjects))
     ok = int(len(set(counts)) <= 1)
     return (ok, counts) if return_counts else ok
+
+
+def _label_text(value: Any) -> str:
+    return "" if _empty_value(value) else str(value)
 
 
 def _uniform_from_args(args: tuple[Any, ...]) -> str:

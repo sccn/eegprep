@@ -18,6 +18,7 @@ import pytest
 from eegprep.functions.adminfunc.eeg_options import EEG_OPTIONS
 from eegprep.functions.adminfunc.eeglab import eeglab
 from eegprep.functions.guifunc.eeglab_menu import eeglab_menus
+from eegprep.functions.guifunc.main_window import _summary_for_session
 from eegprep.functions.guifunc.menu_actions import (
     IMPLEMENTED_ACTIONS,
     MenuActionDispatcher,
@@ -278,8 +279,6 @@ class EEGPrepSessionTests(unittest.TestCase):
             EEG_OPTIONS.update(old_options)
 
     def test_session_summary_handles_a_deleted_slot_in_study_mode(self):
-        from eegprep.functions.guifunc.main_window import _summary_for_session
-
         session = EEGPrepSession()
         for name in ("first", "second"):
             eeg = _demo_eeg()
@@ -294,6 +293,33 @@ class EEGPrepSessionTests(unittest.TestCase):
 
         # The emptied slot is not a dataset, so it must not reach the summary helpers.
         self.assertEqual(dict(rows)["Channels per frame"], str(session.ALLEEG[1]["nbchan"]))
+
+    def test_session_summary_reports_missing_study_factor_values(self):
+        session = EEGPrepSession()
+        datasetinfo = [
+            {"subject": "S1", "group": "a", "condition": "x", "session": 1},
+            {"subject": "S2", "group": "a", "condition": "y", "session": 1},
+            {"subject": "S3", "group": "b", "condition": "z", "session": 2},
+        ]
+        for info in datasetinfo:
+            eeg = _demo_eeg()
+            eeg.update(info)
+            session.store_current(eeg, new=True)
+        session.STUDY = {
+            "datasetinfo": datasetinfo,
+            "subject": ["S1", "S2", "S3"],
+            "group": ["a", "b"],
+            "condition": ["x", "y", "z"],
+            "session": [1, 2],
+        }
+        session.CURRENTSTUDY = 1
+
+        _title, _subtitle, rows = _summary_for_session(session)
+
+        summary = dict(rows)
+        self.assertEqual(summary["Nb of groups"], "2 (some missing)")
+        self.assertEqual(summary["Nb of conditions"], "3 per subject")
+        self.assertEqual(summary["Nb of sessions"], "2 (some missing)")
 
     def test_session_reports_dataset_status_edges(self):
         session = EEGPrepSession()

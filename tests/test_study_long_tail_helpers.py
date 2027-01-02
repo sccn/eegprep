@@ -162,6 +162,22 @@ def test_study_design_consistency_and_subject_selection_helpers():
         std_selsubject(cells, "S99", [np.array([1, 2, 3]), np.array([3, 2, 1])], ["S01", "S02", "S03"])
 
 
+@pytest.mark.parametrize("field", ["condition", "group"])
+def test_study_uniformity_counts_blank_labels_and_skips_deleted_slots(field):
+    study = {
+        field: ["", "b"],
+        "datasetinfo": [
+            {"subject": "S1", field: ""},
+            {"subject": "S2", field: ""},
+            {"subject": "S3", field: "b"},
+        ],
+    }
+
+    assert std_checkconsist(study, "uniform", field, return_counts=True) == (0, [2, 1])
+    study["datasetinfo"].append({})
+    assert std_checkconsist(study, "uniform", field, return_counts=True) == (0, [2, 1])
+
+
 def test_same_ica_groups_are_subject_scoped():
     first = create_test_eeg_with_ica(n_channels=4, n_samples=32, n_components=2)
     first.update({"subject": "S01"})
